@@ -436,4 +436,87 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
 
     editor.destroy()
   })
+
+  it('defers synchronous block-height reads during cold-tab attachTab and skips unchanged initial ResizeObserver notifications', () => {
+    const width = 1200
+    const g = globalThis as {
+      ResizeObserver?: unknown
+      requestAnimationFrame?: (cb: () => void) => number
+      cancelAnimationFrame?: (id: number) => void
+    }
+    const savedRaf = g.requestAnimationFrame
+    const savedCancelRaf = g.cancelAnimationFrame
+    const rafQueue: Array<() => void> = []
+    g.ResizeObserver = FakeResizeObserver
+    g.requestAnimationFrame = (cb: () => void) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    g.cancelAnimationFrame = () => {}
+
+    try {
+      let gbcrCalls = 0
+      const countingFactory: DomFactoryLike = {
+        createElement: (tag: string) => {
+          const el = new FakeElement(tag, () => width)
+          const orig = el.getBoundingClientRect.bind(el)
+          el.getBoundingClientRect = () => {
+            gbcrCalls += 1
+            return orig()
+          }
+          return el
+        },
+        createTextNode: (data: string) => new FakeText(data)
+      }
+      const container = new FakeElement('div', () => width)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 400
+      const mdA = Array.from({ length: 80 }, (_, i) => `Tab A paragraph ${i} body text`).join('\n\n') + '\n'
+      const mdB = Array.from({ length: 80 }, (_, i) => `Tab B paragraph ${i} body text`).join('\n\n') + '\n'
+
+      const editor = new InkivayaEditor()
+      editor.mount(container, mdA, { factory: countingFactory, viewportHeight: 400, overscanBlocks: 4 })
+      const coldA = editor.detachTab('tab-a')
+      editor.attachTab('tab-b', mdB)
+      const coldB = editor.detachTab('tab-b')
+      rafQueue.length = 0
+
+      // Cold-tab switch back to tab-a must defer block height reads to the rAF flush.
+      gbcrCalls = 0
+      editor.attachTab('tab-a', coldA)
+      expect(gbcrCalls).toBe(0)
+
+      // Flush deferred rAF; initial ResizeObserver delivery with identical borderBoxSize must not re-read layout.
+      const pending = rafQueue.splice(0)
+      for (const cb of pending) cb()
+      const afterFlushCalls = gbcrCalls
+      expect(afterFlushCalls).toBeGreaterThan(0)
+
+      const firstEl = container.children.find((ch) => ch.getAttribute('data-inkiva-spacer') === null)
+      const blockRO = FakeResizeObserver.instances.find((ro) =>
+        firstEl ? ro.observed.has(firstEl) : ro.observed.size > 0
+      )
+      expect(blockRO).toBeTruthy()
+      if (firstEl && blockRO) {
+        const rect = firstEl.getBoundingClientRect()
+        gbcrCalls = 0
+        blockRO.callback([
+          {
+            target: firstEl,
+            contentRect: { width: rect.width, height: rect.height },
+            borderBoxSize: [{ inlineSize: rect.width, blockSize: rect.height }]
+          } as { target: object; contentRect: { width: number; height: number } }
+        ])
+        expect(gbcrCalls).toBe(0)
+      }
+
+      coldB.dispose()
+      editor.destroy()
+    } finally {
+      if (savedRaf === undefined) delete g.requestAnimationFrame
+      else g.requestAnimationFrame = savedRaf
+      if (savedCancelRaf === undefined) delete g.cancelAnimationFrame
+      else g.cancelAnimationFrame = savedCancelRaf
+    }
+  })
 })

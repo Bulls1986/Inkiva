@@ -1369,12 +1369,23 @@ export class InkivayaHostAdapter implements EditorHostPort {
   setHeadingCollapseState(
     state: ReadonlyArray<{ key: string; collapsed: boolean }>
   ): void {
-    this.collapsedHeadingSlugs.clear()
+    const next = new Set<string>()
     for (const entry of state) {
       if (entry.key && entry.collapsed) {
-        this.collapsedHeadingSlugs.add(entry.key)
+        next.add(entry.key)
       }
     }
+    if (next.size === this.collapsedHeadingSlugs.size) {
+      let identical = true
+      for (const key of next) {
+        if (!this.collapsedHeadingSlugs.has(key)) {
+          identical = false
+          break
+        }
+      }
+      if (identical) return
+    }
+    this.collapsedHeadingSlugs = next
     this.syncHeadingDomAndCollapse(true)
   }
 

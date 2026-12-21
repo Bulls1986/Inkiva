@@ -673,4 +673,37 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
       handle.dispose()
     }
   })
+
+  it('skips getComputedStyle and table layout scans on unrelated mutations when no tables exist', async() => {
+    const attach = await loadAttach()
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    const p = document.createElement('p')
+    p.textContent = 'Plain text without tables.'
+    container.appendChild(p)
+    document.body.appendChild(container)
+
+    const { host } = createMockHost('Plain text without tables.\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => null,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      const gcsSpy = vi.spyOn(window, 'getComputedStyle')
+      const extra = document.createElement('p')
+      extra.textContent = 'Unrelated tab paragraph'
+      container.appendChild(extra)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(gcsSpy).not.toHaveBeenCalled()
+      gcsSpy.mockRestore()
+    } finally {
+      handle.dispose()
+    }
+  })
 })

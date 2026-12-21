@@ -1414,6 +1414,7 @@ function createColdHandle(state: InternalTabState): ColdTabHandle {
 interface ResizeObserverEntryLike {
   target: unknown
   contentRect?: { width: number; height: number }
+  borderBoxSize?: ReadonlyArray<{ inlineSize: number; blockSize: number }>
 }
 
 interface ResizeObserverLike {
@@ -1511,6 +1512,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _containerResizeObserver: ResizeObserverLike | null = null
   private _blockResizeObserver: ResizeObserverLike | null = null
   private _observedBlockEls = new Map<number, DomElementLike>()
+  private _lastMeasuredBoxByEl = new WeakMap<object, { width: number; height: number }>()
   private _lastObservedContentWidth = 0
   private _lastViewportAnchorIndex = -1
   private _measuringHeights = false
@@ -3332,7 +3334,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._activeTab = nextState
     const g = globalThis as { requestAnimationFrame?: (cb: () => void) => unknown }
     const shouldDeferGeometry =
-      typeof source === 'string' &&
       this._container !== null &&
       typeof g.requestAnimationFrame === 'function' &&
       this.hasContainerLayoutGeometry(this._container)
@@ -6340,17 +6341,33 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const container = this._container
     if (!tab || !container) return
     let touchesMountedBlock = false
+    let needsMeasure = false
     for (let i = 0; i < entries.length; i++) {
-      const target = entries[i].target
+      const entry = entries[i]
+      const target = entry.target
+      let observed = false
       for (const el of this._observedBlockEls.values()) {
         if (el === target) {
-          touchesMountedBlock = true
+          observed = true
           break
         }
       }
-      if (touchesMountedBlock) break
+      if (!observed) continue
+      touchesMountedBlock = true
+      const box = entry.borderBoxSize?.[0]
+      const prev = typeof target === 'object' && target !== null
+        ? this._lastMeasuredBoxByEl.get(target)
+        : undefined
+      if (
+        !box ||
+        !prev ||
+        Math.abs(box.inlineSize - prev.width) > 0.5 ||
+        Math.abs(box.blockSize - prev.height) > 0.5
+      ) {
+        needsMeasure = true
+      }
     }
-    if (!touchesMountedBlock) return
+    if (!touchesMountedBlock || !needsMeasure) return
 
     let anchorIndex = this._lastViewportAnchorIndex
     if (anchorIndex < 0 || !this._mountedByIndex.has(anchorIndex)) {
@@ -6430,7 +6447,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       ) {
         endIndex = this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
       }
-      sorted.push({ blockIndex, endIndex, kind: blk.kind, rect: el.getBoundingClientRect() })
+      const rect = el.getBoundingClientRect()
+      this._lastMeasuredBoxByEl.set(el, { width: rect.width, height: rect.height })
+      sorted.push({ blockIndex, endIndex, kind: blk.kind, rect })
     }
     if (sorted.length === 0) return { changed: false, deltaAbove: 0, anchorIndex: -1 }
     // Skip height writes in non-layout environments (e.g. jsdom where every rect is 0x0)

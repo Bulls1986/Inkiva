@@ -1632,9 +1632,10 @@ export function attachInkivayaTableTools(
 
   const syncTableOverflowFit = (): void => {
     if (disposed) return
+    const tables = container.querySelectorAll('table.mu-table')
+    if (tables.length === 0) return
     const availWidth = getContainerInnerWidth()
     if (availWidth <= 0) return
-    const tables = container.querySelectorAll('table.mu-table')
     for (let i = 0; i < tables.length; i++) {
       const table = tables[i] as HTMLElement
       const isFull = table.getAttribute('data-table-fit') === 'full'
@@ -1688,6 +1689,14 @@ export function attachInkivayaTableTools(
     sel.addRange(range)
   }
 
+  const touchesTableNode = (node: Node): boolean => {
+    if (node.nodeType === 1) {
+      const el = node as Element
+      return Boolean(el.matches?.('table.mu-table') || el.closest?.('table.mu-table') || el.querySelector?.('table.mu-table'))
+    }
+    return Boolean(node.parentElement?.closest?.('table.mu-table'))
+  }
+
   const tableObserver =
     typeof MutationObserver === 'function'
       ? new MutationObserver((mutations) => {
@@ -1699,7 +1708,18 @@ export function attachInkivayaTableTools(
             if (m.attributeName === 'data-active-table-row' || m.attributeName === 'data-active-table-col') {
               syncActiveTableCellDomSelection(m.target)
             }
-          } else if (m.type === 'childList' || m.type === 'characterData') {
+          } else if (m.type === 'childList') {
+            if (touchesTableNode(m.target)) {
+              needsFitSync = true
+            } else {
+              for (let j = 0; j < m.addedNodes.length; j++) {
+                if (touchesTableNode(m.addedNodes[j])) {
+                  needsFitSync = true
+                  break
+                }
+              }
+            }
+          } else if (m.type === 'characterData' && touchesTableNode(m.target)) {
             needsFitSync = true
           }
         }

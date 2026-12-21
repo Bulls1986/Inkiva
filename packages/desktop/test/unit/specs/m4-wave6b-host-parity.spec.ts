@@ -266,4 +266,28 @@ describe('M4-Wave 6B: host outline/empty-hint/cursor/quick-insert parity', () =>
     expect(overview?.hidden).toBe(true)
     expect(overview?.style.display).toBe('none')
   })
+
+  it('skips redundant DOM sync and collapse-listener notification when setHeadingCollapseState is unchanged', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(
+      container,
+      '# Section One\n\nBody paragraph.\n\n# Section Two\n\nAnother paragraph.\n',
+      {}
+    )
+
+    const onCollapseChange = vi.fn()
+    adapter.onHeadingCollapseChange(onCollapseChange)
+    const qsaSpy = vi.spyOn(container, 'querySelectorAll')
+
+    // Default state has zero collapsed headings; applying an empty/uncollapsed state must be a no-op.
+    adapter.setHeadingCollapseState([
+      { key: 'section-one', collapsed: false },
+      { key: 'section-two', collapsed: false }
+    ])
+
+    expect(onCollapseChange).not.toHaveBeenCalled()
+    expect(qsaSpy).not.toHaveBeenCalled()
+  })
 })
