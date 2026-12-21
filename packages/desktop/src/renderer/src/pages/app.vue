@@ -202,9 +202,9 @@ import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
 import { useViewMorphStore } from '@/store/viewMorph'
 import { rendererPerformance } from '@/services/performance/runtime'
-import { Context } from '@inkiva/kernel'
-import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
-import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplates/frontmatterTemplatesPlugin'
+import { pluginHost } from '@/services/pluginHost/pluginHost'
+import type { SlideshowServiceApi } from '@/services/slideshow/slideshowPlugin'
+import type { FrontmatterTemplatesServiceApi } from '@/services/frontmatterTemplates/frontmatterTemplatesPlugin'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
@@ -260,7 +260,9 @@ const SlideshowOverlay = defineAsyncComponent(
 
 const slideshowVisible = ref(false)
 const slideshowCursorLine = ref<number | undefined>(undefined)
-let slideshowKernelCtx: Context | null = null
+let unregisterSlideshowPlugin: (() => void) | null = null
+let handleSlideshowStartBus: ((payload?: { fromCursor?: boolean }) => void) | null = null
+let handleSlideshowStopBus: (() => void) | null = null
 
 const closeSlideshow = (): void => {
   slideshowVisible.value = false
@@ -272,7 +274,9 @@ const TemplatePickerModal = defineAsyncComponent(
 )
 
 const templateModalVisible = ref(false)
-let frontmatterKernelCtx: Context | null = null
+let unregisterFrontmatterPlugin: (() => void) | null = null
+let handleOpenTemplatesBus: (() => void) | null = null
+let handleAddFrontmatterBus: (() => void) | null = null
 
 const handleCreateFromTemplate = (payload: { title: string; markdown: string }): void => {
   templateModalVisible.value = false
@@ -1082,37 +1086,43 @@ onMounted(async () => {
       showContextBundleDrawer.value = true
     }
   })
-  slideshowKernelCtx = new Context()
-  slideshowKernelCtx.plugin(
-    createSlideshowPlugin({
-      onStart: ({ fromCursor }) => {
-        const file = editorStore.currentFile
-        if (!file) return
-        const anchorLine = (
-          file.muyaIndexCursor as { anchor?: { line?: number } } | undefined
-        )?.anchor?.line
-        slideshowCursorLine.value =
-          fromCursor && typeof anchorLine === 'number' ? anchorLine + 1 : undefined
-        slideshowVisible.value = true
-      },
-      onStop: () => {
-        closeSlideshow()
-      },
-      subscribe: (api) => {
-        const handleStart = (payload?: { fromCursor?: boolean }) => {
-          if (payload?.fromCursor) api.startFromCursor()
-          else api.startFromBeginning()
+  unregisterSlideshowPlugin = pluginHost.register({
+    id: 'builtin.slideshow',
+    activationEvents: ['onCommand:slideshow.start', 'onCommand:slideshow.start-from-cursor'],
+    idleDisposeMs: 120_000,
+    isBusy: () => slideshowVisible.value,
+    load: async () => {
+      const mod = await import('@/services/slideshow/slideshowPlugin')
+      return mod.createSlideshowPlugin({
+        onStart: ({ fromCursor }) => {
+          const file = editorStore.currentFile
+          if (!file) return
+          const anchorLine = (
+            file.muyaIndexCursor as { anchor?: { line?: number } } | undefined
+          )?.anchor?.line
+          slideshowCursorLine.value =
+            fromCursor && typeof anchorLine === 'number' ? anchorLine + 1 : undefined
+          slideshowVisible.value = true
+        },
+        onStop: () => {
+          closeSlideshow()
         }
-        const handleStop = () => api.stop()
-        bus.on('view:slideshow-start', handleStart)
-        bus.on('view:slideshow-stop', handleStop)
-        return () => {
-          bus.off('view:slideshow-start', handleStart)
-          bus.off('view:slideshow-stop', handleStop)
-        }
-      }
-    })
-  )
+      })
+    }
+  })
+  handleSlideshowStartBus = (payload?: { fromCursor?: boolean }) => {
+    const commandId = payload?.fromCursor ? 'slideshow.start-from-cursor' : 'slideshow.start'
+    pluginHost.activateByCommand(commandId).then(() => {
+      const api = pluginHost.ctx.get<SlideshowServiceApi>('slideshow')
+      if (payload?.fromCursor) api?.startFromCursor()
+      else api?.startFromBeginning()
+    }).catch(() => {})
+  }
+  handleSlideshowStopBus = () => {
+    pluginHost.ctx.get<SlideshowServiceApi>('slideshow')?.stop()
+  }
+  bus.on('view:slideshow-start', handleSlideshowStartBus)
+  bus.on('view:slideshow-stop', handleSlideshowStopBus)
   commandCenterStore.REGISTER_COMMAND({
     id: 'agents-lint.toggle',
     description: t('agentsLint.commandTitle'),
@@ -1143,40 +1153,52 @@ onMounted(async () => {
       }
     })
   }
-  frontmatterKernelCtx = new Context()
-  frontmatterKernelCtx.plugin(
-    createFrontmatterTemplatesPlugin({
-      onOpenTemplates: () => {
-        templateModalVisible.value = true
-      },
-      onAddFrontmatter: async () => {
-        const file = editorStore.currentFile
-        if (!file || file.isReadOnly) return
-        const { addFrontmatterHeader } = await import('@shared/markdown/frontmatterProperties')
-        const result = addFrontmatterHeader(file.markdown, undefined, {
-          readOnly: Boolean(file.isReadOnly)
-        })
-        if (result.changed) {
-          editorStore.LISTEN_FOR_CONTENT_CHANGE({
-            id: file.id,
-            markdown: result.markdown,
-            preserveTrailingNewlines: true
+  unregisterFrontmatterPlugin = pluginHost.register({
+    id: 'builtin.frontmatter-templates',
+    activationEvents: [
+      'onCommand:templates.open',
+      'onCommand:frontmatter.add',
+      'onDocumentSyntax:frontmatter'
+    ],
+    idleDisposeMs: 120_000,
+    isBusy: () => templateModalVisible.value,
+    load: async () => {
+      const mod = await import('@/services/frontmatterTemplates/frontmatterTemplatesPlugin')
+      return mod.createFrontmatterTemplatesPlugin({
+        onOpenTemplates: () => {
+          templateModalVisible.value = true
+        },
+        onAddFrontmatter: async () => {
+          const file = editorStore.currentFile
+          if (!file || file.isReadOnly) return
+          const { addFrontmatterHeader } = await import('@shared/markdown/frontmatterProperties')
+          const result = addFrontmatterHeader(file.markdown, undefined, {
+            readOnly: Boolean(file.isReadOnly)
           })
-          bus.emit('file-loaded', { id: file.id, markdown: result.markdown })
+          if (result.changed) {
+            editorStore.LISTEN_FOR_CONTENT_CHANGE({
+              id: file.id,
+              markdown: result.markdown,
+              preserveTrailingNewlines: true
+            })
+            bus.emit('file-loaded', { id: file.id, markdown: result.markdown })
+          }
         }
-      },
-      subscribe: (api) => {
-        const handleOpenTemplates = () => api.openTemplatePicker()
-        const handleAddFrontmatter = () => api.addFrontmatter()
-        bus.on('file:new-from-template', handleOpenTemplates)
-        bus.on('edit:add-frontmatter', handleAddFrontmatter)
-        return () => {
-          bus.off('file:new-from-template', handleOpenTemplates)
-          bus.off('edit:add-frontmatter', handleAddFrontmatter)
-        }
-      }
-    })
-  )
+      })
+    }
+  })
+  handleOpenTemplatesBus = () => {
+    pluginHost.activateByCommand('templates.open').then(() => {
+      pluginHost.ctx.get<FrontmatterTemplatesServiceApi>('frontmatter-templates')?.openTemplatePicker()
+    }).catch(() => {})
+  }
+  handleAddFrontmatterBus = () => {
+    pluginHost.activateByCommand('frontmatter.add').then(() => {
+      pluginHost.ctx.get<FrontmatterTemplatesServiceApi>('frontmatter-templates')?.addFrontmatter()
+    }).catch(() => {})
+  }
+  bus.on('file:new-from-template', handleOpenTemplatesBus)
+  bus.on('edit:add-frontmatter', handleAddFrontmatterBus)
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   window.addEventListener('keydown', handleOnboardingKeydown, false)
@@ -1205,10 +1227,18 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  slideshowKernelCtx?.dispose()
-  slideshowKernelCtx = null
-  frontmatterKernelCtx?.dispose()
-  frontmatterKernelCtx = null
+  if (handleSlideshowStartBus) bus.off('view:slideshow-start', handleSlideshowStartBus)
+  if (handleSlideshowStopBus) bus.off('view:slideshow-stop', handleSlideshowStopBus)
+  handleSlideshowStartBus = null
+  handleSlideshowStopBus = null
+  unregisterSlideshowPlugin?.()
+  unregisterSlideshowPlugin = null
+  if (handleOpenTemplatesBus) bus.off('file:new-from-template', handleOpenTemplatesBus)
+  if (handleAddFrontmatterBus) bus.off('edit:add-frontmatter', handleAddFrontmatterBus)
+  handleOpenTemplatesBus = null
+  handleAddFrontmatterBus = null
+  unregisterFrontmatterPlugin?.()
+  unregisterFrontmatterPlugin = null
   updaterStore.dispose()
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()

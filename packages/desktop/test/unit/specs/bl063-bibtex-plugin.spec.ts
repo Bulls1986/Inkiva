@@ -323,16 +323,101 @@ describe('BL-063: BibTeX & CSL-JSON pure-text parser + citation plugin', () => {
     expect(loadLibraryFn).not.toHaveBeenCalled()
 
     prefs.SET_USER_PREFERENCE({ bibtexPluginEnabled: true, bibtexLibraryPath: '/tmp/refs.bib' })
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(loadLibraryFn).toHaveBeenCalled()
+    await vi.waitFor(() => {
+      expect(loadLibraryFn).toHaveBeenCalled()
+    })
     expect(citation.search('smith')).toHaveLength(1)
     expect(typeof updateCallback).toBe('function')
 
     citation.disposePlugin()
     expect(unwatchFn).toHaveBeenCalled()
     expect(citation.entries).toEqual([])
+  })
+
+  it('protects active citation library from idle disposal, touches on sync queries, and allows disposal once empty or disabled', async() => {
+    setActivePinia(createPinia())
+    const sampleSnapshot = {
+      sourcePath: '/tmp/refs.bib',
+      cslPath: null,
+      sourceOrigin: 'global' as const,
+      entries: [
+        {
+          key: 'vaswani2017',
+          type: 'inproceedings',
+          title: 'Attention Is All You Need',
+          authors: ['Ashish Vaswani'],
+          authorSummary: 'Ashish Vaswani',
+          year: '2017',
+          venue: 'NeurIPS',
+          formattedCitation: 'Ashish Vaswani (2017) Attention Is All You Need.'
+        }
+      ]
+    }
+    const loadLibraryFn = vi.fn(async() => sampleSnapshot)
+    const unwatchFn = vi.fn(async() => undefined)
+    const listenerBox: { cb: ((snap: unknown) => void) | null } = { cb: null }
+    const win = window as unknown as {
+      citation?: {
+        loadLibrary: typeof loadLibraryFn
+        unwatch: typeof unwatchFn
+        onLibraryUpdated: (cb: (snap: unknown) => void) => () => void
+      }
+    }
+    win.citation = {
+      loadLibrary: loadLibraryFn,
+      unwatch: unwatchFn,
+      onLibraryUpdated: (cb) => {
+        listenerBox.cb = cb
+        return () => {
+          listenerBox.cb = null
+        }
+      }
+    }
+
+    const { pluginHost } = await import('@/services/pluginHost/pluginHost')
+    const { usePreferencesStore } = await import('@/store/preferences')
+    const { useCitationStore } = await import('@/store/citation')
+    const prefs = usePreferencesStore()
+    const citation = useCitationStore()
+    const touchSpy = vi.spyOn(pluginHost, 'touch')
+
+    try {
+      prefs.SET_USER_PREFERENCE({ bibtexPluginEnabled: true, bibtexLibraryPath: '/tmp/refs.bib' })
+      await vi.waitFor(() => {
+        expect(citation.entries).toHaveLength(1)
+        expect(pluginHost.getState('builtin.bibtex-citation')).toBe('active')
+      })
+
+      // Advancing past idleDisposeMs (300_000ms) must NOT dispose while enabled with active entries
+      const disposedWhileActive = pluginHost.sweepIdle(Date.now() + 600_000)
+      expect(disposedWhileActive).not.toContain('builtin.bibtex-citation')
+      expect(pluginHost.getState('builtin.bibtex-citation')).toBe('active')
+
+      // Sync queries must keep working and renew idle timer via touch()
+      touchSpy.mockClear()
+      expect(citation.search('attention')).toHaveLength(1)
+      expect(touchSpy).toHaveBeenCalledWith('builtin.bibtex-citation')
+
+      touchSpy.mockClear()
+      expect(citation.getByKey('vaswani2017')?.key).toBe('vaswani2017')
+      expect(touchSpy).toHaveBeenCalledWith('builtin.bibtex-citation')
+
+      // Once library becomes empty, idle disposal is allowed
+      listenerBox.cb?.({
+        sourcePath: null,
+        cslPath: null,
+        sourceOrigin: 'none',
+        entries: []
+      })
+      expect(citation.entries).toHaveLength(0)
+      const disposedWhenEmpty = pluginHost.sweepIdle(Date.now() + 600_000)
+      expect(disposedWhenEmpty).toContain('builtin.bibtex-citation')
+      expect(pluginHost.getState('builtin.bibtex-citation')).toBe('idle')
+    } finally {
+      touchSpy.mockRestore()
+      citation.disposePlugin()
+      prefs.SET_USER_PREFERENCE({ bibtexPluginEnabled: false })
+    }
   })
 
   it('ships Light/Dark/Paper citation tokens, default-off schema, Plugins settings, and 10 locales', () => {

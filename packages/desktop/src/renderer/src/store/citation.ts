@@ -1,14 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { Context, type ForkHandle } from '@inkiva/kernel'
 import type { CitationEntry, CitationLibrarySnapshot } from '@shared/citation/types'
-import {
-  BIBTEX_CITATION_SERVICE_NAME,
-  createBibtexCitationPlugin,
-  type BibtexCitationServiceApi
-} from '@shared/plugins/bibtex/citationPlugin'
+import type { BibtexCitationServiceApi } from '@shared/plugins/bibtex/citationPlugin'
+import { pluginHost } from '@/services/pluginHost/pluginHost'
 import { useEditorStore } from './editor'
 import { usePreferencesStore } from './preferences'
+
+const BIBTEX_PLUGIN_ID = 'builtin.bibtex-citation'
+const BIBTEX_CITATION_SERVICE_NAME = 'bibtex-citation'
 
 const EMPTY_SNAPSHOT: CitationLibrarySnapshot = {
   sourcePath: null,
@@ -24,8 +23,7 @@ export const useCitationStore = defineStore('citation', () => {
   const snapshot = ref<CitationLibrarySnapshot>({ ...EMPTY_SNAPSHOT })
   const loading = ref(false)
 
-  let kernelCtx: Context | null = null
-  let kernelHandle: ForkHandle | null = null
+  let unregisterPlugin: (() => void) | null = null
   let unbindUpdateListener: (() => void) | null = null
   let loadSeq = 0
 
@@ -35,8 +33,31 @@ export const useCitationStore = defineStore('citation', () => {
   const entries = computed<CitationEntry[]>(() => snapshot.value.entries)
 
   const getService = (): BibtexCitationServiceApi | null => {
-    if (!kernelCtx) return null
-    return kernelCtx.get<BibtexCitationServiceApi>(BIBTEX_CITATION_SERVICE_NAME) ?? null
+    return pluginHost.ctx.get<BibtexCitationServiceApi>(BIBTEX_CITATION_SERVICE_NAME) ?? null
+  }
+
+  const ensureRegistered = (): void => {
+    if (unregisterPlugin) return
+    unregisterPlugin = pluginHost.register({
+      id: BIBTEX_PLUGIN_ID,
+      activationEvents: [
+        'onDocumentSyntax:citation',
+        'onFileExtension:.bib',
+        'onFileExtension:.csl',
+        'onCommand:citation.*'
+      ],
+      idleDisposeMs: 300_000,
+      isBusy: () => loading.value || (enabled.value && snapshot.value.entries.length > 0),
+      load: async() => {
+        const mod = await import('@shared/plugins/bibtex/citationPlugin')
+        return mod.createBibtexCitationPlugin({
+          initialConfig: {
+            globalBibPath: globalBibPath.value,
+            globalCslPath: globalCslPath.value
+          }
+        })
+      }
+    })
   }
 
   const disposePlugin = (): void => {
@@ -46,13 +67,9 @@ export const useCitationStore = defineStore('citation', () => {
       unbindUpdateListener()
       unbindUpdateListener = null
     }
-    if (kernelHandle) {
-      kernelHandle.dispose()
-      kernelHandle = null
-    }
-    if (kernelCtx) {
-      kernelCtx.scope.dispose()
-      kernelCtx = null
+    if (unregisterPlugin) {
+      unregisterPlugin()
+      unregisterPlugin = null
     }
     snapshot.value = { ...EMPTY_SNAPSHOT }
     if (typeof window !== 'undefined') {
@@ -60,22 +77,10 @@ export const useCitationStore = defineStore('citation', () => {
     }
   }
 
-  const mountPlugin = (): BibtexCitationServiceApi => {
-    if (kernelHandle) {
-      kernelHandle.dispose()
-      kernelHandle = null
-    }
-    if (!kernelCtx) {
-      kernelCtx = new Context()
-    }
-    kernelHandle = kernelCtx.plugin(
-      createBibtexCitationPlugin({
-        initialConfig: {
-          globalBibPath: globalBibPath.value,
-          globalCslPath: globalCslPath.value
-        }
-      })
-    )
+  const ensureActivated = async(): Promise<BibtexCitationServiceApi | null> => {
+    ensureRegistered()
+    await pluginHost.activate(BIBTEX_PLUGIN_ID)
+    pluginHost.touch(BIBTEX_PLUGIN_ID)
     if (!unbindUpdateListener && typeof window !== 'undefined' && window.citation?.onLibraryUpdated) {
       unbindUpdateListener = window.citation.onLibraryUpdated((nextSnapshot) => {
         if (!enabled.value) return
@@ -83,7 +88,7 @@ export const useCitationStore = defineStore('citation', () => {
         getService()?.setSnapshot(nextSnapshot)
       })
     }
-    return getService() as BibtexCitationServiceApi
+    return getService()
   }
 
   const refreshLibrary = async(): Promise<void> => {
@@ -91,9 +96,12 @@ export const useCitationStore = defineStore('citation', () => {
       disposePlugin()
       return
     }
-    const service = mountPlugin()
     const file = editorStore.currentFile
     const seq = ++loadSeq
+    const service = await ensureActivated()
+    if (seq !== loadSeq || !enabled.value || !service) {
+      return
+    }
 
     if (typeof window === 'undefined' || !window.citation?.loadLibrary) {
       return
@@ -127,14 +135,21 @@ export const useCitationStore = defineStore('citation', () => {
   const search = (query: string, limit = 20): CitationEntry[] => {
     if (!enabled.value) return []
     const service = getService()
-    return service ? service.search(query, limit) : []
+    if (!service) return []
+    pluginHost.touch(BIBTEX_PLUGIN_ID)
+    return service.search(query, limit)
   }
 
   const getByKey = (key: string): CitationEntry | null => {
     if (!enabled.value) return null
     const service = getService()
-    return service ? service.getEntryByKey(key) : null
+    if (!service) return null
+    pluginHost.touch(BIBTEX_PLUGIN_ID)
+    return service.getEntryByKey(key)
   }
+
+  // Register lazily so startup keeps active === 0 and load() === 0
+  ensureRegistered()
 
   watch(
     [
