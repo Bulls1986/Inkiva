@@ -23,7 +23,7 @@ const SECTION_COPY = {
     kicker: 'INKIVAYA ENGINE · MEASURED BENCHMARKS',
     title: 'Built in-house. Proven on real workloads.',
     subtitle:
-      'Directly addresses the three classic WYSIWYG Markdown bottlenecks: large-document lag, multi-tab memory bloat, and noisy diffs on untouched paragraphs.',
+      'v0.16.1 performance upgrades: faster cold start, smoother million-character editing, zero-jank media scrolling, and zero-load plugins—guarded by L0/L1/L2 performance gates. Bars below compare Inkivaya vs. legacy Muya on System A.',
     legacyLabel: 'Legacy Muya',
     chartTitle: 'Inkivaya vs. Legacy Engine (Muya) Core Benchmarks',
     chartSub:
@@ -52,37 +52,37 @@ const SECTION_COPY = {
       { label: 'CommonMark 0.31.2 / GFM 0.29 (M4 prior)', inkivaya: '99.23% / 96.43%', legacy: '—', gain: 'Spec-aligned' },
       { label: 'macOS Delta Updates (schema v2)', inkivaya: '~9–10 MB (~92% smaller)', legacy: 'Full package', gain: '-92%' }
     ],
-    c1Kicker: 'GIT-SAFE SERIALIZATION',
+    c1Kicker: 'KERNEL SPEED & GIT-SAFE SAVING',
     c1Title: 'Edit one line. Diff one line.',
     c1Desc:
-      'Inkivaya avoids reformatting untouched paragraphs on save, with 0.1 ms main-thread handoff (15× faster than legacy Muya). Diagram below is illustrative.',
+      'v0.16.1 hot-path reductions (146×–283× microbench) and B-Tree block/outline indexing (62×–109×) keep 0 untouched-paragraph byte drift on save (0.1 ms, 15× faster than Muya). Diagram is illustrative.',
     c1Zero: '0 drift',
     c1Unit: 'count',
     c1SampleNote: 'Illustrative diff example',
-    c2Kicker: 'LARGE DOCUMENTS & STABILITY',
-    c2Title: '5.24 MB docs stay effortless.',
+    c2Kicker: 'LIGHTER START & ZERO-JANK SCROLL',
+    c2Title: 'Slim start. Steady long docs.',
     c2Desc:
-      'Virtualized segments and incremental layout keep technical manuals and book drafts responsive without hitching.',
-    c2m1: 'Rich CJK typing (Run 1)',
-    c2m1Val: 'p95 0.2 ms / p99 0.9 ms',
-    c2m2: '5.24 MB mega-doc (M4 prior)',
-    c2m2Val: '1.72× faster',
-    c2m3: '30-min soak test (M4 prior)',
-    c2m3Val: '0 crashes',
-    c3Kicker: 'STANDARDS & UPDATES',
-    c3Title: 'Spec-faithful & lightweight.',
+      'First-screen CSS cut by -61.2% with deferred IPC proxies, 1M-char cold tab at 1.0886 MB, and zero-jank image/diagram placeholders with 120ms scroll-idle stabilization.',
+    c2m1: 'First-screen CSS (raw / gzip)',
+    c2m1Val: '-61.2% / -55.8%',
+    c2m2: '1M cold tab / 5.24 MB (M4)',
+    c2m2Val: '1.0886 MB / 1.72×',
+    c2m3: 'Rich CJK typing (Run 1)',
+    c2m3Val: 'p95 0.2 ms / p99 0.9 ms',
+    c3Kicker: 'ZERO-LOAD PLUGINS & GATES',
+    c3Title: 'On-demand & three-tier gated.',
     c3Desc:
-      'Aligned with CommonMark 0.31.2 and GFM 0.29 test suites (no proprietary dialect), plus compact macOS delta v2 updates starting from v0.16.0.',
-    c3m3: 'macOS delta savings',
+      'All plugins start at 0 load—auto-waking on use and releasing when idle—backed by L0 kernel (13/13), L1 PR (27/27), and L2 release gates plus CommonMark/GFM compliance.',
+    c3m3: 'Plugins / macOS delta',
     methodNote:
-      'Methodology: All comparisons pit Inkiva’s self-built Inkivaya engine against Inkiva’s legacy Muya engine on identical fixtures. No unmeasured third-party editor scores are shown.',
-    methodLink: 'See full 21/21 & 24/24 benchmarks →'
+      'Methodology: System A bars compare Inkivaya vs. legacy Muya on identical fixtures (no unmeasured third-party scores); v0.16.1 microbench, build, and L0/L1 scopes are isolated on /benchmarks.',
+    methodLink: 'See full 21/21, 27/27 & L0 13/13 benchmarks →'
   },
   'zh-CN': {
     kicker: 'INKIVAYA 自研内核 · 实测基准',
     title: '自研引擎，实测见真章。',
     subtitle:
-      '直击长文编辑器三大顽疾：大文档切换卡顿、多标签内存暴涨与保存污染未编辑段落。以下均为 Inkivaya 与旧核（Muya）同口径实测。',
+      'v0.16.1 性能实测升级：冷启动首屏、百万字编辑、图文滚读与插件按需加载全面提速，由 L0/L1/L2 三层性能门禁持续守护。以下柱状图保持体系 A（Inkivaya vs 旧核 Muya）同口径实测。',
     legacyLabel: '旧核 Muya',
     chartTitle: 'Inkivaya vs 旧核（Muya）核心指标实测对比',
     chartSub: '所有条形图均从 0 起步（越短越快 / 越省），可切换至数据表核对 Run 1 / Run 2 原始值。',
@@ -110,30 +110,30 @@ const SECTION_COPY = {
       { label: 'CommonMark 0.31.2 / GFM 0.29（M4）', inkivaya: '99.23% / 96.43%', legacy: '—', gain: '高保真合规' },
       { label: 'macOS 增量更新（schema v2）', inkivaya: '~9–10 MB（省 ~92%）', legacy: '全量安装包', gain: '-92%' }
     ],
-    c1Kicker: 'GIT 友好序列化',
+    c1Kicker: '极速内核与零漂移',
     c1Title: '未编辑段落，0 处字节漂移。',
     c1Desc:
-      '告别保存时重排整篇文档污染审阅的痛点；主线程保存耗时仅 0.1 ms（较旧核提速 15×）。下方代码片段为视觉示意。',
+      'v0.16.1 热点算法降阶（微基准提速 146×–283×）与 B-Tree 块索引/大纲局部更新（62×–109×）；保存主线程仅 0.1 ms（15×）且保持 0 处字节漂移。下方为视觉示意。',
     c1Zero: '0 处漂移',
     c1Unit: '处',
     c1SampleNote: '示意对比窗口',
-    c2Kicker: '超大文档与稳定性',
-    c2Title: '5.24 MB 长文依然跟手。',
-    c2Desc: '虚拟化分段挂载与增量排版引擎，让长篇技术文档与书稿持续保持丝滑输入。',
-    c2m1: '富中文打字延迟（Run 1）',
-    c2m1Val: 'p95 0.2 ms / p99 0.9 ms',
-    c2m2: '5.24 MB 超大文档（M4 记录）',
-    c2m2Val: '提速 1.72×',
-    c2m3: '30 分钟长稳压测（M4 记录）',
-    c2m3Val: '0 崩溃',
-    c3Kicker: '标准合规与轻量更新',
-    c3Title: '严谨合规，轻量进化。',
+    c2Kicker: '轻装启动与顺滑长文',
+    c2Title: '轻装启程，长文不跳行。',
+    c2Desc: '首屏 CSS 瘦身 -61.2% 并延迟加载非关键 IPC；1M 字符冷 Tab 驻留低至 1.0886 MB；本地/网络图与图表零跳动占位 + 120ms 滚停防抖。',
+    c2m1: '首屏 CSS（raw / gzip）',
+    c2m1Val: '-61.2% / -55.8%',
+    c2m2: '1M 冷 Tab / 5.24 MB（M4）',
+    c2m2Val: '1.0886 MB / 1.72×',
+    c2m3: '富中文打字延迟（Run 1）',
+    c2m3Val: 'p95 0.2 ms / p99 0.9 ms',
+    c3Kicker: '按需插件与三层门禁',
+    c3Title: '零加载进化，门禁守护。',
     c3Desc:
-      '严格对齐 CommonMark 0.31.2 与 GFM 0.29 标准测试集；自 v0.16.0 起 macOS 同底座后续更新稳定走增量补丁。',
-    c3m3: 'macOS 增量更新省流',
+      '全品类插件默认 0 加载、用时自动唤醒、闲置自动释放；配合 L0（13/13）、L1（27/27）、L2 三层硬门禁及 CommonMark/GFM 标准合规。',
+    c3m3: '插件冷启 / 增量省流',
     methodNote:
-      '数据口径：全部倍率均为自研 Inkivaya 内核相对 Inkiva 旧核（Muya）同机夹具实测值，不包含未同机实测的外部竞品跑分。',
-    methodLink: '查看完整 21/21 与 24/24 基准明细 →'
+      '数据口径：柱状图保持体系 A（Inkivaya vs 旧核 Muya）同机实测；v0.16.1 微基准、构建产物与 L0/L1 数据已在基准页分口径独立展示，不混入竞品跑分。',
+    methodLink: '查看完整 21/21、27/27 与 L0 13/13 基准 →'
   }
 } as const
 
@@ -422,7 +422,9 @@ export default function PerformanceSection({
               </div>
               <div className="perf-mini-stat">
                 <span>{copy.c3m3}</span>
-                <strong className="is-ok">{M4_SUPPLEMENTARY_RECORD.macDeltaSavings}</strong>
+                <strong className="is-ok">
+                  0 load · {M4_SUPPLEMENTARY_RECORD.macDeltaSavings}
+                </strong>
               </div>
             </div>
           </article>
