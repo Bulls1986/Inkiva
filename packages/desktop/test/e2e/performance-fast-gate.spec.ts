@@ -1258,7 +1258,8 @@ const collectMemorySamples = async(
       firstPath: fixtures.memoryFirst,
       cyclePath: fixtures.memoryCycle,
       cycleCount: FAST_MEMORY_CYCLE_COUNT,
-      warmupCycleCount: FAST_MEMORY_WINDOW_SIZE,
+      warmupCycleCount: FAST_MEMORY_WINDOW_SIZE + 10,
+      recordHeapSamples: true,
       waitForDetachedDisposal: true,
       evaluationOptions: {
         shortWindowSize: FAST_MEMORY_WINDOW_SIZE,

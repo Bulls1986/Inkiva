@@ -43,6 +43,17 @@ const waitForPaint = async(page: Page): Promise<void> => {
   )
 }
 
+const waitForGcSettle = async(page: Page): Promise<void> => {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          requestAnimationFrame(() => resolve())
+        }, 0)
+      })
+  )
+}
+
 const waitForActiveTab = async(page: Page, pathname: string): Promise<void> => {
   await page.waitForFunction(
     (expectedPath) =>
@@ -101,6 +112,8 @@ export const createRendererHeapSampler = async(page: Page): Promise<RendererHeap
   return {
     sample: async() => {
       if (disposed) throw new Error('renderer heap sampler is already disposed')
+      await collectGarbage(client)
+      await waitForGcSettle(page)
       await collectGarbage(client)
       return await readUsedHeapSize(client)
     },
@@ -211,6 +224,10 @@ export const collectMemoryLeakCycleSamples = async(
         index,
         options.waitForDetachedDisposal
       )
+    }
+    if (cyclePlan.warmupCycleCount > 0) {
+      // Compact residual warmup allocations before the measured heap window starts.
+      await sampler.sample()
     }
     for (let index = 0; index < cyclePlan.measuredCycleCount; index += 1) {
       await openEditSwitchClose(
