@@ -29,10 +29,15 @@ import {
   type EditorMilestoneDurations,
   type EditorMilestoneTimestamps
 } from '../../../../perf/gate/editorMilestones'
+import { countUnchangedByteDrift } from '../../../../perf/soak/fast-byte-drift'
 import { mergePerformanceTraceReports } from '../../../../perf/gate/trace-input'
 import { evaluateFastOffscreenImage, selectFastOffscreenImage } from '../../../../perf/soak/fast-media'
 import { collectMemoryLeakCycleSamples, createRendererHeapSampler } from './performanceMemory'
-import { calculateHeapDelta, MEMORY_FOOTPRINT_SAMPLE_COUNT } from '../../../../perf/gate/memory'
+import {
+  calculateHeapDelta,
+  MEMORY_FOOTPRINT_SAMPLE_COUNT,
+  parseColdTabBytesPerTab
+} from '../../../../perf/gate/memory'
 import {
   closeElectron,
   expectNoRendererErrors,
@@ -837,10 +842,39 @@ const collectDocumentTier = async(
         }
       }
 
+      let markdownBeforeEdit: Buffer | null = null
       if (tier === '50k' || tier === '100k' || tier === '500k' || tier === '1m') {
+        if (tier === '50k' || tier === '500k' || tier === '1m') {
+          markdownBeforeEdit = fs.readFileSync(filePath)
+          const hasTypingRoot = await page.evaluate(() => {
+            const root = document.querySelector('.editor-component')?.firstElementChild
+            ;(
+              globalThis as typeof globalThis & { __inkiva_edit_root__?: Element }
+            ).__inkiva_edit_root__ = root ?? undefined
+            return !!root
+          })
+          if (!hasTypingRoot) {
+            throw new Error('editor root was unavailable for incremental edit identity gate')
+          }
+        }
         const inputDuration = await measureInput(page, 'document.' + tier + '.input', index)
         if (tier === '50k') {
           await recordSample(page, 'core.input.latency', 'ms', inputDuration)
+        }
+        if (tier === '50k' || tier === '500k' || tier === '1m') {
+          const editRootWasReused = await page.evaluate(() => {
+            const state = globalThis as typeof globalThis & { __inkiva_edit_root__?: Element }
+            return (
+              state.__inkiva_edit_root__ ===
+              document.querySelector('.editor-component')?.firstElementChild
+            )
+          })
+          await recordSample(
+            page,
+            'edit.incremental.fullDomRebuild',
+            'count',
+            editRootWasReused ? 0 : 1
+          )
         }
       }
 
@@ -867,18 +901,37 @@ const collectDocumentTier = async(
 
         const saveToken = 'large-gate-input-' + String(index)
         await expect.poll(() => readCurrentMarkdown(page), { timeout: 180000 }).toContain(saveToken)
+        let savedDocumentBuffer: Buffer = Buffer.alloc(0)
         const saveDuration = await measurePageAction(page, async() => {
           await sendIpcToRenderer(app!, 'mt::editor-ask-file-save')
           await expect
-            .poll(() => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''), {
-              timeout: 180000
-            })
+            .poll(
+              () => {
+                savedDocumentBuffer = fs.existsSync(filePath)
+                  ? fs.readFileSync(filePath)
+                  : Buffer.alloc(0)
+                return savedDocumentBuffer.toString('utf8')
+              },
+              {
+                timeout: 180000
+              }
+            )
             .toContain(saveToken)
         })
         await recordSample(page, 'save.' + tier, 'ms', saveDuration, 'save')
         if (tier === '50k') {
           await recordSample(page, 'document.50k.save', 'ms', saveDuration, 'save')
         }
+
+        if (markdownBeforeEdit === null) {
+          throw new Error('original document bytes were unavailable for save.unchangedByteDrift')
+        }
+        const byteDriftCount = countUnchangedByteDrift(
+          markdownBeforeEdit,
+          savedDocumentBuffer,
+          saveToken
+        )
+        await recordSample(page, 'save.unchangedByteDrift', 'count', byteDriftCount, 'save')
 
         const normalUndoDuration = await measurePageAction(page, async() => {
           await sendIpcToRenderer(app!, 'mt::editor-edit-action', 'undo')
@@ -1302,6 +1355,45 @@ const collectMemoryFootprintSamples = async(
     fs.rmSync(singleRoot, { recursive: true, force: true })
   }
 
+  if (level === 'P2') {
+    const single500kRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-memory-single-500k-'))
+    const single500kFile = path.join(single500kRoot, 'memory-single-500k.md')
+    fs.writeFileSync(single500kFile, createMarkdownFixture('500k').markdown, 'utf8')
+    try {
+      for (let index = 0; index < SAMPLE_COUNT; index += 1) {
+        let app: ElectronApplication | undefined
+        try {
+          const launched = await launchCaptured([single500kRoot], capture, 180000)
+          app = launched.app
+          const { page } = launched
+          await waitForWorkspaceReady(page)
+          const sampler = await createRendererHeapSampler(page)
+          try {
+            const baseline = await sampler.sample()
+            await activateFile(app, page, single500kFile)
+            const loaded = await sampler.sample()
+            await recordSample(
+              page,
+              'memory.single500kDelta',
+              'bytes',
+              calculateHeapDelta(baseline, loaded),
+              'memory'
+            )
+          } finally {
+            await sampler.dispose()
+          }
+        } finally {
+          if (app) {
+            await closeElectron(app, 30_000)
+            appendCapture(capture.directory, level)
+          }
+        }
+      }
+    } finally {
+      fs.rmSync(single500kRoot, { recursive: true, force: true })
+    }
+  }
+
   const tabsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-memory-tabs-'))
   const tabPaths = writeTabSet(tabsRoot, 8, '50k')
   let app: ElectronApplication | undefined
@@ -1327,6 +1419,16 @@ const collectMemoryFootprintSamples = async(
           calculateHeapDelta(baseline, loaded),
           'memory'
         )
+        // With 8 open tabs there is 1 active editor and 7 detached cold tabs;
+        // data-inkiva-cold-tab-bytes stores the sum across all cold tabs.
+        const coldTabTotalRaw = await page.evaluate(
+          () =>
+            document
+              .querySelector('.editor-component')
+              ?.getAttribute('data-inkiva-cold-tab-bytes') ?? null
+        )
+        const coldTabBytes = parseColdTabBytesPerTab(coldTabTotalRaw, tabPaths.length - 1)
+        await recordSample(page, 'memory.coldTabBytes', 'bytes', coldTabBytes, 'memory')
 
         for (let index = 0; index < tabPaths.length; index += 1) {
           await sendIpcToRenderer(app, 'mt::editor-close-tab')
