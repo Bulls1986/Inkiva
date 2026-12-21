@@ -79,6 +79,7 @@ function constantSamples(value: number, count = 20): number[] {
 test('statistics use deterministic interpolated percentiles', () => {
   const statistics = calculateStatistics(series(Array.from({ length: 20 }, (_, index) => index + 1)))
   assert.equal(statistics.min, 1)
+  assert.ok(Math.abs(statistics.p10 - 2.9) < 1e-12)
   assert.equal(statistics.p50, 10.5)
   assert.equal(statistics.p95, 19.05)
   assert.equal(statistics.p99, 19.81)

@@ -24,6 +24,8 @@ import {
 import {
   FAST_GATE_DURATION_MS,
   FAST_GATE_MODE,
+  createDocumentSamplingPlan,
+  runDocumentSampling,
   runTabSwitchSampling
 } from '../../../../perf/soak/fast-policy'
 import {
@@ -185,11 +187,20 @@ const captureEnvironment = (directory: string): Record<string, string> => ({
   INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke'
 })
 
+const COMMON_PERF_SWITCHES = [
+  '--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling',
+  '--disable-backgrounding-occluded-windows',
+  '--disable-dev-shm-usage'
+]
+
 const performanceGraphicsSwitches = (): string[] => {
   const backend = process.env.INKIVA_PERF_GRAPHICS_BACKEND?.trim()
-  if (backend === 'opengl') return ['--use-angle=gl']
-  if (backend === 'swiftshader') return ['--use-gl=angle', '--use-angle=swiftshader']
-  return []
+  if (backend === 'opengl') return ['--use-angle=gl', ...COMMON_PERF_SWITCHES]
+  if (backend === 'swiftshader') {
+    return ['--use-gl=angle', '--use-angle=swiftshader', ...COMMON_PERF_SWITCHES]
+  }
+  return [...COMMON_PERF_SWITCHES]
 }
 
 const launchCaptured = async(
@@ -242,24 +253,6 @@ const waitForPaint = async(page: Page): Promise<void> => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
   )
-}
-
-const measurePageAction = async(
-  page: Page,
-  action: () => Promise<void>,
-  settleAfterAction = true
-): Promise<number> => {
-  const startedAt = await page.evaluate(() => performance.now())
-  await action()
-  // This helper is only for probes without a renderer-owned completion
-  // boundary. Save, folder search, and tab activation use renderer-side
-  // timestamps below so controller polling and IPC scheduling are excluded.
-  // Placeholder timing ends at attachment itself; adding two paint boundaries
-  // there measures the probe instead of placeholder creation and can fail the
-  // <50 ms gate on a nominal 60 Hz frame budget.
-  if (settleAfterAction) await waitForPaint(page)
-  const endedAt = await page.evaluate(() => performance.now())
-  return Math.max(0, endedAt - startedAt)
 }
 
 const clearRendererActionMeasurement = async(page: Page): Promise<void> => {
@@ -920,14 +913,15 @@ const writeFixtures = (): FastFixtures => {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
   fs.writeFileSync(path.join(root, 'fixture-image.png'), Buffer.from(imageData, 'base64'))
 
+  const documentPlan = createDocumentSamplingPlan()
   const documentMarkdown = createMarkdownFixture('50k').markdown
-  const documents = Array.from({ length: SAMPLE_COUNT }, (_, index) => {
+  const documents = Array.from({ length: documentPlan.totalIterations }, (_, index) => {
     const filePath = path.join(root, 'fast-50k-' + String(index).padStart(2, '0') + '.md')
     fs.writeFileSync(filePath, documentMarkdown, 'utf8')
     return filePath
   })
 
-  const searchDocuments = Array.from({ length: SAMPLE_COUNT }, (_, index) => {
+  const searchDocuments = Array.from({ length: documentPlan.totalIterations }, (_, index) => {
     const filePath = path.join(root, 'search-target-' + String(index).padStart(2, '0') + '.md')
     fs.writeFileSync(
       filePath,
@@ -982,7 +976,8 @@ const collectDocumentSamples = async(
   let app: ElectronApplication | undefined
   try {
     const launched = await launchCaptured([fixtures.root, fixtures.documents[0] as string], capture)
-    app = launched.app
+    const runningApp = launched.app
+    app = runningApp
     const { page } = launched
     await installFastGateProbe(page)
     await waitForWorkspaceReady(page)
@@ -990,11 +985,12 @@ const collectDocumentSamples = async(
     await waitForActiveFile(page, fixtures.documents[0] as string)
     await resetFastGateProbe(page)
 
-    for (let index = 0; index < fixtures.documents.length; index += 1) {
+    await runDocumentSampling(async(step) => {
+      const index = step.iteration
       const filePath = fixtures.documents[index] as string
       const milestones = index === 0
         ? await readEditorMilestones(page, 0, await readActiveEditorOperationId(page, filePath))
-        : await activateFile(app, page, filePath)
+        : await activateFile(runningApp, page, filePath)
       if (!milestones.timestamps.operationId) {
         throw new Error('50K sample has no renderer trace operation identity')
       }
@@ -1003,7 +999,7 @@ const collectDocumentSamples = async(
       // measured sample with the exact renderer trace's document milestones.
       const sampleIdentity = {
         operationId: milestones.timestamps.operationId,
-        sampleIndex: index,
+        sampleIndex: step.measuredIndex ?? index,
         openStartAtMs: milestones.timestamps.openStartAt,
         firstScreenAtMs: milestones.timestamps.firstScreenAt,
         editableAtMs: milestones.timestamps.editableAt
@@ -1017,18 +1013,22 @@ const collectDocumentSamples = async(
       if (firstFrameEvidence) {
         console.info('Issue #232 cold first-frame evidence:', JSON.stringify({ ...sampleIdentity, ...firstFrameEvidence }))
       }
-      await recordSample(
-        page,
-        'document.50k.firstScreen',
-        'ms',
-        durations.firstScreenMs,
-        'document-open',
-        { ...sampleIdentity, ...(firstFrameEvidence ?? {}) }
-      )
-      await recordSample(page, 'document.50k.editable', 'ms', durations.editableMs, 'document-open', sampleIdentity)
+      if (step.phase === 'measure') {
+        await recordSample(
+          page,
+          'document.50k.firstScreen',
+          'ms',
+          durations.firstScreenMs,
+          'document-open',
+          { ...sampleIdentity, ...(firstFrameEvidence ?? {}) }
+        )
+        await recordSample(page, 'document.50k.editable', 'ms', durations.editableMs, 'document-open', sampleIdentity)
+      }
 
       const inputDuration = await measureInput(page, index)
-      await recordSample(page, 'core.input.latency', 'ms', inputDuration, 'editor')
+      if (step.phase === 'measure') {
+        await recordSample(page, 'core.input.latency', 'ms', inputDuration, 'editor')
+      }
 
       const saveToken = 'fast-gate-input-' + String(index)
       const saveDuration = await measureManualSave(page)
@@ -1037,21 +1037,28 @@ const collectDocumentSamples = async(
           timeout: 60_000
         })
         .toContain(saveToken)
-      await recordSample(page, 'save.50k', 'ms', saveDuration, 'save')
+      if (step.phase === 'measure') {
+        await recordSample(page, 'save.50k', 'ms', saveDuration, 'save')
+      }
 
-      await showSidebarPanel(app, page, 'search')
+      await showSidebarPanel(runningApp, page, 'search')
       const searchInput = page.locator('.side-bar-search input.search-input')
       const searchPath = fixtures.searchDocuments[index] as string
       const searchToken = 'fast-folder-search-token-' + String(index)
       const searchDuration = await measureFolderSearch(page, searchInput, searchToken, searchPath)
-      await recordSample(page, 'search.folder.firstBatch', 'ms', searchDuration, 'search')
+      if (step.phase === 'measure') {
+        await recordSample(page, 'search.folder.firstBatch', 'ms', searchDuration, 'search')
+      }
       await searchInput.fill('')
+      await waitForPaint(page)
 
       const scrollFps = await measureElementScrollFps(page, '.editor-component')
-      await recordSample(page, 'document.50k.scrollFps', 'count', scrollFps, 'editor')
-      await recordStability(app, page)
+      if (step.phase === 'measure') {
+        await recordSample(page, 'document.50k.scrollFps', 'count', scrollFps, 'editor')
+        await recordStability(runningApp, page)
+      }
       assertWithinBudget(startedAt)
-    }
+    })
 
     await expectNoRendererErrors(app)
   } finally {
@@ -1143,10 +1150,23 @@ const collectDiagramSamples = async(
       await resetFastGateProbe(page)
       const editorMilestones = await readEditorMilestones(page)
 
-      const placeholderDuration = await measurePageAction(page, async() => {
-        await expect(page.locator('.mu-diagram-block').first()).toBeAttached({ timeout: 60_000 })
-        await expect(page.locator('.mu-diagram-preview').first()).toBeAttached({ timeout: 60_000 })
-      }, false)
+      await expect(page.locator('.mu-diagram-block').first()).toBeAttached({ timeout: 60_000 })
+      const preview = page.locator('.mu-diagram-preview').first()
+      await expect(preview).toBeAttached({ timeout: 60_000 })
+      const rawPlaceholderAttachedAt = await preview.getAttribute('data-diagram-placeholder-attached-at')
+      const placeholderAttachedAt = Number(rawPlaceholderAttachedAt)
+      if (
+        rawPlaceholderAttachedAt === null ||
+        rawPlaceholderAttachedAt.trim() === '' ||
+        !Number.isFinite(placeholderAttachedAt) ||
+        placeholderAttachedAt < 0
+      ) {
+        throw new Error('diagram placeholder attached timestamp is missing or invalid')
+      }
+      const placeholderDuration = Math.max(
+        0,
+        placeholderAttachedAt - editorMilestones.timestamps.openStartAt
+      )
       await recordSample(page, 'diagram.placeholder', 'ms', placeholderDuration, 'diagram')
 
       await expect

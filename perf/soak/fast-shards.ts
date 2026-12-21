@@ -1,4 +1,8 @@
 import {
+  type GateDefinition,
+  type PerformanceGateConfig
+} from '../gate/contract.js'
+import {
   mergePerformanceTraceReports,
   type RawPerformanceReport,
   type RawPerformanceShardSource
@@ -8,6 +12,68 @@ export const FAST_GATE_SHARDS = ['document', 'tabs', 'diagram', 'memory'] as con
 export const FAST_GATE_REQUIRED_GRAPHICS_BACKEND = 'swiftshader' as const
 
 export type FastGateShard = (typeof FAST_GATE_SHARDS)[number]
+
+export const FAST_GATE_SHARD_METRICS: Record<FastGateShard, readonly string[]> = {
+  document: [
+    'document.50k.firstScreen',
+    'document.50k.editable',
+    'core.input.latency',
+    'save.50k',
+    'search.folder.firstBatch',
+    'document.50k.scrollFps',
+    'stability.crash',
+    'stability.rendererCrash',
+    'stability.oom',
+    'stability.cpuRunaway',
+    'stability.rendererHang'
+  ],
+  tabs: ['tabs.8.warmSwitch', 'tabs.8.coldSwitch', 'tabs.8.switch', 'tabs.8.freeze'],
+  diagram: [
+    'diagram.placeholder',
+    'diagram.firstScreenSyncRender',
+    'image.offscreenRequest',
+    'image.offscreenDecode'
+  ],
+  memory: [
+    'memory.heapGrowth50',
+    'memory.heapLinearGrowth',
+    'stability.crash',
+    'stability.rendererCrash',
+    'stability.oom',
+    'stability.cpuRunaway',
+    'stability.rendererHang'
+  ]
+}
+
+/**
+ * Only continuous latency and FPS threshold gates are eligible for a single
+ * confirmation retry within the same shard. Zero-count, memory, stability, and
+ * structural failures never retry.
+ */
+export const isRetryableContinuousGate = (gate: GateDefinition): boolean => {
+  if (gate.operator === 'eq') return false
+  if (gate.metric.startsWith('stability.') || gate.metric.startsWith('memory.')) return false
+  return gate.unit === 'ms' || gate.metric === 'document.50k.scrollFps'
+}
+
+export const buildShardGateConfig = (
+  config: PerformanceGateConfig,
+  shard: FastGateShard
+): PerformanceGateConfig => {
+  const shardMetricSet = new Set<string>(FAST_GATE_SHARD_METRICS[shard])
+  const filterGates = (gates: readonly GateDefinition[]): GateDefinition[] =>
+    gates.filter((gate) => shardMetricSet.has(gate.metric))
+  return {
+    schemaVersion: config.schemaVersion,
+    minimumSamples: config.minimumSamples,
+    levels: {
+      P0: { gates: filterGates(config.levels.P0.gates) },
+      P1: { gates: filterGates(config.levels.P1.gates) },
+      P2: { gates: filterGates(config.levels.P2.gates) },
+      P3: { gates: filterGates(config.levels.P3.gates) }
+    }
+  }
+}
 
 const fastGateShardSet = new Set<string>(FAST_GATE_SHARDS)
 

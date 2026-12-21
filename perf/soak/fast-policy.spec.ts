@@ -3,15 +3,20 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import {
+  FAST_DOCUMENT_SAMPLE_COUNT,
+  FAST_DOCUMENT_WARMUP_COUNT,
   FAST_GATE_REQUIRED_METRICS,
   FAST_GATE_MODE,
   FAST_GATE_DURATION_MS,
   FAST_GATE_WORKFLOW_TIMEOUT_MINUTES,
   FAST_TAB_SWITCH_SAMPLE_COUNT,
   FAST_TAB_SWITCH_WARMUP_COUNT,
+  createDocumentSamplingPlan,
   createTabSwitchSamplingPlan,
+  getRequiredFastSampleCount,
   resolveFastGateDurationMs,
   resolveFastGateMode,
+  runDocumentSampling,
   runTabSwitchSampling
 } from './fast-policy'
 
@@ -234,4 +239,84 @@ test('thresholds-fast.json preserves minimumSamples=20 hard gate contract', () =
     readFileSync(new URL('./thresholds-fast.json', import.meta.url), 'utf8')
   ) as { minimumSamples: number }
   assert.equal(thresholds.minimumSamples, 20)
+})
+
+test('document sampling plan enforces 2 warmups and 30 measured samples', async() => {
+  assert.equal(FAST_DOCUMENT_WARMUP_COUNT, 2)
+  assert.equal(FAST_DOCUMENT_SAMPLE_COUNT, 30)
+  for (const metric of [
+    'document.50k.firstScreen',
+    'document.50k.editable',
+    'core.input.latency',
+    'document.50k.scrollFps',
+    'search.folder.firstBatch',
+    'save.50k'
+  ]) {
+    assert.equal(getRequiredFastSampleCount(metric), 30, `${metric} must require 30 samples`)
+  }
+  assert.equal(getRequiredFastSampleCount('diagram.placeholder'), 20)
+
+  const plan = createDocumentSamplingPlan()
+  assert.deepEqual(plan, {
+    warmupCount: 2,
+    sampleCount: 30,
+    totalIterations: 32
+  })
+  assert.throws(() => createDocumentSamplingPlan({ warmupCount: -1 }), /warmup/)
+  assert.throws(() => createDocumentSamplingPlan({ sampleCount: 19 }), /sample/)
+
+  const phases: string[] = []
+  const measuredIndices: number[] = []
+  await runDocumentSampling(async(step) => {
+    phases.push(step.phase)
+    if (step.phase === 'measure') {
+      measuredIndices.push(step.measuredIndex as number)
+    } else {
+      assert.equal(step.measuredIndex, undefined)
+    }
+  })
+  assert.deepEqual(phases, [
+    'warmup',
+    'warmup',
+    ...Array.from({ length: 30 }, () => 'measure')
+  ])
+  assert.deepEqual(
+    measuredIndices,
+    Array.from({ length: 30 }, (_, index) => index)
+  )
+})
+
+test('workflow locks Xvfb screen geometry, uses deterministic switches, and performs bounded single-shard retry', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/performance-fast-gate.yml', import.meta.url),
+    'utf8'
+  )
+  assert.match(
+    workflow,
+    /xvfb-run --auto-servernum -s "-screen 0 1280x720x24 -nolisten tcp"/
+  )
+  assert.match(workflow, /--shard\s+["']?\$\{\{\s*matrix\.shard\s*\}\}["']?/)
+  assert.match(workflow, /fast\.attempt-1\.raw\.json/)
+  assert.match(workflow, /--attempt\s+2/)
+  assert.match(workflow, /--first-attempt-evaluation/)
+  assert.match(workflow, /retryEligible/)
+  assert.match(workflow, /name:\s*Desktop PR fast hard gate/)
+  assert.doesNotMatch(workflow, /::warning::/)
+
+  const spec = readFileSync(
+    new URL('../../packages/desktop/test/e2e/performance-fast-gate.spec.ts', import.meta.url),
+    'utf8'
+  )
+  assert.match(spec, /data-diagram-placeholder-attached-at/)
+  assert.match(spec, /placeholderAttachedAt\s*-\s*editorMilestones\.timestamps\.openStartAt/)
+  assert.match(spec, /runDocumentSampling/)
+  assert.match(spec, /searchInput\.fill\(''\)\s*\n\s*await waitForPaint\(page\)\s*\n\s*const scrollFps = await measureElementScrollFps/)
+  for (const flag of [
+    '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-dev-shm-usage'
+  ]) {
+    assert.ok(spec.includes(flag), `performanceGraphicsSwitches must include ${flag}`)
+  }
 })

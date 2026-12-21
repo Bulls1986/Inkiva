@@ -6,6 +6,7 @@ import os from 'node:os'
 import { evaluatePerformanceGateInput } from '../gate/evaluate.js'
 import {
   parsePerformanceGateConfig,
+  type GateFailure,
   type PerformanceGateEvaluation,
   type MetricUnit,
   type PerformanceGateReport
@@ -25,7 +26,14 @@ import {
   resolveFastGateMode,
   type FastGateEnvironment
 } from './fast-policy.js'
-import { validateFastGateShardSources } from './fast-shards.js'
+import {
+  FAST_GATE_REQUIRED_GRAPHICS_BACKEND,
+  buildShardGateConfig,
+  isRetryableContinuousGate,
+  parseFastGateShard,
+  validateFastGateShardSources,
+  type FastGateShard
+} from './fast-shards.js'
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url))
 const thresholdsPath = resolve(currentDirectory, 'thresholds-fast.json')
@@ -101,8 +109,58 @@ export const createFastPerformanceGateReport = (
   return createPerformanceGateReport(collector, metadata)
 }
 
+export interface FirstAttemptProvenance {
+  rawArtifact: string
+  observed: Record<string, number>
+  failures: GateFailure[]
+}
+
+export interface ShardGateEvaluation extends PerformanceGateEvaluation {
+  shard: FastGateShard
+  attempt: 1 | 2
+  retried: boolean
+  retryEligible: boolean
+  firstAttempt?: FirstAttemptProvenance
+}
+
 export const evaluateFastPerformanceGate = (report: unknown): PerformanceGateEvaluation =>
   evaluatePerformanceGateInput(report, fastThresholds)
+
+export const evaluateFastShardGate = (
+  report: unknown,
+  shard: FastGateShard,
+  options: { attempt?: 1 | 2; firstAttempt?: FirstAttemptProvenance } = {}
+): ShardGateEvaluation => {
+  const attempt = options.attempt ?? 1
+  if (attempt !== 1 && attempt !== 2) {
+    throw new Error('fast gate shard attempt must be 1 or 2')
+  }
+  const shardConfig = buildShardGateConfig(fastThresholds, shard)
+  const evaluation = evaluatePerformanceGateInput(report, shardConfig)
+  const retryableGateIds = new Set(
+    shardConfig.levels[evaluation.level].gates
+      .filter((gate) => isRetryableContinuousGate(gate))
+      .map((gate) => gate.id)
+  )
+  const retryEligible =
+    attempt === 1 &&
+    !evaluation.passed &&
+    evaluation.failures.length > 0 &&
+    evaluation.failures.every(
+      (failure) =>
+        failure.code === 'threshold-failed' &&
+        failure.gateId !== undefined &&
+        retryableGateIds.has(failure.gateId)
+    )
+  return {
+    ...evaluation,
+    shard,
+    attempt,
+    retried: attempt === 2,
+    retryEligible,
+    ...(options.firstAttempt === undefined ? {} : { firstAttempt: options.firstAttempt })
+  }
+}
 
 const readJson = (filePath: string): unknown => {
   try {
@@ -185,12 +243,23 @@ interface CliOptions {
   outputPath: string
   reportOutputPath: string
   requireShards: boolean
+  shard?: FastGateShard
+  attempt: 1 | 2
+  firstAttemptEvaluationPath?: string
+}
+
+const parseAttempt = (raw: string): 1 | 2 => {
+  if (raw === '1') return 1
+  if (raw === '2') return 2
+  throw new Error('invalid --attempt value: ' + raw + '; expected 1 or 2')
 }
 
 const parseArgs = (args: string[]): CliOptions => {
-  const options: Partial<CliOptions> & { requireShards: boolean } = {
-    requireShards: false
+  const options: Partial<CliOptions> & { requireShards: boolean; attempt: 1 | 2 } = {
+    requireShards: false,
+    attempt: 1
   }
+  let attemptProvided = false
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]
     if (argument === '--require-shards') {
@@ -202,32 +271,115 @@ const parseArgs = (args: string[]): CliOptions => {
     else if (argument === '--thresholds' && value) options.thresholdsPath = value
     else if (argument === '--output' && value) options.outputPath = value
     else if (argument === '--report-output' && value) options.reportOutputPath = value
-    else throw new Error('unknown or incomplete argument: ' + argument)
+    else if (argument === '--shard' && value) {
+      const parsed = parseFastGateShard(value)
+      if (parsed === null) throw new Error('missing --shard value')
+      options.shard = parsed
+    } else if (argument === '--attempt' && value) {
+      options.attempt = parseAttempt(value)
+      attemptProvided = true
+    } else if (argument === '--first-attempt-evaluation' && value) {
+      options.firstAttemptEvaluationPath = value
+    } else throw new Error('unknown or incomplete argument: ' + argument)
     index += 1
   }
   if (!options.inputPath || !options.outputPath || !options.reportOutputPath) {
     throw new Error(
-      'usage: fast-runner.ts --input <trace-directory> --thresholds <thresholds-fast.json> --output <evaluation.json> --report-output <report.json> [--require-shards]'
+      'usage: fast-runner.ts --input <trace-directory> --thresholds <thresholds-fast.json> --output <evaluation.json> --report-output <report.json> [--require-shards] [--shard <name> [--attempt <1|2>] [--first-attempt-evaluation <path>]]'
     )
   }
+  if (!options.shard && (attemptProvided || options.firstAttemptEvaluationPath !== undefined)) {
+    throw new Error('--attempt and --first-attempt-evaluation require --shard')
+  }
+  if (options.shard && options.requireShards) {
+    throw new Error('--shard cannot be combined with --require-shards')
+  }
+  if (options.firstAttemptEvaluationPath !== undefined && options.attempt !== 2) {
+    throw new Error('--first-attempt-evaluation requires --attempt 2')
+  }
   return options as CliOptions
+}
+
+const readFirstAttemptProvenance = (filePath: string): FirstAttemptProvenance => {
+  const parsed = readJson(resolve(filePath))
+  if (!isRecord(parsed) || !isRecord(parsed.observed) || !Array.isArray(parsed.failures)) {
+    throw new Error('first attempt evaluation JSON is invalid: ' + filePath)
+  }
+  return {
+    rawArtifact: 'fast.attempt-1.raw.json',
+    observed: parsed.observed as Record<string, number>,
+    failures: parsed.failures as GateFailure[]
+  }
+}
+
+const validateSingleShardMetadata = (
+  input: unknown,
+  shard: FastGateShard,
+  expectedSourceCommit?: string
+): void => {
+  if (!isRecord(input) || !isRecord(input.shardMetadata)) {
+    throw new Error('single-shard input is missing shardMetadata')
+  }
+  const meta = input.shardMetadata
+  if (meta.shard !== shard) {
+    throw new Error('shard metadata mismatch: expected ' + shard + ', got ' + String(meta.shard))
+  }
+  if (meta.graphicsBackend !== FAST_GATE_REQUIRED_GRAPHICS_BACKEND) {
+    throw new Error(
+      'shard ' +
+        shard +
+        ' graphicsBackend mismatch: expected ' +
+        FAST_GATE_REQUIRED_GRAPHICS_BACKEND +
+        ', got ' +
+        String(meta.graphicsBackend)
+    )
+  }
+  if (expectedSourceCommit && meta.sourceCommit !== expectedSourceCommit) {
+    throw new Error(
+      'shard ' +
+        shard +
+        ' sourceCommit mismatch: expected ' +
+        expectedSourceCommit +
+        ', got ' +
+        String(meta.sourceCommit)
+    )
+  }
 }
 
 export const runFastPerformanceGateCli = (
   args: string[],
   environment: FastGateEnvironment = process.env as FastGateEnvironment
-): PerformanceGateEvaluation => {
+): PerformanceGateEvaluation | ShardGateEvaluation => {
   const options = parseArgs(args)
   if (options.thresholdsPath !== undefined && resolve(options.thresholdsPath) !== thresholdsPath) {
     throw new Error('only thresholds-fast.json may be used by the fast performance gate')
   }
   const input = readTraceInput(options.inputPath)
-  const report = createFastPerformanceGateReport(
-    input,
-    createFastMetadata(environment, input, options.requireShards)
-  )
+  const metadata = createFastMetadata(environment, input, options.requireShards)
+  const report = createFastPerformanceGateReport(input, metadata)
   writePerformanceGateReport(options.reportOutputPath, report)
-  const result = evaluateFastPerformanceGate(report)
+
+  let result: PerformanceGateEvaluation | ShardGateEvaluation
+  if (options.shard) {
+    validateSingleShardMetadata(input, options.shard, metadata.provenance?.sourceCommit)
+    const firstAttempt = options.firstAttemptEvaluationPath
+      ? readFirstAttemptProvenance(options.firstAttemptEvaluationPath)
+      : undefined
+    result = evaluateFastShardGate(report, options.shard, {
+      attempt: options.attempt,
+      firstAttempt
+    })
+    if (result.retried) {
+      console.info(
+        'Shard ' +
+          options.shard +
+          ' confirmation retry executed (attempt 2); attempt 1 raw artifact preserved as fast.attempt-1.raw.json'
+      )
+    }
+  } else {
+    result = evaluateFastPerformanceGate(report)
+  }
+
   mkdirSync(dirname(options.outputPath), { recursive: true })
   writeFileSync(options.outputPath, JSON.stringify(result, null, 2) + '\n', 'utf8')
   for (const failure of result.failures) {

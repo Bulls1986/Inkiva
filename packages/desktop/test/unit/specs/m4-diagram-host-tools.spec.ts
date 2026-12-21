@@ -244,7 +244,14 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
 
       // Lightweight placeholder (.mu-diagram-block + .mu-diagram-preview) MUST exist synchronously (< 50ms)
       expect(container.querySelector('.mu-diagram-block')).not.toBeNull()
-      expect(container.querySelector('.mu-diagram-preview')).not.toBeNull()
+      const preview = container.querySelector('.mu-diagram-preview')
+      expect(preview).not.toBeNull()
+      const originalAttachedAttr = preview?.getAttribute('data-diagram-placeholder-attached-at')
+      expect(originalAttachedAttr).not.toBeNull()
+      expect(originalAttachedAttr).not.toBe('')
+      const placeholderAttachedAt = Number(originalAttachedAttr)
+      expect(Number.isFinite(placeholderAttachedAt)).toBe(true)
+      expect(placeholderAttachedAt).toBeGreaterThanOrEqual(0)
       // Must NOT stamp data-diagram-first-render-start or invoke renderMermaid before editableAt
       expect(container.querySelector('.mu-diagram-preview[data-diagram-first-render-start]')).toBeNull()
       expect(renderMermaid).not.toHaveBeenCalled()
@@ -259,10 +266,12 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
       await vi.advanceTimersByTimeAsync(50)
       expect(renderMermaid).toHaveBeenCalledTimes(1)
       expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+      // Placeholder attached timestamp must never be overwritten by subsequent render passes
+      expect(preview?.getAttribute('data-diagram-placeholder-attached-at')).toBe(originalAttachedAttr)
       const startedAt = Number(
         container.querySelector('.mu-diagram-preview')?.getAttribute('data-diagram-first-render-start')
       )
-      expect(startedAt).toBeGreaterThan(0)
+      expect(startedAt).toBeGreaterThan(placeholderAttachedAt)
     } finally {
       vi.useRealTimers()
     }

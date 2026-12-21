@@ -261,13 +261,25 @@ const ensureHiddenSourceContainer = (blockEl: HTMLElement, doc: Document): HTMLD
   return hidden
 }
 
+const stampPlaceholderAttachedAt = (preview: Element): void => {
+  if (preview.getAttribute('data-diagram-placeholder-attached-at')) return
+  const attachedAt =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now()
+  preview.setAttribute('data-diagram-placeholder-attached-at', String(attachedAt))
+}
+
 const ensurePreviewContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
   let preview = blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLDivElement | null
   if (!preview) {
     preview = doc.createElement('div')
     preview.className = 'mu-diagram-preview'
     preview.setAttribute('contenteditable', 'false')
+    stampPlaceholderAttachedAt(preview)
     blockEl.appendChild(preview)
+  } else {
+    stampPlaceholderAttachedAt(preview)
   }
   return preview
 }

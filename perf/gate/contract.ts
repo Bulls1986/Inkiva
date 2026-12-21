@@ -7,7 +7,7 @@ export type GateLevel = (typeof GATE_LEVELS)[number]
 export const METRIC_UNITS = ['ms', 'count', 'bytes', 'ratio'] as const
 export type MetricUnit = (typeof METRIC_UNITS)[number]
 
-export const STATISTICS = ['min', 'p50', 'p95', 'p99', 'max', 'count'] as const
+export const STATISTICS = ['min', 'p10', 'p50', 'p95', 'p99', 'max', 'count'] as const
 export type Statistic = (typeof STATISTICS)[number]
 
 export const OPERATORS = ['lt', 'lte', 'eq', 'gte', 'gt'] as const
@@ -203,7 +203,7 @@ function assertNonEmptyString(value: unknown, label: string): void {
   }
 }
 
-function assertFiniteNumber(value: unknown, label: string): void {
+function assertFiniteNumber(value: unknown, label: string): asserts value is number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new Error(label + ' must be a finite number')
   }
@@ -534,6 +534,7 @@ export function percentile(sortedValues: readonly number[], percentileValue: num
 
 export interface MetricStatistics {
   min: number
+  p10: number
   p50: number
   p95: number
   p99: number
@@ -558,6 +559,7 @@ export function calculateStatistics(series: MetricSeries): MetricStatistics {
   const stddev = Math.sqrt(variance)
   return {
     min: first,
+    p10: percentile(sorted, 0.1),
     p50: percentile(sorted, 0.5),
     p95: percentile(sorted, 0.95),
     p99: percentile(sorted, 0.99),
