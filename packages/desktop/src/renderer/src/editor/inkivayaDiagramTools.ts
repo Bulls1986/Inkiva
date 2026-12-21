@@ -224,7 +224,13 @@ const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Pro
     }
   ).default
   if (!mermaid || typeof mermaid.render !== 'function') return ''
-  mermaid.initialize?.({ startOnLoad: false, securityLevel: 'strict', theme })
+  mermaid.initialize?.({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+    theme
+  })
   mermaidSeq += 1
   const id = `iv-host-diagram-${mermaidSeq}`
   try {

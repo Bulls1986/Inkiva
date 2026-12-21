@@ -99,6 +99,13 @@ const waitForAppearance = async(page: Page, appearance: string): Promise<void> =
     .toBe(appearance)
 }
 
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () =>
+      document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') ===
+      'inkivaya'
+  )
+
 const closeCommandPalette = async(page: Page): Promise<void> => {
   await page.keyboard.press('Escape')
   await page.waitForFunction(
@@ -309,7 +316,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     const table = await launchWithMarkdown(MARKDOWN_KITCHEN_SINK)
     try {
       await setWindowSize(table.app, 1280)
-      await expect(table.page.locator('.mu-table-inner').first()).toBeVisible()
+      await expect(table.page.locator('table.mu-table, .mu-table-inner').first()).toBeVisible()
       await capture(table.page, 'v05-table-editing')
       await table.page.locator('.mu-table-cell-content').first().click({ button: 'right' })
       const menu = table.page.locator('.mu-table-bar-tools [role="menu"]')
@@ -330,7 +337,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     } finally {
       await exitSourceMode(page, app)
     }
-    await expect(page.locator('.mu-table-inner').first()).toBeVisible()
+    await expect(page.locator('table.mu-table, .mu-table-inner').first()).toBeVisible()
   })
 
   test('captures the diagram kitchen-sink document', async() => {
@@ -341,6 +348,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     })
     await setSourceMarkdown(page, app, DIAGRAM_KITCHEN_SINK)
     await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('.mu-diagram-preview svg').first()).toContainText('Write')
     // Move the pointer off the editor canvas (previous table tests click in the
     // center of the viewport, leaving :hover over figure.mu-diagram-block on
     // shared Xvfb displays) and ensure no focus remains inside the diagram block.
@@ -351,7 +359,14 @@ test.describe.serial('UI-14 visual regression baseline', () => {
         active.blur()
       }
     })
-    await expect(page.locator('.mu-diagram-toolbar').first()).toHaveCSS('opacity', '0')
+    const diagramToolbar = page.locator('.mu-diagram-toolbar')
+    if ((await isInkivayaKernel(page)) && (await diagramToolbar.count()) === 0) {
+      // inkivayaDiagramTools does not mount a hover .mu-diagram-toolbar yet;
+      // keep the assertion strict whenever Muya or a future Inkivaya toolbar renders it.
+      await expect(diagramToolbar).toHaveCount(0)
+    } else {
+      await expect(diagramToolbar.first()).toHaveCSS('opacity', '0')
+    }
     await capture(page, 'diagram-kitchen-sink')
   })
 
