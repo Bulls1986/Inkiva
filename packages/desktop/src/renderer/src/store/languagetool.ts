@@ -1,28 +1,35 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { Context, type ForkHandle } from '@inkiva/kernel'
 import {
   LANGUAGETOOL_DEFAULT_DEBOUNCE_MS,
   LANGUAGETOOL_DEFAULT_ENDPOINT,
   LANGUAGETOOL_DEFAULT_LANGUAGE,
   LANGUAGETOOL_SERVICE_NAME,
+  type LanguagetoolDiagnostic,
+  type LanguagetoolRawMatch,
+  type LanguagetoolRuntimeStatus
+} from '@shared/types/languagetool'
+import type {
+  LanguagetoolService,
   applyDiagnosticReplacement,
   extractParagraphSegments,
-  languagetoolPlugin,
   mapMatchesToDiagnostics,
-  prepareLanguageToolDocument,
-  type LanguagetoolService
+  prepareLanguageToolDocument
 } from '@shared/plugins/languagetool'
-import type {
-  LanguagetoolDiagnostic,
-  LanguagetoolRawMatch,
-  LanguagetoolRuntimeStatus
-} from '@shared/types/languagetool'
 import { sharedReadOnlyDecorations } from '@/services/editor/readOnlyDecorations'
+import { pluginHost } from '@/services/pluginHost/pluginHost'
 import { useEditorStore } from './editor'
 import { usePreferencesStore } from './preferences'
 
+const LANGUAGETOOL_LAZY_PLUGIN_ID = 'builtin.languagetool'
 const MAX_SEGMENT_CACHE_ENTRIES = 240
+
+interface LanguageToolModule {
+  applyDiagnosticReplacement: typeof applyDiagnosticReplacement
+  extractParagraphSegments: typeof extractParagraphSegments
+  mapMatchesToDiagnostics: typeof mapMatchesToDiagnostics
+  prepareLanguageToolDocument: typeof prepareLanguageToolDocument
+}
 
 export interface LanguageToolChunkRange {
   segmentIndex: number
@@ -88,8 +95,8 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       : []
   )
 
-  let rootCtx: Context | null = null
-  let pluginHandle: ForkHandle | null = null
+  let loadedModule: LanguageToolModule | null = null
+  let unregisterPlugin: (() => void) | null = null
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let runSeq = 0
   let lastCheckedSignature = ''
@@ -118,18 +125,35 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     segmentMatchCache.set(key, matches)
   }
 
-  function ensureKernelMounted(): LanguagetoolService | null {
-    if (!enabled.value) return null
-    if (!rootCtx) {
-      rootCtx = new Context()
-    }
-    if (!pluginHandle) {
-      pluginHandle = rootCtx.plugin(languagetoolPlugin, {
+  function getService(): LanguagetoolService | null {
+    return pluginHost.ctx.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME) ?? null
+  }
+
+  function ensureRegistered(): void {
+    if (unregisterPlugin) return
+    unregisterPlugin = pluginHost.register({
+      id: LANGUAGETOOL_LAZY_PLUGIN_ID,
+      activationEvents: ['onCommand:languagetool.*', 'onView:languagetool-panel'],
+      idleDisposeMs: 300_000,
+      isBusy: () => status.value === 'checking',
+      config: () => ({
         decorationPort,
         initialIgnoredRules: ignoredRules.value
-      })
-    }
-    return rootCtx.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME) ?? null
+      }),
+      load: async() => {
+        const mod = await import('@shared/plugins/languagetool')
+        loadedModule = mod
+        return mod.languagetoolPlugin
+      }
+    })
+  }
+
+  async function ensureKernelMounted(): Promise<LanguagetoolService | null> {
+    if (!enabled.value) return null
+    ensureRegistered()
+    await pluginHost.activate(LANGUAGETOOL_LAZY_PLUGIN_ID)
+    pluginHost.touch(LANGUAGETOOL_LAZY_PLUGIN_ID)
+    return getService()
   }
 
   function teardownKernel(): void {
@@ -140,14 +164,14 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     diagnostics.value = []
     status.value = 'disabled'
     statusMessage.value = ''
-    if (pluginHandle) {
-      pluginHandle.dispose()
-      pluginHandle = null
+    if (unregisterPlugin) {
+      unregisterPlugin()
+      unregisterPlugin = null
     }
   }
 
   function setActiveDiagnostics(docId: string, list: LanguagetoolDiagnostic[]): void {
-    const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+    const service = getService()
     if (service) {
       service.setDiagnostics(docId, list)
       diagnostics.value = [...service.getDiagnostics(docId)]
@@ -171,8 +195,9 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       return
     }
 
-    const service = ensureKernelMounted()
-    if (!service) return
+    const service = await ensureKernelMounted()
+    const mod = loadedModule
+    if (!service || !mod || !enabled.value) return
 
     const markdown = file.markdown
     const currentEndpoint = endpoint.value
@@ -182,7 +207,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       return
     }
 
-    const prepared = prepareLanguageToolDocument(markdown)
+    const prepared = mod.prepareLanguageToolDocument(markdown)
     if (!prepared.plainText.trim()) {
       lastCheckedSignature = signature
       setActiveDiagnostics(docId, [])
@@ -197,7 +222,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       return
     }
 
-    const segments = extractParagraphSegments(markdown)
+    const segments = mod.extractParagraphSegments(markdown)
     const seq = ++runSeq
     status.value = 'checking'
 
@@ -300,7 +325,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     status.value = 'ready'
     statusMessage.value = ''
 
-    const mapped = mapMatchesToDiagnostics(prepared, docRawMatches, service.getIgnoredRuleSet())
+    const mapped = mod.mapMatchesToDiagnostics(prepared, docRawMatches, service.getIgnoredRuleSet())
     setActiveDiagnostics(docId, mapped)
   }
 
@@ -324,7 +349,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     const trimmed = ruleId.trim()
     if (!trimmed) return
     const next = Array.from(new Set([...ignoredRules.value, trimmed]))
-    const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+    const service = getService()
     service?.setIgnoredRules(next)
     const docId = getActiveDocumentId()
     if (service && docId) {
@@ -342,7 +367,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
   async function unignoreRule(ruleId: string): Promise<void> {
     const trimmed = ruleId.trim()
     const next = ignoredRules.value.filter((r) => r !== trimmed)
-    const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+    const service = getService()
     service?.setIgnoredRules(next)
     await preferencesStore.SET_SINGLE_PREFERENCE({
       type: 'languagetoolIgnoredRules',
@@ -355,7 +380,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
   }
 
   async function clearIgnoredRules(): Promise<void> {
-    const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+    const service = getService()
     service?.setIgnoredRules([])
     await preferencesStore.SET_SINGLE_PREFERENCE({
       type: 'languagetoolIgnoredRules',
@@ -373,16 +398,16 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     applyMarkdown: (nextMarkdown: string) => void
   ): boolean {
     const currentMd = editorStore.currentFile?.markdown
-    if (typeof currentMd !== 'string') return false
+    if (typeof currentMd !== 'string' || !loadedModule) return false
     const diag = diagnostics.value.find((d) => d.id === diagnosticId)
     if (!diag) return false
-    const nextMd = applyDiagnosticReplacement(currentMd, diag, replacement)
+    const nextMd = loadedModule.applyDiagnosticReplacement(currentMd, diag, replacement)
     if (nextMd === null) return false
 
     selectedDiagnosticId.value = null
     diagnostics.value = diagnostics.value.filter((d) => d.id !== diagnosticId)
     const docId = getActiveDocumentId()
-    const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+    const service = getService()
     if (service && docId) {
       service.setDiagnostics(docId, diagnostics.value)
     }
@@ -392,6 +417,8 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
     return true
   }
 
+  ensureRegistered()
+
   watch(
     enabled,
     (isEnabled) => {
@@ -399,7 +426,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
         teardownKernel()
         return
       }
-      ensureKernelMounted()
+      void ensureKernelMounted()
       scheduleCheckForActiveDocument()
     },
     { immediate: true, flush: 'sync' }
@@ -419,7 +446,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
   watch(
     ignoredRules,
     (rules) => {
-      const service = rootCtx?.get<LanguagetoolService>(LANGUAGETOOL_SERVICE_NAME)
+      const service = getService()
       if (service) {
         service.setIgnoredRules(rules)
         const docId = getActiveDocumentId()
@@ -452,10 +479,6 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
 
   function dispose(): void {
     teardownKernel()
-    if (rootCtx) {
-      rootCtx.scope.dispose()
-      rootCtx = null
-    }
   }
 
   return {

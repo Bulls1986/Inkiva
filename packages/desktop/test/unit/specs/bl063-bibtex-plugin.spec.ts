@@ -323,10 +323,9 @@ describe('BL-063: BibTeX & CSL-JSON pure-text parser + citation plugin', () => {
     expect(loadLibraryFn).not.toHaveBeenCalled()
 
     prefs.SET_USER_PREFERENCE({ bibtexPluginEnabled: true, bibtexLibraryPath: '/tmp/refs.bib' })
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(loadLibraryFn).toHaveBeenCalled()
+    await vi.waitFor(() => {
+      expect(loadLibraryFn).toHaveBeenCalled()
+    })
     expect(citation.search('smith')).toHaveLength(1)
     expect(typeof updateCallback).toBe('function')
 

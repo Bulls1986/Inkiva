@@ -358,3 +358,12 @@ export class Context {
     this.scope.dispose()
   }
 }
+
+export {
+  LazyPluginRegistry,
+  type ActivationEvent,
+  type LazyPluginDescriptor,
+  type LazyPluginRegistryOptions,
+  type LazyPluginState,
+  type LazyPluginStats
+} from './lazyRegistry'

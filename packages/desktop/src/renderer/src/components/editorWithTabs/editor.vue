@@ -694,12 +694,8 @@ import type { NavigationLocation } from '@/services/navigation/navigationHistory
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
-import { Context } from '@inkiva/kernel'
-import {
-  DIAGRAM_CLI_SERVICE_NAME,
-  diagramCliPlugin,
-  type DiagramCliService
-} from '@/services/diagramCli/diagramCliPlugin'
+import { pluginHost } from '@/services/pluginHost/pluginHost'
+import type { DiagramCliService } from '@/services/diagramCli/diagramCliPlugin'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
@@ -864,12 +860,49 @@ const authorshipOverlayVisible = computed(
     authorshipActiveSegments.value.length > 0
 )
 
-const diagramCliKernelCtx = new Context()
-diagramCliKernelCtx.plugin(diagramCliPlugin, {
-  isOffline: () => Boolean(preferencesStore.blockRemoteImages),
-  hasPlantumlServer: () => Boolean((preferencesStore.plantumlServer || '').trim())
+let activeDiagramRenders = 0
+const unregisterDiagramCliPlugin = pluginHost.register({
+  id: 'builtin.diagram-cli',
+  activationEvents: [
+    'onDocumentSyntax:fence:plantuml',
+    'onDocumentSyntax:fence:d2',
+    'onDocumentSyntax:fence:graphviz',
+    'onDocumentSyntax:fence:dot'
+  ],
+  idleDisposeMs: 180_000,
+  isBusy: () => activeDiagramRenders > 0,
+  config: () => ({
+    isOffline: () => Boolean(preferencesStore.blockRemoteImages),
+    hasPlantumlServer: () => Boolean((preferencesStore.plantumlServer || '').trim())
+  }),
+  load: async () => {
+    const mod = await import('@/services/diagramCli/diagramCliPlugin')
+    return mod.diagramCliPlugin
+  }
 })
-const diagramCliService = diagramCliKernelCtx.get<DiagramCliService>(DIAGRAM_CLI_SERVICE_NAME)
+const renderExternalDiagramLazy = async (req: {
+  type: 'd2' | 'plantuml' | 'typst'
+  source: string
+  refreshProbe?: boolean
+}) => {
+  activeDiagramRenders += 1
+  try {
+    await pluginHost.activate('builtin.diagram-cli')
+    pluginHost.touch('builtin.diagram-cli')
+    const svc = pluginHost.ctx.get<DiagramCliService>('diagram-cli')
+    if (!svc) {
+      return {
+        status: 'cli-missing' as const,
+        cli: req.type,
+        installUrl: '',
+        message: ''
+      }
+    }
+    return await svc.renderExternal(req)
+  } finally {
+    activeDiagramRenders = Math.max(0, activeDiagramRenders - 1)
+  }
+}
 const languagetoolStore = useLanguagetoolStore()
 const {
   enabled: languagetoolEnabled,
@@ -6821,10 +6854,7 @@ onMounted(() => {
     autoNumberingHeadings: editorAutoNumberingHeadings.value === true,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
-    externalDiagramRenderer: diagramCliService
-      ? (req: { type: 'd2' | 'plantuml' | 'typst'; source: string; refreshProbe?: boolean }) =>
-          diagramCliService.renderExternal(req)
-      : undefined,
+    externalDiagramRenderer: renderExternalDiagramLazy,
     externalDiagramUiLabels: {
       cliMissingHint: (cli: string) => t('diagram.cliMissing', { cli }),
       installGuide: t('diagram.installGuide'),
@@ -7295,7 +7325,21 @@ onMounted(() => {
   }
 })
 
+watch(
+  () => [currentFile.value?.id ?? '', currentFile.value?.pathname ?? ''],
+  ([, pathname]) => {
+    if (pathname) {
+      pluginHost.activateByFileExtension(pathname).catch(() => {})
+    }
+    const md = currentFile.value?.markdown
+    if (typeof md === 'string' && md.length > 0) {
+      pluginHost.scheduleDocumentSyntaxScan(md)
+    }
+  }
+)
+
 onBeforeUnmount(() => {
+  unregisterDiagramCliPlugin()
   ocrCapsule.dismiss()
   setPdfPreviewContentProvider(null)
   import('@/components/exportSettings/htmlInspect').then(
