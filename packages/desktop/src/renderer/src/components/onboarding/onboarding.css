@@ -93,6 +93,18 @@
   cursor: pointer;
 }
 
+.wn-release-section {
+  margin-bottom: 12px;
+}
+.wn-release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.wn-release-card {
+  border-color: var(--color-accent-soft, var(--border-subtle));
+  background: var(--surface-editor);
+}
 .wn-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));

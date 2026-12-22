@@ -22,8 +22,10 @@ overrides:
   css-what: "8.1.0"
   esbuild@>=0.27.0 <0.28.1: 0.28.1
   fast-uri: ">=3.1.9 <4"
+  http-cache-semantics: ">=4.3.0 <5"
   katex: ">=0.18.2 <1"
   "minimatch@>=7.0.0 <11.0.8": ">=11.0.10 <12"
+  plist: ">=5.0.1 <6"
   postcss: ">=8.5.23 <9"
   postcss-selector-parser: ">=7.1.6 <8"
   "semver@>=7.0.0 <7.8.6": "7.8.6"

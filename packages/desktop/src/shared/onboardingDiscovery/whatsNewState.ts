@@ -1,8 +1,40 @@
 import type {
   WhatsNewEngineHighlight,
   WhatsNewEvaluateInput,
-  WhatsNewEvaluateResult
+  WhatsNewEvaluateResult,
+  WhatsNewReleaseHighlight
 } from '../types/onboardingDiscovery'
+
+export const WHATS_NEW_RELEASE_HIGHLIGHTS: readonly WhatsNewReleaseHighlight[] = [
+  {
+    id: 'faster-launch-long-docs',
+    titleZh: '打开更快，切大文档更跟手',
+    titleEn: 'Faster launch, snappier long documents',
+    summaryZh: '启动阶段瘦身首屏样式并后置非关键后台任务，大文档编辑、搜索与目录联动更顺滑。',
+    summaryEn: 'Slimmer startup styles and deferred non-critical work keep launches brisk and large documents responsive.'
+  },
+  {
+    id: 'featherweight-multi-tab',
+    titleZh: '多开标签也轻盈，告别内存焦虑',
+    titleEn: 'Featherweight multi-tab memory',
+    summaryZh: '后台标签驻留更省内存，同时打开多篇长文依然保持轻量跟手。',
+    summaryEn: 'Background tabs stay ultra-light in memory so juggling multiple long documents feels effortless.'
+  },
+  {
+    id: 'zero-jank-media-scroll',
+    titleZh: '图文与图表混排滚读不跳行',
+    titleEn: 'Zero-jank scrolling for images & diagrams',
+    summaryZh: '本地图片、网络图片与异步图表提前锁定占位高度，滚读时视口稳如磐石。',
+    summaryEn: 'Local images, remote URLs, and diagrams reserve layout space ahead of time so reading never jumps.'
+  },
+  {
+    id: 'zero-load-plugins',
+    titleZh: '插件随用随醒，用完自动释放',
+    titleEn: 'Zero-load plugins, ready when you are',
+    summaryZh: '可选插件默认零启动开销，需要时自动唤醒，闲置后自动回收资源。',
+    summaryEn: 'Optional plugins cost zero at startup, wake automatically when needed, and release idle resources.'
+  }
+]
 
 export const WHATS_NEW_ENGINE_HIGHLIGHTS: readonly WhatsNewEngineHighlight[] = [
   {

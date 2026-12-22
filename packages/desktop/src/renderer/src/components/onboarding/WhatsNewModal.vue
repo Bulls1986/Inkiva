@@ -23,6 +23,21 @@
           ×
         </button>
       </header>
+      <section
+        class="wn-release-section"
+        data-testid="whats-new-release-highlights"
+      >
+        <div class="wn-release-grid">
+          <article
+            v-for="item in WHATS_NEW_RELEASE_HIGHLIGHTS"
+            :key="item.id"
+            class="wn-card wn-release-card"
+          >
+            <h3>{{ isZh ? item.titleZh : item.titleEn }}</h3>
+            <p>{{ isZh ? item.summaryZh : item.summaryEn }}</p>
+          </article>
+        </div>
+      </section>
       <div class="wn-grid">
         <article
           v-for="item in WHATS_NEW_ENGINE_HIGHLIGHTS"
@@ -49,7 +64,10 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMainStore } from '@/store'
 import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
-import { WHATS_NEW_ENGINE_HIGHLIGHTS } from '@shared/onboardingDiscovery/whatsNewState'
+import {
+  WHATS_NEW_ENGINE_HIGHLIGHTS,
+  WHATS_NEW_RELEASE_HIGHLIGHTS
+} from '@shared/onboardingDiscovery/whatsNewState'
 import type { SandboxStageId } from '@shared/types/onboardingDiscovery'
 import './onboarding.css'
 
@@ -57,7 +75,7 @@ const { t, locale } = useI18n()
 const mainStore = useMainStore()
 const store = useOnboardingDiscoveryStore()
 const isZh = computed(() => locale.value.startsWith('zh'))
-const displayVersion = computed(() => (mainStore.appVersion || '0.16.0').replace(/^v/i, ''))
+const displayVersion = computed(() => (mainStore.appVersion || '0.16.1').replace(/^v/i, ''))
 
 function closeAndMarkSeen (): void {
   store.acknowledgeWhatsNew(displayVersion.value).catch(() => undefined)

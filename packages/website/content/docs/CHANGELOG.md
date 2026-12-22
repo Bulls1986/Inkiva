@@ -1,3 +1,73 @@
+## [0.16.1] - 2026-12-21
+
+Performance Leap, Zero-Jank Media & Lazy Zero-Load Plugins — Release candidate prepared 2026-12-21 (merged to `develop` through `cc8ff6c0`; tag not yet published).
+
+### English
+
+**Performance**
+
+- **Kernel algorithm fast wins (`PR #566`, `233ddafe`)**:
+  - Replaced whole-array `O(M log M)` search hit sorting when `priorityByteRange` is provided with binary-search partitioning (`O(M)`), culled offscreen highlight scans, and eliminated `O(N²)` emphasis splicing in `@inkiva/inkivaya` (reported `146×–283×` microbenchmark speedups in PR/benchmark scope).
+- **B-Tree block index & incremental outline patching (`PR #569`, `c295be35`)**:
+  - Upgraded `BlockIndexTree` to a B-Tree and added `OutlineIndex.patchRange` for localized range updates during editing (`62×–109×` reported speedup; `1M` cold-tab index snapshot measured at `1.0886 MB`, under the `2 MB` hard gate).
+- **First-screen CSS slimming & deferred main startup (`PR #567`, `1f4b68cf`)**:
+  - Wrapped all Element Plus styles inside CSS Cascade Layer `@layer element-plus` (preserving native layers by setting `'cascade-layers': false` in `postcss-preset-env`) so unlayered dark-theme overrides in `index.css` always win regardless of async chunk order.
+  - Slimmed renderer entry CSS from `241,785 B` (`236.12 KB` raw / `32.65 KB` gzip) to `93,879 B` (`91.68 KB` raw / `14.42 KB` gzip) (**`-61.2%` raw / `-55.8%` gzip**); retained only 4 core styles (`button`, `icon`, `input`, `tree`) in `main.ts` and moved imperative feedback styles and `printService.css` to lazy loaders.
+  - Split main-process IPC into startup-essential core handlers and lazily loaded deferred handlers with lazy IPC proxies and a Promise readiness gate; deferred `MainBridgeRuntime.start()`, `UpdateManager` instantiation, dock/JumpList setup, and spellchecker listeners to `StartupPhaseCoordinator.onEditorInteractive`.
+- **Zero-jank media & diagram placeholders with scroll-idle anchoring (`PR #568`, `3b558374`)**:
+  - Added `MediaDimensionCache` with microsecond local header parsing (`<= 64 KB` reads for PNG, JPEG SOF0/SOF2, WebP VP8/VP8L/VP8X, GIF, SVG) and `remoteImageGuard`-gated remote `Range: bytes=0-4095` probes (stream-aborting `<= 32 KB` on `200 OK`, `1500 ms` timeout, concurrency cap `4`, persistent LRU `<= 2,000` entries / `< 512 KB`).
+  - Wired four-layer remote image placeholders in `inkivayaImageTools.ts` (explicit dimensions, LRU hit, in-viewport deduplicated Range probe, and decode writeback) while keeping offscreen `data-image-lazy="pending"` images strictly zero-probe.
+  - Added a renderer LRU diagram height cache (`1,000` entries, `64 px` width buckets, `fnv1a32` keys) in `diagramNodeViewPlugin.ts` keeping `firstScreenSyncRender === 0`, plus a `120 ms` scroll-idle debounce gate and atomic `deltaAbove` anchor compensation in `packages/inkivaya/src/view/editorView.ts`.
+- **Zero-load lazy plugin registry (`PR #570`, `cc8ff6c0`)**:
+  - Added `packages/kernel/src/lazyRegistry.ts` and `pluginHost.ts` so optional plugins carry zero startup load, auto-wake on first command/use, and dispose safely when idle (guarding active Citation / LanguageTool sessions and enforcing `idleDisposeMs > 0`).
+
+**Changed & Performance Gates**
+
+- **Three-tier automated performance gate upgrade (`PR #562`–`#565`)**:
+  - **PR #562 (`106377cd`)**: Added `sharedGates` and `enforcement` (`hard` / `observe`) contract support to `perf/gate`.
+  - **PR #563 (`d62edfa2`)**: Added headless L0 `@inkiva/inkivaya` kernel gate (`pnpm test:perf:kernel`, 13 rules, zero temp files, deterministic 500K/1M CJK corpus) wired into `.github/workflows/test.yml`.
+  - **PR #564 (`0aa368d5`)**: Upgraded L2 reference-machine `perf/gate/thresholds.json` to Inkivaya-tier targets and added 4 hard probes (`memory.coldTabBytes < 2 MB`, `memory.single500kDelta <= 18 MB`, `edit.incremental.fullDomRebuild == 0`, `save.unchangedByteDrift == 0`).
+  - **PR #565 (`11e4b4da`)**: Tightened L1 Fast Gate thresholds, graded `observe` metrics, and added byte-drift / cold-tab probes.
+
+**Honest Scope & Verification Caveats**
+
+- Tag `v0.16.1` and its GitHub Release are not yet published; this entry prepares the release candidate from `develop@cc8ff6c0`. Speedup ranges (`146×–283×`, `62×–109×`) and `1.0886 MB` cold-tab figures reflect the merged PR/task benchmark scopes; entry CSS reduction (`-61.2%` raw / `-55.8%` gzip) reflects the PR #567 production renderer build comparison.
+
+---
+
+### 中文（简体中文）
+
+**性能**
+
+- **内核热点算法降阶（`PR #566`，`233ddafe`）**：
+  - 在 `@inkiva/inkivaya` 中将 `priorityByteRange` 场景的 `O(M log M)` 搜索命中全量排序替换为二分分区 `O(M)`，剔除离屏高亮扫描，并消除 `O(N²)` 强调符拼接开销（按对应 PR/基准口径实测提速 `146×–283×`）。
+- **块索引 B-Tree 升级与大纲局部补丁（`PR #569`，`c295be35`）**：
+  - 将 `BlockIndexTree` 升级为 B-Tree 结构并新增 `OutlineIndex.patchRange` 增量区间更新（按对应 PR/基准口径实测提速 `62×–109×`；`1M` 冷 Tab 索引快照驻留 `1.0886 MB`，低于 `2 MB` 硬门禁）。
+- **桌面端首屏 CSS 瘦身与主进程非关键启动项后置（`PR #567`，`1f4b68cf`）**：
+  - 通过 `@layer element-plus` 包裹全部 Element Plus 样式（并在 `postcss-preset-env` 显式关闭 `cascade-layers` 降级），确保异步注入样式永远低于未分层的暗色主题覆盖规则。
+  - 入口 CSS 从 `241,785 B`（`236.12 KB` raw / `32.65 KB` gzip）瘦身至 `93,879 B`（`91.68 KB` raw / `14.42 KB` gzip）（**raw `-61.2%` / gzip `-55.8%`**）；入口仅保留 `button`、`icon`、`input`、`tree` 4 个核心样式，命令式反馈样式与 `printService.css` 改为按需懒加载。
+  - 拆分主进程核心 IPC 与延迟 IPC（配懒代理与 Promise 就绪门闸），并将 `MainBridgeRuntime.start()`、`UpdateManager` 实例化、Dock/JumpList 设置及拼写检查监听器后置到 `StartupPhaseCoordinator.onEditorInteractive`。
+- **媒体与图表零跳动占位及滚停防抖（`PR #568`，`3b558374`）**：
+  - 新增零重型依赖 `MediaDimensionCache`：本地文件头微秒解析（PNG、JPEG SOF0/SOF2、WebP VP8/VP8L/VP8X、GIF、SVG，仅读 `<= 64 KB`）；网络图探测严格前置 `remoteImageGuard` 拦截，发送 `Range: bytes=0-4095`（服务端忽略 Range 返回 `200` 时流式读头 `<= 32 KB` 即中止，超时 `1500 ms`、并发上限 `4`、持久化 LRU `<= 2,000` 条 / `< 512 KB`）。
+  - 在 `inkivayaImageTools.ts` 接入网络图四层防跳动占位（显式尺寸直写 / LRU 命中锁高 / 视口内未知 URL 去重 Range 探测 / 解码回写），严格保持 `data-image-lazy="pending"` 离屏图零探测。
+  - 在 `diagramNodeViewPlugin.ts` 接入 `fnv1a32` + `64 px` 宽度桶图表高度 LRU（上限 `1,000` 条），保持 `firstScreenSyncRender === 0`；在 `packages/inkivaya/src/view/editorView.ts` 补齐 `120 ms` 滚停防抖闸门与视口上方 `deltaAbove` 原子锚定补偿。
+- **全品类插件零启动加载、自动唤醒与闲置释放（`PR #570`，`cc8ff6c0`）**：
+  - 新增 `packages/kernel/src/lazyRegistry.ts` 与 `pluginHost.ts`，实现可选插件默认零启动开销、首次调用自动唤醒及闲置资源回收（并保护活跃 Citation / LanguageTool 会话、校验 `idleDisposeMs > 0`）。
+
+**变更与三层性能门禁**
+
+- **L0/L1/L2 三层性能门禁体系升级（`PR #562`–`#565`）**：
+  - **PR #562（`106377cd`）**：为 `perf/gate` 引入 `sharedGates` 与 `hard` / `observe` 分级契约。
+  - **PR #563（`d62edfa2`）**：新增无头 L0 `@inkiva/inkivaya` 内核门禁（`pnpm test:perf:kernel`，13 项硬规则、零临时文件、确定性 500K/1M CJK 语料）并接入 `.github/workflows/test.yml`。
+  - **PR #564（`0aa368d5`）**：将 L2 参考机发版门禁 `perf/gate/thresholds.json` 升级至 Inkivaya 档位，并新增 4 项硬探针（`memory.coldTabBytes < 2 MB`、`memory.single500kDelta <= 18 MB`、`edit.incremental.fullDomRebuild == 0`、`save.unchangedByteDrift == 0`）。
+  - **PR #565（`11e4b4da`）**：收紧 L1 Fast Gate 阈值、分级 `observe` 指标并补齐字节漂移与冷 Tab 探针。
+
+**口径与验证说明**
+
+- `v0.16.1` git tag 与 GitHub Release 尚未创建发布，本条目基于 `develop@cc8ff6c0` 准备发版候选。提速倍率（`146×–283×`、`62×–109×`）与 `1.0886 MB` 冷 Tab 数值引自对应已合入 PR/基准测试口径；入口 CSS 降幅（raw `-61.2%` / gzip `-55.8%`）引自 PR #567 生产构建产物实测对比。
+
+---
+
 ## [0.16.0] - 2026-12-21
 
 Inkivaya Sole Editor Kernel, Muya Retirement & macOS Delta v2 — Release candidate prepared 2026-12-21 (merged to `develop` through `97374313`; tag not yet published).
