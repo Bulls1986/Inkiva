@@ -80,6 +80,9 @@ export interface InkivayaDiagramToolsOptions {
 
 export interface InkivayaDiagramToolsHandle {
   readonly refresh: () => void
+  readonly enterEditMode?: (blockEl: HTMLElement) => void
+  readonly exitEditMode?: (blockEl: HTMLElement) => void
+  readonly handleLanguageChanged?: (blockEl: HTMLElement, nextLang: string, prevLang: string) => void
   readonly dispose: () => void
 }
 
@@ -100,6 +103,12 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only:not(.mu-diagram-editing) > .mu-language-input,',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only:not(.mu-diagram-editing) > .mu-line-numbers-rows {',
     '  display: none !important;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-preview {',
+    '  border-top: 1px dashed var(--border-default);',
+    '  background: var(--surface-editor);',
+    '  padding: 16px;',
+    '  border-radius: 0 0 calc(var(--radius-lg, 8px) - 1px) calc(var(--radius-lg, 8px) - 1px);',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview {',
     '  display: flex;',
@@ -895,10 +904,77 @@ export function attachInkivayaDiagramTools(
     }
   }
 
+  const unwrapDiagramBlock = (blockEl: HTMLElement): void => {
+    if (pendingEditBlock === blockEl) {
+      clearPendingEditTimer()
+    }
+    if (editingBlock === blockEl) {
+      editingBlock = null
+    }
+    renderedSignatureByBlock.delete(blockEl)
+    inFlightByBlock.delete(blockEl)
+    isMutating = true
+    try {
+      blockEl.classList.remove(
+        'mu-diagram-block',
+        'mu-diagram-editing',
+        'mu-diagram-preview-only',
+        'mu-diagram-error-state'
+      )
+      blockEl.removeAttribute('data-diagram-pending')
+      blockEl.querySelector(':scope > .mu-diagram-preview')?.remove()
+      blockEl.querySelector(':scope > .mu-diagram-container')?.remove()
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+  }
+
+  const handleLanguageChanged = (blockEl: HTMLElement, nextLang: string, _prevLang: string): void => {
+    if (disposed || !blockEl.isConnected) return
+    const cleanNext = nextLang.trim().toLowerCase()
+    if (cleanNext !== 'mermaid' && cleanNext !== 'plantuml') {
+      unwrapDiagramBlock(blockEl)
+      return
+    }
+    // Switching from regular code (or another diagram) into Mermaid/PlantUML keeps edit mode open
+    // and mounts/updates the preview dock seamlessly below the source.
+    if (editingBlock && editingBlock !== blockEl) {
+      exitEditMode(editingBlock)
+    }
+    isMutating = true
+    try {
+      editingBlock = blockEl
+      blockEl.classList.add('mu-diagram-block', 'mu-diagram-editing')
+      blockEl.classList.remove('mu-diagram-preview-only')
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+    renderedSignatureByBlock.delete(blockEl)
+    inFlightByBlock.delete(blockEl)
+    renderBlock(blockEl, true)
+  }
+
   const collectTouchedDiagramBlocks = (records: MutationRecord[]): HTMLElement[] => {
     const found = new Set<HTMLElement>()
     for (let r = 0; r < records.length; r++) {
       const record = records[r]
+      if (record.type === 'attributes' && record.attributeName === 'data-code-lang') {
+        const el = record.target as HTMLElement
+        if (el.matches?.('.mu-fenced-code')) {
+          if (isDiagramLang(el)) {
+            found.add(el)
+          } else if (
+            el.classList.contains('mu-diagram-block') ||
+            el.querySelector(':scope > .mu-diagram-preview') ||
+            el.querySelector(':scope > .mu-diagram-container')
+          ) {
+            unwrapDiagramBlock(el)
+          }
+        }
+        continue
+      }
       if (record.type === 'childList') {
         const added = record.addedNodes
         for (let i = 0; i < added.length; i++) {
@@ -1054,7 +1130,13 @@ export function attachInkivayaDiagramTools(
       ensurePlaceholders(touched)
       scheduleAsyncScan(false)
     })
-    observer.observe(container, { childList: true, subtree: true, characterData: true })
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['data-code-lang']
+    })
 
     milestoneObserver = new MutationObserver(() => {
       if (!disposed && !isWaitingForEditableMilestone()) {
@@ -1150,6 +1232,8 @@ export function attachInkivayaDiagramTools(
     if (!editingBlock) return
     const target = event.target as Node | null
     if (target && editingBlock.contains(target)) return
+    const targetEl = target?.nodeType === 1 ? (target as Element) : target?.parentElement
+    if (targetEl?.closest?.('.mu-lang-popover')) return
     exitEditMode(editingBlock)
   }
 
@@ -1157,6 +1241,7 @@ export function attachInkivayaDiagramTools(
     if (disposed || !editingBlock) return
     const ke = event as KeyboardEvent
     if (ke.key !== 'Escape' || ke.defaultPrevented) return
+    if (doc.querySelector('.mu-lang-popover.is-open')) return
     pruneStaleEditingBlock()
     if (!editingBlock) return
     const target = event.target as Node | null
@@ -1187,6 +1272,9 @@ export function attachInkivayaDiagramTools(
 
   return {
     refresh,
+    enterEditMode,
+    exitEditMode,
+    handleLanguageChanged,
     dispose: () => {
       if (disposed) return
       disposed = true

@@ -307,12 +307,18 @@
 /* Fenced code block surface (keeps preview-only diagram blocks unboxed). */
 .editor-component[data-inkiva-kernel='inkivaya'] pre.mu-code-block:not(.mu-diagram-preview-only) {
   margin-block: 1em;
-  padding: 14px 16px;
+  padding: 0;
   font-family: var(--font-family-mono);
   font-size: 0.9em;
   line-height: 1.55;
   background: var(--code-block-bg-color, var(--markdown-surface-code));
-  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg, 8px);
+  overflow: visible;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] pre.mu-code-block:not(.mu-diagram-preview-only) > .mu-code {
+  padding: 12px 16px;
   overflow-x: auto;
 }
 

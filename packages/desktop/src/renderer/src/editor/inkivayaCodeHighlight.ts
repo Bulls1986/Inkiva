@@ -1,50 +1,44 @@
 import Prism from 'prismjs'
+import {
+  isBuiltinDiagramRenderer,
+  isRegisteredDiagramLanguage,
+  normalizeCodeLanguage
+} from './codeLanguageCatalog'
+import {
+  createCodeLanguagePicker,
+  type CodeLanguagePickerController
+} from './inkivayaCodeLanguagePicker'
 
 export interface InkivayaCodeHighlightOptions {
   readonly container: HTMLElement
+  readonly isReadOnly?: () => boolean
+  readonly onSetCodeBlockLanguage?: (blockIndex: number, nextLang: string) => boolean
+  readonly onLanguageChanged?: (blockEl: HTMLElement, nextLang: string, prevLang: string) => void
+  readonly onExitDiagramEdit?: (blockEl: HTMLElement) => void
+  readonly onFocusCodeBlockBody?: (blockIndex: number) => void
 }
 
 export interface InkivayaCodeHighlightHandle {
   readonly refresh: () => void
+  readonly openFenceAutocomplete: (blockEl: HTMLElement, query: string) => void
+  readonly handleFenceAutocompleteKeyDown: (ev: KeyboardEvent) => boolean
+  readonly closeLanguagePicker: () => void
   readonly dispose: () => void
 }
 
 const STYLE_ELEMENT_ID = 'inkivaya-code-highlight-style'
 const OVERLAY_CLASS = 'mu-code-highlight-overlay'
-const TOOLBAR_CLASS = 'mu-code-toolbar'
-const LANG_BADGE_CLASS = 'mu-code-lang-badge'
+const LEGACY_TOOLBAR_CLASS = 'mu-code-toolbar'
+const HEADER_CLASS = 'mu-code-header'
+const HEADER_LEFT_CLASS = 'mu-code-header-left'
+const HEADER_RIGHT_CLASS = 'mu-code-header-right'
+const TRIGGER_CLASS = 'mu-lang-trigger'
+const DIAGRAM_PILL_CLASS = 'mu-diagram-mode-pill'
+const DONE_BTN_CLASS = 'mu-diagram-done-btn'
 const COPY_BTN_CLASS = 'mu-code-copy'
 const COPY_LABEL_CLASS = 'mu-code-copy-label'
-const DIAGRAM_LANGS = new Set(['mermaid', 'plantuml'])
 const MAX_HIGHLIGHT_CHARS = 100_000
 const COPIED_FEEDBACK_MS = 1500
-
-const LANG_ALIASES: Record<string, string> = {
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  ts: 'typescript',
-  mts: 'typescript',
-  cts: 'typescript',
-  py: 'python',
-  py3: 'python',
-  sh: 'bash',
-  shell: 'bash',
-  zsh: 'bash',
-  yml: 'yaml',
-  md: 'markdown',
-  html: 'markup',
-  xml: 'markup',
-  svg: 'markup',
-  dockerfile: 'docker',
-  golang: 'go',
-  rs: 'rust',
-  'c++': 'cpp',
-  cc: 'cpp',
-  cxx: 'cpp',
-  hpp: 'cpp',
-  'h++': 'cpp'
-}
 
 const GRAMMAR_DEPS: Record<string, readonly string[]> = {
   javascript: ['clike'],
@@ -140,10 +134,12 @@ const ensureHighlightStyles = (doc: Document): void => {
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .mu-code {',
     '  position: relative;',
+    '  display: block;',
     '}',
     `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code .${OVERLAY_CLASS} {`,
     '  position: absolute;',
     '  inset: 0;',
+    '  padding: inherit;',
     '  pointer-events: none;',
     '  user-select: none;',
     '  white-space: pre;',
@@ -156,46 +152,6 @@ const ensureHighlightStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code[data-code-highlighted="true"] > .mu-code > [data-code-body="true"] {',
     '  color: transparent;',
     '  caret-color: var(--editor-color);',
-    '}',
-    `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .${TOOLBAR_CLASS} {`,
-    '  position: absolute;',
-    '  top: 6px;',
-    '  right: 8px;',
-    '  z-index: 2;',
-    '  display: inline-flex;',
-    '  align-items: center;',
-    '  gap: 6px;',
-    '  padding: 2px 6px;',
-    '  border-radius: 6px;',
-    '  background: var(--surface-elevated, var(--float-bg-color, rgba(128, 128, 128, 0.12)));',
-    '  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));',
-    '  font-size: 11px;',
-    '  line-height: 1.4;',
-    '  opacity: 0.9;',
-    '  pointer-events: auto;',
-    '  user-select: none;',
-    '}',
-    `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .${TOOLBAR_CLASS} .${LANG_BADGE_CLASS} {`,
-    '  color: var(--text-secondary, #59636e);',
-    '  font-family: var(--font-family-mono, monospace);',
-    '  text-transform: lowercase;',
-    '}',
-    `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .${TOOLBAR_CLASS} .${COPY_BTN_CLASS} {`,
-    '  width: auto;',
-    '  height: 20px;',
-    '  padding: 0 6px;',
-    '  border: 0;',
-    '  border-radius: 4px;',
-    '  background: transparent;',
-    '  color: var(--text-secondary, #59636e);',
-    '  cursor: pointer;',
-    '  font-size: 11px;',
-    '}',
-    `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .${TOOLBAR_CLASS} .${COPY_BTN_CLASS} .${COPY_LABEL_CLASS} {`,
-    '  display: inline;',
-    '}',
-    `.editor-component[data-inkiva-kernel="inkivaya"] .mu-fenced-code > .${TOOLBAR_CLASS} .${COPY_BTN_CLASS}.is-copied {`,
-    '  color: var(--color-success, #1a7f37);',
     '}',
     /* Light/Paper syntax colors using registered design tokens; Dark keeps bundled dark.theme.css. */
     'body:not(.dark) .editor-component[data-inkiva-kernel="inkivaya"] .token.comment,',
@@ -260,27 +216,29 @@ const appendTokenNodes = (
   }
 }
 
-const normalizeLang = (rawLang: string): string => {
-  const lower = rawLang.trim().toLowerCase()
-  return LANG_ALIASES[lower] ?? lower
-}
-
 const resolveGrammar = (rawLang: string): Prism.Grammar | null => {
   const lower = rawLang.trim().toLowerCase()
-  if (!lower || DIAGRAM_LANGS.has(lower)) return null
-  const normalized = LANG_ALIASES[lower] ?? lower
+  if (!lower || isBuiltinDiagramRenderer(lower)) return null
+  const normalized = normalizeCodeLanguage(lower)
   return Prism.languages[normalized] ?? Prism.languages[lower] ?? null
 }
 
 /**
  * Attaches non-destructive Prism syntax highlighting overlays (with on-demand dynamic
- * grammar loading) and a read-only language badge + copy toolbar to Inkivaya fenced
- * code blocks. Uses `Prism.tokenize` + `createElement`/`textContent` (zero `innerHTML`).
+ * grammar loading), an in-block 34px `.mu-code-header` (replaces floating `.mu-language-input`
+ * and legacy read-only `.mu-code-lang-badge`), and a searchable code/diagram language picker.
  */
 export function attachInkivayaCodeHighlight(
   options: InkivayaCodeHighlightOptions
 ): InkivayaCodeHighlightHandle {
-  const { container } = options
+  const {
+    container,
+    isReadOnly = () => false,
+    onSetCodeBlockLanguage,
+    onLanguageChanged,
+    onExitDiagramEdit,
+    onFocusCodeBlockBody
+  } = options
   const doc = container.ownerDocument ?? document
   ensureHighlightStyles(doc)
 
@@ -291,39 +249,150 @@ export function attachInkivayaCodeHighlight(
   const pendingLangLoads = new Set<string>()
   let observer: MutationObserver | null = null
 
-  const clearOverlay = (blockEl: HTMLElement): void => {
+  const applyLanguageSelection = (
+    blockEl: HTMLElement,
+    nextLang: string,
+    mode: 'path-a' | 'path-b'
+  ): void => {
+    if (disposed || isReadOnly()) return
+    const prevLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    const cleanNext = nextLang.trim().toLowerCase()
+    const rawIdx = blockEl.getAttribute('data-block-index')
+    const blockIdx = rawIdx !== null ? Number.parseInt(rawIdx, 10) : Number.NaN
+
+    let updated = false
+    if (onSetCodeBlockLanguage && Number.isInteger(blockIdx) && blockIdx >= 0) {
+      updated = onSetCodeBlockLanguage(blockIdx, cleanNext)
+    }
+
+    // Keep DOM attributes synchronized even when a host adapter handles edits asynchronously or in unit tests.
+    if (!updated || (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase() !== cleanNext) {
+      isMutating = true
+      try {
+        if (cleanNext) {
+          blockEl.setAttribute('data-code-lang', cleanNext)
+        } else {
+          blockEl.removeAttribute('data-code-lang')
+        }
+        const langInput = blockEl.querySelector(':scope > .mu-language-input')
+        if (langInput && langInput.textContent !== cleanNext) {
+          langInput.textContent = cleanNext
+        }
+      } finally {
+        observer?.takeRecords()
+        isMutating = false
+      }
+    }
+
+    signatures.delete(blockEl)
+    if (prevLang !== cleanNext) {
+      onLanguageChanged?.(blockEl, cleanNext, prevLang)
+    }
+    highlightBlock(blockEl)
+
+    if (mode === 'path-a' && Number.isInteger(blockIdx) && blockIdx >= 0) {
+      onFocusCodeBlockBody?.(blockIdx)
+    }
+  }
+
+  const picker: CodeLanguagePickerController = createCodeLanguagePicker({
+    doc,
+    container,
+    isReadOnly,
+    onSelectLanguage: applyLanguageSelection
+  })
+
+  const clearOverlayOnly = (blockEl: HTMLElement): void => {
     const existing = blockEl.querySelector(`:scope > .mu-code > .${OVERLAY_CLASS}`)
     if (existing) existing.remove()
-    const toolbar = blockEl.querySelector(`:scope > .${TOOLBAR_CLASS}`)
-    if (toolbar) toolbar.remove()
     blockEl.removeAttribute('data-code-highlighted')
     signatures.delete(blockEl)
   }
 
-  const ensureToolbar = (blockEl: HTMLElement, rawLang: string): void => {
-    if (DIAGRAM_LANGS.has(rawLang)) return
-    const displayLang = rawLang || 'text'
-    let toolbar = blockEl.querySelector(`:scope > .${TOOLBAR_CLASS}`) as HTMLElement | null
+  const clearAll = (blockEl: HTMLElement): void => {
+    clearOverlayOnly(blockEl)
+    const legacy = blockEl.querySelector(`:scope > .${LEGACY_TOOLBAR_CLASS}`)
+    if (legacy) legacy.remove()
+    const header = blockEl.querySelector(`:scope > .${HEADER_CLASS}`)
+    if (header) header.remove()
+  }
+
+  const removeLegacyToolbar = (blockEl: HTMLElement): void => {
+    const legacy = blockEl.querySelector(`:scope > .${LEGACY_TOOLBAR_CLASS}`)
+    if (legacy) {
+      isMutating = true
+      try {
+        legacy.remove()
+      } finally {
+        observer?.takeRecords()
+        isMutating = false
+      }
+    }
+  }
+
+  const ensureHeader = (blockEl: HTMLElement, rawLang: string): void => {
+    const readOnly = isReadOnly()
+    const isDiagram = isRegisteredDiagramLanguage(rawLang)
+    const isDiagramEditing = isDiagram && blockEl.classList.contains('mu-diagram-editing')
+    const defaultCopyText = isDiagramEditing ? '复制源码' : '复制'
+
     isMutating = true
     try {
-      if (!toolbar) {
-        toolbar = doc.createElement('div')
-        toolbar.className = TOOLBAR_CLASS
-        toolbar.setAttribute('contenteditable', 'false')
+      let header = blockEl.querySelector(`:scope > .${HEADER_CLASS}`) as HTMLElement | null
+      if (!header) {
+        header = doc.createElement('div')
+        header.className = HEADER_CLASS
+        header.setAttribute('contenteditable', 'false')
+        header.setAttribute('data-inkiva-ui-chrome', 'true')
 
-        const badge = doc.createElement('span')
-        badge.className = LANG_BADGE_CLASS
-        badge.textContent = displayLang
+        const left = doc.createElement('div')
+        left.className = HEADER_LEFT_CLASS
+
+        const trigger = doc.createElement('button')
+        trigger.type = 'button'
+        trigger.className = TRIGGER_CLASS
+        trigger.setAttribute('aria-haspopup', 'listbox')
+        trigger.setAttribute('aria-expanded', 'false')
+        trigger.setAttribute('aria-label', '选择代码或图表语言')
+
+        const kindIcon = picker.createCodeKindIcon(isDiagram)
+        trigger.setAttribute('data-kind-icon', isDiagram ? 'diagram' : 'code')
+        const labelSpan = doc.createElement('span')
+        labelSpan.className = 'mu-lang-text'
+        labelSpan.textContent = rawLang || '选择语言'
+        const chevron = picker.createChevronIcon()
+        trigger.append(kindIcon, labelSpan, chevron)
+
+        trigger.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+        })
+        trigger.addEventListener('mousedown', (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+        })
+        trigger.addEventListener('click', (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (isReadOnly()) return
+          picker.openForTrigger(blockEl, trigger)
+        })
+
+        left.appendChild(trigger)
+
+        const right = doc.createElement('div')
+        right.className = HEADER_RIGHT_CLASS
 
         const copyBtn = doc.createElement('button')
         copyBtn.type = 'button'
         copyBtn.className = COPY_BTN_CLASS
         copyBtn.setAttribute('aria-label', 'Copy code')
 
+        const copyIcon = picker.createCopyIcon()
         const copyLabel = doc.createElement('span')
         copyLabel.className = COPY_LABEL_CLASS
-        copyLabel.textContent = '复制'
-        copyBtn.appendChild(copyLabel)
+        copyLabel.textContent = defaultCopyText
+        copyBtn.append(copyIcon, copyLabel)
 
         copyBtn.addEventListener('pointerdown', (ev) => {
           ev.preventDefault()
@@ -350,17 +419,74 @@ export function attachInkivayaCodeHighlight(
             copiedTimers.delete(timer)
             if (disposed) return
             copyBtn.classList.remove('is-copied')
-            copyLabel.textContent = '复制'
+            const curLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+            const curEditing = isRegisteredDiagramLanguage(curLang) && blockEl.classList.contains('mu-diagram-editing')
+            copyLabel.textContent = curEditing ? '复制源码' : '复制'
           }, COPIED_FEEDBACK_MS)
           copiedTimers.add(timer)
         })
 
-        toolbar.append(badge, copyBtn)
-        blockEl.appendChild(toolbar)
-      } else {
-        const badge = toolbar.querySelector(`.${LANG_BADGE_CLASS}`)
-        if (badge && badge.textContent !== displayLang) {
-          badge.textContent = displayLang
+        right.appendChild(copyBtn)
+        header.append(left, right)
+        blockEl.insertBefore(header, blockEl.firstChild)
+      } else if (blockEl.firstElementChild !== header) {
+        blockEl.insertBefore(header, blockEl.firstChild)
+      }
+
+      const trigger = header.querySelector(`.${TRIGGER_CLASS}`) as HTMLButtonElement | null
+      if (trigger) {
+        picker.updateTriggerAppearance(trigger, rawLang, readOnly)
+      }
+
+      const left = header.querySelector(`.${HEADER_LEFT_CLASS}`) as HTMLElement | null
+      if (left) {
+        let pill = left.querySelector(`.${DIAGRAM_PILL_CLASS}`) as HTMLElement | null
+        if (isDiagram && (isDiagramEditing || !isBuiltinDiagramRenderer(rawLang))) {
+          if (!pill) {
+            pill = doc.createElement('span')
+            pill.className = DIAGRAM_PILL_CLASS
+            left.appendChild(pill)
+          }
+          pill.textContent = isBuiltinDiagramRenderer(rawLang) ? '图表源码' : '图表'
+        } else if (pill) {
+          pill.remove()
+        }
+      }
+
+      const right = header.querySelector(`.${HEADER_RIGHT_CLASS}`) as HTMLElement | null
+      if (right) {
+        const copyBtn = right.querySelector(`.${COPY_BTN_CLASS}`) as HTMLButtonElement | null
+        const copyLabel = copyBtn?.querySelector(`.${COPY_LABEL_CLASS}`) as HTMLElement | null
+        if (copyBtn && copyLabel && !copyBtn.classList.contains('is-copied') && copyLabel.textContent !== defaultCopyText) {
+          copyLabel.textContent = defaultCopyText
+        }
+
+        let doneBtn = right.querySelector(`.${DONE_BTN_CLASS}`) as HTMLButtonElement | null
+        if (isDiagramEditing && isBuiltinDiagramRenderer(rawLang)) {
+          if (!doneBtn) {
+            doneBtn = doc.createElement('button')
+            doneBtn.type = 'button'
+            doneBtn.className = DONE_BTN_CLASS
+            doneBtn.textContent = '完成预览'
+            doneBtn.title = '完成预览 (Esc)'
+            doneBtn.addEventListener('pointerdown', (ev) => {
+              ev.preventDefault()
+              ev.stopPropagation()
+            })
+            doneBtn.addEventListener('mousedown', (ev) => {
+              ev.preventDefault()
+              ev.stopPropagation()
+            })
+            doneBtn.addEventListener('click', (ev) => {
+              ev.preventDefault()
+              ev.stopPropagation()
+              picker.close(false)
+              onExitDiagramEdit?.(blockEl)
+            })
+            right.appendChild(doneBtn)
+          }
+        } else if (doneBtn) {
+          doneBtn.remove()
         }
       }
     } finally {
@@ -370,8 +496,8 @@ export function attachInkivayaCodeHighlight(
   }
 
   const requestGrammarLoad = (rawLang: string): void => {
-    const normalized = normalizeLang(rawLang)
-    if (!normalized || DIAGRAM_LANGS.has(rawLang) || !LOAD_GRAMMAR_MAP[normalized]) return
+    const normalized = normalizeCodeLanguage(rawLang)
+    if (!normalized || isBuiltinDiagramRenderer(rawLang) || !LOAD_GRAMMAR_MAP[normalized]) return
     if (pendingLangLoads.has(normalized)) return
     pendingLangLoads.add(normalized)
     void ensureGrammarLoaded(normalized).then((loaded) => {
@@ -384,15 +510,17 @@ export function attachInkivayaCodeHighlight(
   const highlightBlock = (blockEl: HTMLElement): void => {
     if (disposed) return
     const rawLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
-    if (DIAGRAM_LANGS.has(rawLang)) {
+    removeLegacyToolbar(blockEl)
+    ensureHeader(blockEl, rawLang)
+
+    if (isBuiltinDiagramRenderer(rawLang)) {
       if (
         blockEl.getAttribute('data-code-highlighted') === 'true' ||
-        Boolean(blockEl.querySelector(`:scope > .${TOOLBAR_CLASS}`)) ||
         Boolean(blockEl.querySelector(`:scope > .mu-code > .${OVERLAY_CLASS}`))
       ) {
         isMutating = true
         try {
-          clearOverlay(blockEl)
+          clearOverlayOnly(blockEl)
         } finally {
           observer?.takeRecords()
           isMutating = false
@@ -400,7 +528,6 @@ export function attachInkivayaCodeHighlight(
       }
       return
     }
-    ensureToolbar(blockEl, rawLang)
 
     const grammar = resolveGrammar(rawLang)
     const codeEl = blockEl.querySelector(':scope > .mu-code') as HTMLElement | null
@@ -410,10 +537,7 @@ export function attachInkivayaCodeHighlight(
       if (blockEl.getAttribute('data-code-highlighted') === 'true') {
         isMutating = true
         try {
-          const existing = blockEl.querySelector(`:scope > .mu-code > .${OVERLAY_CLASS}`)
-          if (existing) existing.remove()
-          blockEl.removeAttribute('data-code-highlighted')
-          signatures.delete(blockEl)
+          clearOverlayOnly(blockEl)
         } finally {
           observer?.takeRecords()
           isMutating = false
@@ -428,10 +552,7 @@ export function attachInkivayaCodeHighlight(
       if (blockEl.getAttribute('data-code-highlighted') === 'true') {
         isMutating = true
         try {
-          const existing = blockEl.querySelector(`:scope > .mu-code > .${OVERLAY_CLASS}`)
-          if (existing) existing.remove()
-          blockEl.removeAttribute('data-code-highlighted')
-          signatures.delete(blockEl)
+          clearOverlayOnly(blockEl)
         } finally {
           observer?.takeRecords()
           isMutating = false
@@ -508,23 +629,47 @@ export function attachInkivayaCodeHighlight(
   const onScroll = (): void => {
     if (disposed) return
     const nextScrollTop = typeof container.scrollTop === 'number' ? container.scrollTop : lastScrollTop
-    // Ignore zero-displacement scroll events (e.g. polling loops dispatching scroll at document bottom)
-    // so pending highlight scans are never starved indefinitely.
     if (Math.abs(nextScrollTop - lastScrollTop) <= 0.5) return
     lastScrollTop = nextScrollTop
     isScrolling = true
     scheduleScan(SCROLL_IDLE_MS)
   }
 
+  const onContainerKeyDownCapture = (ev: Event): void => {
+    if (disposed) return
+    picker.handleFenceAutocompleteKeyDown(ev as KeyboardEvent)
+  }
+
   container.addEventListener('scroll', onScroll, { passive: true })
+  container.addEventListener('keydown', onContainerKeyDownCapture, true)
 
   if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
-      if (!disposed && !isMutating) {
-        scheduleScan(isScrolling ? SCROLL_IDLE_MS : 16)
+    observer = new MutationObserver((records) => {
+      if (disposed || isMutating) return
+      let relevant = false
+      for (let i = 0; i < records.length; i++) {
+        const rec = records[i]
+        if (rec.type === 'attributes') {
+          const el = rec.target as Element
+          if (el.classList?.contains('mu-fenced-code')) {
+            relevant = true
+            break
+          }
+        } else {
+          relevant = true
+          break
+        }
       }
+      if (!relevant) return
+      scheduleScan(isScrolling ? SCROLL_IDLE_MS : 16)
     })
-    observer.observe(container, { childList: true, subtree: true, characterData: true })
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['data-code-lang', 'class']
+    })
   }
 
   scan()
@@ -536,18 +681,29 @@ export function attachInkivayaCodeHighlight(
       isScrolling = false
       scan()
     },
+    openFenceAutocomplete: (blockEl: HTMLElement, query: string) => {
+      if (disposed || isReadOnly()) return
+      ensureHeader(blockEl, (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase())
+      picker.openFenceAutocomplete(blockEl, query)
+    },
+    handleFenceAutocompleteKeyDown: (ev: KeyboardEvent) => picker.handleFenceAutocompleteKeyDown(ev),
+    closeLanguagePicker: () => picker.close(false),
     dispose: () => {
       if (disposed) return
       disposed = true
       clearScrollTimer()
       for (const timer of copiedTimers) clearTimeout(timer)
       copiedTimers.clear()
+      picker.dispose()
       container.removeEventListener('scroll', onScroll)
+      container.removeEventListener('keydown', onContainerKeyDownCapture, true)
       observer?.disconnect()
       observer = null
-      const blocks = container.querySelectorAll(`.mu-fenced-code[data-code-highlighted="true"], .mu-fenced-code:has(> .${TOOLBAR_CLASS})`)
+      const blocks = container.querySelectorAll(
+        `.mu-fenced-code[data-code-highlighted="true"], .mu-fenced-code:has(> .${LEGACY_TOOLBAR_CLASS}), .mu-fenced-code:has(> .${HEADER_CLASS})`
+      )
       for (let i = 0; i < blocks.length; i++) {
-        clearOverlay(blocks[i] as HTMLElement)
+        clearAll(blocks[i] as HTMLElement)
       }
     }
   }

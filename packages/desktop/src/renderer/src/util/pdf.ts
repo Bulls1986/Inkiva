@@ -267,7 +267,9 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     output += '.markdown-body thead{display:table-header-group;}.markdown-body tfoot{display:table-footer-group;}'
     output +=
       '.markdown-body .mu-overlay,.markdown-body .mu-fold-btn,.markdown-body .mu-section-fold-toggle,' +
-      '.markdown-body .mu-code-copy,.markdown-body .mu-diagram-toolbar,.markdown-body .mu-diagram-zoom,' +
+      '.markdown-body .mu-code-copy,.markdown-body .mu-code-header,.markdown-body .mu-lang-popover,' +
+      '.markdown-body .mu-diagram-mode-pill,.markdown-body .mu-diagram-done-btn,' +
+      '.markdown-body .mu-diagram-toolbar,.markdown-body .mu-diagram-zoom,' +
       '.markdown-body .mu-inline-format-bar,.markdown-body .mu-emoji-popover,' +
       '.markdown-body .mu-quick-insert-popover,.markdown-body .mu-paragraph-front-btn,' +
       '.markdown-body .mu-paragraph-front-menu,.markdown-body .mu-link-tools-container,' +

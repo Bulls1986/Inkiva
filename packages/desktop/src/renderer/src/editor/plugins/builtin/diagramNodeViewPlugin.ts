@@ -17,6 +17,30 @@ const DIAGRAM_LANGUAGES = new Set([
   'graphviz'
 ])
 
+/**
+ * Returns the live list of registered diagram fence languages (built-ins plus
+ * any languages registered at runtime by plugins).
+ */
+export function getRegisteredDiagramLanguages(): readonly string[] {
+  return Array.from(DIAGRAM_LANGUAGES)
+}
+
+/**
+ * Dynamically registers a diagram fence language so the language picker and
+ * diagram node view pick it up without hardcoding duplicate lists.
+ * Returns a disposer that removes the language if it was newly added.
+ */
+export function registerDiagramLanguage(lang: string): () => void {
+  const normalized = lang.trim().toLowerCase()
+  if (!normalized || DIAGRAM_LANGUAGES.has(normalized)) {
+    return () => {}
+  }
+  DIAGRAM_LANGUAGES.add(normalized)
+  return () => {
+    DIAGRAM_LANGUAGES.delete(normalized)
+  }
+}
+
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)(?:\n {0,3}\1[ \t]*)?$/
 
 interface ParsedDiagramFence {

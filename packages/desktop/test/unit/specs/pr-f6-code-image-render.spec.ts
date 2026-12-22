@@ -85,11 +85,12 @@ describe('PR-F6: on-demand Prism highlighting/toolbar & reliable local/remote im
       expect(bashBlock.querySelectorAll('.mu-code-highlight-overlay .token.keyword').length).toBeGreaterThan(0)
     }, { timeout: 3000 })
 
-    // Read-only top-right toolbar with language badge and copy button
-    const toolbar = tsBlock.querySelector('.mu-code-toolbar') as HTMLElement | null
-    expect(toolbar).not.toBeNull()
-    expect(toolbar?.getAttribute('contenteditable')).toBe('false')
-    expect(toolbar?.textContent).toContain('typescript')
+    // In-block 34px header with clickable language trigger and copy button
+    const header = tsBlock.querySelector('.mu-code-header') as HTMLElement | null
+    expect(header).not.toBeNull()
+    expect(header?.getAttribute('contenteditable')).toBe('false')
+    expect(header?.textContent).toContain('typescript')
+    expect(tsBlock.querySelector('.mu-code-lang-badge')).toBeNull()
 
     const copyBtn = tsBlock.querySelector('.mu-code-copy') as HTMLButtonElement | null
     expect(copyBtn).not.toBeNull()
