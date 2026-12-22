@@ -124,13 +124,20 @@ const emit = defineEmits<{
   activate: []
   selectTab: [tabId: string]
   sourceEdit: [markdown: string]
-  sourceScroll: [payload: { scrollTop: number; scrollHeight: number; clientHeight: number }]
+  sourceScroll: [payload: {
+    scrollTop: number
+    scrollHeight: number
+    clientHeight: number
+    topLine?: number
+    lineFrac?: number
+  }]
 }>()
 
 const { t } = useI18n()
 const preferencesStore = usePreferencesStore()
 const sourcePaneRef = ref<{
   setScrollRatio: (ratio: number) => void
+  scrollToLine: (topLine: number, lineFrac?: number) => void
   applySyncedMarkdown: (markdown: string) => void
 } | null>(null)
 
@@ -154,11 +161,15 @@ const setSourceScrollRatio = (ratio: number): void => {
   sourcePaneRef.value?.setScrollRatio(ratio)
 }
 
+const scrollSourceToLine = (topLine: number, lineFrac = 0): void => {
+  sourcePaneRef.value?.scrollToLine(topLine, lineFrac)
+}
+
 const applySyncedMarkdown = (markdown: string): void => {
   sourcePaneRef.value?.applySyncedMarkdown(markdown)
 }
 
-defineExpose({ setSourceScrollRatio, applySyncedMarkdown })
+defineExpose({ setSourceScrollRatio, scrollSourceToLine, applySyncedMarkdown })
 </script>
 
 <style scoped>

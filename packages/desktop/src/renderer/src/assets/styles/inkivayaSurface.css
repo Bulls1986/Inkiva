@@ -309,6 +309,7 @@
 
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table th,
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table td {
+  min-width: 72px;
   padding: 8px 12px;
   border: 1px solid var(--table-border-color, var(--markdown-border-subtle));
   vertical-align: top;

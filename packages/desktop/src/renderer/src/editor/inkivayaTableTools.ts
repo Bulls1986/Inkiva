@@ -1809,10 +1809,11 @@ export function attachInkivayaTableTools(
     attributeFilter: ['data-active-table-row', 'data-active-table-col']
   })
 
-  const tableResizeObserver =
-    typeof ResizeObserver === 'function'
-      ? new ResizeObserver(() => scheduleTableOverflowFit())
-      : null
+  const ResizeObserverCtor =
+    doc.defaultView?.ResizeObserver ?? (typeof ResizeObserver === 'function' ? ResizeObserver : null)
+  const tableResizeObserver = ResizeObserverCtor
+    ? new ResizeObserverCtor(() => scheduleTableOverflowFit())
+    : null
   tableResizeObserver?.observe(container)
 
   const disposeContentListener =

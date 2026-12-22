@@ -677,7 +677,11 @@ import { useCodeRunStore } from '@/store/codeRun'
 import { insertCodeExecutionOutputBlock } from '@shared/plugins/codeRun'
 import type { CodeRunBlockRecord, ExecutableCodeBlock } from '@shared/types/codeRun'
 import { useLayoutStore } from '@/store/layout'
-import { SplitScrollSyncLock } from '@/util/splitSync'
+import {
+  SplitScrollSyncLock,
+  computeWysiwygAnchorFromDom,
+  computeWysiwygScrollTopForLine
+} from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useCommandCenterStore } from '@/store/commandCenter'
@@ -7230,10 +7234,22 @@ onMounted(() => {
     registerBusHandler('view:navigate-forward', () => {
       handleNavigateHistory('forward').catch(() => undefined)
     })
-    registerBusHandler('split-sync-scroll-wysiwyg', ({ ratio }) => {
+    registerBusHandler('split-sync-scroll-wysiwyg', ({ ratio, topLine, lineFrac }) => {
       if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
       const target = editorRef.value
       if (!target) return
+      if (typeof topLine === 'number') {
+        const lineTop = computeWysiwygScrollTopForLine(
+          target,
+          topLine,
+          lineFrac ?? 0,
+          editorHostPort.value
+        )
+        if (lineTop !== null) {
+          target.scrollTop = lineTop
+          return
+        }
+      }
       target.scrollTop = SplitScrollSyncLock.computeScrollTopFromRatio(
         ratio,
         target.scrollHeight,
@@ -7291,6 +7307,15 @@ onMounted(() => {
       inkivayaTabScrollTop.set(tabId, ele.scrollTop)
       scheduleScrollPositionPersistence(tabId, ele.scrollTop)
       scheduleViewStatePersistence(ele.scrollTop)
+      if (layoutStore.splitEditor && layoutStore.splitMode === 'wysiwyg-source') {
+        const anchor = computeWysiwygAnchorFromDom(ele)
+        bus.emit('split-wysiwyg-scroll', {
+          scrollTop: ele.scrollTop,
+          scrollHeight: ele.scrollHeight,
+          clientHeight: ele.clientHeight,
+          ...(anchor ? { topLine: anchor.topLine, lineFrac: anchor.lineFrac } : {})
+        })
+      }
     }
     document.addEventListener('keyup', keyup)
     ele.addEventListener('scroll', onInkivayaScroll, { passive: true })

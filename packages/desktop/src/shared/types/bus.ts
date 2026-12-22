@@ -323,8 +323,18 @@ export type BusEvents = {
   'encryption:open-modal': { mode: 'encrypt' | 'change' | 'decrypt' | 'unlock'; tabId?: string }
   'encryption:lock-now': string | undefined
   'edit:add-frontmatter': undefined
-  'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
-  'split-sync-scroll-wysiwyg': { ratio: number }
+  'split-wysiwyg-scroll': {
+    scrollTop: number
+    scrollHeight: number
+    clientHeight: number
+    topLine?: number
+    lineFrac?: number
+  }
+  'split-sync-scroll-wysiwyg': {
+    ratio: number
+    topLine?: number
+    lineFrac?: number
+  }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
   'word-goal:open': undefined
