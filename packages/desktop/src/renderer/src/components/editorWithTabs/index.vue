@@ -420,6 +420,7 @@ const handleDismissRemoteImagesBanner = () => {
 const { splitEditor, splitTabId, splitMode, splitSyncScroll, splitRatio } = storeToRefs(layoutStore)
 const splitPaneRef = ref<{
   setSourceScrollRatio: (ratio: number) => void
+  scrollSourceToLine: (topLine: number, lineFrac?: number) => void
   applySyncedMarkdown: (markdown: string) => void
 } | null>(null)
 const windowWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280)
@@ -842,6 +843,8 @@ const handleSecondarySourceScroll = (payload: {
   scrollTop: number
   scrollHeight: number
   clientHeight: number
+  topLine?: number
+  lineFrac?: number
 }): void => {
   if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
   if (!scrollSyncLock.acquire('secondary')) return
@@ -850,16 +853,27 @@ const handleSecondarySourceScroll = (payload: {
     payload.scrollHeight,
     payload.clientHeight
   )
-  bus.emit('split-sync-scroll-wysiwyg', { ratio })
+  bus.emit('split-sync-scroll-wysiwyg', {
+    ratio,
+    ...(typeof payload.topLine === 'number'
+      ? { topLine: payload.topLine, lineFrac: payload.lineFrac ?? 0 }
+      : {})
+  })
 }
 
 const handleWysiwygScroll = (payload: {
   scrollTop: number
   scrollHeight: number
   clientHeight: number
+  topLine?: number
+  lineFrac?: number
 }): void => {
   if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
   if (!scrollSyncLock.acquire('primary')) return
+  if (typeof payload.topLine === 'number') {
+    splitPaneRef.value?.scrollSourceToLine(payload.topLine, payload.lineFrac ?? 0)
+    return
+  }
   const ratio = SplitScrollSyncLock.computeScrollRatio(
     payload.scrollTop,
     payload.scrollHeight,

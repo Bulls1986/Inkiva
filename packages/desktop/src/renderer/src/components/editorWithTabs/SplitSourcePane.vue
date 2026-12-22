@@ -12,7 +12,11 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import codeMirror, { type Cm6EditorAdapter, setTextDirection } from '../../codeMirror'
 import { usePreferencesStore } from '@/store/preferences'
-import { SplitScrollSyncLock } from '@/util/splitSync'
+import {
+  SplitScrollSyncLock,
+  computeCm6ScrollAnchor,
+  computeCm6ScrollTopForLine
+} from '@/util/splitSync'
 
 const props = defineProps<{
   markdown: string
@@ -23,7 +27,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   edit: [markdown: string]
-  scroll: [payload: { scrollTop: number; scrollHeight: number; clientHeight: number }]
+  scroll: [payload: {
+    scrollTop: number
+    scrollHeight: number
+    clientHeight: number
+    topLine?: number
+    lineFrac?: number
+  }]
 }>()
 
 const preferencesStore = usePreferencesStore()
@@ -36,11 +46,22 @@ let applyingExternal = false
 const handleScroll = (): void => {
   const el = containerRef.value
   if (!el) return
+  const anchor = computeCm6ScrollAnchor(cmInstance.value?.view, el.scrollTop)
   emit('scroll', {
     scrollTop: el.scrollTop,
     scrollHeight: el.scrollHeight,
-    clientHeight: el.clientHeight
+    clientHeight: el.clientHeight,
+    ...(anchor ? { topLine: anchor.topLine, lineFrac: anchor.lineFrac } : {})
   })
+}
+
+const scrollToLine = (topLine: number, lineFrac = 0): void => {
+  const el = containerRef.value
+  if (!el) return
+  const targetTop = computeCm6ScrollTopForLine(cmInstance.value?.view, topLine, lineFrac)
+  if (targetTop !== null) {
+    el.scrollTop = targetTop
+  }
 }
 
 const setScrollRatio = (ratio: number): void => {
@@ -64,7 +85,7 @@ const applySyncedMarkdown = (nextMarkdown: string): void => {
   }
 }
 
-defineExpose({ setScrollRatio, applySyncedMarkdown })
+defineExpose({ setScrollRatio, scrollToLine, applySyncedMarkdown })
 
 onMounted(() => {
   const container = containerRef.value
