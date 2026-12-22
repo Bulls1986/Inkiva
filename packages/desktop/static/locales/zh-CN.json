@@ -788,6 +788,7 @@
   "import": {
     "title": "导入或打开",
     "description": "将文件拖拽到此处导入 Inkiva",
+    "dropOverlayTitle": "松开即可打开或导入文档",
     "chooseFileButton": "选择本地文件…",
     "supportedFormatsLabel": "支持格式：",
     "pandocChecking": "正在检测本地 Pandoc 可用性…",

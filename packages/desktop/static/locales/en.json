@@ -788,6 +788,7 @@
   "import": {
     "title": "Import or Open",
     "description": "Drop files here to open or import into Inkiva",
+    "dropOverlayTitle": "Drop to open or import",
     "chooseFileButton": "Choose local file...",
     "supportedFormatsLabel": "Supported formats:",
     "pandocChecking": "Checking local Pandoc availability...",
