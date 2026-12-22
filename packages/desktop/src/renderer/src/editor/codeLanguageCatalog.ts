@@ -26,6 +26,15 @@ export const MAX_RECENT_CODE_LANGS = 3
 
 const BUILTIN_DIAGRAM_RENDERERS = new Set(['mermaid', 'plantuml'])
 
+const DIAGRAM_CANONICAL_ID: Record<string, string> = {
+  graphviz: 'dot'
+}
+
+const canonicalizeDiagramId = (rawLang: string): string => {
+  const lower = rawLang.trim().toLowerCase()
+  return DIAGRAM_CANONICAL_ID[lower] ?? lower
+}
+
 const DIAGRAM_METADATA: Record<string, { label: string; displayAlias: string; aliases: readonly string[]; color: string }> = {
   mermaid: { label: 'Mermaid', displayAlias: 'mermaid', aliases: ['mermaid', 'mer', 'sequence', 'gantt', 'er'], color: '#6B46C1' },
   plantuml: { label: 'PlantUML', displayAlias: 'plantuml', aliases: ['plantuml', 'puml', 'uml'], color: '#8B5CF6' },
@@ -92,10 +101,15 @@ export function getDiagramLanguageEntries(): readonly CodeLanguageEntry[] {
     ...registered.filter((lang) => BUILTIN_DIAGRAM_RENDERERS.has(lang)),
     ...registered.filter((lang) => !BUILTIN_DIAGRAM_RENDERERS.has(lang))
   ]
-  return ordered.map((id) => {
+  const seen = new Set<string>()
+  const entries: CodeLanguageEntry[] = []
+  for (const rawId of ordered) {
+    const id = canonicalizeDiagramId(rawId)
+    if (seen.has(id)) continue
+    seen.add(id)
     const meta = DIAGRAM_METADATA[id]
     if (meta) {
-      return {
+      entries.push({
         id,
         label: meta.label,
         displayAlias: meta.displayAlias,
@@ -104,19 +118,21 @@ export function getDiagramLanguageEntries(): readonly CodeLanguageEntry[] {
         group: 'diagrams' as const,
         isDiagram: true,
         isBuiltinRenderer: BUILTIN_DIAGRAM_RENDERERS.has(id)
-      }
+      })
+    } else {
+      entries.push({
+        id,
+        label: id.charAt(0).toUpperCase() + id.slice(1),
+        displayAlias: id,
+        aliases: [id],
+        color: '#7C3AED',
+        group: 'diagrams' as const,
+        isDiagram: true,
+        isBuiltinRenderer: false
+      })
     }
-    return {
-      id,
-      label: id.charAt(0).toUpperCase() + id.slice(1),
-      displayAlias: id,
-      aliases: [id],
-      color: '#7C3AED',
-      group: 'diagrams' as const,
-      isDiagram: true,
-      isBuiltinRenderer: false
-    }
-  })
+  }
+  return entries
 }
 
 export function isRegisteredDiagramLanguage(rawLang: string): boolean {
@@ -129,7 +145,10 @@ export function findLanguageEntry(rawLang: string): CodeLanguageEntry | null {
   const lower = rawLang.trim().toLowerCase()
   if (!lower) return PLAIN_TEXT_ENTRY
   const normalized = normalizeCodeLanguage(lower)
-  const diagram = getDiagramLanguageEntries().find((e) => e.id === lower || e.id === normalized)
+  const canonicalDiagram = canonicalizeDiagramId(lower)
+  const diagram = getDiagramLanguageEntries().find(
+    (e) => e.id === canonicalDiagram || e.id === lower || e.id === normalized
+  )
   if (diagram) return diagram
   return CODE_LANGUAGE_ENTRIES.find((e) => e.id === normalized || e.id === lower) ?? null
 }
@@ -165,8 +184,9 @@ export function filterLanguageOptions(
       if (recent.length >= MAX_RECENT_CODE_LANGS) break
       const normalized = id.trim().toLowerCase()
       if (!normalized) continue
+      const canonicalDiagram = canonicalizeDiagramId(normalized)
       const entry =
-        diagramEntries.find((e) => e.id === normalized) ??
+        diagramEntries.find((e) => e.id === canonicalDiagram) ??
         CODE_LANGUAGE_ENTRIES.find((e) => e.id === normalized)
       if (entry && !recent.some((r) => r.id === entry.id)) {
         recent.push(entry)
@@ -182,8 +202,9 @@ export function filterLanguageOptions(
   if (q) {
     const candidate = sanitizeCustomLanguage(q)
     if (candidate) {
+      const canonicalDiagramCandidate = canonicalizeDiagramId(candidate)
       const exactExists =
-        diagramEntries.some((e) => e.id === candidate) ||
+        diagramEntries.some((e) => e.id === canonicalDiagramCandidate || e.id === candidate) ||
         CODE_LANGUAGE_ENTRIES.some((e) => e.id === candidate)
       if (!exactExists) {
         customCandidate = candidate

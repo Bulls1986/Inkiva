@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachInkivayaFloatTools, type InkivayaFloatToolsHandle } from '@/editor/inkivayaFloatTools'
 import { InkivayaHostAdapter } from '@/editor/InkivayaHostAdapter'
@@ -581,5 +583,15 @@ describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)',
     const emojiPop = document.querySelector('.mu-emoji-popover') as HTMLElement | null
     expect(emojiPop).not.toBeNull()
     expect(Number.parseFloat(emojiPop!.style.left)).toBe(252)
+  })
+
+  it('P3: hideQuickInsert resets quickInsertAnchorRect so stale slash anchor cannot leak', () => {
+    const floatSrc = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/editor/inkivayaFloatTools.ts'),
+      'utf8'
+    )
+    const match = floatSrc.match(/const hideQuickInsert = \(\): void => \{([\s\S]*?)\n {2}\}/)
+    expect(match).not.toBeNull()
+    expect(match?.[1]).toContain('quickInsertAnchorRect = null')
   })
 })

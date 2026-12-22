@@ -722,7 +722,7 @@ export const mountImageResizeHandles = (options: ResizeHandlesOptions): ResizeHa
       badge = doc.createElement('span')
       badge.className = 'mu-image-resize-badge'
       markChrome(badge)
-      wrapper.appendChild(badge)
+      targetBox.appendChild(badge)
     }
     badge.textContent = formatResizeBadgeText(widthPx, percent)
   }
@@ -812,7 +812,7 @@ export const mountImageResizeHandles = (options: ResizeHandlesOptions): ResizeHa
     }
 
     hit.addEventListener('pointerdown', onDown)
-    wrapper.appendChild(hit)
+    targetBox.appendChild(hit)
     created.push(hit)
     return hit
   }

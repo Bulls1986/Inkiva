@@ -500,6 +500,7 @@ export function attachInkivayaFloatTools(
     quickInsertItems = []
     quickInsertActiveIndex = 0
     quickInsertQuery = ''
+    quickInsertAnchorRect = null
   }
 
   const hideInlineFormat = (): void => {

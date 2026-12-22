@@ -203,7 +203,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  transition: opacity var(--motion-fast) ease;',
     '}',
     ':root[data-inkiva-appearance="dark"] .editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block > .mu-diagram-toolbar {',
-    '  border-color: var(--border-strong);',
+    '  border-color: var(--border-default);',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-toolbar {',
     '  top: 42px;',
@@ -219,9 +219,12 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  align-items: center;',
     '  justify-content: center;',
     '  gap: 3px;',
+    '  width: auto;',
     '  min-width: 22px;',
     '  height: 22px;',
     '  padding: 0 4px;',
+    '  flex-shrink: 0;',
+    '  white-space: nowrap;',
     '  border: 0;',
     '  border-radius: var(--radius-sm);',
     '  background: transparent;',
@@ -231,13 +234,35 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  letter-spacing: 0.02em;',
     '  cursor: pointer;',
     '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="zoom-reset"],',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-svg"],',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-png"],',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-lang-pill {',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn svg {',
+    '  flex-shrink: 0;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="zoom-reset"] {',
+    '  width: auto;',
     '  padding: 0 6px;',
+    '  white-space: nowrap;',
+    '  flex-shrink: 0;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-svg"] {',
+    '  width: auto;',
+    '  padding: 0 7px;',
+    '  white-space: nowrap;',
+    '  flex-shrink: 0;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-png"] {',
+    '  width: auto;',
+    '  padding: 0 7px;',
+    '  margin-left: 2px;',
+    '  white-space: nowrap;',
+    '  flex-shrink: 0;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-lang-pill {',
+    '  width: auto;',
+    '  min-width: max-content;',
+    '  padding: 0 8px;',
+    '  gap: 4px;',
+    '  white-space: nowrap;',
+    '  flex-shrink: 0;',
     '  font-family: var(--font-family-mono);',
     '  font-weight: 500;',
     '  color: var(--text-primary);',
@@ -262,6 +287,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-zoom-percent {',
     '  min-width: 34px;',
+    '  flex-shrink: 0;',
     '  text-align: center;',
     '  font-family: var(--font-family-mono);',
     '  font-size: 11px;',
@@ -271,6 +297,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-sep {',
     '  width: 1px;',
     '  height: 14px;',
+    '  flex-shrink: 0;',
     '  margin: 0 2px;',
     '  background: var(--border-subtle);',
     '}',
@@ -985,6 +1012,18 @@ export function attachInkivayaDiagramTools(
     if (!preview || !preview.querySelector('svg, img')) return
     const existing = blockEl.querySelector(':scope > .mu-diagram-toolbar') as HTMLElement | null
     if (existing) {
+      const currentLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase() || 'mermaid'
+      const langLabelEl = existing.querySelector('[data-action="lang-picker"] span')
+      if (langLabelEl && langLabelEl.textContent !== currentLang) {
+        const prevMutating = isMutating
+        isMutating = true
+        try {
+          langLabelEl.textContent = currentLang
+        } finally {
+          observer?.takeRecords()
+          isMutating = prevMutating
+        }
+      }
       syncToolbarReadOnly(existing)
       applyBlockZoom(blockEl, zoomByBlock.get(blockEl) ?? 1)
       return

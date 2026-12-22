@@ -11,6 +11,7 @@ import {
 } from '@/editor/inkivayaDiagramTools'
 import {
   filterLanguageOptions,
+  findLanguageEntry,
   getDiagramLanguageEntries,
   readRecentLanguages,
   recordRecentLanguage,
@@ -80,6 +81,20 @@ describe('code & diagram language picker', () => {
       dispose()
     }
     expect(getRegisteredDiagramLanguages()).not.toContain('d2')
+  })
+
+  it('deduplicates graphviz/dot aliases in diagram language entries while keeping both registered', () => {
+    expect(getRegisteredDiagramLanguages()).toContain('dot')
+    expect(getRegisteredDiagramLanguages()).toContain('graphviz')
+    const dotEntries = getDiagramLanguageEntries().filter(
+      (entry) => entry.displayAlias === 'dot' || entry.id === 'dot' || entry.id === 'graphviz'
+    )
+    expect(dotEntries).toHaveLength(1)
+    expect(dotEntries[0].id).toBe('dot')
+    expect(dotEntries[0].aliases).toContain('graphviz')
+    expect(findLanguageEntry('graphviz')?.id).toBe('dot')
+    const filtered = filterLanguageOptions('graphviz', [])
+    expect(filtered.diagrams.map((entry) => entry.id)).toEqual(['dot'])
   })
 
   it('filters 21 Prism languages + diagrams by alias/label/Chinese and caps recent languages at 3', () => {

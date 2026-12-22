@@ -526,17 +526,19 @@ describe('Group B: imageToolbar, imageEditTool, imagePicker & imageResizeBar', (
     const { wrapper, img, getMarkdown, replaceContent, host } = mountDoc('![Arch](./arch.png "Pipe")\n')
     img.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
-    const handles = wrapper.querySelectorAll('.mu-image-resize-bar')
+    const containerEl = wrapper.querySelector('.mu-image-container') as HTMLElement
+    const handles = containerEl.querySelectorAll(':scope > .mu-image-resize-bar')
     expect(handles).toHaveLength(2)
+    expect(wrapper.querySelectorAll(':scope > .mu-image-resize-bar')).toHaveLength(0)
     expect(handles[0].getAttribute('data-inkiva-ui-chrome')).toBe('true')
-    const rightHandle = wrapper.querySelector('.mu-image-resize-bar.is-right') as HTMLElement
+    const rightHandle = containerEl.querySelector('.mu-image-resize-bar.is-right') as HTMLElement
 
     // Drag right handle from 480 -> 360
     rightHandle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 500, button: 0 }))
     // Fallback if PointerEvent exists: also ensure toolbar hides while dragging
     expect(document.querySelector('.mu-image-toolbar')).toBeNull()
     window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 380 }))
-    const badge = wrapper.querySelector('.mu-image-resize-badge') as HTMLElement | null
+    const badge = containerEl.querySelector(':scope > .mu-image-resize-badge') as HTMLElement | null
     expect(badge?.textContent).toMatch(/360 px\s*·\s*45%/)
     window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 380 }))
 
