@@ -623,6 +623,18 @@ import {
   type InkivayaCodeHighlightHandle
 } from '@/editor/inkivayaCodeHighlight'
 import {
+  applyHostInlineReplacement,
+  applyHostTransformSelectedText,
+  buildMarkdownImageInsert,
+  hasMarkdownFrontMatter,
+  insertBlankParagraphAtLine,
+  lineChToUtf16Offset,
+  navigateHostToLine,
+  replaceCurrentWordInMarkdown,
+  utf16OffsetToLineCh,
+  type InkivayaCommandHost
+} from '@/editor/inkivayaEditorCommands'
+import {
   attachInkivayaMathTools,
   type InkivayaMathToolsHandle
 } from '@/editor/inkivayaMathTools'
@@ -932,13 +944,10 @@ const handleLanguageToolReplacement = (payload: {
   replacement: string
 }): void => {
   const muya = editor.value
-  if (!muya) return
+  const host = editorHostPort.value
+  if (!muya && !host) return
   languagetoolStore.applyReplacement(payload.diagnosticId, payload.replacement, (nextMd) => {
-    if (typeof muya.replaceContent === 'function') {
-      muya.replaceContent(nextMd)
-    } else {
-      muya.setContent(nextMd)
-    }
+    applyHostMarkdown(host, muya, nextMd)
   })
 }
 
@@ -988,8 +997,9 @@ const handleCodeRunInsertOutput = (
   record: CodeRunBlockRecord
 ): void => {
   const muya = editor.value
-  const markdown = currentFile.value?.markdown
-  if (!muya || typeof markdown !== 'string' || currentFile.value?.isReadOnly) return
+  const host = editorHostPort.value
+  const markdown = getCurrentRevisionMarkdownSnapshot() || currentFile.value?.markdown
+  if ((!muya && !host) || typeof markdown !== 'string' || currentFile.value?.isReadOnly) return
   const nextMd = insertCodeExecutionOutputBlock(
     markdown,
     block,
@@ -1002,11 +1012,7 @@ const handleCodeRunInsertOutput = (
     t('codeRun.noOutput')
   )
   if (nextMd === markdown) return
-  if (typeof muya.replaceContent === 'function') {
-    muya.replaceContent(nextMd)
-  } else {
-    muya.setContent(nextMd)
-  }
+  applyHostMarkdown(host, muya, nextMd)
 }
 
 // Use storeToRefs to extract reactive properties from the stores
@@ -1157,7 +1163,25 @@ const closeInlineLinkAutocomplete = (): void => {
 const applyInlineLinkCandidate = (candidate: InlineLinkCandidate): void => {
   const ctx = activeInlineLinkContext
   const instance = editor.value
-  if (!ctx || !instance || currentFile.value?.isReadOnly) {
+  if (!ctx || currentFile.value?.isReadOnly) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  if (!instance) {
+    const host = getInkivayaCommandHost()
+    const cursor = host?.getCursorOffset?.() ?? null
+    if (host && cursor) {
+      const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+      const lineStart = lineChToUtf16Offset(markdown, cursor.focus.line, 0)
+      const nextNl = markdown.indexOf('\n', lineStart)
+      const rawLineEnd = nextNl === -1 ? markdown.length : nextNl
+      const lineEnd = rawLineEnd > lineStart && markdown.charCodeAt(rawLineEnd - 1) === 13 ? rawLineEnd - 1 : rawLineEnd
+      const endOffset = lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+      const replaceStart = Math.max(lineStart, Math.min(endOffset, lineStart + ctx.replaceStartOffset))
+      const after = markdown.slice(endOffset, lineEnd)
+      const suffix = after.startsWith(')') ? '' : ')'
+      applyHostInlineReplacement(host, replaceStart, endOffset, `${candidate.insertText}${suffix}`)
+    }
     closeInlineLinkAutocomplete()
     return
   }
@@ -1189,7 +1213,23 @@ const citationOverlayRef = ref<{
 
 const applyCitationCandidate = ({ entry, replaceStartOffset }: CitationSelectionPayload): void => {
   const instance = editor.value
-  if (!instance || currentFile.value?.isReadOnly) return
+  if (currentFile.value?.isReadOnly) return
+  if (!instance) {
+    const host = getInkivayaCommandHost()
+    const cursor = host?.getCursorOffset?.() ?? null
+    if (!host || !cursor) return
+    const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+    const lineStart = lineChToUtf16Offset(markdown, cursor.focus.line, 0)
+    const nextNl = markdown.indexOf('\n', lineStart)
+    const rawLineEnd = nextNl === -1 ? markdown.length : nextNl
+    const lineEnd = rawLineEnd > lineStart && markdown.charCodeAt(rawLineEnd - 1) === 13 ? rawLineEnd - 1 : rawLineEnd
+    const endOffset = lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+    const replaceStart = Math.max(lineStart, Math.min(endOffset, lineStart + replaceStartOffset))
+    const after = markdown.slice(endOffset, lineEnd)
+    const suffix = after.startsWith(']') ? '' : ']'
+    applyHostInlineReplacement(host, replaceStart, endOffset, `[@${entry.key}${suffix}`)
+    return
+  }
   const sel = instance.getSelection() as {
     start?: { block?: { text?: string; setCursor?: (s: number, e: number, u?: boolean) => void }; offset?: number }
   } | null
@@ -1264,7 +1304,27 @@ const closeSnippetAutocomplete = (): void => {
 const applySnippetCandidate = (snippet: CustomSnippet): void => {
   const match = activeSnippetMatch
   const instance = editor.value
-  if (!match || !instance || currentFile.value?.isReadOnly) {
+  if (!match || currentFile.value?.isReadOnly) {
+    closeSnippetAutocomplete()
+    return
+  }
+  if (!instance) {
+    const host = getInkivayaCommandHost()
+    const cursor = host?.getCursorOffset?.() ?? null
+    if (host && cursor) {
+      const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+      const lineStart = lineChToUtf16Offset(markdown, cursor.focus.line, 0)
+      const endOffset = lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+      const replaceStart = Math.max(lineStart, Math.min(endOffset, lineStart + match.replaceStartOffset))
+      const expanded = expandSnippetTemplate(snippet.template)
+      applyHostInlineReplacement(
+        host,
+        replaceStart,
+        endOffset,
+        expanded.text,
+        replaceStart + expanded.cursorOffset
+      )
+    }
     closeSnippetAutocomplete()
     return
   }
@@ -1345,12 +1405,36 @@ const handleLatexSymbolsToggle = (expanded: boolean): void => {
 const applyLatexCompletionEntry = async (entry: LatexCommandEntry): Promise<void> => {
   const instance = editor.value
   const ctx = activeLatexContext
-  if (!instance || currentFile.value?.isReadOnly) {
+  if (currentFile.value?.isReadOnly) {
     closeLatexCompletion()
     return
   }
   const mod = latexCommandsModule ?? (await loadLatexCommandsModule().catch(() => null))
   if (!mod) {
+    closeLatexCompletion()
+    return
+  }
+  if (!instance) {
+    const host = getInkivayaCommandHost()
+    const cursor = host?.getCursorOffset?.() ?? null
+    if (host && cursor) {
+      const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+      const lineStart = lineChToUtf16Offset(markdown, cursor.focus.line, 0)
+      const nextNl = markdown.indexOf('\n', lineStart)
+      const rawLineEnd = nextNl === -1 ? markdown.length : nextNl
+      const lineEnd = rawLineEnd > lineStart && markdown.charCodeAt(rawLineEnd - 1) === 13 ? rawLineEnd - 1 : rawLineEnd
+      const lineText = markdown.slice(lineStart, lineEnd)
+      const offset = Math.max(0, Math.min(lineText.length, cursor.focus.ch))
+      const replaceStart = ctx && ctx.replaceStartOffset <= offset ? ctx.replaceStartOffset : offset
+      const inserted = mod.applyLatexCommandInsertion(lineText, replaceStart, offset, entry)
+      applyHostInlineReplacement(
+        host,
+        lineStart,
+        lineEnd,
+        inserted.text,
+        lineStart + inserted.cursorOffset
+      )
+    }
     closeLatexCompletion()
     return
   }
@@ -1799,6 +1883,9 @@ const closeImageLightbox = () => {
   lightboxDiagramType.value = ''
   nextTick(() => {
     editor.value?.focus()
+    if (!editor.value) {
+      editorHostPort.value?.focus()
+    }
   })
 }
 
@@ -2065,6 +2152,11 @@ interface InkivayaCollapseHostLike {
 const getInkivayaCollapseHost = (): InkivayaCollapseHostLike | null => {
   if (editor.value || !editorHostPort.value) return null
   return editorHostPort.value as unknown as InkivayaCollapseHostLike
+}
+
+const getInkivayaCommandHost = (): InkivayaCommandHost | null => {
+  if (editor.value || !editorHostPort.value) return null
+  return editorHostPort.value as InkivayaCommandHost
 }
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
 const syncColdTabBytesAttr = (): void => {
@@ -3835,6 +3927,7 @@ watch(spellcheckerNoUnderline, (value, oldValue) => {
     // Hide only the spelling squiggle; the native checker (and its right-click
     // suggestions) stays controlled by `spellcheckerEnabled`.
     editor.value?.setOptions({ spellcheckHideMarks: value })
+    editorRef.value?.classList.toggle('mu-hide-spelling-marks', Boolean(value))
   }
 })
 
@@ -4367,6 +4460,7 @@ const handleInvalidateImageCache = () => {
   if (editor.value) {
     editor.value.invalidateImageCache()
   }
+  inkivayaImageTools?.invalidateImageCache()
 }
 
 const openSpellcheckerLanguageCommand = () => {
@@ -4379,7 +4473,20 @@ const replaceMisspelling = (payload: unknown) => {
   const { word, replacement } = payload as { word: string; replacement: string }
   if (editor.value) {
     editor.value.replaceCurrentWordInlineUnsafe(word, replacement)
+    return
   }
+  const host = getInkivayaCommandHost()
+  if (!host || currentFile.value?.isReadOnly) return
+  const cursor = host.getCursorOffset?.() ?? null
+  if (!cursor) return
+  const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+  const cursorOffset = lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+  const res = replaceCurrentWordInMarkdown(markdown, cursorOffset, word, replacement)
+  if (!res) return
+  applyHostMarkdown(host, null, res.markdown)
+  const pos = utf16OffsetToLineCh(res.markdown, res.nextOffset)
+  host.setCursorByOffset?.({ anchor: pos, focus: pos })
+  host.focus()
 }
 
 const handleUndo = () => {
@@ -4418,16 +4525,20 @@ const TRANSFORM_LABEL_KEYS: Record<TextTransformKind, string> = {
 }
 
 const handleTransformText = (kind: unknown) => {
-  if (sourceCode.value || !editor.value || currentFile.value?.isReadOnly) {
+  if (sourceCode.value || currentFile.value?.isReadOnly) {
     return
   }
   const transformKind = kind as TextTransformKind
   if (!TRANSFORM_LABEL_KEYS[transformKind]) {
     return
   }
-  const applied = editor.value.transformSelectedText((text: string) =>
-    transformSelectedText(text, transformKind)
-  )
+  const applied = editor.value
+    ? editor.value.transformSelectedText((text: string) =>
+      transformSelectedText(text, transformKind)
+    )
+    : applyHostTransformSelectedText(getInkivayaCommandHost(), (text: string) =>
+      transformSelectedText(text, transformKind)
+    )
   if (applied) {
     bus.emit('editor:transform-text-feedback', {
       label: t('editor.textTransform.feedback', {
@@ -4438,16 +4549,16 @@ const handleTransformText = (kind: unknown) => {
 }
 
 const handleFormatCjkMarkdown = () => {
-  if (sourceCode.value || !editor.value) {
+  if (sourceCode.value || (!editor.value && !editorHostPort.value)) {
     return
   }
-  if (editor.value.options?.readOnly) {
+  if (editor.value?.options?.readOnly || currentFile.value?.isReadOnly) {
     return
   }
   const current = getCurrentRevisionMarkdownSnapshot()
   const res = formatCjkMarkdown(current)
   if (res.changed) {
-    editor.value.replaceContent(res.markdown)
+    applyHostMarkdown(editorHostPort.value, editor.value, res.markdown)
   }
 }
 
@@ -4490,9 +4601,23 @@ const handleCopyPaste = (type: unknown) => {
 }
 
 const insertImage = (src: unknown) => {
-  if (!sourceCode.value) {
-    editor.value && editor.value.insertImage({ src })
+  if (sourceCode.value || currentFile.value?.isReadOnly) return
+  if (editor.value) {
+    editor.value.insertImage({ src })
+    return
   }
+  const host = getInkivayaCommandHost()
+  if (!host || typeof src !== 'string' || !src.trim()) return
+  const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+  const cursor = host.getCursorOffset?.() ?? null
+  const cursorOffset = cursor
+    ? lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+    : markdown.length
+  const res = buildMarkdownImageInsert(markdown, cursorOffset, src)
+  applyHostMarkdown(host, null, res.markdown)
+  const pos = utf16OffsetToLineCh(res.markdown, res.cursorOffset)
+  host.setCursorByOffset?.({ anchor: pos, focus: pos })
+  host.focus()
 }
 
 // muya's search/replace/find return the live Search instance (circular:
@@ -5428,7 +5553,9 @@ const pushSelectionMenuState = (changes: MuyaChange) => {
     ...adaptSelectionChange(changes),
     // Read the live block tree (O(1)) rather than getState(), which deep-clones
     // the whole document — this runs on every cursor move.
-    hasFrontMatter: editor.value?.editor?.scrollPage?.firstChild?.blockName === 'frontmatter'
+    hasFrontMatter: editor.value
+      ? editor.value.editor?.scrollPage?.firstChild?.blockName === 'frontmatter'
+      : hasMarkdownFrontMatter(getCurrentRevisionMarkdownSnapshot())
   })
   // The active inline formats ride along on selection-change — drive the format
   // menu/toolbar state from them.
@@ -5835,8 +5962,9 @@ const handlePassiveAiPasteCheck = (event: ClipboardEvent): void => {
 
 const applyAiPasteClean = (): void => {
   const muya = editor.value
-  const currentMd = muya?.getMarkdown?.() ?? currentFile.value?.markdown ?? ''
-  if (!muya || !aiPasteToast.rawText) return
+  const host = editorHostPort.value
+  const currentMd = muya?.getMarkdown?.() ?? getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+  if ((!muya && !host) || !aiPasteToast.rawText) return
   const nextMd = computeAiPasteCleanedMarkdown({
     beforePasteMarkdown: aiPasteToast.beforePasteMarkdown,
     currentMarkdown: currentMd,
@@ -5849,11 +5977,7 @@ const applyAiPasteClean = (): void => {
     return
   }
   aiPasteToast.beforeCleanMarkdown = currentMd
-  if (typeof muya.replaceContent === 'function') {
-    muya.replaceContent(nextMd)
-  } else {
-    muya.setContent(nextMd)
-  }
+  applyHostMarkdown(host, muya, nextMd)
   aiPasteToast.status = 'applied'
   const activeKey = currentFile.value?.pathname || currentFile.value?.id || ''
   if (activeKey && !currentFile.value?.isEncrypted && !isEncryptedDocumentContent(nextMd)) {
@@ -5870,11 +5994,16 @@ const applyAiPasteClean = (): void => {
 
 const undoAiPasteClean = (): void => {
   const muya = editor.value
-  if (!muya || aiPasteToast.beforeCleanMarkdown === null) return
-  if (typeof muya.undo === 'function') {
-    muya.undo()
+  const host = editorHostPort.value
+  if ((!muya && !host) || aiPasteToast.beforeCleanMarkdown === null) return
+  if (muya) {
+    if (typeof muya.undo === 'function') {
+      muya.undo()
+    } else {
+      muya.setContent(aiPasteToast.beforeCleanMarkdown)
+    }
   } else {
-    muya.setContent(aiPasteToast.beforeCleanMarkdown)
+    host?.undo()
   }
   aiPasteToast.visible = false
   aiPasteToast.beforeCleanMarkdown = null
@@ -6953,6 +7082,7 @@ onMounted(() => {
     activeEditorHost.value = host
     activeInkivayaTabId = currentFile.value?.id ?? null
     ele.classList.toggle('mu-focus-mode', Boolean(focus.value))
+    ele.classList.toggle('mu-hide-spelling-marks', Boolean(spellcheckerNoUnderline.value))
     applyInkivayaTypographyVars(ele)
     setEditorWidth(editorLineWidth.value)
     updateEdgeWidthGeometry()
@@ -7342,6 +7472,55 @@ onMounted(() => {
         return
       }
       applyHostMarkdown(editorHostPort.value, editor.value, markdown)
+    })
+    registerBusHandler('navigate-document-line', ({ documentId, line, column }) => {
+      if (sourceCode.value) return
+      if (documentId && currentFile.value?.id !== documentId) return
+      if (typeof line !== 'number' || !Number.isFinite(line)) return
+      const host = getInkivayaCommandHost()
+      if (!host) return
+      const collapseHost = getInkivayaCollapseHost()
+      navigateHostToLine(host, { line, column }, {
+        hasCollapsedHeadings: () =>
+          Boolean(collapseHost?.getHeadingCollapseState?.().some((item) => item.collapsed)),
+        expandAllHeadings: () => collapseHost?.expandAllHeadings?.()
+      })
+      const target = editorRef.value
+      if (target) {
+        const lineTop = computeWysiwygScrollTopForLine(
+          target,
+          Math.max(0, Math.trunc(line) - 1),
+          0,
+          editorHostPort.value
+        )
+        if (lineTop !== null) {
+          target.scrollTop = lineTop
+        }
+      }
+    })
+    registerBusHandler('split-sync-to-wysiwyg', ({ id, markdown }) => {
+      if (!currentFile.value || currentFile.value.id !== id) return
+      if (typeof markdown !== 'string' || currentFile.value.isReadOnly || sourceCode.value) return
+      applyHostMarkdown(editorHostPort.value, editor.value, markdown)
+    })
+    registerBusHandler('insertParagraph', (location) => {
+      if (sourceCode.value || currentFile.value?.isReadOnly) return
+      const loc = location === 'before' ? 'before' : 'after'
+      if (editor.value) {
+        editor.value.insertParagraph?.(loc)
+        return
+      }
+      const host = getInkivayaCommandHost()
+      if (!host) return
+      const markdown = getHostMarkdownSnapshot(host, null, () => currentFile.value?.markdown ?? '')
+      const cursor = host.getCursorOffset?.() ?? null
+      const res = insertBlankParagraphAtLine(markdown, cursor?.focus.line ?? 0, loc)
+      applyHostMarkdown(host, null, res.markdown)
+      host.setCursorByOffset?.({
+        anchor: { line: res.cursorLine, ch: res.cursorCh },
+        focus: { line: res.cursorLine, ch: res.cursorCh }
+      })
+      host.focus()
     })
 
     const commandCenterStore = useCommandCenterStore()
