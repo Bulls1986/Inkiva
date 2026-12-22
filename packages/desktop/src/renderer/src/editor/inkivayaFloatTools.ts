@@ -36,6 +36,7 @@ export interface InkivayaFloatToolsOptions {
   readonly onJumpClick?: (linkInfo: { href: string | null }) => void
   readonly onInsertImage?: () => boolean | void
   readonly getExtraDiagramLanguages?: () => readonly ExtraDiagramLanguage[]
+  readonly getLocale?: () => string
 }
 
 export interface InkivayaFloatToolsHandle {
@@ -219,7 +220,7 @@ const measurePopover = (popover: HTMLElement, fallbackW: number, fallbackH: numb
 const positionPopover = (
   popover: HTMLElement,
   anchorRect: RectLike,
-  options?: { preferAbove?: boolean; fallbackW?: number; fallbackH?: number }
+  options?: { preferAbove?: boolean; align?: 'center' | 'left'; fallbackW?: number; fallbackH?: number }
 ): void => {
   const { w, h } = measurePopover(popover, options?.fallbackW ?? 220, options?.fallbackH ?? 80)
   const pos = computeFloatPopoverPosition(
@@ -228,7 +229,12 @@ const positionPopover = (
     h,
     window.innerWidth || 1280,
     window.innerHeight || 720,
-    { preferAbove: options?.preferAbove ?? false, margin: 12, gap: 6 }
+    {
+      preferAbove: options?.preferAbove ?? false,
+      align: options?.align ?? 'center',
+      margin: 12,
+      gap: 6
+    }
   )
   popover.style.top = `${pos.top}px`
   popover.style.left = `${pos.left}px`
@@ -324,9 +330,38 @@ const findMarkdownLinkAtOffset = (
 export function attachInkivayaFloatTools(
   options: InkivayaFloatToolsOptions
 ): InkivayaFloatToolsHandle {
-  const { container, host: rawHost, isReadOnly, onJumpClick, onInsertImage, getExtraDiagramLanguages } = options
+  const { container, host: rawHost, isReadOnly, onJumpClick, onInsertImage, getExtraDiagramLanguages, getLocale } = options
   const host = rawHost as HostWithExtensions
   const doc = container.ownerDocument
+  const resolveLocale = (): string => getLocale?.() || doc.documentElement?.lang || 'zh-CN'
+  const isZh = (): boolean => resolveLocale().trim().toLowerCase().startsWith('zh')
+  const resolveCaretAnchorRect = (anchor: HTMLElement): RectLike => {
+    const domSel = doc.getSelection?.()
+    if (domSel && domSel.rangeCount > 0) {
+      const range = domSel.getRangeAt(0)
+      const startNode = range.startContainer
+      if (startNode && container.contains(startNode)) {
+        const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null
+        const firstRect = rects && rects.length > 0 ? rects[0] : null
+        const candidate = firstRect ?? (typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null)
+        if (
+          candidate &&
+          (candidate.left !== 0 || candidate.top !== 0 || candidate.width !== 0 || candidate.height !== 0)
+        ) {
+          return {
+            left: candidate.left,
+            top: candidate.top,
+            right: candidate.right,
+            bottom: candidate.bottom,
+            width: 0,
+            height: candidate.height
+          }
+        }
+      }
+    }
+    const r = getAnchorRect(anchor)
+    return { left: r.left, top: r.top, right: r.left, bottom: r.bottom, width: 0, height: r.height }
+  }
   let disposed = false
   let isComposing = false
   let anchorScrollTop: number | null = null
@@ -346,6 +381,7 @@ export function attachInkivayaFloatTools(
   let quickInsertItems: QuickInsertItem[] = []
   let quickInsertActiveIndex = 0
   let quickInsertQuery = ''
+  let quickInsertAnchorRect: RectLike | null = null
 
   let inlineFormatWrapper: HTMLDivElement | null = null
   let inlineFormatTimer: ReturnType<typeof setTimeout> | null = null
@@ -1182,7 +1218,12 @@ export function attachInkivayaFloatTools(
     doc.body.appendChild(wrapper)
     emojiWrapper = wrapper
     recordScrollAnchor()
-    positionPopover(wrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 304, fallbackH: 240 })
+    positionPopover(wrapper, resolveCaretAnchorRect(anchor), {
+      preferAbove: false,
+      align: 'left',
+      fallbackW: 304,
+      fallbackH: 240
+    })
   }
 
   const syncEmojiHighlight = (scrollIntoView: boolean): void => {
@@ -1326,18 +1367,25 @@ export function attachInkivayaFloatTools(
     chessboardLabelEl = labelEl
     chessboardCells = cells
     recordScrollAnchor()
-    const rect = anchor ? getAnchorRect(anchor) : { left: 48, top: 80, right: 48, bottom: 104, width: 0, height: 24 }
-    positionPopover(wrapper, rect, { preferAbove: false, fallbackW: 230, fallbackH: 270 })
+    const rect =
+      quickInsertAnchorRect ??
+      (anchor
+        ? resolveCaretAnchorRect(anchor)
+        : { left: 48, top: 80, right: 48, bottom: 104, width: 0, height: 24 })
+    quickInsertAnchorRect = null
+    positionPopover(wrapper, rect, { preferAbove: false, align: 'left', fallbackW: 230, fallbackH: 270 })
     syncChessboardSelection(1, 1, true)
   }
 
   const applyQuickInsertItem = (item: QuickInsertItem): void => {
     const targetBlock = quickInsertBlock
     const targetBlockIndex = quickInsertBlockIndex
+    const savedAnchorRect = quickInsertAnchorRect
     hideQuickInsert()
     if (isReadOnly()) return
 
     if (item.label === 'table') {
+      quickInsertAnchorRect = savedAnchorRect
       openTableChessboard(targetBlock, targetBlockIndex)
       return
     }
@@ -1409,7 +1457,9 @@ export function attachInkivayaFloatTools(
 
   const showQuickInsert = (anchor: HTMLElement, query: string, blockIndex: number | null = null): void => {
     if (disposed || isReadOnly() || isComposing) return
-    const allItems = getBuiltInQuickInsertItems(getExtraDiagramLanguages?.() ?? [])
+    const currentLocale = resolveLocale()
+    const zh = isZh()
+    const allItems = getBuiltInQuickInsertItems(getExtraDiagramLanguages?.() ?? [], currentLocale)
     const filtered = filterQuickInsertItems(allItems, query)
     closeActiveEditingOverlays()
 
@@ -1431,9 +1481,11 @@ export function attachInkivayaFloatTools(
     const header = doc.createElement('div')
     header.className = 'mu-slash-header'
     const headerTitle = doc.createElement('span')
-    headerTitle.textContent = query ? `快捷插入 · /${query}` : '快捷插入 · Quick Insert'
+    headerTitle.textContent = query
+      ? (zh ? `快捷插入 · /${query}` : `Quick Insert · /${query}`)
+      : (zh ? '快捷插入' : 'Quick Insert')
     const headerCount = doc.createElement('span')
-    headerCount.textContent = `${filtered.length} 项`
+    headerCount.textContent = zh ? `${filtered.length} 项` : `${filtered.length}`
     header.append(headerTitle, headerCount)
 
     const menu = doc.createElement('div')
@@ -1510,7 +1562,14 @@ export function attachInkivayaFloatTools(
     doc.body.appendChild(wrapper)
     quickInsertWrapper = wrapper
     recordScrollAnchor()
-    positionPopover(wrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 312, fallbackH: 340 })
+    const anchorRect = resolveCaretAnchorRect(anchor)
+    quickInsertAnchorRect = anchorRect
+    positionPopover(wrapper, anchorRect, {
+      preferAbove: false,
+      align: 'left',
+      fallbackW: 312,
+      fallbackH: 340
+    })
   }
 
   /* ── Group C.2: Paragraph Front Button & Block Menu (P1) ────────────────── */

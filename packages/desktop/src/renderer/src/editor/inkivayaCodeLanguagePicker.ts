@@ -17,6 +17,7 @@ export interface CodeLanguagePickerOptions {
   readonly doc: Document
   readonly container: HTMLElement
   readonly isReadOnly?: () => boolean
+  readonly getLocale?: () => string
   readonly onSelectLanguage: (blockEl: HTMLElement, langId: string, mode: 'path-a' | 'path-b') => void
 }
 
@@ -442,7 +443,8 @@ const createCheckIcon = (doc: Document): SVGSVGElement =>
 export function createCodeLanguagePicker(
   options: CodeLanguagePickerOptions
 ): CodeLanguagePickerController {
-  const { doc, container, isReadOnly = () => false, onSelectLanguage } = options
+  const { doc, container, isReadOnly = () => false, getLocale, onSelectLanguage } = options
+  const isZh = (): boolean => (getLocale?.() || doc.documentElement?.lang || 'zh-CN').trim().toLowerCase().startsWith('zh')
   ensureCodePickerStyles(doc)
 
   let disposed = false
@@ -580,7 +582,7 @@ export function createCodeLanguagePicker(
     }
 
     if (groups.recent.length > 0) {
-      appendGroupLabel('最近使用 · Recent')
+      appendGroupLabel(isZh() ? '最近使用' : 'Recent')
       for (const entry of groups.recent) {
         const idx = nextFlat.length
         nextFlat.push({ id: entry.id, isCustom: false, entry })
@@ -589,7 +591,7 @@ export function createCodeLanguagePicker(
     }
 
     if (groups.diagrams.length > 0) {
-      appendGroupLabel('图表 · Diagrams')
+      appendGroupLabel(isZh() ? '图表' : 'Diagrams')
       for (const entry of groups.diagrams) {
         const idx = nextFlat.length
         nextFlat.push({ id: entry.id, isCustom: false, entry })
@@ -598,7 +600,7 @@ export function createCodeLanguagePicker(
     }
 
     if (groups.languages.length > 0) {
-      appendGroupLabel('常用语言 · Languages')
+      appendGroupLabel(isZh() ? '常用语言' : 'Languages')
       for (const entry of groups.languages) {
         const idx = nextFlat.length
         nextFlat.push({ id: entry.id, isCustom: false, entry })

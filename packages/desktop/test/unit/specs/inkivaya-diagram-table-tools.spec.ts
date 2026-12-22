@@ -17,6 +17,7 @@ import {
   type InkivayaTableToolsHandle
 } from '../../../src/renderer/src/editor/inkivayaTableTools'
 import { registerDiagramLanguage } from '../../../src/renderer/src/editor/plugins/builtin/diagramNodeViewPlugin'
+import { InkivayaHostAdapter } from '../../../src/renderer/src/editor/InkivayaHostAdapter'
 import type { EditorHostPort } from '../../../src/renderer/src/editor/EditorHostPort'
 
 const flushMicrotasks = async(turns = 6): Promise<void> => {
@@ -719,5 +720,201 @@ describe('Print/PDF hide rules for Group D & E overlays', () => {
     expect(pdfSrc).toContain('.markdown-body .mu-table-drag-bar')
     expect(pdfSrc).toContain('.markdown-body .mu-table-col-resize-badge')
     expect(pdfSrc).toContain('.markdown-body [data-inkiva-ui-chrome="true"]')
+  })
+})
+
+describe('Visual audit regressions (P0-1, P0-2, P1-2, P1-3)', () => {
+  let diagramHandle: InkivayaDiagramToolsHandle | null = null
+  let floatHandle: InkivayaFloatToolsHandle | null = null
+  let adapter: InkivayaHostAdapter | null = null
+
+  beforeEach(() => {
+    document.body.textContent = ''
+    document.head.querySelector('#inkivaya-diagram-tools-style')?.remove()
+    document.documentElement.setAttribute('data-inkiva-appearance', 'light')
+  })
+
+  afterEach(() => {
+    diagramHandle?.dispose()
+    diagramHandle = null
+    floatHandle?.dispose()
+    floatHandle = null
+    adapter?.destroy()
+    adapter = null
+    document.body.textContent = ''
+    document.documentElement.removeAttribute('data-inkiva-appearance')
+    vi.restoreAllMocks()
+  })
+
+  it('P0-1: declares position: fixed and width: max-content for .mu-table-chessboard and left-aligns it to the caret', () => {
+    const floatCss = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/assets/styles/inkivayaFloatTools.css'),
+      'utf8'
+    )
+    expect(floatCss).toMatch(/\.mu-float-wrapper\.mu-table-chessboard[^{]*\{[^}]*position:\s*fixed;/)
+    expect(floatCss).toMatch(/\.mu-float-wrapper\.mu-table-chessboard\s*\{[^}]*width:\s*max-content;/)
+
+    const container = createEditorContainer()
+    const p = document.createElement('p')
+    p.className = 'mu-paragraph'
+    p.setAttribute('data-block-index', '0')
+    p.textContent = '/table'
+    mockRect(p, 240, 120, 800, 24)
+    container.appendChild(p)
+
+    const { host } = createStubHost('/table')
+    vi.spyOn(document, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: true,
+      anchorNode: p.firstChild,
+      anchorOffset: 6,
+      getRangeAt: () => ({
+        startContainer: p.firstChild,
+        startOffset: 6,
+        endContainer: p.firstChild,
+        endOffset: 6,
+        collapsed: true,
+        getBoundingClientRect: () => ({ left: 260, top: 120, right: 260, bottom: 140, width: 0, height: 20 })
+      })
+    } as unknown as Selection)
+
+    floatHandle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false
+    })
+    p.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', bubbles: true }))
+    ;(document.body.querySelector('.mu-quick-insert-popover [data-label="table"]') as HTMLButtonElement).click()
+    const board = document.body.querySelector('.mu-table-chessboard') as HTMLElement
+    expect(board).not.toBeNull()
+    expect(Number.parseFloat(board.style.left)).toBe(260)
+  })
+
+  it('P0-2: prevents double lightbox when host handles diagram-zoom and closes fallback lightbox on captured Escape', async() => {
+    const container = createEditorContainer()
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, '```mermaid\nflowchart LR\n  A --> B\n```\n', { readOnly: false })
+    const hostZoom = vi.fn()
+    adapter.on('diagram-zoom', hostZoom)
+
+    let block = container.querySelector('pre.mu-fenced-code') as HTMLElement | null
+    if (!block) {
+      block = createMermaidBlock('flowchart LR\n  A --> B', 0)
+      container.appendChild(block)
+    }
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const fullscreenBtn = block.querySelector('.mu-diagram-toolbar [data-action="fullscreen"]') as HTMLButtonElement
+    expect(fullscreenBtn).not.toBeNull()
+    fullscreenBtn.click()
+    expect(hostZoom).toHaveBeenCalledTimes(1)
+    expect(document.body.querySelector('.mu-diagram-lightbox')).toBeNull()
+
+    // Fallback lightbox closes on Escape even when target prevents default
+    const soloContainer = createEditorContainer()
+    const soloBlock = createMermaidBlock('flowchart LR\n  X --> Y', 0)
+    soloContainer.appendChild(soloBlock)
+    const soloHandle = attachInkivayaDiagramTools({
+      container: soloContainer,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+    try {
+      const fbBtn = soloBlock.querySelector('.mu-diagram-toolbar [data-action="fullscreen"]') as HTMLButtonElement
+      fbBtn.click()
+      expect(document.body.querySelector('.mu-diagram-lightbox')).not.toBeNull()
+
+      const blocker = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape') ev.preventDefault()
+      }
+      soloContainer.addEventListener('keydown', blocker)
+      try {
+        soloContainer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        expect(document.body.querySelector('.mu-diagram-lightbox')).toBeNull()
+      } finally {
+        soloContainer.removeEventListener('keydown', blocker)
+      }
+    } finally {
+      soloHandle.dispose()
+    }
+
+    const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
+    expect(styleText).toMatch(/\.mu-diagram-lightbox-panel\s*\{[^}]*padding:\s*36px 28px 24px;/)
+    expect(styleText).toMatch(/\.mu-diagram-lightbox-panel\s*\{[^}]*box-sizing:\s*border-box;/)
+  })
+
+  it('P1-2: re-renders Mermaid diagrams when data-inkiva-appearance changes and editor.vue refreshes on theme watch', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 0)
+    container.appendChild(block)
+
+    let appearance: 'light' | 'dark' = 'dark'
+    document.documentElement.setAttribute('data-inkiva-appearance', appearance)
+    const renderMermaid = vi.fn(async(_code: string, theme: 'default' | 'dark') =>
+      `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${theme}" viewBox="0 0 100 50"></svg>`
+    )
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => (appearance === 'dark' ? 'dark' : 'default'),
+      renderMermaid
+    })
+    await flushMicrotasks()
+    expect(block.querySelector('.mu-diagram-preview svg')?.getAttribute('data-theme')).toBe('dark')
+
+    appearance = 'light'
+    document.documentElement.setAttribute('data-inkiva-appearance', 'light')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushMicrotasks()
+    expect(block.querySelector('.mu-diagram-preview svg')?.getAttribute('data-theme')).toBe('default')
+
+    const editorSrc = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue'),
+      'utf8'
+    )
+    expect(editorSrc).toMatch(/watch\(theme,\s*\(value,\s*oldValue\)\s*=>\s*\{[\s\S]*?inkivayaDiagramTools\?\.refresh\(\)/)
+  })
+
+  it('P1-3: adds language picker capsule, button spacing/divider, preview top safe zone, and dark border to diagram toolbar', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 0)
+    container.appendChild(block)
+
+    const onOpenLanguagePicker = vi.fn()
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => 'default',
+      onOpenLanguagePicker,
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const toolbar = block.querySelector('.mu-diagram-toolbar') as HTMLElement
+    const langBtn = toolbar.querySelector('[data-action="lang-picker"]') as HTMLButtonElement | null
+    expect(langBtn).not.toBeNull()
+    expect(langBtn?.textContent).toContain('mermaid')
+    langBtn!.click()
+    expect(onOpenLanguagePicker).toHaveBeenCalledWith(block, langBtn)
+
+    // Ensure separator exists between fullscreen and export-svg
+    const fullscreenBtn = toolbar.querySelector('[data-action="fullscreen"]') as HTMLElement
+    expect(fullscreenBtn.nextElementSibling?.classList.contains('mu-diagram-toolbar-sep')).toBe(true)
+
+    const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
+    expect(styleText).toMatch(/\.mu-diagram-toolbar\s*\{[^}]*gap:\s*3px;/)
+    expect(styleText).toMatch(/\.mu-diagram-toolbar\s*\{[^}]*padding:\s*3px 6px;/)
+    expect(styleText).toMatch(/\.mu-diagram-toolbar-btn[\s\S]*?letter-spacing:\s*0\.02em;/)
+    expect(styleText).toMatch(/\.mu-diagram-preview\s*\{[^}]*padding-top:\s*36px;/)
+    expect(styleText).toMatch(/data-inkiva-appearance=['"]dark['"][\s\S]*?\.mu-diagram-toolbar\s*\{[^}]*border-color:\s*var\(--border-strong\);/)
   })
 })

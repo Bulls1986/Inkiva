@@ -149,6 +149,31 @@ describe('Group B: inkivayaImageToolsModel pure helpers', () => {
     expect(rightClamped.left).toBe(1280 - 260 - 12)
   })
 
+  it('P2-1: places toolbar inside top of tall images and falls back outside for short images', () => {
+    const inside = computeAnchoredToolbarPosition(
+      { top: 200, bottom: 420, left: 300, right: 700, width: 400, height: 220 },
+      { width: 260, height: 36 },
+      { width: 1280, height: 720 },
+      12,
+      6,
+      { preferInside: true, insideInsetTop: 8 }
+    )
+    expect(inside.placement).toBe('inside-top')
+    expect(inside.top).toBe(208)
+    expect(inside.left).toBe(300 + 200 - 130)
+
+    const shortFallback = computeAnchoredToolbarPosition(
+      { top: 200, bottom: 236, left: 300, right: 700, width: 400, height: 36 },
+      { width: 260, height: 36 },
+      { width: 1280, height: 720 },
+      12,
+      6,
+      { preferInside: true, insideInsetTop: 8 }
+    )
+    expect(shortFallback.placement).toBe('top')
+    expect(shortFallback.top).toBe(200 - 36 - 6)
+  })
+
   it('clamps resize width between 48px and containerWidth and reports percentage', () => {
     expect(computeResizeWidth(400, 120, 1, 800)).toEqual({ widthPx: 520, percent: 65 })
     expect(computeResizeWidth(400, -500, 1, 800)).toEqual({ widthPx: 48, percent: 6 })

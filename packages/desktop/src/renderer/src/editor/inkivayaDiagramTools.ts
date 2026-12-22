@@ -87,6 +87,7 @@ export interface InkivayaDiagramToolsOptions {
   readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
   readonly onRequestFocusBlock?: (blockIndex: number) => void
   readonly onDeleteBlock?: (blockEl: HTMLElement, blockIndex: number) => boolean | void
+  readonly onOpenLanguagePicker?: (blockEl: HTMLElement, triggerEl: HTMLElement) => void
   readonly onNotify?: (payload: { type: 'success' | 'warning' | 'error'; message: string }) => void
   readonly onExportDiagram?: (payload: DiagramExportPayload) => Promise<boolean | void> | boolean | void
   readonly heightCache?: Map<string, number>
@@ -131,6 +132,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  align-items: flex-start;',
     '  overflow-x: auto;',
     '  padding: 8px 0;',
+    '  padding-top: 36px;',
     '  cursor: pointer;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview svg,',
@@ -184,9 +186,9 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  z-index: 4;',
     '  display: inline-flex;',
     '  align-items: center;',
-    '  gap: 2px;',
+    '  gap: 3px;',
     '  height: 28px;',
-    '  padding: 2px 6px;',
+    '  padding: 3px 6px;',
     '  border-radius: var(--radius-md);',
     '  background: var(--surface-elevated);',
     '  border: 1px solid var(--border-default);',
@@ -199,6 +201,9 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  overflow-x: auto;',
     '  white-space: nowrap;',
     '  transition: opacity var(--motion-fast) ease;',
+    '}',
+    ':root[data-inkiva-appearance="dark"] .editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block > .mu-diagram-toolbar {',
+    '  border-color: var(--border-strong);',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-toolbar {',
     '  top: 42px;',
@@ -213,6 +218,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  display: inline-flex;',
     '  align-items: center;',
     '  justify-content: center;',
+    '  gap: 3px;',
     '  min-width: 22px;',
     '  height: 22px;',
     '  padding: 0 4px;',
@@ -222,7 +228,19 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  color: var(--text-secondary);',
     '  font: inherit;',
     '  font-size: 11px;',
+    '  letter-spacing: 0.02em;',
     '  cursor: pointer;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="zoom-reset"],',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-svg"],',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[data-action="export-png"],',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-lang-pill {',
+    '  padding: 0 6px;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-lang-pill {',
+    '  font-family: var(--font-family-mono);',
+    '  font-weight: 500;',
+    '  color: var(--text-primary);',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[hidden] {',
     '  display: none;',
@@ -268,10 +286,11 @@ const ensureDiagramStyles = (doc: Document): void => {
     '}',
     '.mu-diagram-lightbox-panel {',
     '  position: relative;',
+    '  box-sizing: border-box;',
     '  max-width: min(92vw, 1200px);',
     '  max-height: 88vh;',
     '  overflow: auto;',
-    '  padding: 20px;',
+    '  padding: 36px 28px 24px;',
     '  border-radius: var(--radius-lg);',
     '  border: 1px solid var(--border-default);',
     '  background: var(--surface-elevated);',
@@ -450,36 +469,43 @@ export function parseSanitizedSvgElement(svgMarkup: string, doc: Document): Elem
 }
 
 let mermaidSeq = 0
+let mermaidRenderQueue: Promise<unknown> = Promise.resolve()
 
 const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Promise<string> => {
-  const mod = await import('mermaid')
-  const mermaid = (
-    mod as {
-      default?: {
-        initialize?: (cfg: Record<string, unknown>) => void
-        render: (id: string, src: string) => Promise<{ svg: string }>
+  const run = async(): Promise<string> => {
+    const mod = await import('mermaid')
+    const mermaid = (
+      mod as {
+        default?: {
+          initialize?: (cfg: Record<string, unknown>) => void
+          render: (id: string, src: string) => Promise<{ svg: string }>
+        }
       }
+    ).default
+    if (!mermaid || typeof mermaid.render !== 'function') return ''
+    mermaid.initialize?.({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+      darkMode: theme === 'dark',
+      theme
+    })
+    mermaidSeq += 1
+    const id = `iv-host-diagram-${mermaidSeq}`
+    try {
+      const res = await mermaid.render(id, code)
+      return res?.svg ?? ''
+    } catch (err) {
+      if (typeof document !== 'undefined') {
+        document.getElementById(`d${id}`)?.remove()
+      }
+      throw err
     }
-  ).default
-  if (!mermaid || typeof mermaid.render !== 'function') return ''
-  mermaid.initialize?.({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    htmlLabels: false,
-    flowchart: { htmlLabels: false },
-    theme
-  })
-  mermaidSeq += 1
-  const id = `iv-host-diagram-${mermaidSeq}`
-  try {
-    const res = await mermaid.render(id, code)
-    return res?.svg ?? ''
-  } catch (err) {
-    if (typeof document !== 'undefined') {
-      document.getElementById(`d${id}`)?.remove()
-    }
-    throw err
   }
+  const next = mermaidRenderQueue.then(run, run)
+  mermaidRenderQueue = next.catch(() => {})
+  return next
 }
 
 const ensureHiddenSourceContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
@@ -704,6 +730,7 @@ export function attachInkivayaDiagramTools(
     onDiagramZoom,
     onRequestFocusBlock,
     onDeleteBlock,
+    onOpenLanguagePicker,
     onNotify,
     onExportDiagram
   } = options
@@ -939,8 +966,13 @@ export function attachInkivayaDiagramTools(
     const readOnly = Boolean(isReadOnly?.())
     const editBtn = toolbar.querySelector('[data-action="edit"]') as HTMLElement | null
     const deleteBtn = toolbar.querySelector('[data-action="delete"]') as HTMLElement | null
+    const langBtn = toolbar.querySelector('[data-action="lang-picker"]') as HTMLButtonElement | null
     if (editBtn) editBtn.hidden = readOnly
     if (deleteBtn) deleteBtn.hidden = readOnly
+    if (langBtn) {
+      langBtn.disabled = readOnly
+      langBtn.setAttribute('aria-disabled', String(readOnly))
+    }
   }
 
   const ensurePreviewToolbar = (blockEl: HTMLElement): void => {
@@ -1002,6 +1034,28 @@ export function attachInkivayaDiagramTools(
       sep.setAttribute('aria-hidden', 'true')
       return sep
     }
+
+    const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase() || 'mermaid'
+    const langBtnLabel = doc.createElement('span')
+    langBtnLabel.textContent = lang
+    const langBtnContent = doc.createDocumentFragment()
+    langBtnContent.append(langBtnLabel, createToolbarIcon('M4.5 6.25 8 9.75l3.5-3.5'))
+    const langBtn = makeBtn(
+      'lang-picker',
+      '切换图表或代码语言',
+      langBtnContent,
+      (btn) => {
+        if (isReadOnly?.()) return
+        if (onOpenLanguagePicker) {
+          onOpenLanguagePicker(blockEl, btn)
+        } else {
+          enterEditMode(blockEl)
+        }
+      },
+      'mu-diagram-lang-pill'
+    )
+    langBtn.setAttribute('aria-haspopup', 'dialog')
+    langBtn.setAttribute('aria-expanded', 'false')
 
     const editBtn = makeBtn(
       'edit',
@@ -1109,6 +1163,8 @@ export function attachInkivayaDiagramTools(
     )
 
     toolbar.append(
+      langBtn,
+      makeSep(),
       editBtn,
       copyBtn,
       makeSep(),
@@ -1118,6 +1174,7 @@ export function attachInkivayaDiagramTools(
       zoomResetBtn,
       makeSep(),
       fullscreenBtn,
+      makeSep(),
       exportSvgBtn,
       exportPngBtn,
       makeSep(),
@@ -1408,6 +1465,8 @@ export function attachInkivayaDiagramTools(
 
   let observer: MutationObserver | null = null
   let milestoneObserver: MutationObserver | null = null
+  let appearanceObserver: MutationObserver | null = null
+  let lastMermaidTheme: 'default' | 'dark' = getMermaidTheme()
   let deferredTimer: ReturnType<typeof setTimeout> | null = null
   let safetyTimer: ReturnType<typeof setTimeout> | null = null
   let pendingForce = false
@@ -1743,6 +1802,21 @@ export function attachInkivayaDiagramTools(
       attributes: true,
       attributeFilter: ['data-editor-editable-at']
     })
+
+    if (doc.documentElement) {
+      appearanceObserver = new MutationObserver(() => {
+        if (disposed) return
+        const nextTheme = getMermaidTheme()
+        if (nextTheme !== lastMermaidTheme) {
+          lastMermaidTheme = nextTheme
+          refresh()
+        }
+      })
+      appearanceObserver.observe(doc.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-inkiva-appearance']
+      })
+    }
   }
 
   const resolveDiagramZoomPayload = (preview: Element): DiagramZoomPayload | null => {
@@ -1832,13 +1906,14 @@ export function attachInkivayaDiagramTools(
   const onEscapeKeyDown = (event: Event): void => {
     if (disposed) return
     const ke = event as KeyboardEvent
-    if (ke.key !== 'Escape' || ke.defaultPrevented) return
+    if (ke.key !== 'Escape') return
     if (lightboxEl) {
       closeFallbackLightbox()
       ke.preventDefault()
       ke.stopPropagation()
       return
     }
+    if (ke.defaultPrevented) return
     if (!editingBlock) return
     if (doc.querySelector('.mu-lang-popover.is-open')) return
     pruneStaleEditingBlock()
@@ -1860,7 +1935,7 @@ export function attachInkivayaDiagramTools(
   container.addEventListener('dblclick', onPreviewDoubleClick)
   doc.addEventListener('pointerdown', onOutsidePointerDown, true)
   doc.addEventListener('mousedown', onOutsidePointerDown, true)
-  doc.addEventListener('keydown', onEscapeKeyDown)
+  doc.addEventListener('keydown', onEscapeKeyDown, true)
 
   if (isWaitingForEditableMilestone()) {
     ensurePlaceholders()
@@ -1899,11 +1974,13 @@ export function attachInkivayaDiagramTools(
       container.removeEventListener('dblclick', onPreviewDoubleClick)
       doc.removeEventListener('pointerdown', onOutsidePointerDown, true)
       doc.removeEventListener('mousedown', onOutsidePointerDown, true)
-      doc.removeEventListener('keydown', onEscapeKeyDown)
+      doc.removeEventListener('keydown', onEscapeKeyDown, true)
       observer?.disconnect()
       observer = null
       milestoneObserver?.disconnect()
       milestoneObserver = null
+      appearanceObserver?.disconnect()
+      appearanceObserver = null
     }
   }
 }

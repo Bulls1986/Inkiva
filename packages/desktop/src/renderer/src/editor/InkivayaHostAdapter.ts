@@ -751,6 +751,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const onDiagramZoom = (event: Event): void => {
       const detail = (event as CustomEvent<{ src?: string; alt?: string; diagramType?: string }>).detail
       if (!detail || typeof detail.src !== 'string' || !detail.src) return
+      if ((this.listeners.get('diagram-zoom')?.size ?? 0) > 0) {
+        event.preventDefault()
+      }
       this.emit('diagram-zoom', detail)
     }
     this.diagramZoomHandler = onDiagramZoom

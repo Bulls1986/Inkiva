@@ -196,6 +196,9 @@ describe('code & diagram language picker', () => {
     const popover = document.querySelector('.mu-lang-popover.is-open') as HTMLElement | null
     expect(popover).not.toBeNull()
     expect(popover?.getAttribute('data-placement')).toBe('top')
+    const groupLabels = Array.from(popover!.querySelectorAll('.mu-lang-group-label')).map((el) => el.textContent)
+    expect(groupLabels).toContain('常用语言')
+    expect(groupLabels.some((label) => (label ?? '').includes('·'))).toBe(false)
 
     const search = popover?.querySelector('.mu-lang-search') as HTMLInputElement
     expect(document.activeElement).toBe(search)

@@ -3,6 +3,7 @@ import { attachInkivayaFloatTools, type InkivayaFloatToolsHandle } from '@/edito
 import { InkivayaHostAdapter } from '@/editor/InkivayaHostAdapter'
 import {
   clearInlineFormatting,
+  computeFloatPopoverPosition,
   detectEmojiTrigger,
   detectSlashQuery,
   filterEmojiItems,
@@ -110,6 +111,39 @@ describe('inkivayaFloatToolsData (pure helpers)', () => {
     expect(resolveBlockRangeFromLine(lines, 2)).toEqual({ start: 2, end: 5 })
     expect(resolveBlockRangeFromLine(lines, 7)).toEqual({ start: 7, end: 9 })
     expect(resolveBlockRangeFromLine(lines, 11)).toEqual({ start: 11, end: 13 })
+  })
+
+  it('P1-1: left-aligns popover to caret rect and clamps right overflow', () => {
+    const pos = computeFloatPopoverPosition(
+      { left: 250, top: 100, right: 250, bottom: 120, width: 0, height: 20 },
+      312,
+      340,
+      1280,
+      720,
+      { preferAbove: false, align: 'left' }
+    )
+    expect(pos.left).toBe(250)
+    expect(pos.top).toBe(126)
+
+    const clamped = computeFloatPopoverPosition(
+      { left: 1100, top: 100, right: 1100, bottom: 120, width: 0, height: 20 },
+      312,
+      340,
+      1280,
+      720,
+      { preferAbove: false, align: 'left' }
+    )
+    expect(clamped.left).toBe(1280 - 312 - 12)
+  })
+
+  it('P2-2: outputs single-language quick insert group labels per locale without mixed bilingual separators', () => {
+    const zhItems = getBuiltInQuickInsertItems([], 'zh-CN')
+    const zhGroups = Array.from(new Set(zhItems.map((it) => it.group)))
+    expect(zhGroups).toEqual(['基础块', '提示块', '图表'])
+
+    const enItems = getBuiltInQuickInsertItems([], 'en-US')
+    const enGroups = Array.from(new Set(enItems.map((it) => it.group)))
+    expect(enGroups).toEqual(['Basic Blocks', 'Callout / Alert', 'Diagrams'])
   })
 })
 
@@ -491,5 +525,61 @@ describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)',
     Object.defineProperty(container, 'scrollTop', { value: 130, writable: true, configurable: true })
     container.dispatchEvent(new Event('scroll'))
     expect(document.querySelector('.mu-link-tools-container')).toBeNull()
+  })
+
+  it('P1-1: anchors / quick insert and : emoji popovers left-aligned to caret on wide paragraphs', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, '/', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false,
+      getLocale: () => 'zh-CN'
+    })
+    const p = container.querySelector('p') as HTMLElement
+    vi.spyOn(p, 'getBoundingClientRect').mockReturnValue({
+      left: 240, right: 1040, top: 100, bottom: 124, width: 800, height: 24, x: 240, y: 100, toJSON: () => {}
+    })
+    vi.spyOn(document, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: true,
+      anchorNode: p.firstChild ?? p,
+      anchorOffset: 1,
+      getRangeAt: () => ({
+        startContainer: p.firstChild ?? p,
+        startOffset: 1,
+        endContainer: p.firstChild ?? p,
+        endOffset: 1,
+        collapsed: true,
+        getClientRects: () => [{ left: 252, top: 100, right: 252, bottom: 120, width: 0, height: 20 }],
+        getBoundingClientRect: () => ({ left: 252, top: 100, right: 252, bottom: 120, width: 0, height: 20 })
+      })
+    } as unknown as Selection)
+
+    const editor = adapter.getInkivayaEditor()!
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 1 },
+      focus: { blockIndex: 0, utf16Offset: 1 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new KeyboardEvent('keyup', { key: '/', bubbles: true }))
+    const slashPop = document.querySelector('.mu-quick-insert-popover') as HTMLElement | null
+    expect(slashPop).not.toBeNull()
+    expect(Number.parseFloat(slashPop!.style.left)).toBe(252)
+    expect(slashPop?.querySelector('.mu-slash-header')?.textContent).toContain('快捷插入')
+    expect(slashPop?.querySelector('.mu-slash-header')?.textContent).not.toContain('Quick Insert')
+
+    adapter.setContent('Hi :roc')
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 7 },
+      focus: { blockIndex: 0, utf16Offset: 7 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }))
+    const emojiPop = document.querySelector('.mu-emoji-popover') as HTMLElement | null
+    expect(emojiPop).not.toBeNull()
+    expect(Number.parseFloat(emojiPop!.style.left)).toBe(252)
   })
 })

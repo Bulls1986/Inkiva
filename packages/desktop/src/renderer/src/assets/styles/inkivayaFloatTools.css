@@ -5,7 +5,8 @@
 .mu-float-wrapper.mu-quick-insert-popover,
 .mu-float-wrapper.mu-paragraph-front-menu,
 .mu-float-wrapper.mu-link-tools-container,
-.mu-float-wrapper.mu-footnote-tool-container {
+.mu-float-wrapper.mu-footnote-tool-container,
+.mu-float-wrapper.mu-table-chessboard {
   position: fixed;
   z-index: 10000;
   opacity: 1;
@@ -598,6 +599,7 @@
 
 /* ── Table Chessboard Picker (Group E.1) ────────────────────────────────── */
 .mu-float-wrapper.mu-table-chessboard {
+  width: max-content;
   padding: 10px;
   background: var(--surface-elevated);
   border: 1px solid var(--border-default);

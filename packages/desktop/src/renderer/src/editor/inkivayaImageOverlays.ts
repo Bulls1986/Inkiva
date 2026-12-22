@@ -677,7 +677,10 @@ export const positionImageToolbarElement = (
       height: rect.height
     },
     { width, height },
-    { width: vw, height: vh }
+    { width: vw, height: vh },
+    undefined,
+    undefined,
+    { preferInside: true, insideInsetTop: 8 }
   )
   toolbar.style.top = `${pos.top}px`
   toolbar.style.left = `${pos.left}px`

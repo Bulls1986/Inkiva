@@ -3142,7 +3142,9 @@ watch(tabSize, (value, oldValue) => {
 })
 
 watch(theme, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
+  if (value !== oldValue && !editor.value) {
+    inkivayaDiagramTools?.refresh()
+  } else if (value !== oldValue && editor.value) {
     // Agreement：Any black series theme needs to contain dark `word`.
     if (/dark/i.test(value)) {
       editor.value.setOptions(
@@ -7290,6 +7292,7 @@ onMounted(() => {
       container: ele,
       host,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      getLocale: () => language.value,
       onJumpClick: jumpClick,
       onInsertImage: () => inkivayaImageTools?.openImageEditTool({ isNew: true }),
       getExtraDiagramLanguages: () => {
@@ -7433,6 +7436,9 @@ onMounted(() => {
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
       getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      onOpenLanguagePicker: (blockEl: HTMLElement, triggerEl: HTMLElement) => {
+        inkivayaCodeHighlight?.openLanguagePickerForTrigger?.(blockEl, triggerEl)
+      },
       onRequestFocusBlock: (blockIndex: number) => {
         const inkEditor =
           (
@@ -7518,6 +7524,7 @@ onMounted(() => {
     inkivayaCodeHighlight = attachInkivayaCodeHighlight({
       container: ele,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      getLocale: () => language.value,
       onSetCodeBlockLanguage: (blockIndex: number, nextLang: string) => {
         const inkEditor = (host as { getInkivayaEditor?: () => { setCodeBlockLanguage?: (idx: number, lang: string) => boolean } | null }).getInkivayaEditor?.() ?? null
         suppressFenceAutocomplete = true
