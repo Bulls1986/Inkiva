@@ -1,4 +1,34 @@
 import type { EditorHostPort } from './EditorHostPort'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from '@shared/types/imageLocalize'
+import {
+  IMAGE_TOOLBAR_HOVER_DELAY_MS,
+  IMAGE_TOOLBAR_SCROLL_DISMISS_PX,
+  classifyImageSource,
+  extractStyleTextAlign,
+  formatBytesCompact,
+  normalizeImageAlignment,
+  replaceRawOccurrence,
+  serializeImageMarkup,
+  type ImageAlignment
+} from './inkivayaImageToolsModel'
+import {
+  buildImageToolbarElement,
+  createPickerIcon,
+  createSpinnerIcon,
+  createUploadIcon,
+  getImageToolsStyleText,
+  mountImageResizeHandles,
+  positionImageToolbarElement,
+  type ImageProcessOp,
+  type ResizeHandlesHandle
+} from './inkivayaImageOverlays'
 
 export interface BlockedRemoteImageItem {
   readonly src: string
@@ -31,6 +61,20 @@ export interface InkivayaImageToolsOptions {
   readonly getCachedDimension?: (url: string) => { width: number; height: number } | null
   readonly probeRemoteDimension?: (url: string) => Promise<{ width: number; height: number } | null>
   readonly recordRemoteDimension?: (url: string, width: number, height: number) => void
+  readonly getDocumentPath?: () => string | null
+  readonly getImageOutputDir?: () => string | null
+  readonly getPreferRelative?: () => boolean
+  readonly isUploaderConfigured?: () => boolean
+  readonly pickLocalImage?: () => Promise<string>
+  readonly resolvePickedImagePath?: (absPath: string) => Promise<string>
+  readonly uploadLocalImage?: (localPath: string) => Promise<string>
+  readonly localizeRemoteImage?: (req: LocalizeRemoteImageRequest) => Promise<LocalizeRemoteImageResult>
+  readonly readLocalImageForBase64?: (req: ReadLocalImageForBase64Request) => Promise<ReadLocalImageForBase64Result>
+  readonly extractBase64Image?: (req: ExtractBase64ImageRequest) => Promise<ExtractBase64ImageResult>
+  readonly confirmOfflineLocalize?: (host: string) => Promise<boolean>
+  readonly confirmBase64Bloat?: (sizeLabel: string, estimatedLabel: string) => Promise<boolean>
+  readonly onOpenImageSettings?: () => void
+  readonly onNotify?: (payload: { type: 'success' | 'warning' | 'error' | 'info'; message: string }) => void
 }
 
 export interface OpenImageEditToolOptions {
@@ -68,6 +112,7 @@ export interface ParsedHtmlImg {
   readonly title: string
   readonly width?: string
   readonly height?: string
+  readonly align?: ImageAlignment
 }
 
 const IMAGE_SYNTAX_RE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/g
@@ -114,90 +159,7 @@ const ensureImageToolStyles = (doc: Document): void => {
   if (!head) return
   const style = doc.createElement('style')
   style.id = STYLE_ELEMENT_ID
-  style.textContent = [
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image {',
-    '  display: inline-block;',
-    '  position: relative;',
-    '  vertical-align: middle;',
-    '  max-width: 100%;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-standalone-image {',
-    '  display: block;',
-    '  text-align: center;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-container {',
-    '  display: inline-block;',
-    '  max-width: 100%;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-container img {',
-    '  max-width: 100%;',
-    '  height: auto;',
-    '  vertical-align: middle;',
-    '  cursor: pointer;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-selected .mu-image-container img {',
-    '  outline: 2px solid var(--theme-color, #409eff);',
-    '  outline-offset: 2px;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-caption {',
-    '  display: block;',
-    '  margin-top: 8px;',
-    '  font-size: 13px;',
-    '  line-height: 1.5;',
-    '  color: var(--figure-caption-text, #59636e);',
-    '  cursor: pointer;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image[data-image-lazy="pending"] {',
-    '  min-width: 1px;',
-    '  min-height: 1px;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail {',
-    '  height: auto;',
-    '  min-height: 0;',
-    '  background: transparent;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail::before {',
-    '  content: none;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail .mu-image-container img {',
-    '  display: none;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text {',
-    '  display: inline-flex;',
-    '  align-items: center;',
-    '  gap: 6px;',
-    '  padding: 8px 12px;',
-    '  border: 1px dashed var(--border-default, var(--float-border-color, rgba(128, 128, 128, 0.35)));',
-    '  border-radius: 6px;',
-    '  font-size: 13px;',
-    '  line-height: 1.4;',
-    '  color: var(--text-secondary, #59636e);',
-    '  background: var(--surface-elevated, var(--float-bg-color, rgba(128, 128, 128, 0.06)));',
-    '  cursor: pointer;',
-    '  user-select: none;',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text:hover {',
-    '  border-color: var(--color-danger, rgba(207, 34, 46, 0.55));',
-    '  color: var(--text-primary, inherit);',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-icon {',
-    '  flex-shrink: 0;',
-    '  color: var(--color-danger, #cf222e);',
-    '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-remote-image-placeholder {',
-    '  display: inline-flex;',
-    '  align-items: center;',
-    '  gap: 6px;',
-    '  padding: 6px 10px;',
-    '  border: 1px dashed var(--float-border-color, rgba(128, 128, 128, 0.45));',
-    '  border-radius: 6px;',
-    '  font-size: 13px;',
-    '  line-height: 1.4;',
-    '  color: var(--text-secondary, #59636e);',
-    '  background: var(--float-bg-color, rgba(128, 128, 128, 0.08));',
-    '  user-select: none;',
-    '}'
-  ].join('\n')
+  style.textContent = getImageToolsStyleText()
   head.appendChild(style)
 }
 
@@ -326,6 +288,7 @@ export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
   let title = ''
   let width: string | undefined
   let height: string | undefined
+  let align: ImageAlignment | undefined
   HTML_ATTR_RE.lastIndex = 0
   let am: RegExpExecArray | null
   while ((am = HTML_ATTR_RE.exec(attrText)) !== null) {
@@ -336,6 +299,8 @@ export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
     else if (key === 'title') title = val
     else if (key === 'width' && val.trim()) width = val.trim()
     else if (key === 'height' && val.trim()) height = val.trim()
+    else if (key === 'data-align' || key === 'align') align = normalizeImageAlignment(val) ?? align
+    else if (key === 'style' && !align) align = extractStyleTextAlign(val)
   }
   if (!src) return null
   return {
@@ -343,17 +308,9 @@ export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
     alt,
     title,
     ...(width !== undefined ? { width } : {}),
-    ...(height !== undefined ? { height } : {})
+    ...(height !== undefined ? { height } : {}),
+    ...(align !== undefined ? { align } : {})
   }
-}
-
-const escapeMarkdownImageField = (val: string): string => val.replace(/["\r\n]/g, '')
-
-const formatImageMarkdown = (alt: string, src: string, title: string): string => {
-  const safeAlt = alt.replace(/[\r\n\]]/g, '')
-  const safeSrc = src.trim()
-  const safeTitle = escapeMarkdownImageField(title.trim())
-  return safeTitle ? `![${safeAlt}](${safeSrc} "${safeTitle}")` : `![${safeAlt}](${safeSrc})`
 }
 
 const readHostMarkdown = (host: EditorHostPort): string => {
@@ -389,7 +346,21 @@ export function attachInkivayaImageTools(
     onImageDecoded,
     getCachedDimension,
     probeRemoteDimension,
-    recordRemoteDimension
+    recordRemoteDimension,
+    getDocumentPath = () => null,
+    getImageOutputDir = () => null,
+    getPreferRelative = () => true,
+    isUploaderConfigured = () => false,
+    pickLocalImage,
+    resolvePickedImagePath,
+    uploadLocalImage,
+    localizeRemoteImage,
+    readLocalImageForBase64,
+    extractBase64Image,
+    confirmOfflineLocalize,
+    confirmBase64Bloat,
+    onOpenImageSettings,
+    onNotify
   } = options
 
   const REMOTE_DIM_LRU_LIMIT = 2000
@@ -498,6 +469,21 @@ export function attachInkivayaImageTools(
   const doc = container.ownerDocument ?? document
   ensureImageToolStyles(doc)
 
+  interface ActiveImageMeta {
+    readonly wrapper: HTMLElement
+    readonly rawMatch: string
+    readonly rawSrc: string
+    readonly resolvedUrl: string
+    readonly alt: string
+    readonly title: string
+    readonly width?: string
+    readonly height?: string
+    readonly align: ImageAlignment
+    readonly explicitAlign?: ImageAlignment
+    readonly standalone: boolean
+    readonly blockEl: HTMLElement
+  }
+
   let disposed = false
   let isDecorating = false
   let cacheBustVersion = 0
@@ -505,20 +491,88 @@ export function attachInkivayaImageTools(
   let selectedImageUrl: string | null = null
   let selectedImageAlt: string | null = null
   let floatWrapper: HTMLDivElement | null = null
+  let toolbarEl: HTMLDivElement | null = null
+  let toolbarOwnerEl: HTMLElement | null = null
+  let toolbarIsHover = false
+  let toolbarDropdownOpen = false
+  let toolbarOpenScrollTop = 0
+  let isResizing = false
+  let hoverShowTimer: ReturnType<typeof setTimeout> | null = null
+  let hoverHideTimer: ReturnType<typeof setTimeout> | null = null
+  let toastEl: HTMLDivElement | null = null
+  let toastTimer: ReturnType<typeof setTimeout> | null = null
+  let resizeHandleCtrl: ResizeHandlesHandle | null = null
   let activeEditContext: {
     rawMatch: string | null
     blockEl: HTMLElement | null
     originalSrc: string
     originalAlt: string
     originalTitle: string
+    originalWidth?: string
+    originalHeight?: string
+    originalAlign?: ImageAlignment
   } | null = null
 
   const rawByBlock = new WeakMap<HTMLElement, string>()
   const decoratedBlocks = new Set<HTMLElement>()
   const htmlRawByFigure = new WeakMap<HTMLElement, string>()
   const decoratedFigures = new Set<HTMLElement>()
+  const metaByWrapper = new WeakMap<HTMLElement, ActiveImageMeta>()
+
+  const notifyUser = (type: 'success' | 'warning' | 'error' | 'info', message: string): void => {
+    if (onNotify) {
+      onNotify({ type, message })
+      return
+    }
+    if (!doc.body) return
+    if (!toastEl) {
+      toastEl = doc.createElement('div')
+      toastEl.className = 'mu-image-toast'
+      toastEl.setAttribute('role', 'status')
+      toastEl.setAttribute('aria-live', 'polite')
+      toastEl.setAttribute('data-inkiva-ui-chrome', 'true')
+      toastEl.setAttribute('data-inkiva-print-hide', 'true')
+      doc.body.appendChild(toastEl)
+    }
+    toastEl.textContent = message
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      toastEl?.remove()
+      toastEl = null
+      toastTimer = null
+    }, 2400)
+  }
+
+  const clearHoverTimers = (): void => {
+    if (hoverShowTimer) {
+      clearTimeout(hoverShowTimer)
+      hoverShowTimer = null
+    }
+    if (hoverHideTimer) {
+      clearTimeout(hoverHideTimer)
+      hoverHideTimer = null
+    }
+  }
+
+  const removeToolbar = (): void => {
+    if (toolbarEl) {
+      toolbarEl.remove()
+      toolbarEl = null
+    }
+    toolbarOwnerEl = null
+    toolbarIsHover = false
+    toolbarDropdownOpen = false
+  }
+
+  const removeResizeHandles = (): void => {
+    resizeHandleCtrl?.dispose()
+    resizeHandleCtrl = null
+  }
 
   const clearSelection = (): void => {
+    clearHoverTimers()
+    removeToolbar()
+    removeResizeHandles()
     if (selectedImageEl) {
       selectedImageEl.classList.remove('mu-image-selected')
     }
@@ -536,6 +590,299 @@ export function attachInkivayaImageTools(
     activeEditContext = null
   }
 
+  const replaceImageRaw = (rawMatch: string, replacement: string): boolean => {
+    if (isReadOnly()) return false
+    const markdown = readHostMarkdown(host)
+    const updated = replaceRawOccurrence(markdown, rawMatch, replacement)
+    if (updated === markdown) return false
+    host.replaceContent(updated)
+    return true
+  }
+
+  const commitImageMeta = (meta: ActiveImageMeta, patch: {
+    src?: string
+    alt?: string
+    title?: string
+    width?: string | undefined
+    height?: string | undefined
+    align?: ImageAlignment
+  }): void => {
+    if (isReadOnly()) return
+    const nextSrc = patch.src !== undefined ? patch.src : meta.rawSrc
+    const nextAlt = patch.alt !== undefined ? patch.alt : meta.alt
+    const nextTitle = patch.title !== undefined ? patch.title : meta.title
+    const hasWidthKey = Object.prototype.hasOwnProperty.call(patch, 'width')
+    const hasHeightKey = Object.prototype.hasOwnProperty.call(patch, 'height')
+    const nextWidth = hasWidthKey ? patch.width : meta.width
+    const nextHeight = hasHeightKey ? patch.height : meta.height
+    const hasAlignKey = Object.prototype.hasOwnProperty.call(patch, 'align')
+    const nextAlign = hasAlignKey && patch.align ? patch.align : meta.align
+    const nextExplicitAlign = hasAlignKey ? patch.align : meta.explicitAlign
+    const replacement = serializeImageMarkup({
+      src: nextSrc,
+      alt: nextAlt,
+      title: nextTitle,
+      width: nextWidth,
+      height: nextHeight,
+      align: nextExplicitAlign
+    })
+    const changed = replaceImageRaw(meta.rawMatch, replacement)
+    if (!changed) return
+
+    const updatedMeta: ActiveImageMeta = {
+      ...meta,
+      rawMatch: replacement,
+      rawSrc: nextSrc,
+      alt: nextAlt,
+      title: nextTitle,
+      width: nextWidth,
+      height: nextHeight,
+      align: nextAlign,
+      explicitAlign: nextExplicitAlign
+    }
+    metaByWrapper.set(meta.wrapper, updatedMeta)
+    meta.wrapper.setAttribute('data-raw-src', nextSrc)
+    meta.wrapper.classList.remove(
+      'mu-image-align-inline',
+      'mu-image-align-left',
+      'mu-image-align-center',
+      'mu-image-align-right'
+    )
+    meta.wrapper.classList.add(`mu-image-align-${nextAlign}`)
+    if (nextAlign === 'inline') {
+      meta.wrapper.classList.remove('mu-standalone-image')
+    } else if (meta.standalone) {
+      meta.wrapper.classList.add('mu-standalone-image')
+    }
+    const imgEl = meta.wrapper.querySelector('img') as HTMLImageElement | null
+    if (nextWidth) {
+      meta.wrapper.style.width = `${nextWidth}px`
+      if (imgEl) {
+        imgEl.style.width = `${nextWidth}px`
+        imgEl.style.height = 'auto'
+      }
+    } else {
+      meta.wrapper.style.width = ''
+      meta.wrapper.style.aspectRatio = ''
+      if (imgEl) {
+        imgEl.style.width = ''
+        imgEl.style.height = ''
+      }
+    }
+    if (toolbarOwnerEl === meta.wrapper) {
+      showToolbarForWrapper(meta.wrapper, toolbarIsHover)
+    }
+  }
+
+  const handleImageProcessOp = async(meta: ActiveImageMeta, op: ImageProcessOp): Promise<void> => {
+    if (disposed || isReadOnly()) return
+    const documentPath = getDocumentPath()
+    const outputDir = getImageOutputDir()
+    const preferRelative = getPreferRelative()
+    const winLocalize = (globalThis as unknown as {
+      imageLocalize?: {
+        localizeRemote?: (req: LocalizeRemoteImageRequest) => Promise<LocalizeRemoteImageResult>
+        readLocalForBase64?: (req: ReadLocalImageForBase64Request) => Promise<ReadLocalImageForBase64Result>
+        extractBase64?: (req: ExtractBase64ImageRequest) => Promise<ExtractBase64ImageResult>
+      }
+    }).imageLocalize
+
+    try {
+      if (op === 'localize') {
+        const fn = localizeRemoteImage ?? winLocalize?.localizeRemote
+        if (!fn) {
+          notifyUser('error', '当前环境不支持远端图片本地化')
+          return
+        }
+        let res = await fn({
+          url: meta.rawSrc,
+          documentPath,
+          outputDir,
+          preferRelative,
+          baseNameHint: meta.alt || undefined
+        })
+        if (!res.ok && res.code === 'OFFLINE_GUARD_REQUIRED' && confirmOfflineLocalize) {
+          const allowed = await confirmOfflineLocalize(res.host || extractHost(meta.rawSrc))
+          if (!allowed) return
+          res = await fn({
+            url: meta.rawSrc,
+            documentPath,
+            outputDir,
+            preferRelative,
+            baseNameHint: meta.alt || undefined,
+            userConfirmedOfflineBypass: true
+          })
+        }
+        if (!res.ok) {
+          notifyUser('error', `下载图片失败：${res.message}`)
+          return
+        }
+        commitImageMeta(meta, { src: res.markdownSrc })
+        notifyUser('success', `已转存本地路径：${res.markdownSrc}`)
+        return
+      }
+
+      if (op === 'toBase64') {
+        const fn = readLocalImageForBase64 ?? winLocalize?.readLocalForBase64
+        if (!fn) {
+          notifyUser('error', '当前环境不支持转为 Base64 内嵌')
+          return
+        }
+        let res = await fn({ src: meta.rawSrc, documentPath })
+        if (!res.ok && res.code === 'NEEDS_CONFIRMATION' && confirmBase64Bloat) {
+          const sizeLabel = formatBytesCompact(res.byteLength ?? 0)
+          const estLabel = formatBytesCompact(res.estimatedBase64Bytes ?? 0)
+          const allowed = await confirmBase64Bloat(sizeLabel, estLabel)
+          if (!allowed) return
+          res = await fn({ src: meta.rawSrc, documentPath, allowLarge: true })
+        }
+        if (!res.ok) {
+          notifyUser('error', `转换 Base64 失败：${res.message}`)
+          return
+        }
+        commitImageMeta(meta, { src: res.dataUrl })
+        notifyUser('success', '已将本地图片转为内嵌 Base64')
+        return
+      }
+
+      if (op === 'extractLocal') {
+        const fn = extractBase64Image ?? winLocalize?.extractBase64
+        if (!fn) {
+          notifyUser('error', '当前环境不支持提取 Base64 图片')
+          return
+        }
+        const res = await fn({
+          dataUrl: meta.rawSrc,
+          documentPath,
+          outputDir,
+          preferRelative,
+          baseNameHint: meta.alt || undefined
+        })
+        if (!res.ok) {
+          notifyUser('error', `提取本地文件失败：${res.message}`)
+          return
+        }
+        commitImageMeta(meta, { src: res.markdownSrc })
+        notifyUser('success', `已将 Base64 还原为本地文件：${res.markdownSrc}`)
+      }
+    } catch (err) {
+      notifyUser('error', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const showToolbarForWrapper = (wrapper: HTMLElement, isHover: boolean): void => {
+    if (disposed || isReadOnly() || isResizing || floatWrapper) return
+    const meta = metaByWrapper.get(wrapper)
+    if (!meta) return
+    removeToolbar()
+
+    const bar = buildImageToolbarElement(
+      doc,
+      {
+        rawSrc: meta.rawSrc,
+        align: meta.align,
+        hasCustomWidth: Boolean(meta.width),
+        sourceKind: classifyImageSource(meta.rawSrc)
+      },
+      {
+        onEdit: () => {
+          removeToolbar()
+          openImageEditTool({
+            src: meta.rawSrc,
+            alt: meta.alt,
+            title: meta.title,
+            rawMatch: meta.rawMatch,
+            blockEl: meta.blockEl,
+            anchorEl: meta.wrapper,
+            focusField: 'src'
+          })
+        },
+        onAlign: (align) => {
+          commitImageMeta(meta, { align })
+        },
+        onResetWidth: () => {
+          commitImageMeta(meta, { width: undefined, height: undefined })
+        },
+        onProcess: (op) => {
+          void handleImageProcessOp(meta, op)
+        },
+        onDelete: () => {
+          if (isReadOnly()) return
+          replaceImageRaw(meta.rawMatch, '')
+          clearSelection()
+        },
+        onDropdownToggle: (open) => {
+          toolbarDropdownOpen = open
+        }
+      }
+    )
+
+    bar.addEventListener('mouseenter', () => {
+      if (hoverHideTimer) {
+        clearTimeout(hoverHideTimer)
+        hoverHideTimer = null
+      }
+    })
+    bar.addEventListener('mouseleave', () => {
+      if (toolbarIsHover && !toolbarDropdownOpen && selectedImageEl !== wrapper) {
+        hoverHideTimer = setTimeout(() => {
+          if (toolbarIsHover && !toolbarDropdownOpen) removeToolbar()
+        }, 120)
+      }
+    })
+
+    doc.body.appendChild(bar)
+    const anchorTarget = (wrapper.querySelector('img') as HTMLElement | null) ?? wrapper
+    positionImageToolbarElement(doc, bar, anchorTarget)
+    toolbarEl = bar
+    toolbarOwnerEl = wrapper
+    toolbarIsHover = isHover
+    toolbarOpenScrollTop = container.scrollTop || 0
+  }
+
+  const selectImageWrapper = (wrapper: HTMLElement, resolved: string, alt: string): void => {
+    if (isReadOnly()) {
+      onPreviewImage?.(resolved, alt)
+      return
+    }
+    clearSelection()
+    selectedImageEl = wrapper
+    selectedImageUrl = resolved
+    selectedImageAlt = alt
+    wrapper.classList.add('mu-image-selected')
+
+    const meta = metaByWrapper.get(wrapper)
+    if (meta) {
+      resizeHandleCtrl = mountImageResizeHandles({
+        doc,
+        wrapper,
+        getContainerWidth: () => container.clientWidth || wrapper.parentElement?.clientWidth || 800,
+        onDragStart: () => {
+          isResizing = true
+          removeToolbar()
+        },
+        onDragEnd: (committedWidthPx) => {
+          isResizing = false
+          const latestMeta = metaByWrapper.get(wrapper) ?? meta
+          if (committedWidthPx !== null && !isReadOnly()) {
+            commitImageMeta(latestMeta, {
+              width: String(committedWidthPx),
+              height: undefined
+            })
+          }
+          if (!disposed && !isReadOnly() && selectedImageEl === wrapper) {
+            showToolbarForWrapper(wrapper, false)
+          }
+        },
+        onResetWidth: () => {
+          const latestMeta = metaByWrapper.get(wrapper) ?? meta
+          commitImageMeta(latestMeta, { width: undefined, height: undefined })
+        }
+      })
+      showToolbarForWrapper(wrapper, false)
+    }
+  }
+
   const commitImageEdit = (nextSrc: string, nextAlt: string, nextTitle: string): void => {
     if (isReadOnly()) {
       closeImageEditTool()
@@ -546,10 +893,17 @@ export function attachInkivayaImageTools(
       closeImageEditTool()
       return
     }
-    const replacement = formatImageMarkdown(nextAlt, nextSrc, nextTitle)
+    const replacement = serializeImageMarkup({
+      src: nextSrc,
+      alt: nextAlt,
+      title: nextTitle,
+      width: ctx.originalWidth,
+      height: ctx.originalHeight,
+      align: ctx.originalAlign
+    })
     const markdown = readHostMarkdown(host)
     if (ctx.rawMatch && markdown.includes(ctx.rawMatch)) {
-      const updated = markdown.replace(ctx.rawMatch, () => replacement)
+      const updated = replaceRawOccurrence(markdown, ctx.rawMatch, replacement)
       if (updated !== markdown) {
         host.replaceContent(updated)
       }
@@ -572,6 +926,7 @@ export function attachInkivayaImageTools(
   const openImageEditTool = (openOpts: OpenImageEditToolOptions = {}): boolean => {
     if (disposed || isReadOnly()) return false
     closeImageEditTool()
+    removeToolbar()
 
     let initialSrc = openOpts.src ?? ''
     let initialAlt = openOpts.alt ?? ''
@@ -589,21 +944,28 @@ export function attachInkivayaImageTools(
       host.replaceContent(next)
     }
 
+    const parsedExisting = rawMatch ? parseHtmlImgTag(rawMatch) : null
+
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper'
+    wrapper.setAttribute('data-inkiva-ui-chrome', 'true')
+    wrapper.setAttribute('data-inkiva-print-hide', 'true')
     wrapper.style.position = 'fixed'
-    wrapper.style.zIndex = '10000'
+    wrapper.style.zIndex = 'var(--z-floating, 10000)'
     wrapper.style.opacity = '1'
     wrapper.style.pointerEvents = 'auto'
-    wrapper.style.background = 'var(--float-bg-color, var(--surface-elevated, #ffffff))'
-    wrapper.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.25))'
-    wrapper.style.borderRadius = '8px'
-    wrapper.style.padding = '10px 12px'
-    wrapper.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.16)'
-    wrapper.style.minWidth = '300px'
+    wrapper.style.background = 'var(--surface-elevated)'
+    wrapper.style.border = '1px solid var(--border-default)'
+    wrapper.style.borderRadius = 'var(--radius-lg, 8px)'
+    wrapper.style.padding = '12px 14px'
+    wrapper.style.boxShadow = 'var(--elevation-floating)'
+    wrapper.style.minWidth = '360px'
 
     const selector = doc.createElement('div')
     selector.className = 'mu-image-selector'
+    selector.setAttribute('data-inkiva-ui-chrome', 'true')
+    selector.setAttribute('data-inkiva-print-hide', 'true')
+
     const fields = doc.createElement('div')
     fields.className = 'input-container'
     fields.style.display = 'flex'
@@ -616,17 +978,165 @@ export function attachInkivayaImageTools(
       input.className = className
       input.placeholder = placeholder
       input.value = value
-      input.style.padding = '6px 8px'
-      input.style.borderRadius = '4px'
-      input.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.35))'
-      input.style.background = 'var(--el-bg-color, #fff)'
-      input.style.color = 'var(--el-text-color-primary, inherit)'
+      input.style.height = '30px'
+      input.style.padding = '0 8px'
+      input.style.borderRadius = 'var(--radius-sm, 4px)'
+      input.style.border = '1px solid var(--border-default)'
+      input.style.background = 'var(--surface-editor)'
+      input.style.color = 'var(--text-primary)'
       return input
     }
+
+    const srcLabel = doc.createElement('label')
+    srcLabel.className = 'mu-image-field-label'
+    srcLabel.textContent = '图片路径 / URL (src)'
+
+    const srcRow = doc.createElement('div')
+    srcRow.className = 'mu-image-src-row'
 
     const srcInput = makeInput('src', 'Image URL or path', initialSrc)
     const altInput = makeInput('alt', 'Alt text', initialAlt)
     const titleInput = makeInput('title', 'Title / caption', initialTitle)
+
+    // Preview box
+    const previewBox = doc.createElement('div')
+    previewBox.className = 'mu-image-preview-box'
+    previewBox.style.display = 'none'
+    const previewImg = doc.createElement('img')
+    previewImg.alt = initialAlt || 'Image preview'
+    previewBox.appendChild(previewImg)
+
+    const refreshPreview = (): void => {
+      const resolved = resolveInkivayaImageSrc(srcInput.value, getDirname())
+      if (resolved) {
+        previewImg.setAttribute('src', resolved)
+        previewImg.alt = altInput.value || 'Image preview'
+        previewBox.style.display = 'flex'
+      } else {
+        previewImg.removeAttribute('src')
+        previewBox.style.display = 'none'
+      }
+    }
+    refreshPreview()
+    srcInput.addEventListener('input', refreshPreview)
+    altInput.addEventListener('input', () => {
+      previewImg.alt = altInput.value || 'Image preview'
+    })
+
+    const errorEl = doc.createElement('div')
+    errorEl.className = 'mu-image-edit-error'
+    errorEl.style.display = 'none'
+    const showError = (msg: string | null): void => {
+      if (!msg) {
+        errorEl.textContent = ''
+        errorEl.style.display = 'none'
+        return
+      }
+      errorEl.textContent = msg
+      errorEl.style.display = 'block'
+    }
+
+    // imagePicker button (mt::ask-for-image-path)
+    const pickBtn = doc.createElement('button')
+    pickBtn.type = 'button'
+    pickBtn.className = 'mu-image-edit-btn'
+    pickBtn.setAttribute('data-action', 'pick-local')
+    pickBtn.setAttribute('aria-label', '浏览本地图片')
+    pickBtn.setAttribute('title', '浏览本地图片')
+    pickBtn.appendChild(createPickerIcon(doc))
+    const pickText = doc.createElement('span')
+    pickText.textContent = '浏览本地'
+    pickBtn.appendChild(pickText)
+
+    pickBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      showError(null)
+      const pickerFn =
+        pickLocalImage ??
+        (() => {
+          const w = globalThis as unknown as {
+            electron?: { commands?: { askForImagePath?: () => Promise<string> } }
+          }
+          const fn = w.electron?.commands?.askForImagePath
+          return typeof fn === 'function' ? fn() : Promise.resolve('')
+        })
+      void Promise.resolve(pickerFn())
+        .then(async(picked) => {
+          if (!picked || disposed || !floatWrapper) return
+          const finalPath = resolvePickedImagePath
+            ? await resolvePickedImagePath(picked)
+            : picked
+          if (!finalPath || disposed || !floatWrapper) return
+          srcInput.value = finalPath
+          refreshPreview()
+          srcInput.focus()
+        })
+        .catch((err) => {
+          showError(err instanceof Error ? err.message : String(err))
+        })
+    })
+
+    // Upload to image bed button
+    const uploaderReady = isUploaderConfigured()
+    const uploadBtn = doc.createElement('button')
+    uploadBtn.type = 'button'
+    uploadBtn.className = 'mu-image-edit-btn'
+    uploadBtn.setAttribute('data-action', 'upload-image')
+    uploadBtn.setAttribute('aria-label', '上传至图床')
+    const renderUploadIdle = (): void => {
+      uploadBtn.replaceChildren(createUploadIcon(doc))
+      const label = doc.createElement('span')
+      label.textContent = '上传图床'
+      uploadBtn.appendChild(label)
+      uploadBtn.disabled = !uploaderReady
+      uploadBtn.setAttribute(
+        'title',
+        uploaderReady
+          ? '上传当前本地图片至图床'
+          : '前往偏好设置 → 图片配置图床'
+      )
+    }
+    renderUploadIdle()
+
+    uploadBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      if (!uploaderReady || uploadBtn.disabled) return
+      const currentSrc = srcInput.value.trim()
+      if (!currentSrc) {
+        showError('请先填写或选择本地图片路径')
+        return
+      }
+      if (!uploadLocalImage) {
+        showError('当前环境未接入图床上传能力')
+        return
+      }
+      showError(null)
+      uploadBtn.disabled = true
+      uploadBtn.replaceChildren(createSpinnerIcon(doc))
+      const busyLabel = doc.createElement('span')
+      busyLabel.textContent = '上传中…'
+      uploadBtn.appendChild(busyLabel)
+
+      void Promise.resolve(uploadLocalImage(currentSrc))
+        .then((remoteUrl) => {
+          if (disposed || !floatWrapper) return
+          if (!remoteUrl) {
+            showError('上传失败：未返回有效的图片 URL')
+            return
+          }
+          srcInput.value = remoteUrl
+          refreshPreview()
+        })
+        .catch((err) => {
+          if (disposed || !floatWrapper) return
+          showError(err instanceof Error ? err.message : String(err))
+        })
+        .finally(() => {
+          if (!disposed && floatWrapper) renderUploadIdle()
+        })
+    })
+
+    srcRow.append(srcInput, pickBtn, uploadBtn)
 
     const onInputKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Enter') {
@@ -669,7 +1179,24 @@ export function attachInkivayaImageTools(
     })
 
     actions.append(cancelBtn, confirmBtn)
-    fields.append(srcInput, altInput, titleInput)
+    fields.append(srcLabel, srcRow)
+    if (!uploaderReady) {
+      const hint = doc.createElement('div')
+      hint.className = 'mu-image-uploader-hint'
+      hint.setAttribute('role', 'button')
+      hint.setAttribute('tabindex', '0')
+      hint.textContent = '未配置图床：前往偏好设置 → 图片配置图床'
+      const openPrefs = (ev: Event): void => {
+        ev.stopPropagation()
+        onOpenImageSettings?.()
+      }
+      hint.addEventListener('click', openPrefs)
+      hint.addEventListener('keydown', (ev: KeyboardEvent) => {
+        if (ev.key === 'Enter' || ev.key === ' ') openPrefs(ev)
+      })
+      fields.appendChild(hint)
+    }
+    fields.append(errorEl, previewBox, altInput, titleInput)
     selector.append(fields, actions)
     wrapper.appendChild(selector)
     wrapper.addEventListener('click', (ev) => {
@@ -681,7 +1208,10 @@ export function attachInkivayaImageTools(
       blockEl: openOpts.blockEl ?? null,
       originalSrc: initialSrc,
       originalAlt: initialAlt,
-      originalTitle: initialTitle
+      originalTitle: initialTitle,
+      originalWidth: parsedExisting?.width,
+      originalHeight: parsedExisting?.height,
+      originalAlign: parsedExisting?.align
     }
     floatWrapper = wrapper
     positionFloat(wrapper, openOpts.anchorEl ?? null)
@@ -724,7 +1254,8 @@ export function attachInkivayaImageTools(
     standalone: boolean,
     declaredWidth?: string,
     declaredHeight?: string,
-    precomputedBlockTop?: number
+    precomputedBlockTop?: number,
+    declaredAlign?: ImageAlignment
   ): HTMLElement => {
     const resolved = appendLocalImageCacheBust(
       resolveInkivayaImageSrc(rawSrc, getDirname()),
@@ -734,11 +1265,63 @@ export function attachInkivayaImageTools(
       return createPlaceholderNode(resolved, alt)
     }
 
+    const effectiveAlign: ImageAlignment =
+      declaredAlign ?? (standalone ? 'center' : 'inline')
+
     const wrapper = doc.createElement('span')
-    wrapper.className = standalone ? 'mu-inline-image mu-standalone-image' : 'mu-inline-image'
+    const classes = ['mu-inline-image', `mu-image-align-${effectiveAlign}`]
+    if (standalone && effectiveAlign !== 'inline') {
+      classes.push('mu-standalone-image')
+    }
+    wrapper.className = classes.join(' ')
     wrapper.setAttribute('data-inkivaya-image', 'true')
     wrapper.setAttribute('data-raw-src', rawSrc)
     wrapper.setAttribute('contenteditable', 'false')
+
+    metaByWrapper.set(wrapper, {
+      wrapper,
+      rawMatch,
+      rawSrc,
+      resolvedUrl: resolved ?? '',
+      alt,
+      title,
+      ...(declaredWidth !== undefined ? { width: declaredWidth } : {}),
+      ...(declaredHeight !== undefined ? { height: declaredHeight } : {}),
+      align: effectiveAlign,
+      ...(declaredAlign !== undefined ? { explicitAlign: declaredAlign } : {}),
+      standalone,
+      blockEl
+    })
+
+    wrapper.addEventListener('mouseenter', () => {
+      if (disposed || isReadOnly() || isResizing || floatWrapper) return
+      if (hoverHideTimer) {
+        clearTimeout(hoverHideTimer)
+        hoverHideTimer = null
+      }
+      if (selectedImageEl === wrapper || toolbarOwnerEl === wrapper) return
+      if (hoverShowTimer) clearTimeout(hoverShowTimer)
+      hoverShowTimer = setTimeout(() => {
+        hoverShowTimer = null
+        if (!disposed && !isReadOnly() && !isResizing && !floatWrapper && wrapper.isConnected) {
+          showToolbarForWrapper(wrapper, true)
+        }
+      }, IMAGE_TOOLBAR_HOVER_DELAY_MS)
+    })
+
+    wrapper.addEventListener('mouseleave', () => {
+      if (hoverShowTimer) {
+        clearTimeout(hoverShowTimer)
+        hoverShowTimer = null
+      }
+      if (toolbarIsHover && toolbarOwnerEl === wrapper && !toolbarDropdownOpen && selectedImageEl !== wrapper) {
+        hoverHideTimer = setTimeout(() => {
+          if (toolbarIsHover && toolbarOwnerEl === wrapper && !toolbarDropdownOpen) {
+            removeToolbar()
+          }
+        }, 120)
+      }
+    })
 
     const inner = doc.createElement('span')
     inner.className = 'mu-image-container'
@@ -906,6 +1489,13 @@ export function attachInkivayaImageTools(
 
       img.addEventListener('click', (event: MouseEvent) => {
         event.stopPropagation()
+        if (isReadOnly()) {
+          if (onPreviewImage) {
+            event.preventDefault()
+            onPreviewImage(resolved, alt)
+          }
+          return
+        }
         const isOsx = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
         const ctrlOrMeta = (isOsx && event.metaKey) || (!isOsx && event.ctrlKey)
         if (ctrlOrMeta && onPreviewImage) {
@@ -913,11 +1503,15 @@ export function attachInkivayaImageTools(
           onPreviewImage(resolved, alt)
           return
         }
-        clearSelection()
-        selectedImageEl = wrapper
-        selectedImageUrl = resolved
-        selectedImageAlt = alt
-        wrapper.classList.add('mu-image-selected')
+        selectImageWrapper(wrapper, resolved, alt)
+      })
+
+      img.addEventListener('dblclick', (event: MouseEvent) => {
+        event.stopPropagation()
+        if (onPreviewImage) {
+          event.preventDefault()
+          onPreviewImage(resolved, alt)
+        }
       })
 
       inner.appendChild(img)
@@ -1073,7 +1667,8 @@ export function attachInkivayaImageTools(
                 standalone,
                 parsed.width,
                 parsed.height,
-                precomputedBlockTop
+                precomputedBlockTop,
+                parsed.align
               )
             )
           } else {
@@ -1133,7 +1728,8 @@ export function attachInkivayaImageTools(
         true,
         parsed.width,
         parsed.height,
-        precomputedBlockTop
+        precomputedBlockTop,
+        parsed.align
       )
     )
     decoratedFigures.add(figure)
@@ -1303,9 +1899,15 @@ export function attachInkivayaImageTools(
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (disposed) return
-    if (event.key === 'Escape' && floatWrapper) {
-      closeImageEditTool()
-      return
+    if (event.key === 'Escape') {
+      if (floatWrapper) {
+        closeImageEditTool()
+        return
+      }
+      if (toolbarEl || selectedImageEl) {
+        clearSelection()
+        return
+      }
     }
     if (event.key === ' ' && selectedImageUrl && onPreviewImage) {
       const active = doc.activeElement as HTMLElement | null
@@ -1318,8 +1920,16 @@ export function attachInkivayaImageTools(
   }
 
   const onContainerScroll = (): void => {
-    if (disposed || !floatWrapper) return
-    closeImageEditTool()
+    if (disposed) return
+    if (floatWrapper) {
+      closeImageEditTool()
+    }
+    if (toolbarEl) {
+      const currentTop = container.scrollTop || 0
+      if (Math.abs(currentTop - toolbarOpenScrollTop) > IMAGE_TOOLBAR_SCROLL_DISMISS_PX) {
+        removeToolbar()
+      }
+    }
   }
 
   const onDragOver = (event: DragEvent): void => {
@@ -1361,9 +1971,12 @@ export function attachInkivayaImageTools(
     if (floatWrapper && target && !floatWrapper.contains(target)) {
       closeImageEditTool()
     }
+    if (toolbarEl && target && toolbarEl.contains(target)) {
+      return
+    }
     if (
-      selectedImageEl &&
-      (!target || !selectedImageEl.contains(target))
+      (selectedImageEl || toolbarEl) &&
+      (!target || (!selectedImageEl?.contains(target) && !toolbarOwnerEl?.contains(target)))
     ) {
       clearSelection()
     }
@@ -1433,6 +2046,12 @@ export function attachInkivayaImageTools(
       doc.removeEventListener?.('click', onDocClick)
       closeImageEditTool()
       clearSelection()
+      if (toastTimer) {
+        clearTimeout(toastTimer)
+        toastTimer = null
+      }
+      toastEl?.remove()
+      toastEl = null
       decoratedBlocks.clear()
       decoratedFigures.clear()
     }

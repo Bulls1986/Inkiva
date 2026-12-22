@@ -276,6 +276,7 @@ declare global {
     toggleAutoSave(): void
     importFile(): void
     pickImportFiles(): Promise<string[]>
+    askForImagePath(): Promise<string>
     toggleAlwaysOnTop(): void
     setPreference(partial: PreferencePatch): void
     openSettings(category?: string): void
