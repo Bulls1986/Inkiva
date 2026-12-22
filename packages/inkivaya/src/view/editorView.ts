@@ -495,9 +495,82 @@ function rangeContainsNewline(tree: PieceBTree, byteStart: number, byteEnd: numb
 function hasInlineFormatTrigger(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)
-    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e || c === 0x5b) return true
+    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e || c === 0x5b || c === 0x3c) return true
   }
   return false
+}
+
+const SAFE_INLINE_HTML_TAGS = new Set(['kbd', 'sub', 'sup', 'mark', 'u', 's', 'small'])
+
+function tryRenderSafeInlineHtml(
+  target: DomElementLike,
+  slot: DomBlockSlot,
+  text: string,
+  factory: DomFactoryLike,
+  appendText: (el: DomElementLike, slot: DomBlockSlot, t: string, f: DomFactoryLike) => void
+): boolean {
+  if (!text.includes('<')) return false
+  let pos = 0
+  let matchedAny = false
+  const len = text.length
+  while (pos < len) {
+    const lt = text.indexOf('<', pos)
+    if (lt < 0) break
+    const gt = text.indexOf('>', lt + 1)
+    if (gt < 0) break
+    const rawTag = text.slice(lt + 1, gt)
+    const lowerTag = rawTag.toLowerCase()
+    if (!SAFE_INLINE_HTML_TAGS.has(lowerTag)) {
+      pos = lt + 1
+      continue
+    }
+    const closeToken = `</${rawTag}>`
+    const closeLower = `</${lowerTag}>`
+    let closeIdx = text.indexOf(closeToken, gt + 1)
+    if (closeIdx < 0 && closeToken !== closeLower) {
+      closeIdx = text.toLowerCase().indexOf(closeLower, gt + 1)
+    }
+    if (closeIdx < 0) {
+      pos = gt + 1
+      continue
+    }
+    const before = text.slice(matchedAny ? pos : 0, lt)
+    if (!matchedAny) {
+      // First match: emit everything before `lt`
+      if (lt > 0) {
+        const prefix = text.slice(0, lt)
+        if (!appendTextWithSafeLinks(target, slot, prefix, factory)) {
+          appendText(target, slot, prefix, factory)
+        }
+      }
+      matchedAny = true
+    } else if (before.length > 0 && !appendTextWithSafeLinks(target, slot, before, factory)) {
+      appendText(target, slot, before, factory)
+    }
+    const el = factory.createElement(lowerTag)
+    const openMarker = factory.createElement('span')
+    openMarker.setAttribute('class', 'mu-syntax-marker')
+    appendText(openMarker, slot, text.slice(lt, gt + 1), factory)
+    el.appendChild(openMarker)
+    const innerText = text.slice(gt + 1, closeIdx)
+    if (innerText.length > 0) {
+      appendText(el, slot, innerText, factory)
+    }
+    const closeMarker = factory.createElement('span')
+    closeMarker.setAttribute('class', 'mu-syntax-marker')
+    appendText(closeMarker, slot, text.slice(closeIdx, closeIdx + closeToken.length), factory)
+    el.appendChild(closeMarker)
+    target.appendChild(el)
+    pos = closeIdx + closeToken.length
+  }
+  if (!matchedAny) return false
+  if (pos < len) {
+    const rest = text.slice(pos)
+    if (!appendTextWithSafeLinks(target, slot, rest, factory)) {
+      appendText(target, slot, rest, factory)
+    }
+  }
+  return true
 }
 
 const DANGEROUS_SCHEME_RE = /^(?:javascript|data|vbscript|blob):/i
@@ -3953,7 +4026,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (startIndex > 0) {
       const prevBlk = idx.getBlock(startIndex - 1)
       if (prevBlk.kind === BlockKind.ListItem && (prevBlk.flags & BlockFlag.TaskList) !== 0) {
-        return null
+        const prevParsed = parseListItemLine(this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd))
+        const startParsed = parseListItemLine(this.readBlockDisplayText(tab, startBlk.byteStart, startBlk.byteEnd))
+        if (!prevParsed || !startParsed || startParsed.indentCols <= prevParsed.indentCols) {
+          return null
+        }
       }
     }
     const items: ListGroupItem[] = []
@@ -3962,9 +4039,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     for (let j = startIndex; j <= limit; j++) {
       const b = idx.getBlock(j)
       if (b.kind !== BlockKind.ListItem) break
-      if ((b.flags & BlockFlag.TaskList) !== 0) return null
+      if ((b.flags & BlockFlag.TaskList) !== 0) break
       const parsed = parseListItemLine(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
-      if (!parsed || parsed.isTask) return null
+      if (!parsed || parsed.isTask) break
       items.push({ blockIndex: j, blockId: b.id, parsed })
       endIndex = j
     }
@@ -3982,7 +4059,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     for (let j = blockIndex - 1; j >= floor; j--) {
       const b = idx.getBlock(j)
       if (b.kind !== BlockKind.ListItem) break
-      if ((b.flags & BlockFlag.TaskList) !== 0) return -1
+      if ((b.flags & BlockFlag.TaskList) !== 0) break
       start = j
     }
     return start < blockIndex ? start : -1
@@ -3994,8 +4071,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     factory: DomFactoryLike
   ): DomElementLike {
     const rootOrdered = span.items[0].parsed.ordered
+    const rootIndentCols = span.items[0].parsed.indentCols
     const rootList = factory.createElement(rootOrdered ? 'ol' : 'ul')
     rootList.setAttribute('class', rootOrdered ? 'mu-order-list' : 'mu-bullet-list')
+    if (rootIndentCols > 0) {
+      rootList.setAttribute('data-list-indent-cols', String(rootIndentCols))
+      const styled = rootList as DomElementLike & { style?: { marginLeft?: string } }
+      if (styled.style) {
+        styled.style.marginLeft = `${rootIndentCols * 12}px`
+      }
+    }
     if (rootOrdered && span.items[0].parsed.startNumber !== 1) {
       rootList.setAttribute('start', String(span.items[0].parsed.startNumber))
     }
@@ -7095,7 +7180,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
       const tag = tagForInlineToken(kind)
       if (!tag) {
-        if (!appendTextWithSafeLinks(target, slot, slice, factory)) {
+        if (!tryRenderSafeInlineHtml(target, slot, slice, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f)) &&
+            !appendTextWithSafeLinks(target, slot, slice, factory)) {
           this.appendPooledTextNode(target, slot, slice, factory)
         }
       } else {
@@ -7126,6 +7212,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
+      if (tryRenderSafeInlineHtml(target, slot, text, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f))) {
+        return
+      }
       if (appendTextWithSafeLinks(target, slot, text, factory)) {
         return
       }
@@ -7222,16 +7311,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
-      if (nextText.indexOf('](') !== -1 || nextText.indexOf('[^') !== -1) {
+      if (nextText.indexOf('](') !== -1 || nextText.indexOf('[^') !== -1 || nextText.indexOf('<') !== -1) {
         const root = slot.rootEl
         while (root.firstChild) {
           const child = root.firstChild
           root.removeChild(child)
           if ('replaceData' in child) slot.textNodes.push(child)
         }
+        if (tryRenderSafeInlineHtml(root, slot, nextText, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f))) {
+          return
+        }
         if (appendTextWithSafeLinks(root, slot, nextText, factory)) {
           return
         }
+        this.appendPooledTextNode(root, slot, nextText, factory)
+        return
       }
       patchPlainTextInPlace(slot, prevText, nextText, factory)
       return

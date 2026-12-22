@@ -73,11 +73,84 @@ export function isSetextUnderlineCompanion(
   return isSetextUnderlineText(raw)
 }
 
-export function extractHeadingTitle(raw: string, flags: BlockFlag): string {
-  if ((flags & BlockFlag.SetextHeading) !== 0) {
-    return raw.replace(/\r?\n$/, '')
+/**
+ * O(L) linear stripper removing paired inline Markdown delimiters (`**`, `__`, `*`,
+ * `~~`, `==`, backticks) and link syntax (`[label](url)` -> `label`) from heading text.
+ */
+export function stripInlineMarkdownMarkers(input: string): string {
+  const len = input.length
+  if (len === 0) return ''
+  const drop = new Uint8Array(len)
+  const openTwo: Record<string, number[]> = { '**': [], __: [], '~~': [], '==': [] }
+  const openStar: number[] = []
+  let i = 0
+  while (i < len) {
+    const ch = input[i]
+    if (ch === '`') {
+      const close = input.indexOf('`', i + 1)
+      if (close > i) {
+        drop[i] = 1
+        drop[close] = 1
+        i = close + 1
+        continue
+      }
+      i++
+      continue
+    }
+    if (ch === '[') {
+      const closeBracket = input.indexOf(']', i + 1)
+      if (closeBracket > i && closeBracket + 1 < len && input[closeBracket + 1] === '(') {
+        const closeParen = input.indexOf(')', closeBracket + 2)
+        if (closeParen > closeBracket + 1) {
+          drop[i] = 1
+          for (let k = closeBracket; k <= closeParen; k++) drop[k] = 1
+          i = closeParen + 1
+          continue
+        }
+      }
+      i++
+      continue
+    }
+    const two = i + 1 < len ? input[i] + input[i + 1] : ''
+    if (two === '**' || two === '__' || two === '~~' || two === '==') {
+      const stack = openTwo[two]
+      if (stack.length > 0) {
+        const start = stack.pop()!
+        drop[start] = 1
+        drop[start + 1] = 1
+        drop[i] = 1
+        drop[i + 1] = 1
+      } else {
+        stack.push(i)
+      }
+      i += 2
+      continue
+    }
+    if (ch === '*') {
+      if (openStar.length > 0) {
+        const start = openStar.pop()!
+        drop[start] = 1
+        drop[i] = 1
+      } else {
+        openStar.push(i)
+      }
+      i++
+      continue
+    }
+    i++
   }
-  return stripHeadingPrefix(raw)
+  let out = ''
+  for (let k = 0; k < len; k++) {
+    if (drop[k] === 0) out += input[k]
+  }
+  return out
+}
+
+export function extractHeadingTitle(raw: string, flags: BlockFlag): string {
+  const base = (flags & BlockFlag.SetextHeading) !== 0
+    ? raw.replace(/\r?\n$/, '')
+    : stripHeadingPrefix(raw)
+  return stripInlineMarkdownMarkers(base)
 }
 
 /**
