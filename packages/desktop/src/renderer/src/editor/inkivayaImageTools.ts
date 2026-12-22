@@ -119,6 +119,19 @@ const ensureImageToolStyles = (doc: Document): void => {
     '  color: var(--figure-caption-text, #59636e);',
     '  cursor: pointer;',
     '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image[data-image-lazy="pending"] {',
+    '  min-width: 1px;',
+    '  min-height: 1px;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text {',
+    '  display: inline-block;',
+    '  padding: 4px 8px;',
+    '  border: 1px dashed var(--color-danger, rgba(207, 34, 46, 0.45));',
+    '  border-radius: 6px;',
+    '  font-size: 0.85em;',
+    '  color: var(--color-danger, #cf222e);',
+    '  background: var(--float-bg-color, rgba(207, 34, 46, 0.06));',
+    '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-remote-image-placeholder {',
     '  display: inline-flex;',
     '  align-items: center;',
@@ -154,6 +167,26 @@ const normalizePosixPath = (input: string): string => {
   return `${isAbs ? '/' : ''}${stack.join('/')}`
 }
 
+const encodeFilePathSegments = (posixPath: string): string =>
+  posixPath
+    .split('/')
+    .map((segment) => {
+      if (!segment || /^[a-zA-Z]:$/.test(segment)) return segment
+      try {
+        return encodeURIComponent(decodeURIComponent(segment))
+      } catch {
+        return encodeURIComponent(segment)
+      }
+    })
+    .join('/')
+
+// Preserve Inkiva's trailing ?mucache= cache-buster while still encoding #, spaces, and CJK in path segments.
+const encodeFileUrlPath = (posixPath: string): string => {
+  const mucacheMatch = /(\?mucache=[^&#]*)$/.exec(posixPath)
+  if (!mucacheMatch) return encodeFilePathSegments(posixPath)
+  return `${encodeFilePathSegments(posixPath.slice(0, mucacheMatch.index))}${mucacheMatch[1]}`
+}
+
 export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string | null {
   const trimmed = rawSrc.trim()
   if (!trimmed) return null
@@ -161,8 +194,9 @@ export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string
   if (DATA_IMAGE_RE.test(trimmed)) return trimmed
   if (HTTP_SCHEME_RE.test(trimmed)) return trimmed
   if (FILE_SCHEME_RE.test(trimmed)) {
-    // Guard against malformed double file://file:// prefixes
-    return trimmed.replace(/^(?:file:\/\/)+/i, 'file://')
+    // Guard against malformed double file://file:// prefixes and encode unsafe segments
+    const stripped = trimmed.replace(/^(?:file:\/\/)+/i, '')
+    return `file://${encodeFileUrlPath(stripped)}`
   }
   if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !WINDOWS_ABS_RE.test(trimmed)) {
     return null
@@ -172,13 +206,13 @@ export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string
     const absPath = normalizedRaw.startsWith('/')
       ? normalizePosixPath(normalizedRaw)
       : `/${normalizePosixPath(normalizedRaw)}`
-    return `file://${absPath}`
+    return `file://${encodeFileUrlPath(absPath)}`
   }
   const normalizedDir = dirname.replace(/\\/g, '/').replace(/\/+$/, '')
   if (!normalizedDir) return normalizedRaw
   const combined = normalizePosixPath(`${normalizedDir}/${normalizedRaw}`)
   const prefixed = combined.startsWith('/') ? combined : `/${combined}`
-  return `file://${prefixed}`
+  return `file://${encodeFileUrlPath(prefixed)}`
 }
 
 const extractHost = (src: string): string => {
@@ -692,6 +726,8 @@ export function attachInkivayaImageTools(
       const markSuccess = (): void => {
         wrapper.classList.remove('mu-image-loading', 'mu-image-fail')
         wrapper.classList.add('mu-image-success')
+        wrapper.removeAttribute('data-fail-text')
+        inner.querySelector('.mu-image-fail-text')?.remove()
         clearDimensionPlaceholder(wrapper)
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
           // Layer (d): decoded dimensions write back into cache for subsequent opens.
@@ -719,8 +755,17 @@ export function attachInkivayaImageTools(
         }
       }
       const markFail = (): void => {
+        const failText = `图片加载失败：${rawSrc}`
         wrapper.classList.remove('mu-image-loading', 'mu-image-success')
         wrapper.classList.add('mu-image-fail')
+        wrapper.setAttribute('data-fail-text', failText)
+        let failHint = inner.querySelector('.mu-image-fail-text') as HTMLSpanElement | null
+        if (!failHint) {
+          failHint = doc.createElement('span')
+          failHint.className = 'mu-image-fail-text'
+          inner.appendChild(failHint)
+        }
+        failHint.textContent = failText
       }
 
       wrapper.classList.add('mu-image-loading')
@@ -751,8 +796,10 @@ export function attachInkivayaImageTools(
     if (resolved) {
       const win = doc.defaultView
       const viewportHeight = win?.innerHeight ?? 0
+      // Local file:// and data: images mount immediately so offscreen local images never stall.
+      const isRemoteForLazy = HTTP_SCHEME_RE.test(resolved)
       const canLazyDefer =
-        !DATA_IMAGE_RE.test(resolved) &&
+        isRemoteForLazy &&
         typeof IntersectionObserver !== 'undefined' &&
         viewportHeight > 0 &&
         blockEl.isConnected
@@ -983,7 +1030,7 @@ export function attachInkivayaImageTools(
           }
         }
       },
-      { root: null, rootMargin: '0px', threshold: 0 }
+      { root: container, rootMargin: '300px 0px', threshold: 0 }
     )
     return lazyImageObserver
   }
