@@ -314,14 +314,8 @@ export function attachInkivayaFloatTools(
     }
     if (line !== null && line >= 1) {
       const targetLine = line - 1
-      const hostWithCursor = host as {
-        setCursor?: (cursor: {
-          anchor: { line: number; ch: number }
-          focus: { line: number; ch: number }
-        }) => boolean
-      }
-      if (typeof hostWithCursor.setCursor === 'function') {
-        hostWithCursor.setCursor({
+      if (typeof host.setCursorByOffset === 'function') {
+        host.setCursorByOffset({
           anchor: { line: targetLine, ch: 0 },
           focus: { line: targetLine, ch: 0 }
         })

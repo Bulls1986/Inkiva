@@ -136,14 +136,47 @@ describe('PR-I1: document interaction regressions (TDD)', () => {
     expect(popupSpy).not.toHaveBeenCalled()
   })
 
-  it('P1-4: footnote popover Go to reveals offscreen definition and clamps left inside viewport', () => {
+  it('P1-4: footnote popover Go to calls setCursorByOffset, reveals true blockIndex in multiline-block doc, and clamps left inside viewport', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     const filler = Array.from({ length: 120 }, (_, i) => `Paragraph line ${i} for scroll depth.`).join('\n\n')
-    const md = ['Lead ref[^offscreen] near right edge.', '', filler, '', '[^offscreen]: Offscreen definition body text.'].join('\n')
+    const md = [
+      '---',
+      'title: Footnote Offset Test',
+      'author: QA',
+      '---',
+      '',
+      '```js',
+      'const line1 = 1',
+      'const line2 = 2',
+      'const line3 = 3',
+      'const line4 = 4',
+      '```',
+      '',
+      'Lead ref[^offscreen] near right edge.',
+      '',
+      filler,
+      '',
+      '[^offscreen]: Offscreen definition body text.'
+    ].join('\n')
+    const expectedTargetLine = md.split('\n').findIndex((l) => l.startsWith('[^offscreen]:'))
 
     adapter = new InkivayaHostAdapter()
     adapter.mount(container, md, { readOnly: false })
+    const editor = adapter.getInkivayaEditor()
+    expect(editor).not.toBeNull()
+    let expectedBlockIndex = -1
+    if (editor) {
+      for (let i = 0; i < editor.getBlockCount(); i++) {
+        if (editor.getBlockText(i)?.text.includes('Offscreen definition body text')) {
+          expectedBlockIndex = i
+          break
+        }
+      }
+    }
+    expect(expectedBlockIndex).toBeGreaterThanOrEqual(0)
+
+    const setCursorSpy = vi.spyOn(adapter, 'setCursorByOffset')
     const revealSpy = vi.spyOn(adapter.surface, 'revealBlock')
 
     floatHandle = attachInkivayaFloatTools({
@@ -187,7 +220,13 @@ describe('PR-I1: document interaction regressions (TDD)', () => {
       expect(goToBtn?.textContent).toBe('Go to')
       goToBtn?.click()
 
+      expect(setCursorSpy).toHaveBeenCalledTimes(1)
+      expect(setCursorSpy).toHaveBeenCalledWith({
+        anchor: { line: expectedTargetLine, ch: 0 },
+        focus: { line: expectedTargetLine, ch: 0 }
+      })
       expect(revealSpy).toHaveBeenCalled()
+      expect(revealSpy.mock.calls[0]?.[0]).toBe(expectedBlockIndex)
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: origInnerWidth, configurable: true })
     }
@@ -277,14 +316,14 @@ describe('PR-I1: document interaction regressions (TDD)', () => {
       zoomEvents.push(payload as { src?: string; alt?: string; diagramType?: string })
     })
 
-    // Mount a second diagram block inside the same container for clean controlled SVG test
+    // Mount a Mermaid diagram block that mirrors real Mermaid output (width="100%", viewBox, missing height)
     container.appendChild(makeFencedCodeBlock('mermaid', 'graph LR\nX --> Y', 99))
     diagramHandle = attachInkivayaDiagramTools({
       container,
       getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
       getMermaidTheme: () => 'default',
       renderMermaid: async() =>
-        '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80"/></svg>'
+        '<svg width="100%" viewBox="0 0 320.4 180.2" style="max-width: 320px; width: 100%;"><rect width="320" height="180"/></svg>'
     })
 
     await vi.waitFor(() => {
@@ -296,6 +335,52 @@ describe('PR-I1: document interaction regressions (TDD)', () => {
     expect(zoomEvents.length).toBe(1)
     expect(zoomEvents[0].src).toMatch(/^data:image\/svg\+xml;charset=utf-8,/)
     expect(zoomEvents[0].diagramType).toBe('mermaid')
+    const decodedSvg = decodeURIComponent((zoomEvents[0].src ?? '').replace(/^data:image\/svg\+xml;charset=utf-8,/, ''))
+    expect(decodedSvg).not.toMatch(/width="100%"/)
+    expect(decodedSvg).toContain('xmlns="http://www.w3.org/2000/svg"')
+    const parsedSvg = new DOMParser().parseFromString(decodedSvg, 'image/svg+xml').documentElement
+    expect(parsedSvg.tagName.toLowerCase()).toBe('svg')
+    expect(Number(parsedSvg.getAttribute('width'))).toBeGreaterThan(0)
+    expect(Number(parsedSvg.getAttribute('height'))).toBeGreaterThan(0)
+    expect(parsedSvg.getAttribute('width')).toMatch(/^\d+(?:\.\d+)?$/)
+    expect(parsedSvg.getAttribute('height')).toMatch(/^\d+(?:\.\d+)?$/)
+    expect(parsedSvg.getAttribute('style') ?? '').not.toMatch(/width\s*:\s*100%/i)
+
+    // Fallback: Mermaid SVG without viewBox or explicit pixel attributes uses getBoundingClientRect()
+    zoomEvents.length = 0
+    const rectOnlyBlock = makeFencedCodeBlock('mermaid', 'graph TD\nM --> N', 101)
+    container.appendChild(rectOnlyBlock)
+    diagramHandle.dispose()
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() =>
+        '<svg width="100%"><rect width="420" height="260"/></svg>'
+    })
+    await vi.waitFor(() => {
+      expect(rectOnlyBlock.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    const rectSvg = rectOnlyBlock.querySelector('.mu-diagram-preview svg') as SVGElement
+    rectSvg.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 420,
+      bottom: 260,
+      width: 420,
+      height: 260,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    const rectPreview = rectOnlyBlock.querySelector('.mu-diagram-preview') as HTMLElement
+    rectPreview.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+    expect(zoomEvents.length).toBe(1)
+    const decodedRectSvg = decodeURIComponent((zoomEvents[0].src ?? '').replace(/^data:image\/svg\+xml;charset=utf-8,/, ''))
+    const parsedRectSvg = new DOMParser().parseFromString(decodedRectSvg, 'image/svg+xml').documentElement
+    expect(Number(parsedRectSvg.getAttribute('width'))).toBe(420)
+    expect(Number(parsedRectSvg.getAttribute('height'))).toBe(260)
+    expect(parsedRectSvg.getAttribute('xmlns')).toBe('http://www.w3.org/2000/svg')
 
     // PlantUML double-click zoom
     zoomEvents.length = 0
