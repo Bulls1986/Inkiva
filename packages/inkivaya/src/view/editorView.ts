@@ -1713,6 +1713,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _isRevealingBlock = false
   private _isBackfillingViewport = false
   private _backfillMinFirst = -1
+  private _backfillMaxLast = -1
+  private _backfillTargetLast = -1
   private _pendingResizeFlush = false
   private _scrollIdleTimer: ReturnType<typeof setTimeout> | null = null
   private _autoCheck = false
@@ -5659,8 +5661,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (measured.changed) {
         this.refreshVirtualSpacersFromIndex(tab)
         if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
-          this.backfillViewport()
-          return
+          if (this.backfillViewport()) return
         }
       }
       if (measured.anchorIndex >= 0) {
@@ -6807,8 +6808,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this.refreshVirtualSpacersFromIndex(tab)
     if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
-      this.backfillViewport()
-      return
+      if (this.backfillViewport()) return
     }
     const nextAnchor = this.captureViewportAnchor(tab, container)
     if (nextAnchor) this._lastViewportAnchorIndex = nextAnchor.blockIndex
@@ -6862,6 +6862,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (entry.groupEl) {
       if (blk.kind === BlockKind.Table) return this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
       if (blk.kind === BlockKind.ListItem) return this.resolveListGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+      if (blk.kind === BlockKind.MathBlock) return this.resolveMathGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
       if (blk.kind === BlockKind.HtmlBlock) return this.resolveHtmlGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
       if (blk.kind === BlockKind.Callout) return this.resolveCalloutGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
     } else if (
@@ -6873,6 +6874,53 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
     }
     return blockIndex
+  }
+
+  private resolveTrailingViewportGapPx(tab: InternalTabState): number | null {
+    const container = this._container as (DomElementLike & {
+      getBoundingClientRect?: () => { top: number; bottom: number; height: number }
+    }) | null
+    if (!container || typeof container.getBoundingClientRect !== 'function') return null
+    const containerRect = container.getBoundingClientRect()
+    if (containerRect.height <= 0) return null
+    const idx = tab.scanner.index
+    let lastVisibleIdx = -1
+    let lastBottom = -Infinity
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex < 0 || blockIndex >= idx.count) continue
+      const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
+        getBoundingClientRect?: () => { top: number; bottom: number; height: number }
+      }
+      if (typeof el.getBoundingClientRect !== 'function') return null
+      const rect = el.getBoundingClientRect()
+      if (rect.height <= 0 && rect.bottom <= rect.top) continue
+      if (blockIndex > lastVisibleIdx) {
+        lastVisibleIdx = blockIndex
+        lastBottom = rect.bottom
+      }
+    }
+    if (lastVisibleIdx < 0) return null
+    return containerRect.bottom - lastBottom
+  }
+
+  private resolveBackfillTargetLast(
+    tab: InternalTabState,
+    lastMounted: number,
+    viewBottomY: number
+  ): number {
+    const idx = tab.scanner.index
+    const total = idx.count
+    const lastCovered = lastMounted >= 0 ? this.resolveMountedEndIndex(tab, lastMounted) : -1
+    const gapPx = this.resolveTrailingViewportGapPx(tab)
+    if (gapPx !== null) {
+      if (gapPx <= 1) return Math.max(lastMounted, 0)
+      if (lastCovered + 1 >= total) return total - 1
+      // Advance strictly by the actual remaining DOM gap below the last visible mounted block
+      // so underestimated pending blocks (e.g. data-diagram-pending) never overshoot offscreen.
+      const targetY = idx.getBlockOffsetY(lastCovered + 1) + gapPx
+      return Math.min(total - 1, Math.max(lastCovered + 1, idx.findBlockAtY(targetY)))
+    }
+    return Math.min(total - 1, idx.findBlockAtY(viewBottomY))
   }
 
   private needsViewportBackfill(tab: InternalTabState): boolean {
@@ -6899,24 +6947,37 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return true
     }
     if (visibleLast > lastCovered && !(collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, visibleLast))) {
-      return true
+      const gapPx = this.resolveTrailingViewportGapPx(tab)
+      if (gapPx === null || gapPx > 1) {
+        return true
+      }
     }
     return false
   }
 
-  private backfillViewport(): void {
-    if (this._isBackfillingViewport) return
+  private backfillViewport(): boolean {
+    if (this._isBackfillingViewport) return false
+    const tab = this._activeTab
+    if (!tab) return false
     let minFirst = Infinity
+    let maxLast = -1
     for (const blockIndex of this._mountedByIndex.keys()) {
       if (blockIndex < minFirst) minFirst = blockIndex
+      if (blockIndex > maxLast) maxLast = blockIndex
     }
+    const padTop = this.getContainerPaddingTop()
+    const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
     this._isBackfillingViewport = true
     this._backfillMinFirst = Number.isFinite(minFirst) ? minFirst : -1
+    this._backfillMaxLast = maxLast
+    this._backfillTargetLast = this.resolveBackfillTargetLast(tab, maxLast, viewBottomY)
     try {
-      this.renderViewport()
+      return this.renderViewport()
     } finally {
       this._isBackfillingViewport = false
       this._backfillMinFirst = -1
+      this._backfillMaxLast = -1
+      this._backfillTargetLast = -1
     }
   }
 
@@ -6949,6 +7010,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       endIndex: number
       kind: BlockKind
       rect: { top: number; height: number; width: number; bottom: number }
+      skipWrite: boolean
     }> = []
     const collapsedRanges = tab.collapsedRanges
     for (const [blockIndex, entry] of this._mountedByIndex) {
@@ -6957,12 +7019,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
         getBoundingClientRect?: () => { top: number; height: number; width: number; bottom: number }
       }
-      if (
+      const skipWrite =
         el.getAttribute?.('data-diagram-pending') === 'true' ||
         entry.slot.rootEl.getAttribute?.('data-diagram-pending') === 'true'
-      ) {
-        continue
-      }
       if (typeof el.getBoundingClientRect !== 'function') {
         return { changed: false, deltaAbove: 0, anchorIndex: -1 }
       }
@@ -6989,8 +7048,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         endIndex = this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
       }
       const rect = el.getBoundingClientRect()
-      this._lastMeasuredBoxByEl.set(el, { width: rect.width, height: rect.height })
-      sorted.push({ blockIndex, endIndex, kind: blk.kind, rect })
+      if (!skipWrite) {
+        this._lastMeasuredBoxByEl.set(el, { width: rect.width, height: rect.height })
+      }
+      sorted.push({ blockIndex, endIndex, kind: blk.kind, rect, skipWrite })
     }
     if (sorted.length === 0) return { changed: false, deltaAbove: 0, anchorIndex: -1 }
     // Skip height writes in non-layout environments (e.g. jsdom where every rect is 0x0)
@@ -7022,6 +7083,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     try {
       for (let i = 0; i < sorted.length; i++) {
         const cur = sorted[i]
+        if (cur.skipWrite) continue
         if (cur.kind !== BlockKind.Blank && cur.rect.bottom > viewportTop && (cur.rect.height > 0 || cur.rect.bottom > cur.rect.top)) {
           const dist = cur.rect.top >= viewportTop ? cur.rect.top - viewportTop : (viewportTop - cur.rect.top) + 10000
           if (dist < bestAnchorDist) {
@@ -7950,12 +8012,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
    * 2. Retain unchanged intersecting slots with zero DOM mutations.
    * 3. Mount only newly entered head (`insertBefore`) and tail (`appendChild`) slots.
    */
-  private renderViewport(): void {
+  private renderViewport(): boolean {
     const tab = this._activeTab
     const container = this._container
     const pool = this._pool
     const factory = this._factory
-    if (!tab || !container || !pool || !factory) return
+    if (!tab || !container || !pool || !factory) return false
 
     const idx = tab.scanner.index
     const total = idx.count
@@ -7970,17 +8032,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._lastVirtualDetailAttr = null
         this.clearVirtualWindowDetailAttrs(container)
       }
-      return
+      return false
     }
 
     const padTop = this.getContainerPaddingTop()
     const viewTopY = Math.max(0, tab.scrollTop - padTop)
     const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
     let first = Math.max(0, idx.findBlockAtY(viewTopY) - this._overscan)
-    if (this._isBackfillingViewport && this._backfillMinFirst >= 0) {
-      first = Math.min(first, this._backfillMinFirst)
+    let last = Math.min(total - 1, idx.findBlockAtY(viewBottomY) + this._overscan)
+    if (this._isBackfillingViewport) {
+      if (this._backfillMinFirst >= 0) {
+        first = Math.min(first, this._backfillMinFirst)
+      }
+      // During height-shrink backfill, mount only up to the actual visible viewport gap
+      // (no extra overscan) so offscreen local images are never eagerly mounted.
+      const targetLast =
+        this._backfillTargetLast >= 0 ? this._backfillTargetLast : idx.findBlockAtY(viewBottomY)
+      last = Math.min(
+        total - 1,
+        this._backfillMaxLast >= 0 ? Math.max(this._backfillMaxLast, targetLast) : targetLast
+      )
     }
-    const last = Math.min(total - 1, idx.findBlockAtY(viewBottomY) + this._overscan)
     const firstKind = idx.getBlockKind(first)
     if (firstKind === BlockKind.Code) {
       const openIdx = this.findOwningFencedCodeOpen(tab, first)
@@ -8358,8 +8430,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
           this.refreshVirtualSpacersFromIndex(tab)
           if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
-            this.backfillViewport()
-            return
+            if (this.backfillViewport()) return true
           }
         }
         if (measured.anchorIndex >= 0) {
@@ -8383,6 +8454,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
     }
+    return domChanged
   }
 
   destroy(): void {
