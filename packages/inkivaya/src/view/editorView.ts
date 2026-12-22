@@ -495,7 +495,18 @@ function rangeContainsNewline(tree: PieceBTree, byteStart: number, byteEnd: numb
 function hasInlineFormatTrigger(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)
-    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e || c === 0x5b || c === 0x3c) return true
+    if (
+      c === 0x2a || // *
+      c === 0x5f || // _
+      c === 0x60 || // `
+      c === 0x7e || // ~
+      c === 0x5b || // [
+      c === 0x3c || // <
+      c === 0x3d || // =
+      c === 0x24    // $
+    ) {
+      return true
+    }
   }
   return false
 }
@@ -744,6 +755,10 @@ function tagForInlineToken(kind: TokenKind): string | null {
       return 'sub'
     case TokenKind.Sup:
       return 'sup'
+    case TokenKind.HighlightToken:
+      return 'mark'
+    case TokenKind.Math:
+      return 'span'
     default:
       return null
   }
@@ -1121,6 +1136,12 @@ function clearStructuredBlockAttributes(el: DomElementLike): void {
   if (el.getAttribute('data-html-group-end') !== null) {
     el.removeAttribute('data-html-group-end')
   }
+  if (el.getAttribute('data-math-group-end') !== null) {
+    el.removeAttribute('data-math-group-end')
+  }
+  if (el.getAttribute('data-math-tex') !== null) {
+    el.removeAttribute('data-math-tex')
+  }
   if (el.getAttribute('data-callout-group-end') !== null) {
     el.removeAttribute('data-callout-group-end')
   }
@@ -1131,6 +1152,7 @@ function clearStructuredBlockAttributes(el: DomElementLike): void {
     el.removeAttribute('data-footnote-id')
   }
   updateClassToken(el, 'mu-html-block', false)
+  updateClassToken(el, 'mu-math-block', false)
   updateClassToken(el, 'mu-block-quote', false)
   updateClassToken(el, 'mu-footnote', false)
   updateClassToken(el, 'mu-alert', false)
@@ -1370,6 +1392,7 @@ function resolveDomPointToDocPosition(
       if ('replaceData' in child) {
         utf16Offset += child.length
       } else {
+        if (child.getAttribute('contenteditable') === 'false') continue
         walk(child)
       }
     }
@@ -1474,6 +1497,7 @@ function collectTextSegmentsFromElement(rootEl: DomElementLike): MountedSegment<
         })
         offset += len
       } else {
+        if (child.getAttribute('contenteditable') === 'false') continue
         walk(child)
       }
     }
@@ -1523,6 +1547,8 @@ function toPoolableKind(kind: BlockKind): PoolableBlockKind {
       return 'thematic-break'
     case BlockKind.MathBlock:
       return 'math-block'
+    case BlockKind.Frontmatter:
+      return 'frontmatter'
     case BlockKind.HtmlBlock:
       return 'html-block'
     case BlockKind.FootnoteDef:
@@ -4534,11 +4560,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               contentSpan.appendChild(factory.createElement('br'))
             }
             if (parts[p].length > 0) {
-              this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory)
+              this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory, false)
             }
           }
         } else {
-          this.appendInlineOrPlainText(contentSpan, slot, cellText, factory)
+          this.appendInlineOrPlainText(contentSpan, slot, cellText, factory, false)
         }
         td.appendChild(contentSpan)
         tr.appendChild(td)
@@ -4757,6 +4783,103 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     return -1
+  }
+
+  private resolveMathGroupSpan(
+    tab: InternalTabState,
+    startIndex: number
+  ): { startIndex: number; endIndex: number; blockId: number; rawText: string; tex: string } | null {
+    const MAX_MATH_GROUP_LINES = 500
+    const idx = tab.scanner.index
+    const total = idx.count
+    if (startIndex < 0 || startIndex >= total) return null
+    const first = idx.getBlock(startIndex)
+    if (first.kind !== BlockKind.MathBlock) return null
+    if (this.findOwningMathGroupStart(tab, startIndex) >= 0) return null
+
+    const firstLine = this.readBlockDisplayText(tab, first.byteStart, first.byteEnd)
+    const extractSingleTex = (raw: string): string => {
+      const trimmed = raw.replace(/\r\n/g, '\n').trim()
+      if (!trimmed.startsWith('$$')) return trimmed
+      const afterOpen = trimmed.slice(2)
+      return (afterOpen.endsWith('$$') && afterOpen.length >= 2
+        ? afterOpen.slice(0, -2)
+        : afterOpen
+      ).trim()
+    }
+
+    if ((first.flags & BlockFlag.ClosedFence) !== 0) {
+      return {
+        startIndex,
+        endIndex: startIndex,
+        blockId: first.id,
+        rawText: firstLine,
+        tex: extractSingleTex(firstLine)
+      }
+    }
+
+    const lines: string[] = [firstLine]
+    let endIndex = startIndex
+    let closed = false
+    const limit = Math.min(total - 1, startIndex + MAX_MATH_GROUP_LINES - 1)
+    for (let j = startIndex + 1; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.MathBlock) break
+      lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+      endIndex = j
+      if ((b.flags & BlockFlag.ClosedFence) !== 0) {
+        closed = true
+        break
+      }
+    }
+    const rawText = lines.join('\n')
+    const bodyLines = closed ? lines.slice(1, -1) : lines.slice(1)
+    return {
+      startIndex,
+      endIndex,
+      blockId: first.id,
+      rawText,
+      tex: bodyLines.join('\n').trim()
+    }
+  }
+
+  private findOwningMathGroupStart(tab: InternalTabState, blockIndex: number): number {
+    const MAX_MATH_GROUP_LINES = 500
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    if (idx.getBlock(blockIndex).kind !== BlockKind.MathBlock) return -1
+    const floor = Math.max(0, blockIndex - MAX_MATH_GROUP_LINES + 1)
+    let start = blockIndex
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.MathBlock) break
+      if ((b.flags & BlockFlag.ClosedFence) !== 0) break
+      start = j
+    }
+    return start < blockIndex ? start : -1
+  }
+
+  private buildMathGroupElement(
+    slot: DomBlockSlot,
+    span: { startIndex: number; endIndex: number; blockId: number; rawText: string; tex: string },
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const figure = factory.createElement('figure')
+    figure.setAttribute('class', 'mu-math-block')
+    figure.setAttribute('data-block-id', String(span.blockId))
+    figure.setAttribute('data-block-index', String(span.startIndex))
+    figure.setAttribute('data-block-kind', 'math-block')
+    figure.setAttribute('data-math-group-end', String(span.endIndex))
+    figure.setAttribute('data-math-tex', span.tex)
+    const container = factory.createElement('div')
+    container.setAttribute('class', 'mu-math-container')
+    const pre = factory.createElement('pre')
+    pre.setAttribute('class', 'mu-math-source')
+    pre.appendChild(factory.createTextNode(span.rawText))
+    container.appendChild(pre)
+    figure.appendChild(container)
+    void slot
+    return figure
   }
 
   private buildHtmlGroupElement(
@@ -5036,6 +5159,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
       }
+      if (blk.kind === BlockKind.MathBlock) {
+        const startIdx = this.findOwningMathGroupStart(tab, blockIndex)
+        if (startIdx >= 0) {
+          const startEntry = this._mountedByIndex.get(startIdx)
+          if (startEntry && startEntry.groupEl && this._container) {
+            const span = this.resolveMathGroupSpan(tab, startIdx)
+            if (span) {
+              const nextGroup = this.buildMathGroupElement(startEntry.slot, span, factory)
+              this._container.insertBefore(nextGroup, startEntry.groupEl)
+              this._container.removeChild(startEntry.groupEl)
+              startEntry.groupEl = nextGroup
+              return true
+            }
+          }
+        }
+      }
       if (blk.kind === BlockKind.HtmlBlock) {
         const startIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
         if (startIdx >= 0) {
@@ -5071,6 +5210,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return false
     }
     if (entry.blockId !== blk.id) return false
+
+    if (entry.groupEl && this._container && blk.kind === BlockKind.MathBlock) {
+      const span = this.resolveMathGroupSpan(tab, blockIndex)
+      if (span) {
+        const nextGroup = this.buildMathGroupElement(entry.slot, span, factory)
+        this._container.insertBefore(nextGroup, entry.groupEl)
+        this._container.removeChild(entry.groupEl)
+        entry.groupEl = nextGroup
+        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
+    }
 
     if (entry.groupEl && this._container && blk.kind === BlockKind.HtmlBlock) {
       const span = this.resolveHtmlGroupSpan(tab, blockIndex)
@@ -5794,6 +5947,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       ownerIdx = this.findOwningFencedCodeOpen(tab, blockIndex)
     } else if (blk.kind === BlockKind.ListItem) {
       ownerIdx = this.findOwningListGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.MathBlock) {
+      ownerIdx = this.findOwningMathGroupStart(tab, blockIndex)
     } else if (blk.kind === BlockKind.HtmlBlock) {
       ownerIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
     } else if (blk.kind === BlockKind.Callout) {
@@ -6740,6 +6895,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           endIndex = this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
         } else if (blk.kind === BlockKind.ListItem) {
           endIndex = this.resolveListGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+        } else if (blk.kind === BlockKind.MathBlock) {
+          endIndex = this.resolveMathGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
         } else if (blk.kind === BlockKind.HtmlBlock) {
           endIndex = this.resolveHtmlGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
         } else if (blk.kind === BlockKind.Callout) {
@@ -7102,7 +7259,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot: DomBlockSlot,
     text: string,
     buf: FlatTokenBuffer,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    allowInlineMath = true
   ): void {
     for (let i = 0; i < buf.count; i++) {
       const off = i * TOKEN_STRIDE
@@ -7170,11 +7328,80 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
 
+      if (
+        kind === TokenKind.SyntaxMark &&
+        (flags & TokenFlag.OpenMark) !== 0 &&
+        slice === '$' &&
+        i + 2 < buf.count
+      ) {
+        const nextOff = (i + 1) * TOKEN_STRIDE
+        const next2Off = (i + 2) * TOKEN_STRIDE
+        const nextMeta = buf.data[nextOff]
+        const next2Meta = buf.data[next2Off]
+        const next2Slice = text.slice(buf.data[next2Off + 1], buf.data[next2Off + 2])
+        if (
+          unpackTokenKind(nextMeta) === TokenKind.Math &&
+          unpackTokenKind(next2Meta) === TokenKind.SyntaxMark &&
+          (unpackTokenFlags(next2Meta) & TokenFlag.CloseMark) !== 0 &&
+          next2Slice === '$'
+        ) {
+          const mathSlice = text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+          if (!allowInlineMath) {
+            this.appendPooledTextNode(target, slot, slice + mathSlice + next2Slice, factory)
+            i += 2
+            continue
+          }
+          const mathEl = factory.createElement('span')
+          mathEl.setAttribute('class', 'mu-math')
+          mathEl.setAttribute('data-math-tex', mathSlice)
+          const openSpan = factory.createElement('span')
+          openSpan.setAttribute('class', 'mu-syntax-marker')
+          this.appendPooledTextNode(openSpan, slot, slice, factory)
+          mathEl.appendChild(openSpan)
+          const srcSpan = factory.createElement('span')
+          srcSpan.setAttribute('class', 'mu-math-source')
+          this.appendPooledTextNode(srcSpan, slot, mathSlice, factory)
+          mathEl.appendChild(srcSpan)
+          const closeSpan = factory.createElement('span')
+          closeSpan.setAttribute('class', 'mu-syntax-marker')
+          this.appendPooledTextNode(closeSpan, slot, next2Slice, factory)
+          mathEl.appendChild(closeSpan)
+          target.appendChild(mathEl)
+          i += 2
+          continue
+        }
+      }
+
       if (kind === TokenKind.SyntaxMark && (flags & TokenFlag.HiddenSyntax) !== 0) {
         const markerSpan = factory.createElement('span')
         markerSpan.setAttribute('class', 'mu-syntax-marker')
         this.appendPooledTextNode(markerSpan, slot, slice, factory)
         target.appendChild(markerSpan)
+        continue
+      }
+
+      if (kind === TokenKind.Strong && (flags & TokenFlag.NestedEm) !== 0) {
+        const strongEl = factory.createElement('strong')
+        const emEl = factory.createElement('em')
+        this.appendPooledTextNode(emEl, slot, slice, factory)
+        strongEl.appendChild(emEl)
+        target.appendChild(strongEl)
+        continue
+      }
+
+      if (kind === TokenKind.Math) {
+        if (!allowInlineMath) {
+          this.appendPooledTextNode(target, slot, slice, factory)
+          continue
+        }
+        const mathEl = factory.createElement('span')
+        mathEl.setAttribute('class', 'mu-math')
+        mathEl.setAttribute('data-math-tex', slice)
+        const srcSpan = factory.createElement('span')
+        srcSpan.setAttribute('class', 'mu-math-source')
+        this.appendPooledTextNode(srcSpan, slot, slice, factory)
+        mathEl.appendChild(srcSpan)
+        target.appendChild(mathEl)
         continue
       }
 
@@ -7196,7 +7423,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     target: DomElementLike,
     slot: DomBlockSlot,
     text: string,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    allowInlineMath = true
   ): void {
     if (!hasInlineFormatTrigger(text)) {
       this.appendPooledTextNode(target, slot, text, factory)
@@ -7206,7 +7434,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     scanInlineTokens(text, buf)
     let hasSemanticTag = false
     for (let i = 0; i < buf.count; i++) {
-      if (tagForInlineToken(unpackTokenKind(buf.data[i * TOKEN_STRIDE])) !== null) {
+      const tokenKind = unpackTokenKind(buf.data[i * TOKEN_STRIDE])
+      if (tokenKind === TokenKind.Math && !allowInlineMath) continue
+      if (tagForInlineToken(tokenKind) !== null) {
         hasSemanticTag = true
         break
       }
@@ -7221,7 +7451,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.appendPooledTextNode(target, slot, text, factory)
       return
     }
-    this.appendInlineTokensToElement(target, slot, text, buf, factory)
+    this.appendInlineTokensToElement(target, slot, text, buf, factory, allowInlineMath)
   }
 
   private renderBlockTextContent(
@@ -7264,6 +7494,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       slot.rootEl.getAttribute('data-quote-depth') !== null ||
       slot.rootEl.getAttribute('data-footnote-id') !== null ||
       slot.rootEl.getAttribute('data-html-group-end') !== null ||
+      slot.rootEl.getAttribute('data-math-group-end') !== null ||
       slot.rootEl.getAttribute('data-callout-group-end') !== null
     ) {
       clearStructuredBlockAttributes(slot.rootEl)
@@ -7603,6 +7834,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return entry
       }
     }
+    if (blk.kind === BlockKind.MathBlock && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const span = this.resolveMathGroupSpan(tab, blockIndex)
+      if (span) {
+        entry.groupEl = this.buildMathGroupElement(slot, span, factory)
+        return entry
+      }
+    }
     if (blk.kind === BlockKind.HtmlBlock && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
       const span = this.resolveHtmlGroupSpan(tab, blockIndex)
       if (span) {
@@ -7681,6 +7919,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (tableStart >= 0) {
         first = tableStart
       }
+    } else if (firstKind === BlockKind.MathBlock) {
+      const mathStart = this.findOwningMathGroupStart(tab, first)
+      if (mathStart >= 0) {
+        first = mathStart
+      }
     } else if (firstKind === BlockKind.HtmlBlock) {
       const htmlStart = this.findOwningHtmlGroupStart(tab, first)
       if (htmlStart >= 0) {
@@ -7728,6 +7971,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._extensions.getNodeViewProviders(b.kind).length === 0
       ) {
         const span = this.resolveTableGroupSpan(tab, i)
+        if (span && span.endIndex > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.endIndex; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      } else if (
+        b.kind === BlockKind.MathBlock &&
+        this._extensions.getNodeViewProviders(b.kind).length === 0
+      ) {
+        const span = this.resolveMathGroupSpan(tab, i)
         if (span && span.endIndex > i) {
           if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
           for (let j = i + 1; j <= span.endIndex; j++) {
@@ -7855,6 +8109,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveTableGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildTableGroupElement(existing.slot, span, factory)
+              const prevDom = existing.groupEl ?? existing.slot.rootEl
+              container.insertBefore(nextGroup, prevDom)
+              container.removeChild(prevDom)
+              existing.groupEl = nextGroup
+              existing.text = nextText
+            } else {
+              if (existing.groupEl) {
+                container.insertBefore(existing.slot.rootEl, existing.groupEl)
+                container.removeChild(existing.groupEl)
+                existing.groupEl = undefined
+              }
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
+          } else if (blk.kind === BlockKind.MathBlock) {
+            const span = this.resolveMathGroupSpan(tab, i)
+            if (span) {
+              const nextGroup = this.buildMathGroupElement(existing.slot, span, factory)
               const prevDom = existing.groupEl ?? existing.slot.rootEl
               container.insertBefore(nextGroup, prevDom)
               container.removeChild(prevDom)

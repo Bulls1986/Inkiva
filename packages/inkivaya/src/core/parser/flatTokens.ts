@@ -25,7 +25,8 @@ export const enum TokenFlag {
   ActiveReveal = 1 << 1,
   Dirty = 1 << 2,
   OpenMark = 1 << 3,
-  CloseMark = 1 << 4
+  CloseMark = 1 << 4,
+  NestedEm = 1 << 5
 }
 
 export const enum CodeHighlightCategory {
