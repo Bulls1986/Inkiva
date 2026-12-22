@@ -527,4 +527,84 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
       else g.cancelAnimationFrame = savedCancelRaf
     }
   })
+
+  it('backfills newly exposed trailing blocks when mounted blocks shrink below viewportHeight', () => {
+    const g = globalThis as {
+      requestAnimationFrame?: (cb: () => void) => unknown
+      cancelAnimationFrame?: (id: unknown) => void
+    }
+    const savedRaf = g.requestAnimationFrame
+    const savedCancelRaf = g.cancelAnimationFrame
+    const rafQueue: Array<() => void> = []
+    g.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    g.cancelAnimationFrame = () => {}
+
+    try {
+      const container = new FakeElement('div', () => 800)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 400
+
+      // Each image line initially estimates tall (~44px), pushing the trailing mermaid
+      // block outside the initial mount window with overscanBlocks: 0.
+      // Actual layout height is tiny (8px), exposing the trailing mermaid block inside
+      // the 400px viewport even though scrollTop stays at 0.
+      const shrinkFactory: DomFactoryLike = {
+        createElement(tag) {
+          const el = new FakeElement(tag, () => 800)
+          el.getBoundingClientRect = () => {
+            const idxAttr = el.getAttribute('data-block-index')
+            const idxNum = idxAttr ? Number.parseInt(idxAttr, 10) : 0
+            const h = el.getAttribute('data-inkiva-spacer') ? Number.parseFloat(el.style.height || '0') : 8
+            return {
+              x: 0,
+              y: idxNum * 8,
+              top: idxNum * 8,
+              left: 0,
+              right: 800,
+              bottom: idxNum * 8 + h,
+              width: 800,
+              height: h
+            }
+          }
+          return el
+        },
+        createTextNode(data) {
+          return new FakeText(data)
+        }
+      }
+
+      const md = [
+        '# Fixture',
+        '',
+        ...Array.from({ length: 12 }, (_, i) => `![img${i}](./img${i}.png)`),
+        '',
+        '```mermaid',
+        'graph TD;',
+        '  Start-->Finish;',
+        '```'
+      ].join('\n\n')
+
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, { factory: shrinkFactory, viewportHeight: 400, overscanBlocks: 0 })
+
+      // Flush deferred rAF geometry pass (or ResizeObserver flush)
+      const pending = rafQueue.splice(0)
+      for (const cb of pending) cb()
+
+      const hasMermaid = container.children.some(
+        (el) => el.getAttribute('data-code-lang') === 'mermaid'
+      )
+      expect(hasMermaid).toBe(true)
+
+      editor.destroy()
+    } finally {
+      if (savedRaf === undefined) delete g.requestAnimationFrame
+      else g.requestAnimationFrame = savedRaf
+      if (savedCancelRaf === undefined) delete g.cancelAnimationFrame
+      else g.cancelAnimationFrame = savedCancelRaf
+    }
+  })
 })

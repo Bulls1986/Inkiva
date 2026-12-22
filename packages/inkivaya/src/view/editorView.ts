@@ -1269,6 +1269,9 @@ function clearFencedCodeAttributes(el: DomElementLike): void {
   if (el.getAttribute('data-code-lang') !== null) {
     el.removeAttribute('data-code-lang')
   }
+  if (el.getAttribute('data-diagram-pending') !== null) {
+    el.removeAttribute('data-diagram-pending')
+  }
   updateClassToken(el, 'mu-code-block', false)
   updateClassToken(el, 'mu-fenced-code', false)
   updateClassToken(el, 'mu-indented-code', false)
@@ -1708,6 +1711,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _resizeSettleUntil = 0
   private _isScrolling = false
   private _isRevealingBlock = false
+  private _isBackfillingViewport = false
+  private _backfillMinFirst = -1
   private _pendingResizeFlush = false
   private _scrollIdleTimer: ReturnType<typeof setTimeout> | null = null
   private _autoCheck = false
@@ -5653,6 +5658,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const measured = this.syncMountedBlockHeights(tab)
       if (measured.changed) {
         this.refreshVirtualSpacersFromIndex(tab)
+        if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
+          this.backfillViewport()
+          return
+        }
       }
       if (measured.anchorIndex >= 0) {
         this._lastViewportAnchorIndex = measured.anchorIndex
@@ -6797,6 +6806,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     this.refreshVirtualSpacersFromIndex(tab)
+    if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
+      this.backfillViewport()
+      return
+    }
     const nextAnchor = this.captureViewportAnchor(tab, container)
     if (nextAnchor) this._lastViewportAnchorIndex = nextAnchor.blockIndex
   }
@@ -6840,6 +6853,71 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
     this.flushPendingBlockResizes(tab, container)
+  }
+
+  private resolveMountedEndIndex(tab: InternalTabState, blockIndex: number): number {
+    const entry = this._mountedByIndex.get(blockIndex)
+    if (!entry) return blockIndex
+    const blk = tab.scanner.index.getBlock(blockIndex)
+    if (entry.groupEl) {
+      if (blk.kind === BlockKind.Table) return this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+      if (blk.kind === BlockKind.ListItem) return this.resolveListGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+      if (blk.kind === BlockKind.HtmlBlock) return this.resolveHtmlGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+      if (blk.kind === BlockKind.Callout) return this.resolveCalloutGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+    } else if (
+      blk.kind === BlockKind.Code &&
+      blk.level >= 3 &&
+      (blk.flags & BlockFlag.IndentedCode) === 0 &&
+      (blk.flags & BlockFlag.ClosedFence) === 0
+    ) {
+      return this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
+    }
+    return blockIndex
+  }
+
+  private needsViewportBackfill(tab: InternalTabState): boolean {
+    if (this._mountedByIndex.size === 0) return false
+    const idx = tab.scanner.index
+    if (typeof idx.findBlockAtY !== 'function' || typeof idx.getBlock !== 'function') return false
+    const total = idx.count
+    if (total === 0) return false
+    let first = Infinity
+    let last = -1
+    for (const blockIndex of this._mountedByIndex.keys()) {
+      if (blockIndex < first) first = blockIndex
+      if (blockIndex > last) last = blockIndex
+    }
+    if (!Number.isFinite(first) || last < 0) return false
+    const lastCovered = this.resolveMountedEndIndex(tab, last)
+    const padTop = this.getContainerPaddingTop()
+    const viewTopY = Math.max(0, tab.scrollTop - padTop)
+    const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
+    const visibleFirst = idx.findBlockAtY(viewTopY)
+    const visibleLast = idx.findBlockAtY(viewBottomY)
+    const collapsedRanges = tab.collapsedRanges
+    if (visibleFirst < first && !(collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, visibleFirst))) {
+      return true
+    }
+    if (visibleLast > lastCovered && !(collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, visibleLast))) {
+      return true
+    }
+    return false
+  }
+
+  private backfillViewport(): void {
+    if (this._isBackfillingViewport) return
+    let minFirst = Infinity
+    for (const blockIndex of this._mountedByIndex.keys()) {
+      if (blockIndex < minFirst) minFirst = blockIndex
+    }
+    this._isBackfillingViewport = true
+    this._backfillMinFirst = Number.isFinite(minFirst) ? minFirst : -1
+    try {
+      this.renderViewport()
+    } finally {
+      this._isBackfillingViewport = false
+      this._backfillMinFirst = -1
+    }
   }
 
   private refreshVirtualSpacersFromIndex(tab: InternalTabState): void {
@@ -7899,6 +7977,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const viewTopY = Math.max(0, tab.scrollTop - padTop)
     const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
     let first = Math.max(0, idx.findBlockAtY(viewTopY) - this._overscan)
+    if (this._isBackfillingViewport && this._backfillMinFirst >= 0) {
+      first = Math.min(first, this._backfillMinFirst)
+    }
     const last = Math.min(total - 1, idx.findBlockAtY(viewBottomY) + this._overscan)
     const firstKind = idx.getBlockKind(first)
     if (firstKind === BlockKind.Code) {
@@ -8276,6 +8357,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             }
           }
           this.refreshVirtualSpacersFromIndex(tab)
+          if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
+            this.backfillViewport()
+            return
+          }
         }
         if (measured.anchorIndex >= 0) {
           this._lastViewportAnchorIndex = measured.anchorIndex
