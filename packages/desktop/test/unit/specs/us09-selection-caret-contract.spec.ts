@@ -26,6 +26,7 @@ describe('US09 selection, caret and pointer contract', () => {
     const inlineStyles = read('packages/desktop/src/renderer/src/assets/styles/inlineSyntax.css')
     const tableTools = read('packages/desktop/src/renderer/src/editor/inkivayaTableTools.ts')
     const imageTools = read('packages/desktop/src/renderer/src/editor/inkivayaImageTools.ts')
+    const imageOverlays = read('packages/desktop/src/renderer/src/editor/inkivayaImageOverlays.ts')
 
     expect(inlineStyles).toMatch(
       /a\.mu-inline-rule,[\s\S]*span\.mu-inline-rule\.mu-link[\s\S]*cursor:\s*pointer;/
@@ -35,7 +36,13 @@ describe('US09 selection, caret and pointer contract', () => {
     )
     expect(tableTools).toContain("bar.className = 'mu-table-drag-bar'")
     expect(tableTools).toContain('bar.style.cursor =')
-    expect(imageTools).toContain('cursor: pointer;')
+    expect(imageTools).toContain("from './inkivayaImageOverlays'")
+    expect(imageTools).toContain('getImageToolsStyleText')
+    expect(imageOverlays).toContain('cursor: pointer;')
+    expect(imageOverlays).toMatch(
+      /\.mu-inline-image \.mu-image-container img[\s\S]*cursor:\s*pointer;/
+    )
+    expect(imageOverlays).toMatch(/\.mu-image-resize-bar[\s\S]*cursor:\s*ew-resize;/)
   })
 
   it('uses the native text cursor in Source Mode while leaving CodeMirror controls alone', () => {
