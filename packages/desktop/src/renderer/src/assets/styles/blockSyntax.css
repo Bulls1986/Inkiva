@@ -2288,7 +2288,8 @@ pre.mu-active.mu-fenced-code::after {
    0.5em 0; margin: 0` at specificity 0,2,1 and would otherwise win over a
    plain `figure.mu-footnote`. Use `.mu-container figure.mu-footnote` to
    match the same specificity, then source order wins. */
-.mu-container figure.mu-footnote {
+.mu-container figure.mu-footnote,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote {
     position: relative;
 
     /* Vertical separation between consecutive footnotes; 0 horizontal so the
@@ -2302,17 +2303,27 @@ pre.mu-active.mu-fenced-code::after {
     opacity: 0.8;
 }
 
-.mu-container figure.mu-footnote pre {
+.mu-container figure.mu-footnote p.mu-paragraph,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote p.mu-paragraph {
+    margin: 0.25em 0;
+}
+
+.mu-container figure.mu-footnote pre,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote pre {
     font-size: 0.8em;
 }
 
 .mu-container figure.mu-footnote span code,
 .mu-container figure.mu-footnote td code,
-.mu-container figure.mu-footnote th code {
+.mu-container figure.mu-footnote th code,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote span code,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote td code,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote th code {
     font-size: 0.8em;
 }
 
-.mu-container figure.mu-footnote > .mu-footnote-input {
+.mu-container figure.mu-footnote > .mu-footnote-input,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote > .mu-footnote-input {
     position: absolute;
     top: 0.2em;
     left: 0;
@@ -2330,18 +2341,21 @@ pre.mu-active.mu-fenced-code::after {
     background: transparent;
 }
 
-.mu-container figure.mu-footnote > .mu-footnote-input::before {
+.mu-container figure.mu-footnote > .mu-footnote-input::before,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote > .mu-footnote-input::before {
     content: '[^';
 }
 
-.mu-container figure.mu-footnote > .mu-footnote-input::after {
+.mu-container figure.mu-footnote > .mu-footnote-input::after,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote > .mu-footnote-input::after {
     content: ']:';
 }
 
 /* The lowercase "footnote" badge in the top-right corner, only when the
    block is active (focus inside its body) — same hint marktext shows via
    `figure[data-role='FOOTNOTE'].ag-active::before`. */
-.mu-container figure.mu-footnote.mu-active::before {
+.mu-container figure.mu-footnote.mu-active::before,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote.mu-active::before {
     position: absolute;
     top: 0.2em;
     right: 1em;
@@ -2356,7 +2370,8 @@ pre.mu-active.mu-fenced-code::after {
 /* Bottom-right ↩︎ backlink — clicking it jumps to the first
    `<sup id="noteref-{id}">` reference. The `<i>` is appended to the figure
    by `Footnote.create` and carries its own click listener. */
-.mu-container figure.mu-footnote > i.mu-footnote-backlink {
+.mu-container figure.mu-footnote > i.mu-footnote-backlink,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote > i.mu-footnote-backlink {
     position: absolute;
     right: 0.5em;
     bottom: 0.5em;
@@ -2375,6 +2390,7 @@ pre.mu-active.mu-fenced-code::after {
     cursor: pointer;
 }
 
-.mu-container figure.mu-footnote > i.mu-footnote-backlink:hover {
+.mu-container figure.mu-footnote > i.mu-footnote-backlink:hover,
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-footnote > i.mu-footnote-backlink:hover {
     color: var(--theme-color);
 }

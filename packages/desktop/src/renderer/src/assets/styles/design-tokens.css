@@ -69,8 +69,8 @@
   --markdown-content-width: 924px;
   --markdown-content-side-padding: 50px;
   --editorContentTopPadding: 40px;
-  --markdown-font-family: Georgia, 'Times New Roman', 'Noto Serif CJK SC',
-    'Songti SC', SimSun, serif;
+  --markdown-font-family: Georgia, 'Times New Roman', 'Source Han Serif SC',
+    'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
   --markdown-heading-weight: 600;
   --markdown-heading-letter-spacing: -0.025em;
   --markdown-quote-surface: rgb(11 99 229 / 4%);
@@ -536,4 +536,12 @@
     --motion-slow: 0ms;
     --motion-loading: 0ms;
   }
+}
+
+/* Ensure CJK bold text renders at genuine 700 weight on platforms lacking bold serif faces. */
+.editor-component[data-inkiva-kernel='inkivaya'] strong,
+.editor-component[data-inkiva-kernel='inkivaya'] b {
+  font-family: Georgia, 'Times New Roman', 'Source Han Serif SC', 'Noto Serif CJK SC',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 700;
 }
