@@ -343,7 +343,7 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
         const p = document.createElement('p')
         p.className = 'mu-paragraph'
         p.setAttribute('data-block-index', String(i))
-        p.textContent = `![img-${i}](./img-${i}.png)`
+        p.textContent = `![img-${i}](https://example.com/img-${i}.png)`
         container.appendChild(p)
         paragraphs.push(p)
       }

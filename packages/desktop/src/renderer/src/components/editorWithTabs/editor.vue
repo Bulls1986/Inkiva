@@ -2442,6 +2442,9 @@ const handleHeadingCollapseStateChange = (state: IHeadingCollapseState[]): void 
 watch(
   () => [currentFile.value?.id, currentFile.value?.pathname] as const,
   ([id, pathname], [prevId, prevPathname]) => {
+    if (id !== prevId || pathname !== prevPathname) {
+      inkivayaImageTools?.refresh()
+    }
     if (!id || id !== prevId || !pathname || pathname === prevPathname) { return }
     const state = headingCollapseByDocument.get(id)
     if (state && state.length > 0) { persistCollapse(pathname, state) }
@@ -7163,7 +7166,15 @@ onMounted(() => {
       container: ele,
       host,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
-      getDirname: () => window.DIRNAME || '',
+      getDirname: () => {
+        const p = currentFile.value?.pathname
+        if (p) {
+          const lastSlash = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+          if (lastSlash > 0) return p.slice(0, lastSlash)
+          if (lastSlash === 0) return '/'
+        }
+        return window.DIRNAME || ''
+      },
       isRemoteImageBlocked: (imgSrc: string) =>
         editorStore.isRemoteImageBlockedForTab(currentFile.value?.id, imgSrc),
       onRemoteImageBlocked: (item) => {
