@@ -268,6 +268,24 @@ describe('PR-F5: inline syntax isolation, ***, ==, math, and frontmatter', () =>
     expect(paragraphs.some((p) => p.textContent?.includes('title: 测试文档'))).toBe(false)
   })
 
+  it('leaves inline math inside table cells as raw $...$ text so inkivayaTableTools owns table KaTeX rendering', () => {
+    const md = [
+      '| Col1 | Col2 |',
+      '| --- | --- |',
+      '| $x\\|y$ | **bold** $a + b$ |'
+    ].join('\n')
+    const container = mountMarkdown(md)
+    const cells = findAll(container, (el) => hasClass(el, 'mu-table-cell-content'))
+    const mathInTable = findAll(container, (el) => hasClass(el, 'mu-math'))
+    expect(mathInTable.length).toBe(0)
+    const cell2 = cells.find((c) => c.getAttribute('data-table-row') === '1' && c.getAttribute('data-table-col') === '0')
+    const cell3 = cells.find((c) => c.getAttribute('data-table-row') === '1' && c.getAttribute('data-table-col') === '1')
+    expect(cell2?.textContent).toBe('$x|y$')
+    expect(cell3?.children.some((c) => c.tagName === 'STRONG' && c.textContent === 'bold')).toBe(true)
+    expect(cell3?.textContent).toContain('$a + b$')
+    expect(cell3?.childNodes.some((n) => n.nodeType === 3 && n.textContent?.includes('$a + b$'))).toBe(true)
+  })
+
   it('stays O(L) on 4000-char pathological unclosed *, backtick, ==, and $ input', () => {
     const payload = '甲*乙`丙==丁$戊'.repeat(500)
     const buf = createFlatTokenBuffer(64)

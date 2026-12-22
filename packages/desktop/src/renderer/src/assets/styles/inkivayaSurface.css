@@ -423,6 +423,13 @@
   display: none;
 }
 
+/* Table cell math is owned by inkivayaTableTools and stays rendered even while the table is active. */
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-render,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table.mu-active .mu-math[data-math-rendered='true'] > .mu-math-render,
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-active table.mu-table .mu-math[data-math-rendered='true'] > .mu-math-render {
+  display: inline-block;
+}
+
 /* Block math ($$...$$): keep source visible until KaTeX succeeds, hide when rendered & inactive. */
 .editor-component[data-inkiva-kernel='inkivaya'] figure.mu-math-block {
   margin: 1em 0;

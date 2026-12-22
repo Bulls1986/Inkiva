@@ -4560,11 +4560,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               contentSpan.appendChild(factory.createElement('br'))
             }
             if (parts[p].length > 0) {
-              this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory)
+              this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory, false)
             }
           }
         } else {
-          this.appendInlineOrPlainText(contentSpan, slot, cellText, factory)
+          this.appendInlineOrPlainText(contentSpan, slot, cellText, factory, false)
         }
         td.appendChild(contentSpan)
         tr.appendChild(td)
@@ -7259,7 +7259,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot: DomBlockSlot,
     text: string,
     buf: FlatTokenBuffer,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    allowInlineMath = true
   ): void {
     for (let i = 0; i < buf.count; i++) {
       const off = i * TOKEN_STRIDE
@@ -7345,6 +7346,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           next2Slice === '$'
         ) {
           const mathSlice = text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+          if (!allowInlineMath) {
+            this.appendPooledTextNode(target, slot, slice + mathSlice + next2Slice, factory)
+            i += 2
+            continue
+          }
           const mathEl = factory.createElement('span')
           mathEl.setAttribute('class', 'mu-math')
           mathEl.setAttribute('data-math-tex', mathSlice)
@@ -7384,6 +7390,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
 
       if (kind === TokenKind.Math) {
+        if (!allowInlineMath) {
+          this.appendPooledTextNode(target, slot, slice, factory)
+          continue
+        }
         const mathEl = factory.createElement('span')
         mathEl.setAttribute('class', 'mu-math')
         mathEl.setAttribute('data-math-tex', slice)
@@ -7413,7 +7423,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     target: DomElementLike,
     slot: DomBlockSlot,
     text: string,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    allowInlineMath = true
   ): void {
     if (!hasInlineFormatTrigger(text)) {
       this.appendPooledTextNode(target, slot, text, factory)
@@ -7423,7 +7434,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     scanInlineTokens(text, buf)
     let hasSemanticTag = false
     for (let i = 0; i < buf.count; i++) {
-      if (tagForInlineToken(unpackTokenKind(buf.data[i * TOKEN_STRIDE])) !== null) {
+      const tokenKind = unpackTokenKind(buf.data[i * TOKEN_STRIDE])
+      if (tokenKind === TokenKind.Math && !allowInlineMath) continue
+      if (tagForInlineToken(tokenKind) !== null) {
         hasSemanticTag = true
         break
       }
@@ -7438,7 +7451,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.appendPooledTextNode(target, slot, text, factory)
       return
     }
-    this.appendInlineTokensToElement(target, slot, text, buf, factory)
+    this.appendInlineTokensToElement(target, slot, text, buf, factory, allowInlineMath)
   }
 
   private renderBlockTextContent(

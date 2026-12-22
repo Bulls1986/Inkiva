@@ -72,14 +72,21 @@ function extractTex(el: HTMLElement, displayMode: boolean): string {
   return (source?.textContent ?? '').trim()
 }
 
+function isInsideTableCell(el: HTMLElement): boolean {
+  return Boolean(el.closest?.('table.mu-table, .mu-table-cell-content'))
+}
+
 function findMathHosts(root: HTMLElement): HTMLElement[] {
   const hosts: HTMLElement[] = []
-  if (root.matches('.mu-math, .mu-math-block')) {
+  if (root.matches('.mu-math, .mu-math-block') && !isInsideTableCell(root)) {
     hosts.push(root)
   }
   const found = root.querySelectorAll('.mu-math, .mu-math-block')
   for (let i = 0; i < found.length; i++) {
-    hosts.push(found[i] as HTMLElement)
+    const el = found[i] as HTMLElement
+    if (!isInsideTableCell(el)) {
+      hosts.push(el)
+    }
   }
   return hosts
 }
@@ -214,7 +221,7 @@ export function attachInkivayaMathTools(options: InkivayaMathToolsOptions): Inki
         const record = records[i]
         if (record.type === 'attributes') {
           const t = record.target
-          if (t instanceof HTMLElement && t.matches('.mu-math, .mu-math-block')) {
+          if (t instanceof HTMLElement && t.matches('.mu-math, .mu-math-block') && !isInsideTableCell(t)) {
             scheduleScan(false)
             return
           }
@@ -225,8 +232,8 @@ export function attachInkivayaMathTools(options: InkivayaMathToolsOptions): Inki
           const node = added[j]
           if (node instanceof HTMLElement) {
             if (
-              node.matches('.mu-math, .mu-math-block') ||
-              node.querySelector('.mu-math, .mu-math-block')
+              (node.matches('.mu-math, .mu-math-block') && !isInsideTableCell(node)) ||
+              findMathHosts(node).length > 0
             ) {
               scheduleScan(false)
               return

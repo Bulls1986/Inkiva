@@ -82,4 +82,51 @@ describe('PR-F5: lazy KaTeX math tools & frontmatter deduplication', () => {
     expect(editorVue).toContain(':data-hide-frontmatter=')
     expect(editorVue).toContain('attachInkivayaMathTools')
   })
+
+  it('skips table cells in attachInkivayaMathTools and keeps table .mu-math-render visible under .mu-active', async() => {
+    const container = document.createElement('div')
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    container.className = 'editor-component'
+    container.innerHTML = [
+      '<table class="mu-table mu-active"><tbody><tr>',
+      '<td class="mu-table-cell"><span class="mu-table-cell-content"><span class="mu-math" data-math-tex="x|y"><span class="mu-syntax-marker">$</span><span class="mu-math-source">x|y</span><span class="mu-syntax-marker">$</span></span></span></td>',
+      '<td class="mu-table-cell"><span class="mu-table-cell-content"><span class="mu-math-render" data-math-raw="$x|y$"><span class="katex">x|y</span></span></span></td>',
+      '</tr></tbody></table>',
+      '<p class="mu-active"><span class="mu-math" data-math-tex="E = mc^2"><span class="mu-syntax-marker">$</span><span class="mu-math-source">E = mc^2</span><span class="mu-syntax-marker">$</span></span></p>'
+    ].join('')
+    document.body.appendChild(container)
+
+    const renderSpy = vi.fn(async(target: HTMLElement, tex: string) => {
+      const katex = document.createElement('span')
+      katex.className = 'katex'
+      katex.textContent = tex
+      target.appendChild(katex)
+    })
+
+    const handle = attachInkivayaMathTools({ container, renderMath: renderSpy })
+    await flushMicrotasks()
+
+    const tableMath = container.querySelector('table.mu-table .mu-math') as HTMLElement
+    expect(tableMath.getAttribute('data-math-rendered')).toBeNull()
+    expect(tableMath.querySelector('.mu-math-render')).toBeNull()
+
+    const tableRender = container.querySelector('table.mu-table .mu-math-render[data-math-raw="$x|y$"]') as HTMLElement
+    expect(tableRender).not.toBeNull()
+    expect(tableRender.getAttribute('data-math-raw')).toBe('$x|y$')
+
+    const paraMath = container.querySelector('p .mu-math') as HTMLElement
+    expect(paraMath.getAttribute('data-math-rendered')).toBe('true')
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+
+    const css = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inkivayaSurface.css'),
+      'utf8'
+    )
+    expect(css).toMatch(/table\.mu-table\s+\.mu-math-render[\s\S]*display:\s*inline-block/)
+    expect(css).toContain("table.mu-table.mu-active .mu-math[data-math-rendered='true'] > .mu-math-render")
+    expect(css).toContain(".mu-active table.mu-table .mu-math[data-math-rendered='true'] > .mu-math-render")
+
+    handle.dispose()
+    container.remove()
+  })
 })
