@@ -1196,12 +1196,20 @@ const AUTO_PAIR_MARKDOWN: Readonly<Record<string, string>> = {
   $: '$'
 }
 
+const WORD_CHAR_RE = /[\p{L}\p{N}]/u
+
 function isEscapedAt(text: string, offset: number): boolean {
   let backslashes = 0
   for (let i = offset - 1; i >= 0 && text.charCodeAt(i) === 0x5c; i--) {
     backslashes++
   }
   return (backslashes & 1) === 1
+}
+
+function isIntrawordUnderscoreContext(text: string, offset: number): boolean {
+  const prev = offset > 0 ? text[offset - 1] : ''
+  const next = offset < text.length ? text[offset] : ''
+  return prev === '_' || (prev !== '' && WORD_CHAR_RE.test(prev)) || (next !== '' && WORD_CHAR_RE.test(next))
 }
 
 function findListItemIndentInfo(lineText: string): { removeLen: number; markerStart: number } | null {
@@ -3028,17 +3036,29 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       domSel &&
       domSel.isCollapsed === true &&
       typeof domSel.anchorOffset === 'number' &&
-      domSel.anchorNode &&
-      typeof (domSel.anchorNode as { data?: unknown }).data === 'string'
+      domSel.anchorNode
     ) {
-      const nodeData = (domSel.anchorNode as { data: string }).data
       const mounted = this._mountedByIndex.get(blockIndex)
-      if (mounted && mounted.slot.rootEl.firstChild === domSel.anchorNode) {
+      if (
+        typeof (domSel.anchorNode as { data?: unknown }).data === 'string' &&
+        mounted &&
+        mounted.slot.rootEl.firstChild === domSel.anchorNode
+      ) {
+        const nodeData = (domSel.anchorNode as { data: string }).data
         utf16Offset = snapToCharBoundary(
           text,
           Math.max(0, Math.min(domSel.anchorOffset, Math.min(nodeData.length, text.length))),
           'trailing'
         )
+      } else {
+        const resolved = resolveDomPointToDocPosition(container, domSel.anchorNode, domSel.anchorOffset)
+        if (resolved && resolved.blockIndex === blockIndex) {
+          utf16Offset = snapToCharBoundary(
+            text,
+            Math.max(0, Math.min(resolved.utf16Offset, text.length)),
+            'trailing'
+          )
+        }
       }
     }
 
@@ -5822,7 +5842,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
 
         // 3. Auto-pair opener with caret placed inside the pair
-        if (deleteUtf16Length === 0 && closer !== null && !isEscapedAt(blkText, localOffset)) {
+        if (
+          deleteUtf16Length === 0 &&
+          closer !== null &&
+          !isEscapedAt(blkText, localOffset) &&
+          !(ch === '_' && isIntrawordUnderscoreContext(blkText, localOffset))
+        ) {
           this.applyGlobalTextEdit(tab, anchorUtf16, 0, `${ch}${closer}`, {
             isolate: true,
             nextCaretGlobalUtf16: anchorUtf16 + 1

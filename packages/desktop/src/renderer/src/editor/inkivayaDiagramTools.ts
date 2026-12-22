@@ -58,12 +58,21 @@ export function bindScrollRestoreCancel(
   }
 }
 
+export const INKIVAYA_DIAGRAM_ZOOM_EVENT = 'inkivaya-diagram-zoom'
+
+export interface DiagramZoomPayload {
+  readonly src: string
+  readonly alt: string
+  readonly diagramType: 'mermaid' | 'plantuml'
+}
+
 export interface InkivayaDiagramToolsOptions {
   readonly container: HTMLElement
   readonly getPlantumlServer: () => string
   readonly getMermaidTheme: () => 'default' | 'dark'
   readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
   readonly onDiagramSettled?: () => void
+  readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
   readonly heightCache?: Map<string, number>
   readonly svgCache?: Map<string, string>
 }
@@ -101,6 +110,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',
     '  max-width: 100%;',
     '  height: auto;',
+    '  cursor: zoom-in;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error {',
     '  width: 100%;',
@@ -425,7 +435,8 @@ export function attachInkivayaDiagramTools(
     getPlantumlServer,
     getMermaidTheme,
     renderMermaid = defaultRenderMermaid,
-    onDiagramSettled
+    onDiagramSettled,
+    onDiagramZoom
   } = options
 
   const heightCache = options.heightCache ?? new Map<string, number>()
@@ -877,6 +888,55 @@ export function attachInkivayaDiagramTools(
     })
   }
 
+  const resolveDiagramZoomPayload = (preview: Element): DiagramZoomPayload | null => {
+    if (preview.querySelector('.mu-diagram-error')) return null
+    const blockEl = preview.closest('.mu-diagram-block, .mu-fenced-code[data-code-lang]')
+    const lang = (blockEl?.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    const svg = preview.querySelector('svg')
+    if (svg) {
+      const markup = serializeSanitizedSvg(svg)
+      if (!markup) return null
+      return {
+        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`,
+        alt: lang === 'plantuml' ? 'PlantUML diagram' : 'Mermaid diagram',
+        diagramType: lang === 'plantuml' ? 'plantuml' : 'mermaid'
+      }
+    }
+    const img = preview.querySelector('img')
+    if (img) {
+      const src = img.getAttribute('src')?.trim() ?? ''
+      if (!src) return null
+      return {
+        src,
+        alt: img.getAttribute('alt') || 'PlantUML diagram',
+        diagramType: lang === 'mermaid' ? 'mermaid' : 'plantuml'
+      }
+    }
+    return null
+  }
+
+  const onPreviewDoubleClick = (event: Event): void => {
+    if (disposed) return
+    const target = event.target as Element | null
+    const preview = target?.closest?.('.mu-diagram-preview')
+    if (!preview || !container.contains(preview)) return
+    const payload = resolveDiagramZoomPayload(preview)
+    if (!payload) return
+    event.preventDefault?.()
+    event.stopPropagation?.()
+    onDiagramZoom?.(payload)
+    if (typeof CustomEvent === 'function') {
+      container.dispatchEvent(
+        new CustomEvent(INKIVAYA_DIAGRAM_ZOOM_EVENT, {
+          bubbles: true,
+          detail: payload
+        })
+      )
+    }
+  }
+
+  container.addEventListener('dblclick', onPreviewDoubleClick)
+
   if (isWaitingForEditableMilestone()) {
     ensurePlaceholders()
     scheduleAsyncScan(false)
@@ -891,6 +951,7 @@ export function attachInkivayaDiagramTools(
       disposed = true
       generation += 1
       clearDeferredTimers()
+      container.removeEventListener('dblclick', onPreviewDoubleClick)
       observer?.disconnect()
       observer = null
       milestoneObserver?.disconnect()

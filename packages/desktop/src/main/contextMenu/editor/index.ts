@@ -59,9 +59,14 @@ const getContextItems = (): MenuItemConstructorOptions[] => [
 ]
 
 const isInsideEditor = (params: ContextMenuParams): boolean => {
-  const { isEditable, editFlags, inputFieldType } = params
-  // WORKAROUND for Electron#32102: `params.spellcheckEnabled` is always false. Try to detect the editor container via other information.
-  return isEditable && !inputFieldType && !!editFlags.canEditRichly
+  const { isEditable, inputFieldType } = params
+  // WORKAROUND for Electron#32102: `params.spellcheckEnabled` is always false.
+  // Detect editable editor containers for both legacy Muya (contenteditable,
+  // `canEditRichly === true`) and Inkivaya (EditContext, `canEditRichly === false`).
+  // Plain `<input>`/`<textarea>` controls report a non-empty `inputFieldType`
+  // other than `'none'`, so they remain excluded.
+  const isPlainInput = Boolean(inputFieldType) && inputFieldType !== 'none'
+  return isEditable && !isPlainInput
 }
 
 export const showEditorContextMenu = (
@@ -85,7 +90,8 @@ export const showEditorContextMenu = (
   // Make sure that the request comes from a contenteditable inside the editor container.
   if (isInsideEditor(params) && !hasImageContents) {
     const hasText = selectionText.trim().length > 0
-    const canCopy = hasText && editFlags.canCut && editFlags.canCopy
+    const canCopy = hasText && editFlags.canCopy
+    const canCut = hasText && editFlags.canCut && isEditable
     // const canPaste = hasText && editFlags.canPaste
     const isMisspelled = isEditable && !!selectionText && !!misspelledWord
 
@@ -115,17 +121,22 @@ export const showEditorContextMenu = (
     const transformItem = contextItems[7]
     const transformSubmenu = Array.isArray(transformItem?.submenu) ? transformItem.submenu : []
     const copyItems = [
-      contextItems[3],
       contextItems[4],
       copyAsItem,
       ...copyAsSubmenu,
       copyForPlatformItem,
-      ...copyForPlatformSubmenu,
-      transformItem,
-      ...transformSubmenu
-    ] // CUT, COPY, COPY_AS + COPY_FOR_PLATFORM + TRANSFORM_TEXT submenus + items
+      ...copyForPlatformSubmenu
+    ] // COPY, COPY_AS + COPY_FOR_PLATFORM submenus + items
     copyItems.forEach((item) => {
       if (item) item.enabled = canCopy
+    })
+    const cutAndTransformItems = [
+      contextItems[3],
+      transformItem,
+      ...transformSubmenu
+    ] // CUT + TRANSFORM_TEXT submenus + items
+    cutAndTransformItems.forEach((item) => {
+      if (item) item.enabled = canCut
     })
     contextItems.forEach((item) => {
       menu.append(new MenuItem(item))

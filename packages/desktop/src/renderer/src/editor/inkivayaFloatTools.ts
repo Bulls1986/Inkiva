@@ -87,11 +87,24 @@ const lookupFootnoteDefinition = (
 }
 
 const positionPopover = (popover: HTMLElement, anchor: HTMLElement): void => {
+  const margin = 12
   const rect = anchor.getBoundingClientRect()
   const vw = window.innerWidth || 1280
   const vh = window.innerHeight || 720
-  const top = Math.min(Math.max(8, rect.bottom + 4), Math.max(8, vh - 80))
-  const left = Math.min(Math.max(8, rect.left), Math.max(8, vw - 220))
+  const popRect = typeof popover.getBoundingClientRect === 'function'
+    ? popover.getBoundingClientRect()
+    : null
+  const fallbackWidth = popover.classList.contains('mu-footnote-tool-container')
+    ? Math.min(340, Math.max(180, vw - margin * 2))
+    : 220
+  const measuredWidth = popRect?.width || popover.offsetWidth || 0
+  const width = measuredWidth > 0 ? measuredWidth : fallbackWidth
+  const measuredHeight = popRect?.height || popover.offsetHeight || 0
+  const height = measuredHeight > 0 ? measuredHeight : 80
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const maxTop = Math.max(margin, vh - height - margin)
+  const top = Math.min(Math.max(margin, rect.bottom + 4), maxTop)
+  const left = Math.min(Math.max(margin, rect.left), maxLeft)
   popover.style.top = `${Math.round(top)}px`
   popover.style.left = `${Math.round(left)}px`
 }
@@ -122,11 +135,13 @@ export function attachInkivayaFloatTools(
   let activeLinkInfo: { href: string | null; label: string } | null = null
   let quickInsertWrapper: HTMLDivElement | null = null
   let quickInsertBlock: HTMLElement | null = null
+  let quickInsertBlockIndex: number | null = null
 
   const hideQuickInsert = (): void => {
     quickInsertWrapper?.remove()
     quickInsertWrapper = null
     quickInsertBlock = null
+    quickInsertBlockIndex = null
   }
 
   const QUICK_INSERT_ITEMS: Array<{ label: string; title: string; prefix: string }> = [
@@ -145,8 +160,24 @@ export function attachInkivayaFloatTools(
 
   const applyQuickInsert = (prefix: string): void => {
     const targetBlock = quickInsertBlock
+    const targetBlockIndex = quickInsertBlockIndex
     hideQuickInsert()
     if (isReadOnly()) return
+    const hostWithBlockReplace = host as {
+      replaceBlockText?: (blockIndex: number, text: string, caretOffset?: number) => boolean
+    }
+    const rawIdx = targetBlock?.getAttribute('data-block-index')
+    const parsedIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
+    const blockIdx =
+      targetBlockIndex !== null && targetBlockIndex >= 0
+        ? targetBlockIndex
+        : (Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : -1)
+    if (blockIdx >= 0 && typeof hostWithBlockReplace.replaceBlockText === 'function') {
+      const caretOffset = prefix === '```\n\n```' ? 4 : prefix.length
+      if (hostWithBlockReplace.replaceBlockText(blockIdx, prefix, caretOffset)) {
+        return
+      }
+    }
     const snap = host.captureSnapshot()
     let markdown: string
     try {
@@ -154,8 +185,6 @@ export function attachInkivayaFloatTools(
     } finally {
       snap.release()
     }
-    const rawIdx = targetBlock?.getAttribute('data-block-index')
-    const blockIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
     const lines = markdown.replace(/\r\n/g, '\n').split('\n')
     const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
     let replaced = false
@@ -174,7 +203,7 @@ export function attachInkivayaFloatTools(
     }
   }
 
-  const showQuickInsert = (anchor: HTMLElement): void => {
+  const showQuickInsert = (anchor: HTMLElement, blockIndex: number | null = null): void => {
     if (disposed || isReadOnly()) return
     hideQuickInsert()
     const wrapper = doc.createElement('div')
@@ -215,6 +244,12 @@ export function attachInkivayaFloatTools(
     positionPopover(wrapper, anchor)
     quickInsertWrapper = wrapper
     quickInsertBlock = anchor
+    const attrIdx = anchor.getAttribute('data-block-index')
+    const parsedAttrIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
+    quickInsertBlockIndex =
+      blockIndex !== null && Number.isInteger(blockIndex) && blockIndex >= 0
+        ? blockIndex
+        : (Number.isInteger(parsedAttrIdx) && parsedAttrIdx >= 0 ? parsedAttrIdx : null)
   }
 
   const clearTimer = (kind: 'footnote' | 'link'): void => {
@@ -251,7 +286,7 @@ export function attachInkivayaFloatTools(
     else linkHideTimer = timer
   }
 
-  const jumpToFootnoteDefinition = (identifier: string, fallbackText: string): void => {
+  const findMountedFootnoteDef = (identifier: string, fallbackText: string): HTMLElement | null => {
     const defs = container.querySelectorAll('figure.mu-footnote')
     for (let i = 0; i < defs.length; i++) {
       const def = defs[i] as HTMLElement
@@ -261,9 +296,40 @@ export function attachInkivayaFloatTools(
         idAttr === `fn-${identifier}` ||
         (fallbackText && def.textContent?.includes(fallbackText.slice(0, 40)))
       ) {
-        def.scrollIntoView?.({ block: 'center' })
-        return
+        return def
       }
+    }
+    return null
+  }
+
+  const jumpToFootnoteDefinition = (
+    identifier: string,
+    fallbackText: string,
+    line: number | null
+  ): void => {
+    const mountedDef = findMountedFootnoteDef(identifier, fallbackText)
+    if (mountedDef) {
+      mountedDef.scrollIntoView?.({ block: 'center' })
+      return
+    }
+    if (line !== null && line >= 1) {
+      const targetLine = line - 1
+      const hostWithCursor = host as {
+        setCursor?: (cursor: {
+          anchor: { line: number; ch: number }
+          focus: { line: number; ch: number }
+        }) => boolean
+      }
+      if (typeof hostWithCursor.setCursor === 'function') {
+        hostWithCursor.setCursor({
+          anchor: { line: targetLine, ch: 0 },
+          focus: { line: targetLine, ch: 0 }
+        })
+      } else {
+        host.surface?.revealBlock(targetLine, { viewportOffset: 120 })
+      }
+      const revealedDef = findMountedFootnoteDef(identifier, fallbackText)
+      revealedDef?.scrollIntoView?.({ block: 'center' })
     }
   }
 
@@ -320,7 +386,7 @@ export function attachInkivayaFloatTools(
       event.preventDefault()
       event.stopPropagation()
       if (info.found) {
-        jumpToFootnoteDefinition(identifier, info.text)
+        jumpToFootnoteDefinition(identifier, info.text, info.line)
       }
       hideFootnote()
     })
@@ -487,24 +553,73 @@ export function attachInkivayaFloatTools(
     }
   }
 
-  const onKeyUp = (event: KeyboardEvent): void => {
-    if (disposed || isReadOnly()) return
-    if (event.key === 'Escape') {
-      hideQuickInsert()
-      return
+  const resolveActiveParagraphForQuickInsert = (): {
+    block: HTMLElement
+    blockIndex: number | null
+    text: string
+  } | null => {
+    // 1. Prefer kernel selection so EditContext mode works even when DOM Selection is stale/empty
+    const hostWithEngine = host as {
+      getInkivayaEditor?: () => {
+        getSelection?: () => { focus: { blockIndex: number } } | null
+        getBlockText?: (idx: number) => { text: string } | null
+      } | null
+      getSelectionBlockRange?: () => readonly [number, number] | null
     }
+    const engine = hostWithEngine.getInkivayaEditor?.() ?? null
+    const kernelBlockIdx =
+      engine?.getSelection?.()?.focus.blockIndex ??
+      hostWithEngine.getSelectionBlockRange?.()?.[0] ??
+      null
+    if (engine && kernelBlockIdx !== null && kernelBlockIdx >= 0) {
+      const kernelText = engine.getBlockText?.(kernelBlockIdx)?.text ?? null
+      const kernelEl = container.querySelector(`[data-block-index="${kernelBlockIdx}"]`) as HTMLElement | null
+      const isParagraphEl =
+        kernelEl !== null &&
+        (kernelEl.matches?.('p.mu-paragraph, [data-block-kind="paragraph"]') ||
+          kernelEl.tagName === 'P')
+      if (kernelText !== null && (isParagraphEl || !kernelEl)) {
+        return {
+          block: kernelEl ?? container,
+          blockIndex: kernelBlockIdx,
+          text: kernelText
+        }
+      }
+      if (kernelEl && !isParagraphEl) {
+        return null
+      }
+    }
+
+    // 2. Fallback to DOM selection for mock hosts or non-EditContext environments
     const sel = doc.getSelection?.()
     const anchorNode = sel?.anchorNode ?? null
     const el = anchorNode
       ? ((anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement) as HTMLElement | null)
       : null
     const block = el?.closest?.('p.mu-paragraph, [data-block-kind="paragraph"]') as HTMLElement | null
-    if (!block || !container.contains(block)) {
+    if (!block || !container.contains(block)) return null
+    const attrIdx = block.getAttribute('data-block-index')
+    const parsedIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
+    return {
+      block,
+      blockIndex: Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : null,
+      text: block.textContent ?? ''
+    }
+  }
+
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (disposed || isReadOnly()) return
+    if (event.key === 'Escape') {
       hideQuickInsert()
       return
     }
-    if ((block.textContent ?? '') === '/') {
-      showQuickInsert(block)
+    const active = resolveActiveParagraphForQuickInsert()
+    if (!active) {
+      hideQuickInsert()
+      return
+    }
+    if (active.text.replace(/\u200b/g, '') === '/') {
+      showQuickInsert(active.block, active.blockIndex)
     } else if (quickInsertWrapper) {
       hideQuickInsert()
     }

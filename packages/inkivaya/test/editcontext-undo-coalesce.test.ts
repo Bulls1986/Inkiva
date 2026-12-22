@@ -224,4 +224,37 @@ describe('B-3l: EditContext typing undo coalescing', () => {
 
     editor.destroy()
   })
+
+  it('does not auto-pair intraword underscore so typing QA_MARKER undoes and redoes completely without leaving QA__', () => {
+    ;(globalThis as { EditContext?: unknown }).EditContext = FakeEditContext
+    const { factory, createContainer } = createDom()
+    const container = createContainer()
+    const editor = new InkivayaEditor()
+    editor.mount(container, 'mixed paragraph', { factory, viewportHeight: 320 })
+
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 0 },
+      focus: { blockIndex: 0, utf16Offset: 0 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+
+    const ec = container.editContext as FakeEditContext
+    const typed = 'QA_MARKER '
+    for (let i = 0; i < typed.length; i++) {
+      ec.emitTextUpdate(i, i, typed[i])
+    }
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('QA_MARKER mixed paragraph')
+
+    expect(editor.undo()).toBe(true)
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('mixed paragraph')
+
+    expect(editor.redo()).toBe(true)
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('QA_MARKER mixed paragraph')
+
+    expect(editor.undo()).toBe(true)
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('mixed paragraph')
+
+    editor.destroy()
+  })
 })
