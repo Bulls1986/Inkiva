@@ -370,3 +370,92 @@
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table th.mu-table-cell-selected {
   background-color: var(--markdown-selection);
 }
+
+/* Inline highlight (==text==). */
+.editor-component[data-inkiva-kernel='inkivaya'] mark {
+  padding: 0.05em 0.2em;
+  color: inherit;
+  background-color: var(--highlight-color, var(--color-warning-soft));
+  border-radius: var(--radius-sm, 4px);
+}
+
+/* Inline math ($...$): show KaTeX at rest, reveal source while active. */
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-math {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-math[data-math-rendered='true'] > .mu-math-source {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  font-size: 0;
+  color: transparent;
+  user-select: none;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-math[data-math-rendered='true'] > .mu-math-render {
+  position: static;
+  display: inline-block;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-active .mu-math[data-math-rendered='true'] > .mu-math-source {
+  display: inline;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  font-size: inherit;
+  font-family: var(--font-family-mono);
+  color: inherit;
+  user-select: text;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-active .mu-math[data-math-rendered='true'] > .mu-math-render {
+  display: none;
+}
+
+/* Block math ($$...$$): keep source visible until KaTeX succeeds, hide when rendered & inactive. */
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-math-block {
+  margin: 1em 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-math-block > .mu-math-container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: auto;
+  opacity: 1;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-math-block[data-math-rendered='true']:not(.mu-active) > .mu-math-container {
+  position: absolute;
+  z-index: -1;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] figure.mu-math-block .mu-math-source {
+  margin: 0;
+  padding: 10px 14px;
+  font-family: var(--font-family-mono);
+  font-size: 0.9em;
+  background: var(--markdown-surface-code, var(--code-block-bg-color));
+  border-radius: var(--radius-md, 6px);
+  overflow-x: auto;
+}
+
+/* Hide duplicate YAML frontmatter body lines when FrontmatterPropertyBar is shown. */
+.editor-component[data-inkiva-kernel='inkivaya'][data-hide-frontmatter='true'] [data-block-kind='frontmatter'] {
+  display: none;
+}

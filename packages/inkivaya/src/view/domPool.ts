@@ -7,6 +7,7 @@ export type PoolableBlockKind =
   | 'table'
   | 'thematic-break'
   | 'math-block'
+  | 'frontmatter'
   | 'html-block'
   | 'footnote'
 
@@ -68,8 +69,10 @@ function tagForKind(kind: PoolableBlockKind): string {
       return 'table'
     case 'thematic-break':
       return 'div'
-    case 'math-block':
+    case 'frontmatter':
       return 'div'
+    case 'math-block':
+      return 'figure'
     case 'html-block':
     case 'footnote':
       return 'figure'

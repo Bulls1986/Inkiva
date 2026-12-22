@@ -72,12 +72,32 @@ function findMatchingCloseBracketFast(
   return -1
 }
 
-function findClosingRun(text: string, ch: number, runLen: number, from: number, end: number): number {
+type BacktickSkipFn = (runLen: number, from: number) => number
+
+function findClosingRun(
+  text: string,
+  ch: number,
+  runLen: number,
+  from: number,
+  end: number,
+  findBacktick?: BacktickSkipFn
+): number {
   let i = from
   while (i + runLen <= end) {
     const code = text.charCodeAt(i)
     if (code === 0x5c) {
       i += 2
+      continue
+    }
+    if (code === 0x60 && ch !== 0x60 && findBacktick) {
+      let bRun = 1
+      while (i + bRun < end && text.charCodeAt(i + bRun) === 0x60) bRun++
+      const bClose = findBacktick(bRun, i + bRun)
+      if (bClose !== -1) {
+        i = bClose + bRun
+        continue
+      }
+      i += bRun
       continue
     }
     if (code === ch) {
@@ -100,6 +120,37 @@ function findClosingRun(text: string, ch: number, runLen: number, from: number, 
         continue
       }
     }
+    i++
+  }
+  return -1
+}
+
+function findNextByteOutsideCodeSpan(
+  text: string,
+  ch: number,
+  from: number,
+  end: number,
+  findBacktick: BacktickSkipFn
+): number {
+  let i = from
+  while (i < end) {
+    const code = text.charCodeAt(i)
+    if (code === 0x5c) {
+      i += 2
+      continue
+    }
+    if (code === 0x60) {
+      let bRun = 1
+      while (i + bRun < end && text.charCodeAt(i + bRun) === 0x60) bRun++
+      const bClose = findBacktick(bRun, i + bRun)
+      if (bClose !== -1) {
+        i = bClose + bRun
+        continue
+      }
+      i += bRun
+      continue
+    }
+    if (code === ch) return i
     i++
   }
   return -1
@@ -178,11 +229,12 @@ function findClosingUnderscoreRun(
   runLen: number,
   from: number,
   start: number,
-  end: number
+  end: number,
+  findBacktick?: BacktickSkipFn
 ): number {
   let pos = from
   while (pos < end) {
-    const candidate = findClosingRun(text, 0x5f, runLen, pos, end)
+    const candidate = findClosingRun(text, 0x5f, runLen, pos, end, findBacktick)
     if (candidate === -1) return -1
     if (canCloseUnderscore(text, candidate, runLen, start, end)) {
       return candidate
@@ -369,77 +421,32 @@ function scanInlineSlice(
   // on pathological unclosed *, _, ~~, `, $, and [ inputs without changing token semantics.
   let closeStar1 = -2
   let closeStar2 = -2
+  let closeStar3 = -2
   let closeUnderscore1 = -2
   let closeUnderscore2 = -2
+  let closeUnderscore3 = -2
   let closeTilde2 = -2
+  let closeEq2 = -2
   let cachedDollar = -2
   let lastCloseBracketInRange: number | null = null
   let bracketMatchMap: Map<number, number> | null = null
   let cachedCloseRef = -2
   let lastFailedDestCloseBracket = -1
   let backtickIndex: Map<number, number[]> | null = null
-  let backtickCursor: Map<number, number> | null = null
   let missingBacktickMask = 0
 
-  const findNextCachedRun = (ch: number, runLen: number, from: number): number => {
-    if (ch === 0x2a) {
-      if (runLen === 2) {
-        if (closeStar2 === -1) return -1
-        if (closeStar2 === -2 || closeStar2 < from) {
-          closeStar2 = findClosingRun(text, 0x2a, 2, from, end)
-        }
-        return closeStar2
-      }
-      if (closeStar1 === -1) return -1
-      if (closeStar1 === -2 || closeStar1 < from) {
-        closeStar1 = findClosingRun(text, 0x2a, 1, from, end)
-      }
-      return closeStar1
-    }
-    if (ch === 0x5f) {
-      if (runLen === 2) {
-        if (closeUnderscore2 === -1) return -1
-        if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
-          closeUnderscore2 = findClosingRun(text, 0x5f, 2, from, end)
-        }
-        return closeUnderscore2
-      }
-      if (closeUnderscore1 === -1) return -1
-      if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
-        closeUnderscore1 = findClosingRun(text, 0x5f, 1, from, end)
-      }
-      return closeUnderscore1
-    }
-    if (closeTilde2 === -1) return -1
-    if (closeTilde2 === -2 || closeTilde2 < from) {
-      closeTilde2 = findClosingRun(text, 0x7e, 2, from, end)
-    }
-    return closeTilde2
-  }
-
-  const findNextCachedUnderscoreRun = (runLen: number, from: number): number => {
-    if (runLen === 2) {
-      if (closeUnderscore2 === -1) return -1
-      if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
-        closeUnderscore2 = findClosingUnderscoreRun(text, 2, from, start, end)
-      }
-      return closeUnderscore2
-    }
-    if (closeUnderscore1 === -1) return -1
-    if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
-      closeUnderscore1 = findClosingUnderscoreRun(text, 1, from, start, end)
-    }
-    return closeUnderscore1
-  }
-
   const findNextBacktickRun = (runLen: number, from: number): number => {
-    if (backtickIndex !== null && backtickCursor !== null) {
+    if (backtickIndex !== null) {
       const positions = backtickIndex.get(runLen)
-      if (!positions) return -1
-      let idx = backtickCursor.get(runLen) ?? 0
-      while (idx < positions.length && positions[idx] < from) idx++
-      backtickCursor.set(runLen, idx)
-      return idx < positions.length ? positions[idx] : -1
+      if (!positions || positions.length === 0) return -1
+      let lo = 0
+      let hi = positions.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (positions[mid] < from) lo = mid + 1
+        else hi = mid
+      }
+      return lo < positions.length ? positions[lo] : -1
     }
     if (runLen < 32 && (missingBacktickMask & (1 << runLen)) !== 0) return -1
 
@@ -454,10 +461,9 @@ function scanInlineSlice(
       return -1
     }
 
-    // Build exact-run-length index once in O(end - from) on first long miss
+    // Build exact-run-length index once over the full slice so arbitrary `from` binary-searches work
     const index = new Map<number, number[]>()
-    const cursor = new Map<number, number>()
-    let k = from
+    let k = start
     while (k < end) {
       if (text.charCodeAt(k) === 0x60) {
         let len = 1
@@ -474,9 +480,95 @@ function scanInlineSlice(
       k++
     }
     backtickIndex = index
-    backtickCursor = cursor
     const positions = index.get(runLen)
-    return positions && positions.length > 0 ? positions[0] : -1
+    if (!positions || positions.length === 0) return -1
+    let lo = 0
+    let hi = positions.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (positions[mid] < from) lo = mid + 1
+      else hi = mid
+    }
+    return lo < positions.length ? positions[lo] : -1
+  }
+
+  const findNextCachedRun = (ch: number, runLen: number, from: number): number => {
+    if (ch === 0x2a) {
+      if (runLen === 3) {
+        if (closeStar3 === -1) return -1
+        if (closeStar3 === -2 || closeStar3 < from) {
+          closeStar3 = findClosingRun(text, 0x2a, 3, from, end, findNextBacktickRun)
+        }
+        return closeStar3
+      }
+      if (runLen === 2) {
+        if (closeStar2 === -1) return -1
+        if (closeStar2 === -2 || closeStar2 < from) {
+          closeStar2 = findClosingRun(text, 0x2a, 2, from, end, findNextBacktickRun)
+        }
+        return closeStar2
+      }
+      if (closeStar1 === -1) return -1
+      if (closeStar1 === -2 || closeStar1 < from) {
+        closeStar1 = findClosingRun(text, 0x2a, 1, from, end, findNextBacktickRun)
+      }
+      return closeStar1
+    }
+    if (ch === 0x5f) {
+      if (runLen === 3) {
+        if (closeUnderscore3 === -1) return -1
+        if (closeUnderscore3 === -2 || closeUnderscore3 < from) {
+          closeUnderscore3 = findClosingRun(text, 0x5f, 3, from, end, findNextBacktickRun)
+        }
+        return closeUnderscore3
+      }
+      if (runLen === 2) {
+        if (closeUnderscore2 === -1) return -1
+        if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
+          closeUnderscore2 = findClosingRun(text, 0x5f, 2, from, end, findNextBacktickRun)
+        }
+        return closeUnderscore2
+      }
+      if (closeUnderscore1 === -1) return -1
+      if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
+        closeUnderscore1 = findClosingRun(text, 0x5f, 1, from, end, findNextBacktickRun)
+      }
+      return closeUnderscore1
+    }
+    if (ch === 0x3d) {
+      if (closeEq2 === -1) return -1
+      if (closeEq2 === -2 || closeEq2 < from) {
+        closeEq2 = findClosingRun(text, 0x3d, 2, from, end, findNextBacktickRun)
+      }
+      return closeEq2
+    }
+    if (closeTilde2 === -1) return -1
+    if (closeTilde2 === -2 || closeTilde2 < from) {
+      closeTilde2 = findClosingRun(text, 0x7e, 2, from, end, findNextBacktickRun)
+    }
+    return closeTilde2
+  }
+
+  const findNextCachedUnderscoreRun = (runLen: number, from: number): number => {
+    if (runLen === 3) {
+      if (closeUnderscore3 === -1) return -1
+      if (closeUnderscore3 === -2 || closeUnderscore3 < from) {
+        closeUnderscore3 = findClosingUnderscoreRun(text, 3, from, start, end, findNextBacktickRun)
+      }
+      return closeUnderscore3
+    }
+    if (runLen === 2) {
+      if (closeUnderscore2 === -1) return -1
+      if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
+        closeUnderscore2 = findClosingUnderscoreRun(text, 2, from, start, end, findNextBacktickRun)
+      }
+      return closeUnderscore2
+    }
+    if (closeUnderscore1 === -1) return -1
+    if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
+      closeUnderscore1 = findClosingUnderscoreRun(text, 1, from, start, end, findNextBacktickRun)
+    }
+    return closeUnderscore1
   }
 
   const flushText = (runEnd: number): void => {
@@ -564,11 +656,49 @@ function scanInlineSlice(
       continue
     }
 
-    // Strong (** / __) or Em (* / _)
+    // Strong+Em (***/___), Strong (** / __), or Em (* / _)
     if (ch === 0x2a || ch === 0x5f) {
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === ch) run++
       const isUnderscore = ch === 0x5f
+      if (run >= 3 && (!isUnderscore || canOpenUnderscore(text, i, 3, start, end))) {
+        const close = isUnderscore
+          ? findNextCachedUnderscoreRun(3, i + 3)
+          : findNextCachedRun(ch, 3, i + 3)
+        if (close !== -1 && close > i + 3) {
+          flushText(i)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            1,
+            i - baseOffset,
+            i + 3 - baseOffset,
+            0
+          )
+          pushFlatToken(
+            out,
+            TokenKind.Strong,
+            TokenFlag.NestedEm,
+            1,
+            i + 3 - baseOffset,
+            close - baseOffset,
+            0
+          )
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            1,
+            close - baseOffset,
+            close + 3 - baseOffset,
+            0
+          )
+          i = close + 3
+          textRunStart = i
+          continue
+        }
+      }
       if (run >= 2 && (!isUnderscore || canOpenUnderscore(text, i, 2, start, end))) {
         const close = isUnderscore
           ? findNextCachedUnderscoreRun(2, i + 2)
@@ -746,36 +876,84 @@ function scanInlineSlice(
       continue
     }
 
-    // Inline math: $...$
-    if (ch === 0x24 && i + 1 < end && text.charCodeAt(i + 1) !== 0x20) {
-      if (cachedDollar !== -1 && (cachedDollar === -2 || cachedDollar < i + 1)) {
-        cachedDollar = findNextByte(text, 0x24, i + 1, end)
-      }
-      const close = cachedDollar
-      if (close !== -1 && close > i + 1 && text.charCodeAt(close - 1) !== 0x20) {
+    // Highlight (==...==)
+    if (ch === 0x3d && i + 1 < end && text.charCodeAt(i + 1) === 0x3d) {
+      const close = findNextCachedRun(0x3d, 2, i + 2)
+      if (close !== -1 && close > i + 2) {
         flushText(i)
         pushFlatToken(
           out,
           TokenKind.SyntaxMark,
           TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
-          0,
+          1,
           i - baseOffset,
-          i + 1 - baseOffset,
+          i + 2 - baseOffset,
           0
         )
-        pushFlatToken(out, TokenKind.Math, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.HighlightToken,
+          TokenFlag.None,
+          1,
+          i + 2 - baseOffset,
+          close - baseOffset,
+          0
+        )
         pushFlatToken(
           out,
           TokenKind.SyntaxMark,
           TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
-          0,
+          1,
           close - baseOffset,
-          close + 1 - baseOffset,
+          close + 2 - baseOffset,
           0
         )
-        i = close + 1
+        i = close + 2
         textRunStart = i
         continue
+      }
+      i += 2
+      continue
+    }
+
+    // Inline math: $...$
+    if (ch === 0x24 && i + 1 < end) {
+      if (text.charCodeAt(i + 1) === 0x24) {
+        let dRun = 2
+        while (i + dRun < end && text.charCodeAt(i + dRun) === 0x24) dRun++
+        i += dRun
+        continue
+      }
+      if (text.charCodeAt(i + 1) !== 0x20) {
+        if (cachedDollar !== -1 && (cachedDollar === -2 || cachedDollar < i + 1)) {
+          cachedDollar = findNextByteOutsideCodeSpan(text, 0x24, i + 1, end, findNextBacktickRun)
+        }
+        const close = cachedDollar
+        if (close !== -1 && close > i + 1 && text.charCodeAt(close - 1) !== 0x20) {
+          flushText(i)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            0,
+            i - baseOffset,
+            i + 1 - baseOffset,
+            0
+          )
+          pushFlatToken(out, TokenKind.Math, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            0,
+            close - baseOffset,
+            close + 1 - baseOffset,
+            0
+          )
+          i = close + 1
+          textRunStart = i
+          continue
+        }
       }
       i++
       continue
@@ -1028,6 +1206,7 @@ function isDelimiterChar(code: number): boolean {
     code === 0x5f || // _
     code === 0x60 || // `
     code === 0x7e || // ~
+    code === 0x3d || // =
     code === 0x5e || // ^
     code === 0x5b || // [
     code === 0x5d || // ]

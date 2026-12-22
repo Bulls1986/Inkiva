@@ -10,6 +10,7 @@
       class="editor-component"
       data-inkiva-editor-root="true"
       :data-inkiva-kernel="activeKernel"
+      :data-hide-frontmatter="Boolean(props.hideFrontmatter) ? 'true' : 'false'"
       data-composing="false"
       @dblclick="handleEditorDblClick"
     />
@@ -619,6 +620,10 @@ import {
   attachInkivayaCodeHighlight,
   type InkivayaCodeHighlightHandle
 } from '@/editor/inkivayaCodeHighlight'
+import {
+  attachInkivayaMathTools,
+  type InkivayaMathToolsHandle
+} from '@/editor/inkivayaMathTools'
 import Printer, { ensurePrintStyles } from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2036,6 +2041,7 @@ let inkivayaTableTools: InkivayaTableToolsHandle | null = null
 let inkivayaImageTools: InkivayaImageToolsHandle | null = null
 let inkivayaDiagramTools: InkivayaDiagramToolsHandle | null = null
 let inkivayaCodeHighlight: InkivayaCodeHighlightHandle | null = null
+let inkivayaMathTools: InkivayaMathToolsHandle | null = null
 const inkivayaTabScrollTop = new Map<string, number>()
 let pendingInkivayaScrollRestore: { id: string; target: number; cancel: () => void } | null = null
 let disposeInkivayaScrollListener: (() => void) | null = null
@@ -2156,6 +2162,10 @@ function disposeEditorInstances (): void {
   if (inkivayaCodeHighlight) {
     inkivayaCodeHighlight.dispose()
     inkivayaCodeHighlight = null
+  }
+  if (inkivayaMathTools) {
+    inkivayaMathTools.dispose()
+    inkivayaMathTools = null
   }
   if (disposeInkivayaScrollListener) {
     disposeInkivayaScrollListener()
@@ -3137,6 +3147,7 @@ watch(
     if (editor.value) {
       applyRerenderingOptions({ katexMacros: value })
     }
+    inkivayaMathTools?.refresh()
   }
 )
 
@@ -6236,6 +6247,7 @@ const handleFileChange = (payload: unknown) => {
       inkivayaImageTools?.refresh()
       inkivayaDiagramTools?.refresh()
       inkivayaCodeHighlight?.refresh()
+      inkivayaMathTools?.refresh()
       markEditorCommandContextReady(id)
       scheduleEditorMilestones(id)
       const targetScroll = usedSavedHandle
@@ -6337,6 +6349,7 @@ const handleFileChange = (payload: unknown) => {
       syncAiReviewFingerprint(newMarkdown)
       inkivayaImageTools?.refresh()
       inkivayaDiagramTools?.refresh()
+      inkivayaMathTools?.refresh()
     }
     if (isHostSourceModeHandoff) {
       const collapseToRestore = preSourceModeHeadingCollapse
@@ -7205,6 +7218,11 @@ onMounted(() => {
     inkivayaCodeHighlight?.dispose()
     inkivayaCodeHighlight = attachInkivayaCodeHighlight({
       container: ele
+    })
+    inkivayaMathTools?.dispose()
+    inkivayaMathTools = attachInkivayaMathTools({
+      container: ele,
+      getMacros: () => katexMacros.value
     })
     // Ensure multi-language native spellchecker is initialized on Inkivaya too.
     spellchecker?.deactivateSpellchecker?.()
