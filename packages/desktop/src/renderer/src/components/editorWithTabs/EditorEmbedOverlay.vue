@@ -169,7 +169,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { EmbedResolvedBlock } from '@shared/types/embed'
-import { collectMountedBlockElements } from '@/services/git/gitGutterLayout'
+import { collectMountedBlockElements, resolveEditorBlocksRoot } from '@/services/git/gitGutterLayout'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import markdownToHtml from '@/util/markdownToHtml'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
@@ -283,15 +283,15 @@ const measureVisibleCards = (): void => {
     return
   }
 
-  const muContainer = scrollEl.querySelector('.mu-container')
-  if (!muContainer) {
+  const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+  if (!blocksRoot) {
     visibleCards.value = []
     return
   }
 
   const wrapperRect = wrapper.getBoundingClientRect()
   const scrollRect = scrollEl.getBoundingClientRect()
-  const blockElements = collectMountedBlockElements(muContainer)
+  const blockElements = collectMountedBlockElements(blocksRoot, blockIndexModel.value.blocks)
   const visibleTop = scrollRect.top - 48
   const visibleBottom = scrollRect.bottom + 48
 
@@ -344,10 +344,10 @@ const bindObservers = (): void => {
       if (props.wrapperEl) resizeObserver.observe(props.wrapperEl)
     }
 
-    const muContainer = scrollEl.querySelector('.mu-container')
-    if (muContainer && typeof MutationObserver !== 'undefined') {
+    const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+    if (blocksRoot && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(scheduleMeasure)
-      mutationObserver.observe(muContainer, { childList: true })
+      mutationObserver.observe(blocksRoot, { childList: true })
     }
   }
 

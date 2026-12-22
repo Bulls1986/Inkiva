@@ -24,7 +24,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DecorationGutterChangeType, Disposer, GutterDecoration } from '@shared/types/contracts'
 import { sharedReadOnlyDecorations } from '@/services/editor/readOnlyDecorations'
-import { collectMountedBlockElements, resolveBlockRange } from '@/services/git/gitGutterLayout'
+import {
+  collectMountedBlockElements,
+  resolveBlockRange,
+  resolveEditorBlocksRoot
+} from '@/services/git/gitGutterLayout'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 
 interface AuthorshipLaneMarker {
@@ -72,8 +76,8 @@ const measureVisibleMarkers = (): void => {
     return
   }
 
-  const muContainer = scrollEl.querySelector('.mu-container')
-  if (!muContainer) {
+  const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+  if (!blocksRoot) {
     visibleMarkers.value = []
     return
   }
@@ -83,7 +87,8 @@ const measureVisibleMarkers = (): void => {
   const minTop = scrollRect.top - wrapperRect.top
   const maxBottom = scrollRect.bottom - wrapperRect.top
 
-  const blockElements = collectMountedBlockElements(muContainer)
+  const blocks = blockIndexModel.value.blocks
+  const blockElements = collectMountedBlockElements(blocksRoot, blocks)
   const rectByBlockIndex = new Map<number, DOMRect>()
   const visibleTop = scrollRect.top - 24
   const visibleBottom = scrollRect.bottom + 24
@@ -94,7 +99,6 @@ const measureVisibleMarkers = (): void => {
     }
   }
 
-  const blocks = blockIndexModel.value.blocks
   const nextMarkers: AuthorshipLaneMarker[] = []
   for (const dec of items) {
     const span = resolveBlockRange(blocks, dec.startLine, dec.endLine)
@@ -156,10 +160,10 @@ const bindObservers = (): void => {
       if (props.wrapperEl) resizeObserver.observe(props.wrapperEl)
     }
 
-    const muContainer = scrollEl.querySelector('.mu-container')
-    if (muContainer && typeof MutationObserver !== 'undefined') {
+    const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+    if (blocksRoot && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(scheduleMeasure)
-      mutationObserver.observe(muContainer, { childList: true })
+      mutationObserver.observe(blocksRoot, { childList: true })
     }
   }
 

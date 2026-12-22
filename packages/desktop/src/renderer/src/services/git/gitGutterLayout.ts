@@ -152,18 +152,105 @@ export function collectVisibleBlockLineWindow(
   return { minLine, maxLine, visibleBlockRects }
 }
 
-/**
- * Collects mounted top-level editor block elements across both direct
- * `.mu-container` children and virtualized `.mu-virtual-segment` containers.
- */
-export function collectMountedBlockElements(muContainer: Element): Map<number, HTMLElement> {
-  const blockElements = new Map<number, HTMLElement>()
-  let sequentialIndex = 0
+const INKIVAYA_GROUP_END_ATTRS = [
+  'data-fenced-end',
+  'data-list-group-end',
+  'data-table-group-end',
+  'data-math-group-end',
+  'data-html-group-end',
+  'data-callout-group-end'
+] as const
 
-  for (const child of Array.from(muContainer.children)) {
+function readInkivayaGroupEndIndex(el: Element, startIdx: number): number {
+  for (const attr of INKIVAYA_GROUP_END_ATTRS) {
+    const raw = el.getAttribute(attr)
+    if (raw === null) continue
+    const parsed = Number.parseInt(raw, 10)
+    if (Number.isInteger(parsed) && parsed >= startIdx) return parsed
+  }
+  return startIdx
+}
+
+function hasDirectBlockIndexChild(root: Element): boolean {
+  const children = root.children
+  for (let i = 0; i < children.length; i += 1) {
+    if (children[i]!.hasAttribute('data-block-index')) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Resolves the element whose direct children represent mounted top-level editor blocks
+ * for both Muya (`.mu-container`) and Inkivaya (`scrollEl` itself).
+ */
+export function resolveEditorBlocksRoot(scrollEl: Element): Element | null {
+  const muContainer = scrollEl.querySelector('.mu-container')
+  if (muContainer) return muContainer
+  if (scrollEl.getAttribute('data-inkiva-kernel') === 'inkivaya') {
+    return scrollEl
+  }
+  return hasDirectBlockIndexChild(scrollEl) ? scrollEl : null
+}
+
+/**
+ * Collects mounted top-level editor block elements across Muya (`.mu-container` /
+ * `.mu-virtual-segment`) and Inkivaya (`[data-block-index]` line-indexed blocks).
+ *
+ * When `blocks` is supplied for Inkivaya DOM, each element's 0-based line range
+ * `[startIdx, endIdx]` (converted to 1-based `[startIdx + 1, endIdx + 1]`) is mapped
+ * back to its top-level Markdown `blockIndex` via O(log B) `resolveBlockRange`.
+ */
+export function collectMountedBlockElements(
+  root: Element,
+  blocks?: readonly TopLevelBlockRange[]
+): Map<number, HTMLElement> {
+  const blockElements = new Map<number, HTMLElement>()
+  const children = root.children
+  const isInkivayaRoot =
+    root.getAttribute('data-inkiva-kernel') === 'inkivaya' ||
+    (!root.classList.contains('mu-container') && hasDirectBlockIndexChild(root))
+
+  if (isInkivayaRoot) {
+    for (let i = 0; i < children.length; i += 1) {
+      const child = children[i]
+      if (!(child instanceof HTMLElement)) continue
+      if (child.hasAttribute('data-inkiva-spacer')) continue
+      if (child.getAttribute('data-block-kind') === 'blank') continue
+      const rawStart = child.getAttribute('data-block-index')
+      if (rawStart === null) continue
+      const startIdx = Number.parseInt(rawStart, 10)
+      if (!Number.isInteger(startIdx) || startIdx < 0) continue
+      const endIdx = readInkivayaGroupEndIndex(child, startIdx)
+      const startLine = startIdx + 1
+      const endLine = endIdx + 1
+
+      if (blocks && blocks.length > 0) {
+        const span = resolveBlockRange(blocks, startLine, endLine)
+        if (!span) continue
+        for (let bIdx = span.firstBlockIdx; bIdx <= span.lastBlockIdx; bIdx += 1) {
+          const block = blocks[bIdx]!
+          if (block.startLine > endLine || block.endLine < startLine) continue
+          if (!blockElements.has(block.blockIndex)) {
+            blockElements.set(block.blockIndex, child)
+          }
+        }
+      } else {
+        blockElements.set(startIdx, child)
+      }
+    }
+    return blockElements
+  }
+
+  let sequentialIndex = 0
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i]
     if (!(child instanceof HTMLElement)) continue
     if (child.classList.contains('mu-virtual-segment')) {
-      for (const segChild of Array.from(child.children)) {
+      const segChildren = child.children
+      for (let j = 0; j < segChildren.length; j += 1) {
+        const segChild = segChildren[j]
         if (!(segChild instanceof HTMLElement)) continue
         const rawIdx = segChild.dataset.virtualBlockIndex
         const parsed = rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : Number.NaN

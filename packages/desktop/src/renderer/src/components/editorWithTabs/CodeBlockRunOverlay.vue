@@ -165,7 +165,7 @@ import type {
   CodeRunLanguage,
   ExecutableCodeBlock
 } from '@shared/types/codeRun'
-import { collectMountedBlockElements } from '@/services/git/gitGutterLayout'
+import { collectMountedBlockElements, resolveEditorBlocksRoot } from '@/services/git/gitGutterLayout'
 
 interface VisibleExecutableBlock {
   block: ExecutableCodeBlock
@@ -275,15 +275,15 @@ function measureVisibleBlocks (): void {
     return
   }
 
-  const muContainer = scrollEl.querySelector('.mu-container')
-  if (!muContainer) {
+  const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+  if (!blocksRoot) {
     visibleBlocks.value = []
     return
   }
 
   const wrapperRect = wrapper.getBoundingClientRect()
   const scrollRect = scrollEl.getBoundingClientRect()
-  const blockElements = collectMountedBlockElements(muContainer)
+  const blockElements = collectMountedBlockElements(blocksRoot, props.blocks)
   const visibleTop = scrollRect.top - 48
   const visibleBottom = scrollRect.bottom + 48
 
@@ -344,10 +344,10 @@ function bindObservers (): void {
       if (props.wrapperEl) resizeObserver.observe(props.wrapperEl)
     }
 
-    const muContainer = scrollEl.querySelector('.mu-container')
-    if (muContainer && typeof MutationObserver !== 'undefined') {
+    const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+    if (blocksRoot && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(scheduleMeasure)
-      mutationObserver.observe(muContainer, { childList: true })
+      mutationObserver.observe(blocksRoot, { childList: true })
     }
   }
 
