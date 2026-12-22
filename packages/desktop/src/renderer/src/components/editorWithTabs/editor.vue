@@ -7263,7 +7263,7 @@ onMounted(() => {
         !ev.shiftKey &&
         ev.key.toLowerCase() === 'k'
       ) {
-        if (openLinkCompletion()) {
+        if (inkivayaFloatTools?.openLinkEditorAtSelection?.() || openLinkCompletion()) {
           ev.preventDefault()
           ev.stopPropagation()
         }
@@ -7289,7 +7289,15 @@ onMounted(() => {
       container: ele,
       host,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
-      onJumpClick: jumpClick
+      onJumpClick: jumpClick,
+      onInsertImage: () => inkivayaImageTools?.openImageEditTool({ isNew: true }),
+      getExtraDiagramLanguages: () => {
+        if (pluginHost.getState('builtin.diagram-cli') === undefined) return []
+        return [
+          { id: 'd2', label: 'D2 图表', aliases: ['d2', 'diagram'] },
+          { id: 'graphviz', label: 'Graphviz 图表', aliases: ['graphviz', 'dot', 'diagram'] }
+        ]
+      }
     })
     inkivayaTableTools?.dispose()
     inkivayaTableTools = attachInkivayaTableTools({
