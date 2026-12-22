@@ -444,4 +444,167 @@ describe('M4-Wave 15A: WYSIWYG syntax marker DOM wrapping & .mu-active contract'
 
     editor.destroy()
   })
+
+  it('moves caret into math body on ArrowDown and preserves fences and following document when typing', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const md = [
+      '# Title',
+      '',
+      '$$',
+      'a + b',
+      'c + d',
+      '$$',
+      '',
+      'After math paragraph'
+    ].join('\n')
+
+    const recordedRanges: Array<{ node: unknown; offset: number }> = []
+    const g = globalThis as unknown as Record<string, unknown>
+    const prevDoc = g.document
+    const prevGetSel = g.getSelection
+    g.document = {
+      createRange: () => {
+        const rec = { node: null as unknown, offset: 0 }
+        return {
+          setStart(node: unknown, offset: number) {
+            rec.node = node
+            rec.offset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          _rec: rec
+        }
+      },
+      getSelection: () => null
+    }
+    g.getSelection = () => ({
+      isCollapsed: true,
+      anchorNode: null,
+      anchorOffset: 0,
+      toString: () => '',
+      removeAllRanges: () => {},
+      addRange: (r: { _rec: { node: unknown; offset: number } }) => {
+        recordedRanges.push({ ...r._rec })
+      }
+    })
+
+    try {
+      editor.mount(container, md, { factory: dom.factory, viewportHeight: 800, overscanBlocks: 2 })
+      const mathEl = container.querySelector('.mu-math-block')!
+      const h1El = container.querySelector('[data-block-index="0"]')!
+      expect(mathEl).not.toBeNull()
+
+      container.dispatch('click', { target: mathEl })
+      expect(hasClass(mathEl, 'mu-active')).toBe(true)
+
+      // Pressing ArrowDown from opening $$ must advance into line 2 ("a + b", block 3)
+      // instead of leaving caret on opening $$ where typing " + x" breaks the fence.
+      const moved = editor.handleKeyDown({ key: 'ArrowDown' })
+      expect(moved).toBe(true)
+      const selAfterDown = editor.getSelection()
+      expect(selAfterDown?.focus.blockIndex).toBe(3)
+
+      // DOM selection must stay inside the math block (never fall back to H1)
+      const lastRange = recordedRanges[recordedRanges.length - 1]
+      expect(lastRange).toBeDefined()
+      expect(mathEl.contains(lastRange.node)).toBe(true)
+      expect(h1El.contains(lastRange.node)).toBe(false)
+
+      editor.insertTextAtSelection(' + x')
+      const snap = editor.captureSnapshot()
+      const out = snap.toMarkdownString()
+      snap.release()
+      expect(out).toContain('$$\n')
+      expect(out).toContain('\n$$\n')
+      expect(out).toContain(' + x')
+      expect(out).toContain('After math paragraph')
+      // Closing $$ must not have flipped into an opening fence swallowing following text
+      expect(editor.getBlockCount()).toBe(8)
+    } finally {
+      g.document = prevDoc
+      g.getSelection = prevGetSel
+      editor.destroy()
+    }
+  })
+
+  it('keeps DOM selection and .mu-active on callout body line 2 without falling back to H1', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const md = [
+      '# Title',
+      '',
+      '> [!NOTE]',
+      '> line 1',
+      '> line 2'
+    ].join('\n')
+
+    const line2NodeRef: { node: unknown; offset: number } = { node: null, offset: 0 }
+    const recordedRanges: Array<{ node: unknown; offset: number }> = []
+    const g = globalThis as unknown as Record<string, unknown>
+    const prevDoc = g.document
+    const prevGetSel = g.getSelection
+    g.document = {
+      createRange: () => {
+        const rec = { node: null as unknown, offset: 0 }
+        return {
+          setStart(node: unknown, offset: number) {
+            rec.node = node
+            rec.offset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          _rec: rec
+        }
+      },
+      getSelection: () => null
+    }
+    g.getSelection = () => ({
+      isCollapsed: true,
+      anchorNode: line2NodeRef.node,
+      anchorOffset: line2NodeRef.offset,
+      toString: () => '',
+      removeAllRanges: () => {},
+      addRange: (r: { _rec: { node: unknown; offset: number } }) => {
+        recordedRanges.push({ ...r._rec })
+      }
+    })
+
+    try {
+      editor.mount(container, md, { factory: dom.factory, viewportHeight: 800, overscanBlocks: 2 })
+      const h1El = container.querySelector('[data-block-index="0"]')!
+      const calloutEl = container.querySelector('.mu-alert')!
+      const line2El = container.querySelector('[data-block-index="4"]')!
+      expect(line2El).not.toBeNull()
+      const line2Span = line2El.querySelector('.mu-paragraph-content')!
+      line2NodeRef.node = line2Span.firstChild
+      line2NodeRef.offset = 'line 2'.length
+
+      container.dispatch('click', { target: line2Span })
+
+      const sel = editor.getSelection()
+      expect(sel?.focus.blockIndex).toBe(4)
+      expect(sel?.focus.utf16Offset).toBe('> line 2'.length)
+      expect(hasClass(calloutEl, 'mu-active')).toBe(true)
+      expect(hasClass(h1El, 'mu-active')).toBe(false)
+
+      // Critical: syncDomSelection must land inside callout line 2, NEVER fall back to H1!
+      const lastRange = recordedRanges[recordedRanges.length - 1]
+      expect(lastRange).toBeDefined()
+      expect(line2El.contains(lastRange.node)).toBe(true)
+      expect(h1El.contains(lastRange.node)).toBe(false)
+
+      editor.insertTextAtSelection(' edited')
+      const snap = editor.captureSnapshot()
+      const out = snap.toMarkdownString()
+      snap.release()
+      expect(out).toBe('# Title\n\n> [!NOTE]\n> line 1\n> line 2 edited')
+    } finally {
+      g.document = prevDoc
+      g.getSelection = prevGetSel
+      editor.destroy()
+    }
+  })
 })
