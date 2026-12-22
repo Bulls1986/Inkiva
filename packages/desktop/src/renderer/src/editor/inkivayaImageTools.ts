@@ -47,6 +47,7 @@ export interface OpenImageEditToolOptions {
 export interface InkivayaImageToolsHandle {
   readonly openImageEditTool: (options?: OpenImageEditToolOptions) => boolean
   readonly closeImageEditTool: () => void
+  readonly invalidateImageCache: () => void
   readonly refresh: () => void
   readonly dispose: () => void
 }
@@ -237,6 +238,24 @@ const encodeFileUrlPath = (posixPath: string): string => {
   const mucacheMatch = /(\?mucache=[^&#]*)$/.exec(posixPath)
   if (!mucacheMatch) return encodeFilePathSegments(posixPath)
   return `${encodeFilePathSegments(posixPath.slice(0, mucacheMatch.index))}${mucacheMatch[1]}`
+}
+
+export function appendLocalImageCacheBust(url: string | null, version: number): string | null {
+  if (!url || version <= 0 || !FILE_SCHEME_RE.test(url)) return url
+  const hashIdx = url.indexOf('#')
+  const hash = hashIdx === -1 ? '' : url.slice(hashIdx)
+  const withoutHash = hashIdx === -1 ? url : url.slice(0, hashIdx)
+  const qIdx = withoutHash.indexOf('?')
+  if (qIdx === -1) {
+    return `${withoutHash}?mucache=${version}${hash}`
+  }
+  const base = withoutHash.slice(0, qIdx)
+  const query = withoutHash.slice(qIdx + 1)
+  const kept = query
+    .split('&')
+    .filter((part) => part.length > 0 && !part.startsWith('mucache='))
+  kept.push(`mucache=${version}`)
+  return `${base}?${kept.join('&')}${hash}`
 }
 
 export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string | null {
@@ -481,6 +500,7 @@ export function attachInkivayaImageTools(
 
   let disposed = false
   let isDecorating = false
+  let cacheBustVersion = 0
   let selectedImageEl: HTMLElement | null = null
   let selectedImageUrl: string | null = null
   let selectedImageAlt: string | null = null
@@ -706,7 +726,10 @@ export function attachInkivayaImageTools(
     declaredHeight?: string,
     precomputedBlockTop?: number
   ): HTMLElement => {
-    const resolved = resolveInkivayaImageSrc(rawSrc, getDirname())
+    const resolved = appendLocalImageCacheBust(
+      resolveInkivayaImageSrc(rawSrc, getDirname()),
+      cacheBustVersion
+    )
     if (resolved && HTTP_SCHEME_RE.test(resolved) && isRemoteImageBlocked(resolved)) {
       return createPlaceholderNode(resolved, alt)
     }
@@ -1264,6 +1287,12 @@ export function attachInkivayaImageTools(
     }
   }
 
+  const invalidateImageCache = (): void => {
+    if (disposed) return
+    cacheBustVersion += 1
+    refresh()
+  }
+
   const refresh = (): void => {
     if (disposed) return
     lazyImageObserver?.disconnect()
@@ -1388,6 +1417,7 @@ export function attachInkivayaImageTools(
   return {
     openImageEditTool,
     closeImageEditTool,
+    invalidateImageCache,
     refresh,
     dispose: () => {
       if (disposed) return
