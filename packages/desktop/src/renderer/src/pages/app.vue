@@ -942,7 +942,12 @@ const handleDragOver = (e: DragEvent): void => {
   if (!e.dataTransfer || !e.dataTransfer.types.length) return
 
   if (e.dataTransfer.types.indexOf('Files') >= 0) {
-    if (e.dataTransfer.items.length === 1 && e.dataTransfer.items[0]!.type.indexOf('image') > -1) {
+    if (
+      e.dataTransfer.items.length > 0 &&
+      Array.from(e.dataTransfer.items).every(
+        (item) => item.kind === 'file' && item.type.startsWith('image/')
+      )
+    ) {
       return
     }
 
