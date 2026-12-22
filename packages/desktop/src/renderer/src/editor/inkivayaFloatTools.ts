@@ -362,6 +362,16 @@ export function attachInkivayaFloatTools(
   let frontMenu: HTMLDivElement | null = null
   let frontHoveredBlock: HTMLElement | null = null
 
+  const MAX_TABLE_CHESSBOARD_ROWS = 10
+  const MAX_TABLE_CHESSBOARD_COLS = 10
+  let chessboardWrapper: HTMLDivElement | null = null
+  let chessboardAnchor: HTMLElement | null = null
+  let chessboardBlockIndex: number | null = null
+  let chessboardRow = 1
+  let chessboardCol = 1
+  let chessboardLabelEl: HTMLSpanElement | null = null
+  let chessboardCells: HTMLButtonElement[] = []
+
   const getEngine = (): HostEngineLike | null => host.getInkivayaEditor?.() ?? null
 
   const recordScrollAnchor = (): void => {
@@ -487,14 +497,26 @@ export function attachInkivayaFloatTools(
     frontHoveredBlock = null
   }
 
+  const hideChessboard = (): void => {
+    chessboardWrapper?.remove()
+    chessboardWrapper = null
+    chessboardAnchor = null
+    chessboardBlockIndex = null
+    chessboardLabelEl = null
+    chessboardCells = []
+    chessboardRow = 1
+    chessboardCol = 1
+  }
+
   const closeActiveEditingOverlays = (
-    except?: 'inlineFormat' | 'emoji' | 'link' | 'quickInsert' | 'frontMenu'
+    except?: 'inlineFormat' | 'emoji' | 'link' | 'quickInsert' | 'frontMenu' | 'chessboard'
   ): void => {
     if (except !== 'inlineFormat') hideInlineFormat()
     if (except !== 'emoji') hideEmoji()
     if (except !== 'link') hideLink()
     if (except !== 'quickInsert') hideQuickInsert()
     if (except !== 'frontMenu') hideFrontMenu()
+    if (except !== 'chessboard') hideChessboard()
   }
 
   const scheduleHide = (kind: 'footnote' | 'link', delayMs = 600): void => {
@@ -1164,11 +1186,150 @@ export function attachInkivayaFloatTools(
   }
 
   /* ── Group C.1: Upgraded / Quick Insert Menu (P0) ───────────────────────── */
+  const buildGfmTable = (rows: number, cols: number): string => {
+    const safeRows = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_ROWS, Math.trunc(rows)))
+    const safeCols = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_COLS, Math.trunc(cols)))
+    const emptyRow = `|${Array.from({ length: safeCols }, () => '   ').join('|')}|`
+    const delimRow = `|${Array.from({ length: safeCols }, () => ' --- ').join('|')}|`
+    const lines = [emptyRow, delimRow]
+    for (let r = 1; r < safeRows; r++) {
+      lines.push(emptyRow)
+    }
+    return lines.join('\n')
+  }
+
+  const syncChessboardSelection = (rows: number, cols: number, focusActive = false): void => {
+    chessboardRow = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_ROWS, rows))
+    chessboardCol = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_COLS, cols))
+    if (chessboardLabelEl) {
+      chessboardLabelEl.textContent = `${chessboardRow} × ${chessboardCol}`
+    }
+    for (const cell of chessboardCells) {
+      const r = Number.parseInt(cell.getAttribute('data-row') ?? '0', 10)
+      const c = Number.parseInt(cell.getAttribute('data-col') ?? '0', 10)
+      const active = r <= chessboardRow && c <= chessboardCol
+      const isCurrent = r === chessboardRow && c === chessboardCol
+      cell.classList.toggle('is-active', active)
+      cell.setAttribute('aria-selected', String(isCurrent))
+      cell.tabIndex = isCurrent ? 0 : -1
+      if (isCurrent && focusActive) {
+        cell.focus()
+      }
+    }
+  }
+
+  const commitChessboardTable = (rows: number, cols: number): void => {
+    const targetBlock = chessboardAnchor
+    const targetBlockIndex = chessboardBlockIndex
+    hideChessboard()
+    if (disposed || isReadOnly()) return
+    const safeRows = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_ROWS, Math.trunc(rows)))
+    const safeCols = Math.max(1, Math.min(MAX_TABLE_CHESSBOARD_COLS, Math.trunc(cols)))
+    const tableMd = buildGfmTable(safeRows, safeCols)
+    const rawIdx = targetBlock?.getAttribute('data-block-index')
+    const parsedIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
+    const blockIdx =
+      targetBlockIndex !== null && targetBlockIndex >= 0
+        ? targetBlockIndex
+        : (Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : -1)
+
+    if (blockIdx >= 0 && typeof host.replaceBlockText === 'function') {
+      if (host.replaceBlockText(blockIdx, tableMd, 2)) return
+    }
+    const md = readMarkdownSnapshot(host)
+    const eol = md.includes('\r\n') ? '\r\n' : '\n'
+    const lines = md.replace(/\r\n/g, '\n').split('\n')
+    if (blockIdx >= 0 && blockIdx < lines.length && lines[blockIdx].trim().startsWith('/')) {
+      lines[blockIdx] = tableMd
+      host.replaceContent(lines.join(eol))
+      return
+    }
+    const slashIdx = lines.findIndex((line) => line.trim().startsWith('/'))
+    if (slashIdx >= 0) {
+      lines[slashIdx] = tableMd
+      host.replaceContent(lines.join(eol))
+    }
+  }
+
+  const openTableChessboard = (anchor: HTMLElement | null, blockIndex: number | null): void => {
+    if (disposed || isReadOnly()) return
+    closeActiveEditingOverlays('chessboard')
+    hideChessboard()
+    chessboardAnchor = anchor
+    chessboardBlockIndex = blockIndex
+
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper mu-table-chessboard'
+    wrapper.setAttribute('role', 'dialog')
+    wrapper.setAttribute('aria-label', '插入表格')
+    wrapper.setAttribute('data-inkiva-print-hide', 'true')
+    markUiChrome(wrapper)
+
+    const header = doc.createElement('div')
+    header.className = 'mu-table-chessboard-header'
+    const titleEl = doc.createElement('span')
+    titleEl.textContent = '插入表格'
+    const labelEl = doc.createElement('span')
+    labelEl.className = 'mu-table-chessboard-label'
+    labelEl.textContent = '1 × 1'
+    header.append(titleEl, labelEl)
+
+    const grid = doc.createElement('div')
+    grid.className = 'mu-table-chessboard-grid'
+    grid.setAttribute('role', 'grid')
+    grid.setAttribute('aria-label', '选择表格行列数')
+
+    const cells: HTMLButtonElement[] = []
+    for (let r = 1; r <= MAX_TABLE_CHESSBOARD_ROWS; r++) {
+      for (let c = 1; c <= MAX_TABLE_CHESSBOARD_COLS; c++) {
+        const cell = doc.createElement('button')
+        cell.type = 'button'
+        cell.className = 'mu-table-chessboard-cell'
+        cell.setAttribute('role', 'gridcell')
+        cell.setAttribute('data-row', String(r))
+        cell.setAttribute('data-col', String(c))
+        cell.setAttribute('aria-label', `${r} × ${c}`)
+        cell.tabIndex = r === 1 && c === 1 ? 0 : -1
+        cell.addEventListener('mouseenter', () => syncChessboardSelection(r, c, false))
+        cell.addEventListener('mousedown', (ev) => ev.preventDefault())
+        cell.addEventListener('click', (ev) => {
+          ev.stopPropagation()
+          commitChessboardTable(r, c)
+        })
+        grid.appendChild(cell)
+        cells.push(cell)
+      }
+    }
+
+    const footer = doc.createElement('div')
+    footer.className = 'mu-table-chessboard-footer'
+    const hintKeys = doc.createElement('span')
+    hintKeys.textContent = '↑↓←→ 调整 · ↵ 插入'
+    const hintEsc = doc.createElement('span')
+    hintEsc.textContent = 'Esc 取消'
+    footer.append(hintKeys, hintEsc)
+
+    wrapper.append(header, grid, footer)
+    doc.body.appendChild(wrapper)
+    chessboardWrapper = wrapper
+    chessboardLabelEl = labelEl
+    chessboardCells = cells
+    recordScrollAnchor()
+    const rect = anchor ? getAnchorRect(anchor) : { left: 48, top: 80, right: 48, bottom: 104, width: 0, height: 24 }
+    positionPopover(wrapper, rect, { preferAbove: false, fallbackW: 230, fallbackH: 270 })
+    syncChessboardSelection(1, 1, true)
+  }
+
   const applyQuickInsertItem = (item: QuickInsertItem): void => {
     const targetBlock = quickInsertBlock
     const targetBlockIndex = quickInsertBlockIndex
     hideQuickInsert()
     if (isReadOnly()) return
+
+    if (item.label === 'table') {
+      openTableChessboard(targetBlock, targetBlockIndex)
+      return
+    }
 
     if (item.insertMode === 'frontmatter-top') {
       const md = readMarkdownSnapshot(host)
@@ -1596,6 +1757,7 @@ export function attachInkivayaFloatTools(
       hideLink()
     }
     if (quickInsertWrapper && !quickInsertWrapper.contains(target)) hideQuickInsert()
+    if (chessboardWrapper && !chessboardWrapper.contains(target)) hideChessboard()
     if (emojiWrapper && !emojiWrapper.contains(target)) hideEmoji()
   }
 
@@ -1612,13 +1774,46 @@ export function attachInkivayaFloatTools(
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (disposed) return
     if (event.key === 'Escape') {
-      if (emojiWrapper || quickInsertWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
+      if (emojiWrapper || quickInsertWrapper || chessboardWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
         hideFootnote()
         closeActiveEditingOverlays()
         event.preventDefault()
         event.stopPropagation()
       }
       return
+    }
+
+    if (chessboardWrapper) {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        event.stopPropagation()
+        syncChessboardSelection(chessboardRow, chessboardCol + 1, true)
+        return
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        event.stopPropagation()
+        syncChessboardSelection(chessboardRow, chessboardCol - 1, true)
+        return
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        event.stopPropagation()
+        syncChessboardSelection(chessboardRow + 1, chessboardCol, true)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        event.stopPropagation()
+        syncChessboardSelection(chessboardRow - 1, chessboardCol, true)
+        return
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.stopPropagation()
+        commitChessboardTable(chessboardRow, chessboardCol)
+        return
+      }
     }
 
     if (emojiWrapper && emojiItems.length > 0) {

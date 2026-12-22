@@ -546,10 +546,19 @@ export function attachInkivayaTableTools(
     spec.run(engine, ctx.blockIndex, ctx.row, ctx.col)
   }
 
+  const markUiChrome = (el: HTMLElement): void => {
+    el.setAttribute('data-inkiva-ui-chrome', 'true')
+    el.setAttribute('data-inkiva-print-hide', 'true')
+  }
+
+  const MIN_TABLE_COL_WIDTH_PX = 48
+  const COL_RESIZE_HIT_HALF_PX = 5
+
   const ensureMenuDom = (): void => {
     if (floatWrapper && menuEl) return
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper mu-table-bar-tools'
+    markUiChrome(wrapper)
     wrapper.style.position = 'fixed'
     wrapper.style.zIndex = '10000'
     wrapper.style.opacity = '0'
@@ -722,6 +731,9 @@ export function attachInkivayaTableTools(
     if (activeDrag) {
       activeDrag = null
       clearDragClasses()
+    }
+    if (activeColResize) {
+      stopColResize()
     }
     rectDragging = false
     hidePropsToolbar()
@@ -1069,6 +1081,7 @@ export function attachInkivayaTableTools(
     if (propWrapper && propToolbarEl) return
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper mu-table-column-tools-container'
+    markUiChrome(wrapper)
     wrapper.style.position = 'fixed'
     wrapper.style.zIndex = '10000'
     wrapper.style.opacity = '0'
@@ -1237,9 +1250,26 @@ export function attachInkivayaTableTools(
     }
   }
 
-  // --- Border drag handles (.mu-table-drag-bar[data-drag="right|bottom"]) ---
+  // --- Border drag handles (.mu-table-drag-bar[data-drag="right|bottom|col-resize"]) ---
   let rightDragBar: HTMLDivElement | null = null
   let bottomDragBar: HTMLDivElement | null = null
+  let colResizeBar: HTMLDivElement | null = null
+  let colResizeBadge: HTMLDivElement | null = null
+  let colResizeHover: {
+    tableEl: HTMLElement
+    col: number
+    colCount: number
+    dividerX: number
+  } | null = null
+  let activeColResize: {
+    tableEl: HTMLElement
+    col: number
+    colCount: number
+    startX: number
+    startWidth: number
+    tableWidth: number
+  } | null = null
+  let colResizeListenersBound = false
   let dragHoverCtx: TableCellContext | null = null
   let activeDrag: {
     type: 'right' | 'bottom'
@@ -1256,16 +1286,187 @@ export function attachInkivayaTableTools(
     }
   }
 
+  const hideColResizeBadge = (): void => {
+    if (!colResizeBadge) return
+    colResizeBadge.style.display = 'none'
+    colResizeBadge.setAttribute('data-visible', 'false')
+  }
+
+  const showColResizeBadge = (clientX: number, clientY: number, widthPx: number, tableWidth: number): void => {
+    if (!colResizeBadge) {
+      const badge = doc.createElement('div')
+      badge.className = 'mu-table-col-resize-badge'
+      markUiChrome(badge)
+      badge.style.position = 'fixed'
+      badge.style.zIndex = '10001'
+      badge.style.pointerEvents = 'none'
+      badge.style.padding = '2px 6px'
+      badge.style.borderRadius = 'var(--radius-sm)'
+      badge.style.border = '1px solid var(--border-default)'
+      badge.style.background = 'var(--surface-elevated)'
+      badge.style.color = 'var(--text-primary)'
+      badge.style.fontFamily = 'var(--font-family-mono)'
+      badge.style.fontSize = '11px'
+      badge.style.lineHeight = '1.3'
+      badge.setAttribute('data-visible', 'false')
+      doc.body.appendChild(badge)
+      colResizeBadge = badge
+    }
+    const pct = tableWidth > 0 ? Math.round((widthPx / tableWidth) * 100) : 0
+    colResizeBadge.textContent = pct > 0 ? `${widthPx}px · ${pct}%` : `${widthPx}px`
+    colResizeBadge.style.left = `${Math.round(Math.max(8, clientX + 10))}px`
+    colResizeBadge.style.top = `${Math.round(Math.max(8, clientY - 28))}px`
+    colResizeBadge.style.display = 'block'
+    colResizeBadge.setAttribute('data-visible', 'true')
+  }
+
+  const ensureTableColgroup = (tableEl: HTMLElement, colCount: number): HTMLTableColElement[] => {
+    let colgroup = tableEl.querySelector(':scope > colgroup') as HTMLTableColElement | null
+    if (!colgroup) {
+      colgroup = doc.createElement('colgroup')
+      for (let i = 0; i < colCount; i++) {
+        colgroup.appendChild(doc.createElement('col'))
+      }
+      tableEl.insertBefore(colgroup, tableEl.firstChild)
+    } else {
+      while (colgroup.children.length < colCount) {
+        colgroup.appendChild(doc.createElement('col'))
+      }
+    }
+    return Array.from(colgroup.querySelectorAll('col'))
+  }
+
+  const onColResizeMove = (ev: MouseEvent | PointerEvent): void => {
+    if (!activeColResize || disposed || isReadOnly()) {
+      stopColResize()
+      return
+    }
+    const { tableEl, col, colCount, startX, startWidth, tableWidth } = activeColResize
+    if (!tableEl.isConnected) {
+      stopColResize()
+      return
+    }
+    const delta = ev.clientX - startX
+    const nextWidth = Math.max(MIN_TABLE_COL_WIDTH_PX, Math.round(startWidth + delta))
+    const cols = ensureTableColgroup(tableEl, colCount)
+    tableEl.style.tableLayout = 'fixed'
+    if (cols[col]) {
+      cols[col].style.width = `${nextWidth}px`
+    }
+    if (colResizeBar) {
+      colResizeBar.style.left = `${Math.round(startX + (nextWidth - startWidth) - 3)}px`
+    }
+    showColResizeBadge(ev.clientX, ev.clientY, nextWidth, tableWidth)
+  }
+
+  const detachColResizeListeners = (): void => {
+    if (!colResizeListenersBound) return
+    colResizeListenersBound = false
+    doc.removeEventListener('pointermove', onColResizeMove)
+    doc.removeEventListener('pointerup', onColResizeEnd)
+    doc.removeEventListener('mousemove', onColResizeMove)
+    doc.removeEventListener('mouseup', onColResizeEnd)
+  }
+
+  const stopColResize = (): void => {
+    detachColResizeListeners()
+    activeColResize = null
+    hideColResizeBadge()
+  }
+
+  const onColResizeEnd = (): void => {
+    stopColResize()
+  }
+
+  const resetColumnWidth = (tableEl: HTMLElement, col: number): void => {
+    const colgroup = tableEl.querySelector(':scope > colgroup')
+    if (!colgroup) return
+    const cols = Array.from(colgroup.querySelectorAll('col'))
+    if (cols[col]) {
+      cols[col].style.width = ''
+    }
+    const hasExplicit = cols.some((c) => Boolean(c.style.width))
+    if (!hasExplicit) {
+      tableEl.style.tableLayout = ''
+      colgroup.remove()
+    }
+  }
+
+  const startColResize = (ev: MouseEvent | PointerEvent): void => {
+    if (!colResizeHover || disposed || isReadOnly()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    const { tableEl, col, colCount, dividerX } = colResizeHover
+    const firstRow = tableEl.querySelector('tr')
+    const targetCell = firstRow?.querySelectorAll('th, td')[col] as HTMLElement | undefined
+    const cellRect = targetCell?.getBoundingClientRect?.()
+    const tableRect = tableEl.getBoundingClientRect?.()
+    const cols = tableEl.querySelectorAll(':scope > colgroup > col')
+    const existingW = cols[col] ? Number.parseFloat((cols[col] as HTMLElement).style.width) : Number.NaN
+    const startWidth = Number.isFinite(existingW) && existingW > 0
+      ? existingW
+      : Math.max(MIN_TABLE_COL_WIDTH_PX, Math.round(cellRect?.width || 120))
+
+    hidePropsToolbar()
+    hideMenu(false)
+    activeColResize = {
+      tableEl,
+      col,
+      colCount,
+      startX: ev.clientX || dividerX,
+      startWidth,
+      tableWidth: Math.round(tableRect?.width || 0)
+    }
+    if (!colResizeListenersBound) {
+      colResizeListenersBound = true
+      doc.addEventListener('pointermove', onColResizeMove)
+      doc.addEventListener('pointerup', onColResizeEnd)
+      doc.addEventListener('mousemove', onColResizeMove)
+      doc.addEventListener('mouseup', onColResizeEnd)
+    }
+    showColResizeBadge(ev.clientX, ev.clientY, startWidth, activeColResize.tableWidth)
+  }
+
+  const ensureColResizeBar = (): HTMLDivElement => {
+    if (colResizeBar) return colResizeBar
+    const bar = doc.createElement('div')
+    bar.className = 'mu-table-drag-bar mu-table-col-resize-bar'
+    bar.setAttribute('data-drag', 'col-resize')
+    markUiChrome(bar)
+    bar.style.position = 'fixed'
+    bar.style.zIndex = '9999'
+    bar.style.display = 'none'
+    bar.style.width = '6px'
+    bar.style.background = 'var(--color-accent)'
+    bar.style.borderRadius = 'var(--radius-sm)'
+    bar.style.cursor = 'col-resize'
+    bar.addEventListener('mousedown', startColResize)
+    bar.addEventListener('pointerdown', startColResize)
+    bar.addEventListener('dblclick', (ev) => {
+      if (!colResizeHover || disposed || isReadOnly()) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      stopColResize()
+      resetColumnWidth(colResizeHover.tableEl, colResizeHover.col)
+    })
+    doc.body.appendChild(bar)
+    colResizeBar = bar
+    return bar
+  }
+
   const hideDragBars = (): void => {
-    if (activeDrag) return
+    if (activeDrag || activeColResize) return
     if (rightDragBar) rightDragBar.style.display = 'none'
     if (bottomDragBar) bottomDragBar.style.display = 'none'
+    if (colResizeBar) colResizeBar.style.display = 'none'
+    colResizeHover = null
   }
 
   const createDragBar = (type: 'right' | 'bottom'): HTMLDivElement => {
     const bar = doc.createElement('div')
     bar.className = 'mu-table-drag-bar'
     bar.setAttribute('data-drag', type)
+    markUiChrome(bar)
     bar.style.position = 'fixed'
     bar.style.zIndex = '9999'
     bar.style.display = 'none'
@@ -1303,7 +1504,11 @@ export function attachInkivayaTableTools(
   }
 
   const onTablePointerMove = (ev: MouseEvent): void => {
-    if (disposed || isReadOnly()) return
+    if (disposed || isReadOnly()) {
+      hideDragBars()
+      return
+    }
+    if (activeColResize) return
     if (activeDrag) {
       const dist = Math.hypot(ev.clientX - activeDrag.startX, ev.clientY - activeDrag.startY)
       if (!activeDrag.crossedThreshold && dist > 5) {
@@ -1338,6 +1543,30 @@ export function attachInkivayaTableTools(
         const ctx = firstCell ? resolveTableCellContext(container, firstCell) : null
         if (ctx) openPropsToolbar(ctx, false)
         return
+      }
+      // Hover internal vertical column divider -> column width resize bar
+      const headerRow = tableEl.querySelector('tr')
+      if (headerRow && ev.clientY >= tRect.top && ev.clientY <= tRect.bottom) {
+        const headerCells = headerRow.querySelectorAll('th, td')
+        for (let c = 0; c < headerCells.length - 1; c++) {
+          const cRect = headerCells[c].getBoundingClientRect()
+          if (Math.abs(ev.clientX - cRect.right) <= COL_RESIZE_HIT_HALF_PX) {
+            colResizeHover = {
+              tableEl,
+              col: c,
+              colCount: headerCells.length,
+              dividerX: cRect.right
+            }
+            const bar = ensureColResizeBar()
+            bar.style.display = 'block'
+            bar.style.left = `${Math.round(cRect.right - 3)}px`
+            bar.style.top = `${Math.round(tRect.top)}px`
+            bar.style.height = `${Math.max(16, Math.round(tRect.height))}px`
+            if (rightDragBar) rightDragBar.style.display = 'none'
+            if (bottomDragBar) bottomDragBar.style.display = 'none'
+            return
+          }
+        }
       }
       // Hover right edge of a row -> right drag handle
       const trs = tableEl.querySelectorAll('tr')
@@ -1886,10 +2115,13 @@ export function attachInkivayaTableTools(
       doc.removeEventListener('keydown', onDocKeyDown)
       clearDragClasses()
       clearRectSelection()
+      stopColResize()
       floatWrapper?.remove()
       propWrapper?.remove()
       rightDragBar?.remove()
       bottomDragBar?.remove()
+      colResizeBar?.remove()
+      colResizeBadge?.remove()
       floatWrapper = null
       propWrapper = null
       propToolbarEl = null
@@ -1899,6 +2131,9 @@ export function attachInkivayaTableTools(
       propColInput = null
       rightDragBar = null
       bottomDragBar = null
+      colResizeBar = null
+      colResizeBadge = null
+      colResizeHover = null
       menuEl = null
       menuItems = []
       activeCtx = null
