@@ -32,7 +32,12 @@ export interface ViewportSize {
 export interface AnchoredToolbarPosition {
   readonly top: number
   readonly left: number
-  readonly placement: 'top' | 'bottom'
+  readonly placement: 'top' | 'bottom' | 'inside-top'
+}
+
+export interface AnchoredToolbarOptions {
+  readonly preferInside?: boolean
+  readonly insideInsetTop?: number
 }
 
 export interface ResizeWidthResult {
@@ -133,12 +138,26 @@ export function computeAnchoredToolbarPosition(
   toolbarSize: ToolbarSize,
   viewport: ViewportSize,
   margin: number = IMAGE_TOOLBAR_SAFE_MARGIN_PX,
-  gap: number = IMAGE_TOOLBAR_GAP_PX
+  gap: number = IMAGE_TOOLBAR_GAP_PX,
+  options?: AnchoredToolbarOptions
 ): AnchoredToolbarPosition {
   const tw = Math.max(0, toolbarSize.width)
   const th = Math.max(0, toolbarSize.height)
   const vw = Math.max(margin * 2, viewport.width)
   const vh = Math.max(margin * 2, viewport.height)
+  const maxTop = Math.max(margin, vh - th - margin)
+  const idealLeft = anchorRect.left + anchorRect.width / 2 - tw / 2
+  const maxLeft = Math.max(margin, vw - tw - margin)
+  const left = Math.round(Math.min(Math.max(margin, idealLeft), maxLeft))
+
+  if (options?.preferInside) {
+    const insetTop = options.insideInsetTop ?? 8
+    const minHeightForInside = th + insetTop * 2 + 12
+    if (anchorRect.height >= minHeightForInside) {
+      const top = Math.round(Math.min(Math.max(margin, anchorRect.top + insetTop), maxTop))
+      return { top, left, placement: 'inside-top' }
+    }
+  }
 
   const canPlaceAbove = anchorRect.top - th - gap >= margin
   const placement: 'top' | 'bottom' = canPlaceAbove ? 'top' : 'bottom'
@@ -146,13 +165,41 @@ export function computeAnchoredToolbarPosition(
   const rawTop = canPlaceAbove
     ? anchorRect.top - th - gap
     : anchorRect.bottom + gap
-  const maxTop = Math.max(margin, vh - th - margin)
   const top = Math.round(Math.min(Math.max(margin, rawTop), maxTop))
 
-  const idealLeft = anchorRect.left + anchorRect.width / 2 - tw / 2
-  const maxLeft = Math.max(margin, vw - tw - margin)
-  const left = Math.round(Math.min(Math.max(margin, idealLeft), maxLeft))
+  return { top, left, placement }
+}
 
+export function computeImageEditPopupPosition(
+  anchorRect: AnchorRect,
+  popupSize: ToolbarSize,
+  viewport: ViewportSize,
+  margin: number = IMAGE_TOOLBAR_SAFE_MARGIN_PX,
+  gap: number = 8
+): AnchoredToolbarPosition {
+  const pw = Math.max(0, popupSize.width)
+  const ph = Math.max(0, popupSize.height)
+  const vw = Math.max(margin * 2, viewport.width)
+  const vh = Math.max(margin * 2, viewport.height)
+  const maxLeft = Math.max(margin, vw - pw - margin)
+  const maxTop = Math.max(margin, vh - ph - margin)
+  const left = Math.round(Math.min(Math.max(margin, anchorRect.left), maxLeft))
+
+  const spaceBelow = vh - margin - (anchorRect.bottom + gap)
+  const spaceAbove = anchorRect.top - gap - margin
+  let placement: 'top' | 'bottom'
+  if (spaceBelow >= ph) {
+    placement = 'bottom'
+  } else if (spaceAbove >= ph) {
+    placement = 'top'
+  } else {
+    placement = spaceAbove > spaceBelow ? 'top' : 'bottom'
+  }
+
+  const rawTop = placement === 'bottom'
+    ? anchorRect.bottom + gap
+    : anchorRect.top - gap - ph
+  const top = Math.round(Math.min(Math.max(margin, rawTop), maxTop))
   return { top, left, placement }
 }
 

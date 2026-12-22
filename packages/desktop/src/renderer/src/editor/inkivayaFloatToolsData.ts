@@ -39,11 +39,17 @@ export const computeFloatPopoverPosition = (
   popHeight: number,
   viewportWidth: number,
   viewportHeight: number,
-  options?: { readonly preferAbove?: boolean; readonly margin?: number; readonly gap?: number }
+  options?: {
+    readonly preferAbove?: boolean
+    readonly align?: 'center' | 'left'
+    readonly margin?: number
+    readonly gap?: number
+  }
 ): FloatPositionResult => {
   const margin = options?.margin ?? 12
   const gap = options?.gap ?? 6
   const preferAbove = options?.preferAbove ?? true
+  const align = options?.align ?? 'center'
   const vw = viewportWidth > 0 ? viewportWidth : 1280
   const vh = viewportHeight > 0 ? viewportHeight : 720
   const width = Math.max(0, popWidth)
@@ -51,7 +57,10 @@ export const computeFloatPopoverPosition = (
 
   const maxLeft = Math.max(margin, vw - width - margin)
   const maxTop = Math.max(margin, vh - height - margin)
-  const rawLeft = anchorRect.left + (anchorRect.width > 0 ? (anchorRect.width - width) / 2 : 0)
+  const rawLeft =
+    align === 'left'
+      ? anchorRect.left
+      : anchorRect.left + (anchorRect.width > 0 ? (anchorRect.width - width) / 2 : 0)
   const left = Math.min(Math.max(margin, rawLeft), maxLeft)
 
   const aboveTop = anchorRect.top - height - gap
@@ -573,15 +582,21 @@ export const hasDocumentFrontMatter = (markdown: string): boolean => {
   return false
 }
 
-const BASIC_GROUP = '基础块 · Basic Blocks'
-const CALLOUT_GROUP = '提示块 · Callout / Alert'
-const DIAGRAM_GROUP = '图表 · Diagrams（实时预览）'
+const isZhLocale = (locale?: string): boolean => {
+  if (!locale) return true
+  return locale.trim().toLowerCase().startsWith('zh')
+}
 
 const BUILTIN_DIAGRAM_IDS = new Set(['mermaid', 'plantuml'])
 
 export const getBuiltInQuickInsertItems = (
-  extraDiagrams: readonly ExtraDiagramLanguage[] = []
+  extraDiagrams: readonly ExtraDiagramLanguage[] = [],
+  locale = 'zh-CN'
 ): readonly QuickInsertItem[] => {
+  const isZh = isZhLocale(locale)
+  const BASIC_GROUP = isZh ? '基础块' : 'Basic Blocks'
+  const CALLOUT_GROUP = isZh ? '提示块' : 'Callout / Alert'
+  const DIAGRAM_GROUP = isZh ? '图表' : 'Diagrams'
   const items: QuickInsertItem[] = [
     // 基础块 (18 项，保留全部既有 data-label 兼容)
     { label: 'atx-heading 1', group: BASIC_GROUP, icon: 'H1', title: '一级标题', kbd: '#', aliases: 'h1 heading header 1 title 一级标题 标题', prefix: '# ', caretOffset: 2 },

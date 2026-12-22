@@ -2407,12 +2407,19 @@ export const useEditorStore = defineStore('editor', {
           pinOutlineRight,
           tabBarVisibility,
           statusBarVisibility,
-          sourceCodeModeEnabled
+          sourceCodeModeEnabled,
+          openFilesReadOnlyByDefault
         } = config
 
         window.electron.ipcRenderer.send('mt::window-initialized')
         mainStore.SET_INITIALIZED()
-        preferencesStore.SET_USER_PREFERENCE({ endOfLine: lineEnding, restoreLayoutState })
+        preferencesStore.SET_USER_PREFERENCE({
+          endOfLine: lineEnding,
+          restoreLayoutState,
+          ...(typeof openFilesReadOnlyByDefault === 'boolean'
+            ? { openFilesReadOnlyByDefault }
+            : {})
+        })
         if (!restoreLayoutState) {
           layoutStore.SET_SIDE_BAR_WIDTH(DEFAULT_SIDE_BAR_WIDTH, { scheduleBufferUpdate: false })
         }

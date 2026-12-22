@@ -12,6 +12,7 @@ import {
 export interface InkivayaCodeHighlightOptions {
   readonly container: HTMLElement
   readonly isReadOnly?: () => boolean
+  readonly getLocale?: () => string
   readonly onSetCodeBlockLanguage?: (blockIndex: number, nextLang: string) => boolean
   readonly onLanguageChanged?: (blockEl: HTMLElement, nextLang: string, prevLang: string) => void
   readonly onExitDiagramEdit?: (blockEl: HTMLElement) => void
@@ -21,6 +22,7 @@ export interface InkivayaCodeHighlightOptions {
 export interface InkivayaCodeHighlightHandle {
   readonly refresh: () => void
   readonly openFenceAutocomplete: (blockEl: HTMLElement, query: string) => void
+  readonly openLanguagePickerForTrigger?: (blockEl: HTMLElement, triggerEl: HTMLElement) => void
   readonly handleFenceAutocompleteKeyDown: (ev: KeyboardEvent) => boolean
   readonly closeLanguagePicker: () => void
   readonly dispose: () => void
@@ -234,6 +236,7 @@ export function attachInkivayaCodeHighlight(
   const {
     container,
     isReadOnly = () => false,
+    getLocale,
     onSetCodeBlockLanguage,
     onLanguageChanged,
     onExitDiagramEdit,
@@ -299,6 +302,7 @@ export function attachInkivayaCodeHighlight(
     doc,
     container,
     isReadOnly,
+    getLocale,
     onSelectLanguage: applyLanguageSelection
   })
 
@@ -685,6 +689,10 @@ export function attachInkivayaCodeHighlight(
       if (disposed || isReadOnly()) return
       ensureHeader(blockEl, (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase())
       picker.openFenceAutocomplete(blockEl, query)
+    },
+    openLanguagePickerForTrigger: (blockEl: HTMLElement, triggerEl: HTMLElement) => {
+      if (disposed || isReadOnly()) return
+      picker.openForTrigger(blockEl, triggerEl)
     },
     handleFenceAutocompleteKeyDown: (ev: KeyboardEvent) => picker.handleFenceAutocompleteKeyDown(ev),
     closeLanguagePicker: () => picker.close(false),

@@ -1,4 +1,5 @@
 import path from 'node:path'
+import fs from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import bus from '@/bus'
@@ -197,6 +198,62 @@ describe('editor store M1 hot-reload, Reload from Disk, and read-only guards', (
     expect(editorStore.currentFile!.isSaved).toBe(true)
   })
 
+  it('applies openFilesReadOnlyByDefault from mt::bootstrap-editor to early CLI mt::open-new-tab before mt::user-preference', () => {
+    const electron = window.electron as unknown as Record<string, unknown>
+    const prevProcess = electron.process
+    electron.process = { platform: 'darwin', env: { INKIVA_VERSION: '1.0.0' } }
+    try {
+      const preferencesStore = usePreferencesStore()
+      expect(preferencesStore.openFilesReadOnlyByDefault).toBe(false)
+      const editorStore = useEditorStore()
+      const onMock = window.electron.ipcRenderer.on as ReturnType<typeof vi.fn>
+      const listeners = new Map<string, (...args: unknown[]) => void>()
+      onMock.mockImplementation((channel: string, cb: (...args: unknown[]) => void) => {
+        listeners.set(channel, cb)
+      })
+
+      editorStore.LISTEN_FOR_BOOTSTRAP_WINDOW()
+      editorStore.LISTEN_FOR_NEW_TAB()
+
+      listeners.get('mt::bootstrap-editor')?.({}, {
+        addBlankTab: false,
+        markdownList: [],
+        lineEnding: 'lf',
+        restoreLayoutState: false,
+        sideBarVisibility: true,
+        pinOutlineRight: false,
+        tabBarVisibility: true,
+        statusBarVisibility: true,
+        sourceCodeModeEnabled: false,
+        openFilesReadOnlyByDefault: true
+      })
+
+      expect(preferencesStore.openFilesReadOnlyByDefault).toBe(true)
+
+      listeners.get('mt::open-new-tab')?.(
+        {},
+        {
+          pathname: '/repo/cli-opened.md',
+          filename: 'cli-opened.md',
+          markdown: '# CLI\n',
+          encoding: { encoding: 'utf8', isBom: false },
+          lineEnding: 'lf',
+          trimTrailingNewline: 2,
+          adjustLineEndingOnSave: false,
+          isMixedLineEndings: false
+        },
+        {},
+        true
+      )
+
+      expect(editorStore.currentFile?.pathname).toBe('/repo/cli-opened.md')
+      expect(editorStore.currentFile?.isReadOnly).toBe(true)
+      expect(editorStore.currentFile?.readOnlySource).toBe('user')
+    } finally {
+      electron.process = prevProcess
+    }
+  })
+
   it('skips external-sync snapshot on dirty conflict, fails closed on conflict reload snapshot error, and cancels debounce on manual reload', async() => {
     vi.useFakeTimers()
     try {
@@ -294,5 +351,18 @@ describe('editor store M1 hot-reload, Reload from Disk, and read-only guards', (
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('editor.vue syncs currentFile.isReadOnly toggles into editorHostPort.setOptions({ readOnly })', () => {
+    const editorVuePath = path.resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const src = fs.readFileSync(editorVuePath, 'utf8')
+    const watcherMatch = src.match(
+      /watch\(\s*\(\)\s*=>\s*Boolean\(currentFile\.value\?\.isReadOnly\),\s*\(([^)]*)\)\s*=>\s*\{([\s\S]*?)\r?\n\s*\}\r?\n\)/
+    )
+    expect(watcherMatch).not.toBeNull()
+    expect(watcherMatch?.[2] ?? '').toContain('editorHostPort.value?.setOptions({ readOnly })')
   })
 })

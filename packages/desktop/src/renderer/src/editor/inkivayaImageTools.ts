@@ -11,6 +11,7 @@ import {
   IMAGE_TOOLBAR_HOVER_DELAY_MS,
   IMAGE_TOOLBAR_SCROLL_DISMISS_PX,
   classifyImageSource,
+  computeImageEditPopupPosition,
   extractStyleTextAlign,
   formatBytesCompact,
   normalizeImageAlignment,
@@ -916,11 +917,23 @@ export function attachInkivayaImageTools(
   const positionFloat = (wrapper: HTMLDivElement, anchor: HTMLElement | null): void => {
     const vw = doc.defaultView?.innerWidth || 1280
     const vh = doc.defaultView?.innerHeight || 720
-    const rect = anchor?.getBoundingClientRect?.() ?? container.getBoundingClientRect?.()
-    const top = rect ? Math.min(Math.max(12, rect.bottom + 8), Math.max(12, vh - 160)) : 80
-    const left = rect ? Math.min(Math.max(12, rect.left), Math.max(12, vw - 360)) : 80
-    wrapper.style.top = `${Math.round(top)}px`
-    wrapper.style.left = `${Math.round(left)}px`
+    const anchorRect = anchor?.getBoundingClientRect?.() ?? container.getBoundingClientRect?.()
+    const wrapperRect = wrapper.getBoundingClientRect?.()
+    const popupSize = {
+      width: wrapperRect?.width || wrapper.offsetWidth || 360,
+      height: wrapperRect?.height || wrapper.offsetHeight || 260
+    }
+    if (anchorRect) {
+      const pos = computeImageEditPopupPosition(anchorRect, popupSize, { width: vw, height: vh })
+      wrapper.style.top = `${pos.top}px`
+      wrapper.style.left = `${pos.left}px`
+      wrapper.setAttribute('data-placement', pos.placement)
+    } else {
+      const top = Math.min(Math.max(12, 80), Math.max(12, vh - popupSize.height - 12))
+      const left = Math.min(Math.max(12, 80), Math.max(12, vw - popupSize.width - 12))
+      wrapper.style.top = `${Math.round(top)}px`
+      wrapper.style.left = `${Math.round(left)}px`
+    }
   }
 
   const openImageEditTool = (openOpts: OpenImageEditToolOptions = {}): boolean => {
@@ -960,6 +973,8 @@ export function attachInkivayaImageTools(
     wrapper.style.padding = '12px 14px'
     wrapper.style.boxShadow = 'var(--elevation-floating)'
     wrapper.style.minWidth = '360px'
+    wrapper.style.maxHeight = 'calc(100vh - 24px)'
+    wrapper.style.overflowY = 'auto'
 
     const selector = doc.createElement('div')
     selector.className = 'mu-image-selector'
@@ -1016,7 +1031,15 @@ export function attachInkivayaImageTools(
         previewImg.removeAttribute('src')
         previewBox.style.display = 'none'
       }
+      if (!disposed && floatWrapper === wrapper && wrapper.isConnected) {
+        positionFloat(wrapper, openOpts.anchorEl ?? null)
+      }
     }
+    previewImg.addEventListener('load', () => {
+      if (!disposed && floatWrapper === wrapper && wrapper.isConnected) {
+        positionFloat(wrapper, openOpts.anchorEl ?? null)
+      }
+    })
     refreshPreview()
     srcInput.addEventListener('input', refreshPreview)
     altInput.addEventListener('input', () => {
@@ -1214,8 +1237,8 @@ export function attachInkivayaImageTools(
       originalAlign: parsedExisting?.align
     }
     floatWrapper = wrapper
-    positionFloat(wrapper, openOpts.anchorEl ?? null)
     doc.body.appendChild(wrapper)
+    positionFloat(wrapper, openOpts.anchorEl ?? null)
 
     const targetInput =
       openOpts.focusField === 'title'

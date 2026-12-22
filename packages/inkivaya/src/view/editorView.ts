@@ -1993,7 +1993,46 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   setReadOnly(readOnly: boolean): void {
-    this._readOnly = readOnly
+    this._readOnly = Boolean(readOnly)
+    this.syncReadOnlyState()
+  }
+
+  private syncReadOnlyState(): void {
+    const readOnly = this._readOnly
+    this._imeBridge?.setReadOnly(readOnly)
+    if (this._container) {
+      updateClassToken(this._container, 'mu-readonly', readOnly)
+      if (readOnly) {
+        this._container.setAttribute('data-readonly', 'true')
+        this._container.setAttribute('aria-readonly', 'true')
+      } else {
+        this._container.removeAttribute('data-readonly')
+        this._container.removeAttribute('aria-readonly')
+      }
+    }
+    if (this._editContextContainer && this._ownedEditContext) {
+      if (readOnly) {
+        if (this._editContextContainer.editContext === this._ownedEditContext) {
+          this._editContextContainer.editContext = null
+        }
+      } else if (this._editContextContainer.editContext !== this._ownedEditContext) {
+        this._editContextContainer.editContext = this._ownedEditContext
+        if (this._activeTab?.selection) {
+          this.syncEditContextFromSelection(this._activeTab, this._activeTab.selection)
+        }
+      }
+    }
+    const langCe = readOnly ? 'false' : 'plaintext-only'
+    for (const mounted of this._mountedByIndex.values()) {
+      const root = mounted.slot.rootEl as DomElementLike & {
+        querySelector?: (selector: string) => DomElementLike | null
+      }
+      const langInput =
+        typeof root.querySelector === 'function'
+          ? root.querySelector('[data-code-lang-input="true"]')
+          : null
+      langInput?.setAttribute('contenteditable', langCe)
+    }
   }
 
   setOptions(options: {
@@ -2008,7 +2047,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }): void {
     this._cachedContainerPaddingTop = null
     if (typeof options.readOnly === 'boolean') {
-      this._readOnly = options.readOnly
+      this.setReadOnly(options.readOnly)
     }
     if (typeof options.autoCheck === 'boolean') {
       this._autoCheck = options.autoCheck
@@ -2180,7 +2219,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
       },
-      { mode: resolvedMode, rootEl: container }
+      { mode: resolvedMode, rootEl: container, readOnly: this._readOnly }
     )
 
     this.attachTab('default', initialMarkdown)
@@ -2250,6 +2289,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       )
 
       bindContainer('cut', (raw) => {
+        if (this._readOnly) {
+          ;(raw as DomClipboardEventLike)?.preventDefault?.()
+          return
+        }
         const selected = this.cutSelection()
         if (!selected) return
         const ev = raw as DomClipboardEventLike & {
@@ -2261,6 +2304,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
       bindContainer('paste', (raw) => {
         const ev = raw as DomClipboardEventLike
+        if (this._readOnly) {
+          ev?.preventDefault?.()
+          return
+        }
         const data = ev?.clipboardData
         if (!data || typeof data.getData !== 'function') return
         const plainText = data.getData('text/plain') ?? ''
@@ -2268,6 +2315,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (!plainText && !html) return
         ev.preventDefault?.()
         this.paste({ plainText, ...(html ? { html } : {}) })
+      })
+
+      bindContainer('beforeinput', (raw) => {
+        if (!this._readOnly) return
+        ;(raw as { preventDefault?(): void } | null)?.preventDefault?.()
+      })
+
+      bindContainer('drop', (raw) => {
+        if (!this._readOnly) return
+        const ev = raw as { preventDefault?(): void; stopPropagation?(): void } | null
+        ev?.preventDefault?.()
+        ev?.stopPropagation?.()
       })
 
       if (canUseEditContext) {
@@ -2285,6 +2344,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         // Also observe synthetic DOM composition events dispatched directly onto
         // rendered child blocks so non-EditContext IME harnesses remain safe.
         bindContainer('compositionstart', (raw) => {
+          if (this._readOnly) {
+            ;(raw as { preventDefault?(): void } | null)?.preventDefault?.()
+            return
+          }
           const tab = this._activeTab
           if (tab && !this._imeBridge?.isComposing) {
             const target = (raw as { target?: unknown } | null)?.target
@@ -2309,6 +2372,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         })
         bindContainer('compositionend', (raw) => {
+          if (this._readOnly) return
           const tab = this._activeTab
           if (!tab || !this._imeBridge) return
           const ev = raw as { data?: string }
@@ -2335,6 +2399,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this._selectionChangeTarget = gDoc
       this._selectionChangeHandler = onSelectionChange
     }
+    this.syncReadOnlyState()
     this.attachResizeObservers(container)
   }
 
@@ -2392,7 +2457,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     isolate?: boolean
   }): void {
     const tab = this._activeTab
-    if (!tab) return
+    if (!tab || this._readOnly) return
     const byteOffset = Math.max(0, Math.min(patch.byteOffset, tab.tree.byteLength))
     const deleteLength = Math.max(0, Math.min(patch.deleteLength, tab.tree.byteLength - byteOffset))
     const insertBytes = sharedTextEncoder.encode(patch.insertText)
@@ -2984,7 +3049,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   insertTextAtSelection(text: string, options?: EditorTextEditOptions): void {
     const tab = this._activeTab
-    if (!tab) return
+    if (!tab || this._readOnly) return
     const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
     const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
     const startPos = forward ? sel.anchor : sel.focus
@@ -3003,7 +3068,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   paste(input: EditorPasteInput): PasteResult | null {
     const tab = this._activeTab
-    if (!tab) return null
+    if (!tab || this._readOnly) return null
     if (this._imeBridge?.isComposing) {
       this._imeBridge.handleCompositionCancel()
     }
@@ -3423,6 +3488,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           return this.handleTableTab(tab, blkIdx, Boolean(ev.shiftKey))
         }
         if (blk.kind === BlockKind.BlockQuote) {
+          if (this._readOnly) return false
           const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
           let indentEnd = 0
           while (indentEnd < lineText.length && lineText.charCodeAt(indentEnd) === 0x20) indentEnd++
@@ -3448,6 +3514,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
         if (blk.kind === BlockKind.ListItem) {
+          if (this._readOnly) return false
           const idx = tab.scanner.index
           const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
           const parsed = parseListItemLine(lineText)
@@ -3545,10 +3612,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     if (!mod && !ev.altKey && !ev.shiftKey && tab) {
       if (ev.key === 'Backspace') {
+        if (this._readOnly) return false
         this.deleteAtSelection('backward')
         return true
       }
       if (ev.key === 'Delete') {
+        if (this._readOnly) return false
         this.deleteAtSelection('forward')
         return true
       }
@@ -3560,6 +3629,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (blk.kind === BlockKind.Table) {
             return this.handleTableEnter(tab, blkIdx)
           }
+          if (this._readOnly) return false
           if (blk.kind === BlockKind.Paragraph || blk.kind === BlockKind.HtmlBlock) {
             const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
             const trimmed = lineText.trim()
@@ -3623,7 +3693,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
         this.insertTextAtSelection('\n', { isolate: true })
-        return true
+        return !this._readOnly
       }
     }
 
@@ -3952,7 +4022,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   replaceBlockText(blockIndex: number, newText: string): void {
     const tab = this._activeTab
-    if (!tab) return
+    if (!tab || this._readOnly) return
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return
     const blk = idx.getBlock(blockIndex)
@@ -3991,7 +4061,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   toggleTaskCheckbox(blockIndex: number, explicitChecked?: boolean): boolean {
     const tab = this._activeTab
-    if (!tab) return false
+    if (!tab || this._readOnly) return false
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return false
     const targetBlk = idx.getBlock(blockIndex)
@@ -4286,7 +4356,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     const langInput = factory.createElement('span')
     langInput.setAttribute('class', 'mu-language-input')
-    langInput.setAttribute('contenteditable', 'plaintext-only')
+    langInput.setAttribute('contenteditable', this._readOnly ? 'false' : 'plaintext-only')
     langInput.setAttribute('spellcheck', 'false')
     langInput.setAttribute('data-code-lang-input', 'true')
     langInput.appendChild(factory.createTextNode(span.lang))
@@ -5607,7 +5677,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   undo(): boolean {
     const tab = this._activeTab
-    if (!tab || this._imeBridge?.isComposing) return false
+    if (!tab || this._readOnly || this._imeBridge?.isComposing) return false
     const res = tab.history.undo(tab.tree)
     if (!res) return false
     this.invalidateActiveTokenCache(tab)
@@ -5642,7 +5712,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   redo(): boolean {
     const tab = this._activeTab
-    if (!tab || this._imeBridge?.isComposing) return false
+    if (!tab || this._readOnly || this._imeBridge?.isComposing) return false
     const res = tab.history.redo(tab.tree)
     if (!res) return false
     this.invalidateActiveTokenCache(tab)
@@ -6020,6 +6090,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       nextCaretGlobalUtf16?: number
     }
   ): void {
+    if (this._readOnly) return
     if (text.length === 1 && !this._imeBridge?.isComposing) {
       const ch = text
       const anchorPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
@@ -6086,6 +6157,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private handleBeforeInput(inputType: string, data: string | null): boolean {
+    if (this._readOnly) return true
     switch (inputType) {
       case 'insertText':
         if (typeof data === 'string' && data.length > 0) {
@@ -6123,7 +6195,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   private deleteAtSelection(direction: 'backward' | 'forward'): void {
     const tab = this._activeTab
-    if (!tab) return
+    if (!tab || this._readOnly) return
     const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
     if (!sel.isCollapsed) {
       const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
@@ -6302,8 +6374,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   private syncEditContextFromSelection(tab: InternalTabState, range: DocSelectionRange): void {
     this.syncActiveTableCellDomAttrs(tab, range)
-    // Never push updateText/updateSelection back into EditContext while composing
-    if (!this._imeBridge?.editContext || this._imeBridge.isComposing) return
+    // Never push updateText/updateSelection back into EditContext while composing or read-only
+    if (this._readOnly || !this._imeBridge?.editContext || this._imeBridge.isComposing) return
     const idx = tab.scanner.index
     if (idx.count === 0) return
     const blkIdx = Math.max(0, Math.min(range.focus.blockIndex, idx.count - 1))
@@ -6331,6 +6403,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     text: string,
     nextCaretGlobalUtf16?: number
   ): void {
+    if (this._readOnly) return
     const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
     const delByteEnd = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
     const insertBytes = sharedTextEncoder.encode(text)
@@ -6459,6 +6532,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private flushEditContextComposition(tab: InternalTabState): void {
+    if (this._readOnly) return
     const comp = tab.activeComposition
     if (!comp) return
     tab.activeComposition = null
@@ -6550,6 +6624,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       nextSelectionRange?: DocSelectionRange
     }
   ): void {
+    if (this._readOnly) return
     const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
     const delByteEnd = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
     const deleteBytesLen = delByteEnd - byteOffset
