@@ -93,6 +93,7 @@ import {
   collectMountedBlockElements,
   collectVisibleBlockLineWindow,
   resolveBlockRange,
+  resolveEditorBlocksRoot,
   sliceSortedLineRange
 } from '@/services/git/gitGutterLayout'
 
@@ -213,8 +214,8 @@ function measureIssues (): void {
     return
   }
 
-  const muContainer = scrollEl.querySelector('.mu-container')
-  if (!muContainer) {
+  const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+  if (!blocksRoot) {
     visibleMarkers.value = []
     return
   }
@@ -223,10 +224,10 @@ function measureIssues (): void {
   const scrollRect = scrollEl.getBoundingClientRect()
   wrapperSize.value = { width: wrapperRect.width, height: wrapperRect.height }
 
-  const blockElements = collectMountedBlockElements(muContainer)
+  const blocks = blockIndexModel.value.blocks
+  const blockElements = collectMountedBlockElements(blocksRoot, blocks)
   const visibleTop = scrollRect.top - 24
   const visibleBottom = scrollRect.bottom + 24
-  const blocks = blockIndexModel.value.blocks
   const visibleWindow = collectVisibleBlockLineWindow(blockElements, blocks, visibleTop, visibleBottom)
   if (!visibleWindow) {
     visibleMarkers.value = []
@@ -341,10 +342,10 @@ function bindObservers (): void {
       if (props.wrapperEl) resizeObserver.observe(props.wrapperEl)
     }
 
-    const muContainer = scrollEl.querySelector('.mu-container')
-    if (muContainer && typeof MutationObserver !== 'undefined') {
+    const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+    if (blocksRoot && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(scheduleMeasure)
-      mutationObserver.observe(muContainer, {
+      mutationObserver.observe(blocksRoot, {
         childList: true,
         subtree: true,
         characterData: true

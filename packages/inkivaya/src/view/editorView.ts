@@ -6011,7 +6011,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       ownerIdx = this.findOwningMathGroupStart(tab, blockIndex)
     } else if (blk.kind === BlockKind.HtmlBlock) {
       ownerIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
-    } else if (blk.kind === BlockKind.Callout) {
+    } else if (blk.kind === BlockKind.BlockQuote) {
       ownerIdx = this.findOwningCalloutGroupStart(tab, blockIndex)
     }
     if (ownerIdx >= 0) {

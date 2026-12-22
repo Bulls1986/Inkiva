@@ -183,7 +183,13 @@ function collectMountedTopLevelBlocks(container: HTMLElement): {
     if (startAttr === null) continue
     const childStart = Number(startAttr)
     if (!Number.isInteger(childStart)) continue
-    const endAttr = child.getAttribute('data-fenced-end') ?? child.getAttribute('data-list-group-end')
+    const endAttr =
+      child.getAttribute('data-fenced-end') ??
+      child.getAttribute('data-list-group-end') ??
+      child.getAttribute('data-table-group-end') ??
+      child.getAttribute('data-math-group-end') ??
+      child.getAttribute('data-html-group-end') ??
+      child.getAttribute('data-callout-group-end')
     const childEnd = endAttr !== null ? Number(endAttr) : childStart
     const safeEnd = Number.isInteger(childEnd) ? childEnd : childStart
     blocks.push({ el: child, start: childStart, end: safeEnd })

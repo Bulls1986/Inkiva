@@ -133,6 +133,7 @@ import type { GitGutterChangeType, GitGutterHunk } from '@/services/git/gitGutte
 import {
   collectMountedBlockElements,
   computeVisibleGutterMarkers,
+  resolveEditorBlocksRoot,
   type GutterMarkerGeometry
 } from '@/services/git/gitGutterLayout'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
@@ -219,8 +220,8 @@ const measureVisibleMarkers = (): void => {
     return
   }
 
-  const muContainer = scrollEl.querySelector('.mu-container')
-  if (!muContainer) {
+  const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+  if (!blocksRoot) {
     visibleMarkers.value = []
     return
   }
@@ -230,7 +231,8 @@ const measureVisibleMarkers = (): void => {
   const scrollRect = scrollEl.getBoundingClientRect()
   wrapperSize.value = { width: wrapperRect.width, height: wrapperRect.height }
 
-  const blockElements = collectMountedBlockElements(muContainer)
+  const blocks = blockIndexModel.value.blocks
+  const blockElements = collectMountedBlockElements(blocksRoot, blocks)
   const rectByBlockIndex = new Map<number, DOMRect>()
   const visibleTop = scrollRect.top - 24
   const visibleBottom = scrollRect.bottom + 24
@@ -243,7 +245,7 @@ const measureVisibleMarkers = (): void => {
 
   visibleMarkers.value = computeVisibleGutterMarkers({
     hunks: props.hunks,
-    blocks: blockIndexModel.value.blocks,
+    blocks,
     rectByBlockIndex,
     wrapperRect,
     scrollRect
@@ -306,10 +308,10 @@ const bindObservers = (): void => {
       if (props.wrapperEl) resizeObserver.observe(props.wrapperEl)
     }
 
-    const muContainer = scrollEl.querySelector('.mu-container')
-    if (muContainer && typeof MutationObserver !== 'undefined') {
+    const blocksRoot = resolveEditorBlocksRoot(scrollEl)
+    if (blocksRoot && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(scheduleMeasure)
-      mutationObserver.observe(muContainer, { childList: true })
+      mutationObserver.observe(blocksRoot, { childList: true })
     }
   }
 

@@ -396,4 +396,52 @@ describe('M4-Wave 15A: WYSIWYG syntax marker DOM wrapping & .mu-active contract'
     editor.destroy()
     expect(hasClass(h2El, 'mu-active')).toBe(false)
   })
+
+  it('activates owning callout root element when caret is inside a callout body line', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const md = [
+      '# Before',
+      '> [!NOTE] Important',
+      '> First callout body line',
+      '> Second callout body line',
+      '',
+      '> Standalone blockquote'
+    ].join('\n')
+
+    editor.mount(container, md, { factory: dom.factory, viewportHeight: 800, overscanBlocks: 2 })
+
+    const calloutEl = container.querySelector('.mu-alert')!
+    expect(calloutEl).not.toBeNull()
+
+    // Block 2 is "> First callout body line" (BlockKind.BlockQuote inside callout starting at block 1)
+    editor.setSelection({
+      anchor: { blockIndex: 2, utf16Offset: 2 },
+      focus: { blockIndex: 2, utf16Offset: 2 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(hasClass(calloutEl, 'mu-active')).toBe(true)
+
+    // Block 3 is "> Second callout body line"
+    editor.setSelection({
+      anchor: { blockIndex: 3, utf16Offset: 0 },
+      focus: { blockIndex: 3, utf16Offset: 0 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(hasClass(calloutEl, 'mu-active')).toBe(true)
+
+    // Block 5 is standalone blockquote; callout should lose .mu-active
+    editor.setSelection({
+      anchor: { blockIndex: 5, utf16Offset: 2 },
+      focus: { blockIndex: 5, utf16Offset: 2 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(hasClass(calloutEl, 'mu-active')).toBe(false)
+
+    editor.destroy()
+  })
 })
