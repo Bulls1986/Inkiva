@@ -108,13 +108,15 @@ describe('M4-Wave 2B: TOC navigation, Inkivaya outline/collapse & macOS batch-re
     const guideSlug = initialToc.find((item) => item.content === 'Product guide')!.slug
     adapter.setHeadingCollapsed(guideSlug, true)
 
-    const installHeading = container.querySelector(
-      'h2[data-block-kind="heading"]'
-    ) as HTMLElement
-    expect(installHeading.hidden).toBe(true)
+    // Under kernel-level collapsed ranges, hidden child headings are evicted from DOM (not just display:none).
+    expect(container.querySelector('h2[data-block-kind="heading"]')).toBeNull()
 
     adapter.setHeadingCollapsed(guideSlug, false)
-    expect(installHeading.hidden).toBe(false)
+    const installHeading = container.querySelector(
+      'h2[data-block-kind="heading"]'
+    ) as HTMLElement | null
+    expect(installHeading).not.toBeNull()
+    expect(installHeading!.hidden).toBe(false)
     expect(
       adapter.getHeadingCollapseState().find((entry) => entry.key === advancedSlug)?.collapsed
     ).toBe(true)
@@ -243,25 +245,27 @@ describe('M4-Wave 2B: TOC navigation, Inkivaya outline/collapse & macOS batch-re
     const target = toc.find((item) => item.content === 'Target Bottom')
     expect(target).toBeTruthy()
 
-    // Collapse target section so its mounted paragraphs get hidden + marked.
+    // Collapse target section so its mounted paragraphs are evicted from DOM by the kernel.
     adapter.setHeadingCollapsed(target!.slug, true)
-    const markedHidden = container.querySelector('[data-inkiva-collapsed-hidden="true"]') as HTMLElement | null
-    expect(markedHidden).not.toBeNull()
+    expect(container.querySelector(`[data-block-index="${target!.blockIndex + 1}"]`)).toBeNull()
 
-    // Simulate viewport eviction while collapsed (element sits detached in pool carrying marker).
-    markedHidden!.remove()
+    // Simulate a stale recycled DOM element carrying legacy collapsed marker attributes.
+    const recycledEl = document.createElement('p')
+    recycledEl.hidden = true
+    recycledEl.setAttribute('data-inkiva-collapsed-hidden', 'true')
+    recycledEl.style.display = 'none'
 
-    // Expand target section while the evicted element is not in the DOM.
+    // Expand target section while the recycled element is detached.
     adapter.setHeadingCollapsed(target!.slug, false)
 
     // Re-insert the recycled element back into the container (as viewport pool reuse does).
-    markedHidden!.setAttribute('data-block-index', '3')
-    container.appendChild(markedHidden!)
+    recycledEl.setAttribute('data-block-index', '3')
+    container.appendChild(recycledEl)
     await Promise.resolve()
 
-    expect(markedHidden!.hidden).toBe(false)
-    expect(markedHidden!.getAttribute('data-inkiva-collapsed-hidden')).toBeNull()
-    expect(markedHidden!.style.display).toBe('')
+    expect(recycledEl.hidden).toBe(false)
+    expect(recycledEl.getAttribute('data-inkiva-collapsed-hidden')).toBeNull()
+    expect(recycledEl.style.display).toBe('')
 
     adapter.destroy()
   })

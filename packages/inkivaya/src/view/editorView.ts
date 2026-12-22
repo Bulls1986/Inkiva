@@ -319,6 +319,71 @@ function bytesContainNewline(buf: Uint8Array): boolean {
   return false
 }
 
+interface CollapsedRange {
+  readonly start: number
+  readonly end: number
+}
+
+function normalizeCollapsedRanges(
+  ranges: ReadonlyArray<{ start: number; end: number }>
+): readonly CollapsedRange[] {
+  if (ranges.length === 0) return []
+  const valid: CollapsedRange[] = []
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i]
+    if (!Number.isFinite(r.start) || !Number.isFinite(r.end)) continue
+    const start = Math.max(0, Math.floor(r.start))
+    const end = Math.max(0, Math.floor(r.end))
+    if (end > start) valid.push({ start, end })
+  }
+  if (valid.length <= 1) return valid
+  valid.sort((a, b) => (a.start !== b.start ? a.start - b.start : a.end - b.end))
+  const merged: CollapsedRange[] = [valid[0]]
+  for (let i = 1; i < valid.length; i++) {
+    const cur = merged[merged.length - 1]
+    const next = valid[i]
+    if (next.start <= cur.end) {
+      if (next.end > cur.end) {
+        merged[merged.length - 1] = { start: cur.start, end: next.end }
+      }
+    } else {
+      merged.push(next)
+    }
+  }
+  return merged
+}
+
+function areCollapsedRangesEqual(
+  a: readonly CollapsedRange[],
+  b: readonly CollapsedRange[]
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].start !== b[i].start || a[i].end !== b[i].end) return false
+  }
+  return true
+}
+
+function isIndexInCollapsedRanges(
+  ranges: readonly CollapsedRange[],
+  index: number
+): boolean {
+  let lo = 0
+  let hi = ranges.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1
+    const r = ranges[mid]
+    if (index < r.start) {
+      hi = mid - 1
+    } else if (index >= r.end) {
+      lo = mid + 1
+    } else {
+      return true
+    }
+  }
+  return false
+}
+
 interface InternalTabState {
   tabId: string
   tree: PieceBTree
@@ -330,6 +395,7 @@ interface InternalTabState {
   scanEpoch: number
   blockVersions: Map<number, number>
   calloutFoldOverrides: Map<number, boolean>
+  collapsedRanges: readonly CollapsedRange[]
   selection: DocSelectionRange | null
   preedit: PreeditState | null
   activeComposition: ActiveEditContextComposition | null
@@ -1433,19 +1499,31 @@ const RESIZE_SETTLE_WINDOW_MS = 500
 const REF_PARAGRAPH_LINE_HEIGHT_PX = 30.6
 const REF_PARAGRAPH_MARGIN_PX = 13.5
 const REF_AVG_CHAR_WIDTH_PX = 8.5
+const DEFAULT_ESTIMATE_CONTENT_WIDTH_PX = 720
 
-function estimateBlockHeightForWidth(
+function effectiveVisualCharLength(byteLen: number, utf16Len?: number): number {
+  if (utf16Len === undefined || utf16Len < 0 || byteLen <= utf16Len) return byteLen
+  // Each BMP CJK character occupies 3 UTF-8 bytes and 1 UTF-16 code unit (delta = 2),
+  // visually ~1.8× ASCII width rather than 3×. O(1), zero text scan.
+  const cjkApprox = Math.min(utf16Len, (byteLen - utf16Len) * 0.5)
+  const asciiApprox = utf16Len - cjkApprox
+  return asciiApprox + cjkApprox * 1.8
+}
+
+export function estimateBlockHeightForWidth(
   kind: BlockKind,
   level: number,
   byteLen: number,
-  contentWidth: number
+  contentWidth: number,
+  utf16Len?: number
 ): number {
+  const effectiveLen = effectiveVisualCharLength(byteLen, utf16Len)
   switch (kind) {
     case BlockKind.Blank:
       return 0
     case BlockKind.Heading: {
       const charsPerLine = Math.max(12, contentWidth / (REF_AVG_CHAR_WIDTH_PX * (level === 1 ? 1.5 : 1.15)))
-      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      const lines = Math.max(1, Math.ceil(effectiveLen / charsPerLine))
       const lineH = level === 1 ? 42 : level === 2 ? 36 : 30
       return Math.round(lines * lineH + REF_PARAGRAPH_MARGIN_PX)
     }
@@ -1459,12 +1537,12 @@ function estimateBlockHeightForWidth(
       return 34
     case BlockKind.Callout: {
       const charsPerLine = Math.max(18, contentWidth / REF_AVG_CHAR_WIDTH_PX)
-      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      const lines = Math.max(1, Math.ceil(effectiveLen / charsPerLine))
       return Math.round(lines * REF_PARAGRAPH_LINE_HEIGHT_PX + 16)
     }
     default: {
       const charsPerLine = Math.max(18, contentWidth / REF_AVG_CHAR_WIDTH_PX)
-      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      const lines = Math.max(1, Math.ceil(effectiveLen / charsPerLine))
       return Math.round(lines * REF_PARAGRAPH_LINE_HEIGHT_PX + REF_PARAGRAPH_MARGIN_PX)
     }
   }
@@ -1526,6 +1604,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _resizeAnchor: { blockIndex: number; offsetPx: number } | null = null
   private _resizeSettleUntil = 0
   private _isScrolling = false
+  private _isRevealingBlock = false
   private _pendingResizeFlush = false
   private _scrollIdleTimer: ReturnType<typeof setTimeout> | null = null
   private _autoCheck = false
@@ -1588,6 +1667,53 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   get totalBlockCount(): number {
     return this._activeTab?.scanner.index.count ?? 0
+  }
+
+  getBlockCount(): number {
+    return this._activeTab?.scanner.index.count ?? 0
+  }
+
+  setCollapsedRanges(ranges: ReadonlyArray<{ start: number; end: number }>): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const nextRanges = normalizeCollapsedRanges(ranges)
+    const prevRanges = tab.collapsedRanges
+    if (areCollapsedRangesEqual(prevRanges, nextRanges)) return
+    tab.collapsedRanges = nextRanges
+
+    const idx = tab.scanner.index
+    const total = idx.count
+    const contentWidth = this._lastObservedContentWidth > 0
+      ? this._lastObservedContentWidth
+      : DEFAULT_ESTIMATE_CONTENT_WIDTH_PX
+
+    // Restore estimated heights for blocks that exited collapsed ranges
+    for (let p = 0; p < prevRanges.length; p++) {
+      const range = prevRanges[p]
+      const end = Math.min(range.end, total)
+      for (let i = Math.max(0, range.start); i < end; i++) {
+        if (isIndexInCollapsedRanges(nextRanges, i)) continue
+        const byteLen = Math.max(0, idx.getBlockByteEnd(i) - idx.getBlockByteStart(i))
+        const utf16Len = Math.max(0, idx.getBlockUtf16End(i) - idx.getBlockUtf16Start(i))
+        idx.setBlockHeight(
+          i,
+          estimateBlockHeightForWidth(idx.getBlockKind(i), idx.getBlockLevel(i), byteLen, contentWidth, utf16Len)
+        )
+      }
+    }
+
+    // Zero heights for all blocks inside active collapsed ranges
+    for (let r = 0; r < nextRanges.length; r++) {
+      const range = nextRanges[r]
+      const end = Math.min(range.end, total)
+      for (let i = Math.max(0, range.start); i < end; i++) {
+        if (idx.getBlockHeight(i) !== 0) {
+          idx.setBlockHeight(i, 0)
+        }
+      }
+    }
+
+    this.renderViewport()
   }
 
   get isTailScanComplete(): boolean {
@@ -3257,6 +3383,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       scanEpoch: 0,
       blockVersions: new Map(),
       calloutFoldOverrides: new Map(),
+      collapsedRanges: [],
       selection: makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 }, 'trailing'),
       preedit: null,
       activeComposition: null,
@@ -3318,7 +3445,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     this._tailScheduler.schedule((budgetMs, maxBytes) => {
       if (this._activeTab !== state || state.disposed) return false
+      const prevCount = state.scanner.index.count
       state.scanner.scanTailSlice(state.tree, budgetMs, maxBytes)
+      const collapsed = state.collapsedRanges
+      if (collapsed.length > 0) {
+        const idx = state.scanner.index
+        const nextCount = idx.count
+        for (let i = prevCount; i < nextCount; i++) {
+          if (isIndexInCollapsedRanges(collapsed, i) && idx.getBlockHeight(i) !== 0) {
+            idx.setBlockHeight(i, 0)
+          }
+        }
+      }
       this.updateVirtualWindowAttr()
       return !state.scanner.progress.complete
     })
@@ -6333,14 +6471,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private reestimateHeightsForWidth(tab: InternalTabState, contentWidth: number): void {
     const idx = tab.scanner.index
     const total = idx.count
+    const collapsedRanges = tab.collapsedRanges
     for (let i = 0; i < total; i++) {
       if (this._mountedByIndex.has(i)) continue
+      if (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, i)) continue
       const byteLen = Math.max(0, idx.getBlockByteEnd(i) - idx.getBlockByteStart(i))
+      const utf16Len = Math.max(0, idx.getBlockUtf16End(i) - idx.getBlockUtf16Start(i))
       const estimated = estimateBlockHeightForWidth(
         idx.getBlockKind(i),
         idx.getBlockLevel(i),
         byteLen,
-        contentWidth
+        contentWidth,
+        utf16Len
       )
       idx.setBlockHeight(i, estimated)
     }
@@ -6392,11 +6534,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private flushPendingBlockResizes(tab: InternalTabState, container: DomElementLike): void {
-    let anchorIndex = this._lastViewportAnchorIndex
-    if (anchorIndex < 0 || !this._mountedByIndex.has(anchorIndex)) {
-      const anchor = this.captureViewportAnchor(tab, container)
-      anchorIndex = anchor?.blockIndex ?? -1
-    }
+    const anchor = this.captureViewportAnchor(tab, container)
+    const anchorIndex = anchor?.blockIndex ?? -1
     const result = this.syncMountedBlockHeights(tab, anchorIndex)
     if (!result.changed) return
     const scrollEl = container as DomElementLike & { scrollTop?: number }
@@ -6483,10 +6622,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       kind: BlockKind
       rect: { top: number; height: number; width: number; bottom: number }
     }> = []
+    const collapsedRanges = tab.collapsedRanges
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
+      if (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, blockIndex)) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
         getBoundingClientRect?: () => { top: number; height: number; width: number; bottom: number }
+      }
+      if (
+        el.getAttribute?.('data-diagram-pending') === 'true' ||
+        entry.slot.rootEl.getAttribute?.('data-diagram-pending') === 'true'
+      ) {
+        continue
       }
       if (typeof el.getBoundingClientRect !== 'function') {
         return { changed: false, deltaAbove: 0, anchorIndex: -1 }
@@ -6601,12 +6748,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (index < 0 || index >= idx.count) return false
     const offset = options?.viewportOffset ?? 0
     const padTop = this.getContainerPaddingTop()
-    tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
-    this.renderViewport()
-    for (let pass = 0; pass < 2; pass++) {
-      if (!this.syncMountedTableHeights(tab)) break
+    this._isRevealingBlock = true
+    try {
       tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
       this.renderViewport()
+      for (let pass = 0; pass < 2; pass++) {
+        if (!this.syncMountedTableHeights(tab)) break
+        tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
+        this.renderViewport()
+      }
+    } finally {
+      this._isRevealingBlock = false
     }
     if (this._container && 'scrollTop' in this._container) {
       const scrollEl = this._container as DomElementLike & { scrollTop?: number }
@@ -7412,9 +7564,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         first = calloutStart
       }
     }
+    const collapsedRanges = tab.collapsedRanges
     let suppressedCodeLines: Set<number> | null = null
     for (let i = first; i <= last; i++) {
       if (suppressedCodeLines?.has(i)) continue
+      if (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, i)) continue
       const b = idx.getBlock(i)
       if (
         b.kind === BlockKind.Code &&
@@ -7490,7 +7644,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let domChanged = false
     for (const [mountedIdx, entry] of this._mountedByIndex) {
       if (mountedIdx === lockedComposingIndex) continue
-      if (mountedIdx < first || mountedIdx > last || suppressedCodeLines?.has(mountedIdx)) {
+      if (
+        mountedIdx < first ||
+        mountedIdx > last ||
+        suppressedCodeLines?.has(mountedIdx) ||
+        (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, mountedIdx))
+      ) {
         this.unmountEntryNodeView(entry)
         const evictedEl = entry.groupEl ?? entry.slot.rootEl
         if (this._activeBlockEls.has(evictedEl)) {
@@ -7513,7 +7672,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     // 2. Retain / in-place patch existing window slots and mount newly entered edge slots
     for (let i = first; i <= last; i++) {
-      if (suppressedCodeLines?.has(i)) continue
+      if (
+        suppressedCodeLines?.has(i) ||
+        (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, i))
+      ) {
+        continue
+      }
       const existing = this._mountedByIndex.get(i)
       const blk = idx.getBlock(i)
       const expectedVersion = tab.blockVersions.get(blk.id) ?? 0
@@ -7699,8 +7863,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (!this._containerResizeObserver && this.hasContainerLayoutGeometry(container)) {
           this.attachResizeObservers(container)
         }
-        const measured = this.syncMountedBlockHeights(tab)
+        const liveAnchor = this.captureViewportAnchor(tab, container)
+        const anchorIndex = liveAnchor?.blockIndex ?? this._lastViewportAnchorIndex
+        const measured = this.syncMountedBlockHeights(tab, anchorIndex)
         if (measured.changed) {
+          if (!this._isRevealingBlock && measured.deltaAbove !== 0 && anchorIndex >= 0) {
+            const nextScrollTop = Math.max(0, Math.round(tab.scrollTop + measured.deltaAbove))
+            tab.scrollTop = nextScrollTop
+            const scrollEl = container as DomElementLike & { scrollTop?: number }
+            if (typeof scrollEl.scrollTop === 'number') {
+              scrollEl.scrollTop = nextScrollTop
+            }
+          }
           this.refreshVirtualSpacersFromIndex(tab)
         }
         if (measured.anchorIndex >= 0) {

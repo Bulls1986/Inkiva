@@ -88,7 +88,8 @@ test('collapses sections, restores child state, and reveals only blocking ancest
     await expect(heading(page, 'Installation')).toBeVisible()
     await expect(heading(page, 'Configuration')).toBeVisible()
     await expect(heading(page, 'Advanced configuration')).toBeHidden()
-    await expect(advancedToggle).toHaveAttribute('aria-expanded', 'false')
+    // Under kernel-level collapsed ranges, collapsed child headings are evicted until their ancestor expands.
+    await expect(advancedToggle).toHaveCount(0)
 
     // WYSIWYG: Advanced configuration is also hidden in TOC while Configuration is collapsed.
     await expect(

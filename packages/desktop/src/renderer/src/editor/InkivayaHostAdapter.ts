@@ -847,7 +847,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastCollapseSignature = ''
     this.cachedHeadingSlugByIndex = new Map()
     this.headingSlugMapValid = false
+    this.cachedHiddenRanges = []
+    this.cachedCollapseSlugsKey = ''
+    this.hadCollapsedHiddenDom = false
     this.hadEmptyHintDom = false
+    this.collapsibleDirty = true
     this.editor?.setContent(markdown)
     this.lastKnownBlockCount = this.readBlockCount()
     this.syncHeadingDomAndCollapse()
@@ -1799,6 +1803,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
   }
 
   private readBlockCount(): number {
+    if (typeof this.editor?.getBlockCount === 'function') {
+      const editorCount = this.editor.getBlockCount()
+      if (typeof editorCount === 'number' && editorCount >= 0) return editorCount
+    }
     const raw = this.container?.getAttribute('data-virtual-total-blocks')
     if (raw) {
       const parsed = Number(raw)
@@ -1885,7 +1893,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
         collapsibleMap = this.cachedCollapsibleMap
       }
 
-      // Determine hidden block index intervals from collapsed headings.
+      // Sync collapsed block ranges directly into kernel virtual scrolling so
+      // collapsed blocks occupy 0px height and are evicted instead of being hidden only via CSS.
       let hiddenRanges = this.cachedHiddenRanges
       if (needsRecomputeCollapsible || collapseSlugsChanged) {
         if (this.collapsedHeadingSlugs.size === 0) {
@@ -1894,34 +1903,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
           const totalBlocks = this.getTotalBlockCountForCollapse(entries)
           hiddenRanges = this.computeHiddenRanges(entries, totalBlocks)
         }
+        const prevRanges = this.cachedHiddenRanges
+        const rangesChanged =
+          prevRanges.length !== hiddenRanges.length ||
+          prevRanges.some((r, idx) => r.start !== hiddenRanges[idx].start || r.end !== hiddenRanges[idx].end)
         this.cachedHiddenRanges = hiddenRanges
         this.cachedCollapseSlugsKey = collapseSlugsKey
-      }
-
-      const isIndexHidden = (idx: number): boolean =>
-        hiddenRanges.some((range) => idx >= range.start && idx < range.end)
-
-      if (hiddenRanges.length > 0 || this.hadCollapsedHiddenDom) {
-        const blocks = container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
-        let anyHidden = false
-        for (const node of Array.from(blocks)) {
-          const el = node as HTMLElement
-          const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
-          const idx = raw === null ? Number.NaN : Number(raw)
-          if (!Number.isInteger(idx)) continue
-          const hidden = isIndexHidden(idx)
-          if (hidden) {
-            anyHidden = true
-            el.hidden = true
-            el.setAttribute(COLLAPSED_HIDDEN_ATTR, 'true')
-            if (el.style) el.style.display = 'none'
-          } else if (el.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') {
-            el.hidden = false
-            el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
-            if (el.style) el.style.display = ''
-          }
+        if (rangesChanged) {
+          this.editor.setCollapsedRanges(hiddenRanges)
         }
-        this.hadCollapsedHiddenDom = anyHidden || hiddenRanges.length > 0
       }
 
       const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
