@@ -52,12 +52,14 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     container.appendChild(firstBlock)
     document.body.appendChild(container)
 
+    const heightCache = new Map<string, number>()
     handle = attachInkivayaDiagramTools({
       container,
       getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
       getMermaidTheme: () => 'default',
       renderMermaid,
-      onDiagramSettled: onSettled
+      onDiagramSettled: onSettled,
+      heightCache
     })
 
     // While async render is in flight, pending attribute MUST be set
@@ -74,7 +76,9 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
       expect(firstBlock.querySelector('.mu-diagram-preview svg')).not.toBeNull()
     })
     expect(firstPreview?.getAttribute('data-diagram-pending')).toBeNull()
-    expect(firstPreview?.style.minHeight).toBe('240px')
+    // Settled render MUST clear inline minHeight so SVG scales naturally with no blank padding
+    expect(firstPreview?.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toContain(240)
     expect(onSettled).toHaveBeenCalledTimes(1)
 
     // Simulate scrolling out of virtual window (unmount) and scrolling back in (fresh DOM node with same Mermaid signature)
@@ -86,7 +90,7 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     // Wait 0ms tick? Cache hit MUST restore synchronously right after refresh()/scan without calling renderMermaid again!
     const remountPreview = remountedBlock.querySelector('.mu-diagram-preview') as HTMLElement | null
     expect(remountPreview?.querySelector('svg')).not.toBeNull()
-    expect(remountPreview?.style.minHeight).toBe('240px')
+    expect(remountPreview?.style.minHeight).toBe('')
     expect(remountPreview?.getAttribute('data-diagram-pending')).toBeNull()
     expect(remountedBlock.classList.contains('mu-diagram-preview-only')).toBe(true)
     expect(renderMermaid).toHaveBeenCalledTimes(1)
@@ -217,7 +221,8 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
 
     const remountPreview = remountedBlock.querySelector('.mu-diagram-preview') as HTMLElement | null
     expect(remountPreview?.querySelector('svg')).not.toBeNull()
-    expect(remountPreview?.style.minHeight).toBe('480px')
+    expect(remountPreview?.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toContain(480)
     expect(remountPreview?.getAttribute('data-diagram-pending')).toBeNull()
     expect(remountedBlock.classList.contains('mu-diagram-preview-only')).toBe(true)
     expect(remountedBlock.querySelector('.mu-diagram-container')).not.toBeNull()
@@ -248,7 +253,8 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
       expect(block.querySelector('.mu-diagram-preview svg')).not.toBeNull()
     })
     const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
-    expect(preview.style.minHeight).toBe('360px')
+    expect(preview.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toContain(360)
 
     // Simulate preview retaining old minHeight rect while new SVG is shorter (120px)
     vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue({
@@ -270,7 +276,8 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     await vi.waitFor(() => {
       expect(renderMermaid).toHaveBeenCalledTimes(2)
     })
-    expect(preview.style.minHeight).toBe('120px')
+    expect(preview.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toContain(120)
   })
 
   it('skips watch(currentFile) scrollToCursor(0) after synchronous cache restore settles saved tab scroll', () => {
@@ -424,5 +431,100 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('measures scaled SVG height instead of unscaled viewBox height, applies cached minHeight only while pending, and sets flex-start CSS', async() => {
+    const heightCache = new Map<string, number>()
+    const pending: { resolve: ((svg: string) => void) | null } = { resolve: null }
+    const renderMermaid = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          pending.resolve = resolve
+        })
+    )
+    const container = document.createElement('div')
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 720,
+      bottom: 800,
+      width: 720,
+      height: 800,
+      toJSON: () => ({})
+    })
+    const wideCode = 'sequenceDiagram\nA->>B: wide\nB->>C: step\nC->>D: done'
+    const block = makeMermaidBlock(wideCode, 0)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid,
+      heightCache
+    })
+
+    // First resolve: offscreen/jsdom (svgRect === 0) with viewBox 1800x1200 in 720px container -> 480px (not 1200px)
+    pending.resolve?.(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1800 1200"><rect width="1800" height="1200"/></svg>'
+    )
+    await vi.waitFor(() => {
+      expect(block.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
+    expect(preview.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toEqual([480])
+
+    // Style tag must align-items: flex-start, gate preview-only hiding with :not(.mu-diagram-editing), and use cursor: pointer
+    const styleText = document.getElementById('inkivaya-diagram-tools-style')?.textContent ?? ''
+    expect(styleText).toContain('align-items: flex-start')
+    expect(styleText).toContain('.mu-diagram-preview-only:not(.mu-diagram-editing)')
+    expect(styleText).toContain('cursor: pointer')
+
+    // Re-render uncached (bypass SVG cache via retry/new handle with warm heightCache): pending placeholder MUST keep cached 480px minHeight until settled
+    handle.dispose()
+    block.remove()
+    const freshBlock = makeMermaidBlock(wideCode, 0)
+    container.appendChild(freshBlock)
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid,
+      heightCache
+    })
+    const freshPreview = freshBlock.querySelector('.mu-diagram-preview') as HTMLElement
+    expect(freshPreview.getAttribute('data-diagram-pending')).toBe('true')
+    expect(freshPreview.style.minHeight).toBe('480px')
+
+    // When settled, live svgRect height (e.g. 420px) takes precedence over viewBox height (1200px) and minHeight is cleared
+    const origAppend = freshPreview.appendChild.bind(freshPreview)
+    vi.spyOn(freshPreview, 'appendChild').mockImplementation((node: Node) => {
+      if (node instanceof Element && node.tagName.toLowerCase() === 'svg') {
+        vi.spyOn(node, 'getBoundingClientRect').mockReturnValue({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 720,
+          bottom: 420,
+          width: 720,
+          height: 420,
+          toJSON: () => ({})
+        })
+      }
+      return origAppend(node)
+    })
+    pending.resolve?.(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1800 1200"><rect width="1800" height="1200"/></svg>'
+    )
+    await vi.waitFor(() => {
+      expect(freshPreview.getAttribute('data-diagram-pending')).toBeNull()
+    })
+    expect(freshPreview.style.minHeight).toBe('')
+    expect(Array.from(heightCache.values())).toEqual([420])
   })
 })
