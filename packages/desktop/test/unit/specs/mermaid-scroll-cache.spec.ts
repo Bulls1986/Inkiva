@@ -6,6 +6,7 @@ import {
   type InkivayaDiagramToolsHandle
 } from '@/editor/inkivayaDiagramTools'
 import * as diagramToolsMod from '@/editor/inkivayaDiagramTools'
+import { attachInkivayaCodeHighlight } from '@/editor/inkivayaCodeHighlight'
 
 const makeMermaidBlock = (code: string, idx = 0): HTMLElement => {
   const pre = document.createElement('pre')
@@ -299,5 +300,129 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     const editorVueSource = readFileSync(editorVuePath, 'utf-8')
     const watcherMatch = editorVueSource.match(/watch\(currentFile,[\s\S]{0,600}?\n\}\)/)
     expect(watcherMatch?.[0] ?? '').toContain('shouldSkipTabSwitchScrollToCursor')
+  })
+
+  it('deduplicates in-flight Mermaid renders and clears stale data-diagram-pending when a pooled node becomes PlantUML', async() => {
+    const deferred: { resolve?: (svg: string) => void } = {}
+    const renderMermaid = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          deferred.resolve = resolve
+        })
+    )
+    const container = document.createElement('div')
+    const block = makeMermaidBlock('graph TD;\n  Start-->Finish;', 0)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid
+    })
+
+    expect(renderMermaid).toHaveBeenCalledTimes(1)
+    expect(block.getAttribute('data-diagram-pending')).toBe('true')
+
+    // Repeated mutation ticks while Mermaid render is still in flight must NOT launch duplicate concurrent renders.
+    const bodySpan = block.querySelector('[data-code-body="true"]')
+    if (bodySpan) {
+      bodySpan.textContent = 'graph TD;\n  Start-->Finish;'
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(renderMermaid).toHaveBeenCalledTimes(1)
+
+    // Simulate domPool recycling the pending Mermaid <pre> directly into a PlantUML block.
+    block.setAttribute('data-code-lang', 'plantuml')
+    const langSpan = block.querySelector('.mu-language-input')
+    if (langSpan) langSpan.textContent = 'plantuml'
+    if (bodySpan) bodySpan.textContent = 'Alice -> Bob: Hello'
+    handle.refresh()
+
+    await vi.waitFor(() => {
+      expect(block.querySelector('.mu-diagram-preview img')).not.toBeNull()
+    })
+    expect(block.getAttribute('data-diagram-pending')).toBeNull()
+    expect(block.querySelector('.mu-diagram-preview')?.getAttribute('data-diagram-pending')).toBeNull()
+
+    // Resolving the obsolete Mermaid render must not overwrite the PlantUML preview.
+    deferred.resolve?.('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"></svg>')
+    await Promise.resolve()
+    expect(block.querySelector('.mu-diagram-preview img')).not.toBeNull()
+    expect(block.querySelector('.mu-diagram-preview svg')).toBeNull()
+  })
+
+  it('does not starve inkivayaCodeHighlight scans or Mermaid renders under repeated zero-displacement scroll events', async() => {
+    vi.useFakeTimers()
+    try {
+      const container = document.createElement('div')
+      Object.defineProperty(container, 'scrollTop', { value: 300, writable: true, configurable: true })
+      const jsPre = document.createElement('pre')
+      jsPre.className = 'mu-code-block mu-fenced-code'
+      jsPre.setAttribute('data-code-lang', 'js')
+      const codeEl = document.createElement('code')
+      codeEl.className = 'mu-code'
+      const bodySpan = document.createElement('span')
+      bodySpan.className = 'mu-codeblock-content'
+      bodySpan.setAttribute('data-code-body', 'true')
+      bodySpan.textContent = 'const x = 1'
+      codeEl.appendChild(bodySpan)
+      jsPre.appendChild(codeEl)
+      container.appendChild(jsPre)
+      document.body.appendChild(container)
+
+      const highlightHandle = attachInkivayaCodeHighlight({ container })
+      // Clear initial highlight signature by changing text after initial scan
+      bodySpan.textContent = 'const y = 2'
+      await vi.advanceTimersByTimeAsync(0)
+      // Dispatch real scroll movement once to enter scrolling debounce, then spam zero-displacement scrolls every 80ms (< 120ms SCROLL_IDLE_MS)
+      container.scrollTop = 301
+      container.dispatchEvent(new Event('scroll'))
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(80)
+        container.dispatchEvent(new Event('scroll'))
+      }
+      // Total elapsed > 480ms with zero displacement since tick 0 -> highlight scan MUST have flushed
+      expect(jsPre.querySelector('.mu-code-highlight-overlay')?.textContent).toContain('y')
+      highlightHandle.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not starve deferred Mermaid scan timer when MutationObserver fires continuously', async() => {
+    vi.useFakeTimers()
+    try {
+      const renderMermaid = vi.fn(async() =>
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect width="100" height="60"/></svg>'
+      )
+      const container = document.createElement('div')
+      container.dataset.editorOpenStartAt = '1'
+      container.dataset.editorEditableAt = '2'
+      document.body.appendChild(container)
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid
+      })
+
+      const block = makeMermaidBlock('graph TD;\n  A-->B;', 0)
+      container.appendChild(block)
+      // Flush microtask so MutationObserver schedules deferredTimer = setTimeout(..., 0)
+      await Promise.resolve()
+      // Add another harmless child inside the block on a second microtask;
+      // if scheduleAsyncScan resets deferredTimer, scan would keep getting pushed back.
+      const noise = document.createElement('span')
+      block.appendChild(noise)
+      await Promise.resolve()
+
+      await vi.advanceTimersByTimeAsync(10)
+      expect(renderMermaid).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

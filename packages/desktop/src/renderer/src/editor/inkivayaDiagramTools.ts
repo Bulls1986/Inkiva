@@ -438,6 +438,7 @@ export function attachInkivayaDiagramTools(
   let isMutating = false
   let generation = 0
   const renderedSignatureByBlock = new WeakMap<HTMLElement, string>()
+  const inFlightByBlock = new WeakMap<HTMLElement, { sig: string; gen: number }>()
 
   const getHeightKey = (lang: string, code: string): string =>
     computeDiagramHeightCacheKey(lang, code, readContainerContentWidth(container))
@@ -530,6 +531,7 @@ export function attachInkivayaDiagramTools(
     const safeCachedSvg = parseSanitizedSvgElement(cachedSvg, doc)
     if (!safeCachedSvg) return false
     renderedSignatureByBlock.set(blockEl, sig)
+    inFlightByBlock.delete(blockEl)
     isMutating = true
     try {
       const preview = ensurePreviewContainer(blockEl, doc)
@@ -569,8 +571,14 @@ export function attachInkivayaDiagramTools(
     ) {
       return
     }
-    renderedSignatureByBlock.set(blockEl, sig)
     const runGen = generation
+    if (lang === 'mermaid' && !force) {
+      const inFlight = inFlightByBlock.get(blockEl)
+      if (inFlight && inFlight.sig === sig && inFlight.gen === runGen) {
+        return
+      }
+    }
+    renderedSignatureByBlock.set(blockEl, sig)
 
     // Fast 0ms synchronous restore on Mermaid SVG LRU cache hit (scroll-out / scroll-back)
     if (lang === 'mermaid' && !bypassSvgCache) {
@@ -600,8 +608,16 @@ export function attachInkivayaDiagramTools(
     }
 
     if (lang === 'mermaid') {
+      const inFlightToken = { sig, gen: runGen }
+      inFlightByBlock.set(blockEl, inFlightToken)
+      const clearInFlight = (): void => {
+        if (inFlightByBlock.get(blockEl) === inFlightToken) {
+          inFlightByBlock.delete(blockEl)
+        }
+      }
       void Promise.resolve(renderMermaid(code, theme))
         .then((svgMarkup) => {
+          clearInFlight()
           if (disposed || runGen !== generation || !blockEl.isConnected) return
           if (renderedSignatureByBlock.get(blockEl) !== sig) return
           const safeSvg = parseSanitizedSvgElement(svgMarkup, doc)
@@ -618,6 +634,7 @@ export function attachInkivayaDiagramTools(
           onDiagramSettled?.()
         })
         .catch((err: unknown) => {
+          clearInFlight()
           if (disposed || runGen !== generation || !blockEl.isConnected) return
           if (renderedSignatureByBlock.get(blockEl) !== sig) return
           const message =
@@ -643,6 +660,7 @@ export function attachInkivayaDiagramTools(
         img.setAttribute('alt', 'PlantUML diagram')
         img.draggable = false
         preview.appendChild(img)
+        setDiagramPending(blockEl, preview, false)
         blockEl.classList.remove('mu-diagram-error-state')
         blockEl.classList.add('mu-diagram-preview-only')
       } finally {
@@ -799,7 +817,11 @@ export function attachInkivayaDiagramTools(
       }
       return
     }
-    clearDeferredTimers()
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer)
+      safetyTimer = null
+    }
+    if (deferredTimer !== null) return
     deferredTimer = setTimeout(() => {
       deferredTimer = null
       if (disposed || isWaitingForEditableMilestone()) return
