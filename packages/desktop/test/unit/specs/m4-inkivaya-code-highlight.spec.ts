@@ -139,7 +139,8 @@ describe('M4-Wave 12B: inkivayaCodeHighlight', () => {
 
     expect(plain.getAttribute('data-code-highlighted')).toBeNull()
     expect(plain.querySelector('.mu-code-highlight-overlay')).toBeNull()
-    expect(plain.querySelector('.mu-code-toolbar')).not.toBeNull()
+    expect(plain.querySelector('.mu-code-header')).not.toBeNull()
+    expect(plain.querySelector('.mu-code-toolbar')).toBeNull()
   })
 
   it('clears leftover .mu-code-toolbar on diagram blocks even when data-code-highlighted is absent', () => {

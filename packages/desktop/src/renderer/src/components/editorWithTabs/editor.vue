@@ -7399,9 +7399,52 @@ onMounted(() => {
         }
       }
     })
+    let suppressFenceAutocomplete = false
     inkivayaCodeHighlight?.dispose()
     inkivayaCodeHighlight = attachInkivayaCodeHighlight({
-      container: ele
+      container: ele,
+      isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      onSetCodeBlockLanguage: (blockIndex: number, nextLang: string) => {
+        const inkEditor = (host as { getInkivayaEditor?: () => { setCodeBlockLanguage?: (idx: number, lang: string) => boolean } | null }).getInkivayaEditor?.() ?? null
+        suppressFenceAutocomplete = true
+        try {
+          return inkEditor?.setCodeBlockLanguage?.(blockIndex, nextLang) ?? false
+        } finally {
+          suppressFenceAutocomplete = false
+        }
+      },
+      onLanguageChanged: (blockEl: HTMLElement, nextLang: string, prevLang: string) => {
+        inkivayaDiagramTools?.handleLanguageChanged?.(blockEl, nextLang, prevLang)
+      },
+      onExitDiagramEdit: (blockEl: HTMLElement) => {
+        inkivayaDiagramTools?.exitEditMode?.(blockEl)
+      },
+      onFocusCodeBlockBody: (blockIndex: number) => {
+        const inkEditor = (host as {
+          getInkivayaEditor?: () => {
+            focusCodeBlockBody?: (idx: number) => { focused?: boolean; blockId?: number; actualOffset?: number }
+            getBlockText?: (idx: number) => { text: string } | null
+            setSelection?: (range: { anchor: { blockIndex: number; utf16Offset: number }; focus: { blockIndex: number; utf16Offset: number }; isCollapsed: boolean; affinity: 'trailing' }) => void
+            handleKeyDown?: (ev: { key: string }) => boolean
+          } | null
+        }).getInkivayaEditor?.() ?? null
+        if (!inkEditor) return
+        suppressFenceAutocomplete = true
+        try {
+          const blk = inkEditor.getBlockText?.(blockIndex)
+          const nextBlk = inkEditor.getBlockText?.(blockIndex + 1)
+          const openFence = blk ? /^ {0,3}(`{3,}|~{3,})[^`]*$/.exec(blk.text) : null
+          if (blk && openFence && !nextBlk && inkEditor.setSelection && inkEditor.handleKeyDown) {
+            const endPos = { blockIndex, utf16Offset: blk.text.length }
+            inkEditor.setSelection({ anchor: endPos, focus: endPos, isCollapsed: true, affinity: 'trailing' })
+            inkEditor.handleKeyDown({ key: 'Enter' })
+            return
+          }
+          inkEditor.focusCodeBlockBody?.(blockIndex)
+        } finally {
+          suppressFenceAutocomplete = false
+        }
+      }
     })
     inkivayaMathTools?.dispose()
     inkivayaMathTools = attachInkivayaMathTools({
@@ -7426,11 +7469,29 @@ onMounted(() => {
         openImageLightbox(payload.src, payload.alt ?? '', true, payload.diagramType ?? '')
       }
     })
+    const disposeFenceAutocomplete = host.on('content-change', () => {
+      if (suppressFenceAutocomplete || currentFile.value?.isReadOnly || !inkivayaCodeHighlight) return
+      const inkEditor = (host as { getInkivayaEditor?: () => { isImeBusy?: () => boolean; getSelection?: () => { isCollapsed?: boolean; focus?: { blockIndex: number; utf16Offset: number } } | null; getBlockText?: (idx: number) => { text: string } | null } | null }).getInkivayaEditor?.() ?? null
+      if (!inkEditor || inkEditor.isImeBusy?.()) return
+      const sel = inkEditor.getSelection?.()
+      if (!sel || !sel.isCollapsed || !sel.focus) return
+      const blk = inkEditor.getBlockText?.(sel.focus.blockIndex)
+      const fenceMatch = blk ? /^ {0,3}(`{3,}|~{3,})([^`\s]*)$/.exec(blk.text) : null
+      if (fenceMatch && sel.focus.utf16Offset >= fenceMatch[1].length) {
+        const preEl = ele.querySelector(`pre.mu-fenced-code[data-block-index="${sel.focus.blockIndex}"]`) as HTMLElement | null
+        if (preEl) {
+          inkivayaCodeHighlight.openFenceAutocomplete(preEl, fenceMatch[2] ?? '')
+          return
+        }
+      }
+      inkivayaCodeHighlight.closeLanguagePicker()
+    })
     const prevDisposeHostEvents = disposeInkivayaSelectionListener
     disposeInkivayaSelectionListener = () => {
       disposeScrollRestoreCancel()
       disposeReadOnlyBlocked()
       disposeDiagramZoom()
+      disposeFenceAutocomplete()
       prevDisposeHostEvents?.()
     }
 

@@ -1005,25 +1005,16 @@ span.mu-language-input {
 
 .mu-code-block.mu-active .mu-language-input,
 figure.mu-diagram-block.mu-active .mu-language-input {
-    top: -1.8em;
-    z-index: initial;
+    top: 0;
+    left: 0;
+    z-index: -1;
 
-    opacity: 1;
+    opacity: 0;
 }
 
 .mu-code-block.mu-active .mu-language-input:empty::after,
 figure.mu-diagram-block.mu-active .mu-language-input:empty::after {
-    color: var(--editor-color-10);
-
-    content: attr(hint);
-}
-
-figure.mu-diagram-block.mu-active .mu-language-input {
-    left: 20px;
-}
-
-.mu-code-block.mu-fenced-code.mu-active .mu-language-input {
-    left: 20px;
+    content: none;
 }
 
 /* loose tight list */

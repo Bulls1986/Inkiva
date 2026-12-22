@@ -296,7 +296,7 @@ function measureVisibleBlocks (): void {
 
     const record = props.getRecord(block.blockId)
     const triggerTopPx = Math.max(4, Math.round(rect.top - wrapperRect.top + 5))
-    const triggerRightPx = Math.max(72, Math.round(wrapperRect.right - rect.right + 68))
+    const triggerRightPx = Math.max(76, Math.round(wrapperRect.right - rect.right + 76))
     const panelLeftPx = Math.max(12, Math.round(rect.left - wrapperRect.left))
     const panelTopPx = Math.max(8, Math.round(rect.bottom - wrapperRect.top + 4))
     const panelWidthPx = Math.max(
