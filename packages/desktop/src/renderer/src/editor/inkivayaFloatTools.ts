@@ -885,7 +885,6 @@ export function attachInkivayaFloatTools(
     const a = mapper.docPositionToGlobal(sel.anchor)
     const b = mapper.docPositionToGlobal(sel.focus)
     const start = Math.min(a, b)
-    const end = Math.max(a, b)
     const existing = findMarkdownLinkAtOffset(md, start)
     if (!existing) return false
     const blockEl = container.querySelector(`[data-block-index="${sel.focus.blockIndex}"]`) as HTMLElement | null
@@ -1427,6 +1426,34 @@ export function attachInkivayaFloatTools(
       hideFrontBtn()
       return
     }
+    if (frontHoveredBlock === blockEl && frontBtn) return
+
+    const blockRect = blockEl.getBoundingClientRect()
+    const collapseToggle = blockEl.querySelector?.('[data-testid="heading-collapse-toggle"]') as HTMLElement | null
+    const taskCheckbox = blockEl.querySelector?.(
+      ':scope > input.mu-task-list-checkbox, :scope > span.mu-task-list-checkbox, :scope > input[type="checkbox"][data-task-checkbox="true"]'
+    ) as HTMLElement | null
+    const handleWidth = 20
+    const handleHeight = 22
+    let left = blockRect.left - 8 - handleWidth
+    if (collapseToggle) {
+      left = Math.min(left, collapseToggle.getBoundingClientRect().left - 6 - handleWidth)
+    }
+    if (taskCheckbox) {
+      const cbRect = taskCheckbox.getBoundingClientRect()
+      // Account for the 18px ::before ring extending 2px left of the 12px input.
+      const cbVisualLeft =
+        cbRect.width > 0 || cbRect.height > 0 || cbRect.left > 0
+          ? cbRect.left - 2
+          : blockRect.left - 25
+      const taskBtnLeft = cbVisualLeft - 6 - handleWidth
+      if (taskBtnLeft < 4) {
+        hideFrontBtn()
+        return
+      }
+      left = Math.min(left, taskBtnLeft)
+    }
+
     frontHoveredBlock = blockEl
     if (!frontBtn) {
       const btn = doc.createElement('button')
@@ -1447,13 +1474,6 @@ export function attachInkivayaFloatTools(
       frontBtn = btn
     }
 
-    const blockRect = blockEl.getBoundingClientRect()
-    const collapseToggle = blockEl.querySelector?.('[data-testid="heading-collapse-toggle"]') as HTMLElement | null
-    const handleWidth = 20
-    const handleHeight = 22
-    const left = collapseToggle
-      ? collapseToggle.getBoundingClientRect().left - 6 - handleWidth
-      : blockRect.left - 8 - handleWidth
     const isHeading = /^H[1-6]$/.test(blockEl.tagName)
     const top = isHeading
       ? blockRect.top + (blockRect.height - handleHeight) / 2
@@ -1581,7 +1601,7 @@ export function attachInkivayaFloatTools(
 
   const onScroll = (): void => {
     const cur = container.scrollTop || 0
-    if (anchorScrollTop === null || cur === anchorScrollTop || Math.abs(cur - anchorScrollTop) > SCROLL_CLOSE_DELTA_PX) {
+    if (anchorScrollTop === null || Math.abs(cur - anchorScrollTop) > SCROLL_CLOSE_DELTA_PX) {
       hideFootnote()
       closeActiveEditingOverlays()
       hideFrontBtn()

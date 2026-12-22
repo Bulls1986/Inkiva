@@ -401,4 +401,95 @@ describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)',
     heading.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
     expect(document.querySelector('.mu-paragraph-front-btn')).toBeNull()
   })
+
+  it('paragraphFrontButton: never overlaps task list checkbox (normal and narrow viewport)', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, '- [ ] parent\n\n  - [ ] child1\n', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false
+    })
+
+    const taskItem = container.querySelector('li.mu-task-list-item') as HTMLElement
+    const checkbox = taskItem.querySelector('input.mu-task-list-checkbox') as HTMLInputElement
+    expect(taskItem).not.toBeNull()
+    expect(checkbox).not.toBeNull()
+
+    // Normal gutter: li at left=100, checkbox at left=77..89 (::before at 75..93)
+    const liSpy = vi.spyOn(taskItem, 'getBoundingClientRect').mockReturnValue({
+      left: 100, right: 500, top: 100, bottom: 124, width: 400, height: 24, x: 100, y: 100, toJSON: () => {}
+    })
+    const cbSpy = vi.spyOn(checkbox, 'getBoundingClientRect').mockReturnValue({
+      left: 77, right: 89, top: 106, bottom: 118, width: 12, height: 12, x: 77, y: 106, toJSON: () => {}
+    })
+
+    checkbox.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    const frontBtn = document.querySelector('.mu-paragraph-front-btn') as HTMLButtonElement | null
+    expect(frontBtn).not.toBeNull()
+    const btnLeft = Number.parseFloat(frontBtn!.style.left)
+    // Must stay strictly clear of the 18px ::before circle (left: 77 - 2 = 75)
+    expect(btnLeft + 20).toBeLessThanOrEqual(75)
+
+    // Narrow viewport: clamping to left=4px would cover checkbox at 17..29 -> hide handle
+    liSpy.mockReturnValue({
+      left: 40, right: 340, top: 100, bottom: 124, width: 300, height: 24, x: 40, y: 100, toJSON: () => {}
+    })
+    cbSpy.mockReturnValue({
+      left: 17, right: 29, top: 106, bottom: 118, width: 12, height: 12, x: 17, y: 106, toJSON: () => {}
+    })
+    // Move to a sibling first so same-block hover cache refreshes
+    const secondItem = container.querySelectorAll('li.mu-task-list-item')[1] as HTMLElement
+    secondItem.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    checkbox.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    expect(document.querySelector('.mu-paragraph-front-btn')).toBeNull()
+  })
+
+  it('paragraphFrontButton: skips repeated getBoundingClientRect calls on same-block mousemove', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, 'First paragraph\n\nSecond paragraph', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false
+    })
+
+    const p = container.querySelector('p') as HTMLElement
+    const spy = vi.spyOn(p, 'getBoundingClientRect').mockReturnValue({
+      left: 120, right: 520, top: 80, bottom: 104, width: 400, height: 24, x: 120, y: 80, toJSON: () => {}
+    })
+
+    p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    const initialCalls = spy.mock.calls.length
+    expect(initialCalls).toBe(1)
+
+    p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    expect(spy.mock.calls.length).toBe(initialCalls)
+  })
+
+  it('onScroll: ignores zero-displacement scroll events and closes overlays past threshold', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, 'Read [Docs](https://inkiva.dev) now.', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false
+    })
+
+    Object.defineProperty(container, 'scrollTop', { value: 100, writable: true, configurable: true })
+    const link = container.querySelector('a.mu-link') as HTMLAnchorElement
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    expect(document.querySelector('.mu-link-tools-container')).not.toBeNull()
+
+    // Zero-displacement scroll must NOT dismiss the open popover
+    container.dispatchEvent(new Event('scroll'))
+    expect(document.querySelector('.mu-link-tools-container')).not.toBeNull()
+
+    // Scrolling past SCROLL_CLOSE_DELTA_PX (24px) closes it
+    Object.defineProperty(container, 'scrollTop', { value: 130, writable: true, configurable: true })
+    container.dispatchEvent(new Event('scroll'))
+    expect(document.querySelector('.mu-link-tools-container')).toBeNull()
+  })
 })
