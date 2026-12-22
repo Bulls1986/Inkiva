@@ -876,6 +876,7 @@ interface ParsedListItem {
   readonly markerWidth: number
   readonly ordered: boolean
   readonly orderedDelim: string
+  readonly startNumber: number
   readonly contentStart: number
   readonly contentText: string
   readonly isTask: boolean
@@ -901,6 +902,7 @@ function parseListItemLine(text: string): ParsedListItem | null {
   const ch = text.charCodeAt(i)
   let ordered = false
   let orderedDelim = ''
+  let startNumber = 1
   let markerEnd = -1
   if (ch === 0x2d || ch === 0x2a || ch === 0x2b) {
     if (i + 1 < text.length && (text.charCodeAt(i + 1) === 0x20 || text.charCodeAt(i + 1) === 0x09)) {
@@ -918,6 +920,7 @@ function parseListItemLine(text: string): ParsedListItem | null {
     ) {
       ordered = true
       orderedDelim = text[k]
+      startNumber = Number.parseInt(text.slice(i, k), 10)
       markerEnd = k + 2
     }
   }
@@ -932,6 +935,7 @@ function parseListItemLine(text: string): ParsedListItem | null {
     markerWidth: markerEnd - indentEnd,
     ordered,
     orderedDelim,
+    startNumber,
     contentStart: markerEnd,
     contentText: rest,
     isTask
@@ -3854,6 +3858,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const rootOrdered = span.items[0].parsed.ordered
     const rootList = factory.createElement(rootOrdered ? 'ol' : 'ul')
     rootList.setAttribute('class', rootOrdered ? 'mu-order-list' : 'mu-bullet-list')
+    if (rootOrdered && span.items[0].parsed.startNumber !== 1) {
+      rootList.setAttribute('start', String(span.items[0].parsed.startNumber))
+    }
     rootList.setAttribute('data-block-id', String(span.items[0].blockId))
     rootList.setAttribute('data-block-index', String(span.startIndex))
     rootList.setAttribute('data-block-kind', 'list-item')
@@ -3865,7 +3872,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     for (let i = 0; i < span.items.length; i++) {
       const item = span.items[i]
-      const { indentCols, ordered, contentText } = item.parsed
+      const { indentCols, ordered, startNumber, contentText } = item.parsed
       while (stack.length > 1 && indentCols < stack[stack.length - 1].indent) {
         stack.pop()
       }
@@ -3873,6 +3880,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (indentCols > top.indent && top.lastLi) {
         const subList = factory.createElement(ordered ? 'ol' : 'ul')
         subList.setAttribute('class', ordered ? 'mu-order-list' : 'mu-bullet-list')
+        if (ordered && startNumber !== 1) {
+          subList.setAttribute('start', String(startNumber))
+        }
         top.lastLi.appendChild(subList)
         stack.push({ indent: indentCols, ordered, listEl: subList, lastLi: null })
       }
@@ -6923,6 +6933,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
 
+      if (kind === TokenKind.SyntaxMark && (flags & TokenFlag.HiddenSyntax) !== 0) {
+        const markerSpan = factory.createElement('span')
+        markerSpan.setAttribute('class', 'mu-syntax-marker')
+        this.appendPooledTextNode(markerSpan, slot, slice, factory)
+        target.appendChild(markerSpan)
+        continue
+      }
+
       const tag = tagForInlineToken(kind)
       if (!tag) {
         if (!appendTextWithSafeLinks(target, slot, slice, factory)) {
@@ -7020,6 +7038,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
       this.appendHeadingContent(root, slot, nextText, factory)
+      return
+    }
+    if (blockKind === BlockKind.ThematicBreak) {
+      const root = slot.rootEl
+      updateClassToken(root, 'mu-thematic-break', true)
+      while (root.firstChild) {
+        const child = root.firstChild
+        root.removeChild(child)
+        if ('replaceData' in child) {
+          slot.textNodes.push(child)
+        }
+      }
+      const contentSpan = factory.createElement('span')
+      contentSpan.setAttribute('class', 'mu-thematic-break-content')
+      this.appendPooledTextNode(contentSpan, slot, nextText, factory)
+      root.appendChild(contentSpan)
       return
     }
     if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
