@@ -397,7 +397,21 @@ describe('PR-I2 document area interactions', () => {
     })
 
     const styleEl = document.getElementById('inkivaya-image-tools-style')
-    expect(styleEl?.textContent ?? '').toMatch(/\.mu-image-fail\s+\.mu-image-container\s+img\s*\{[^}]*display:\s*none/)
+    const cssText = styleEl?.textContent ?? ''
+    expect(cssText).toMatch(/\.mu-image-fail\s+\.mu-image-container\s+img\s*\{[^}]*display:\s*none/)
+    // Explicit px font-size avoids inheriting font-size: 0 from legacy .mu-inline-image/.mu-image-container
+    const failTextRule = cssText.match(/\.mu-image-fail-text\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(failTextRule).toMatch(/font-size:\s*13px/)
+    expect(failTextRule).not.toMatch(/font-size:\s*[\d.]+em/)
+    const remotePlaceholderRule = cssText.match(/\.mu-remote-image-placeholder\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(remotePlaceholderRule).toMatch(/font-size:\s*13px/)
+    expect(remotePlaceholderRule).not.toMatch(/font-size:\s*[\d.]+em/)
+    // Override legacy Muya 50px gray bar and ::before pseudo-element on failed images
+    const failWrapperRule = cssText.match(/\.mu-inline-image\.mu-image-fail\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(failWrapperRule).toMatch(/height:\s*auto/)
+    expect(failWrapperRule).toMatch(/min-height:\s*0/)
+    expect(failWrapperRule).toMatch(/background:\s*transparent/)
+    expect(cssText).toMatch(/\.mu-inline-image\.mu-image-fail::before\s*\{[^}]*content:\s*none/)
 
     const wrapper = container.querySelector('[data-inkivaya-image="true"]') as HTMLElement
     const img = wrapper.querySelector('img') as HTMLImageElement
