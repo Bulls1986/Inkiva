@@ -1,4 +1,5 @@
 import path from 'node:path'
+import fs from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import bus from '@/bus'
@@ -350,5 +351,18 @@ describe('editor store M1 hot-reload, Reload from Disk, and read-only guards', (
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('editor.vue syncs currentFile.isReadOnly toggles into editorHostPort.setOptions({ readOnly })', () => {
+    const editorVuePath = path.resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const src = fs.readFileSync(editorVuePath, 'utf8')
+    const watcherMatch = src.match(
+      /watch\(\s*\(\)\s*=>\s*Boolean\(currentFile\.value\?\.isReadOnly\),\s*\(([^)]*)\)\s*=>\s*\{([\s\S]*?)\r?\n\s*\}\r?\n\)/
+    )
+    expect(watcherMatch).not.toBeNull()
+    expect(watcherMatch?.[2] ?? '').toContain('editorHostPort.value?.setOptions({ readOnly })')
   })
 })

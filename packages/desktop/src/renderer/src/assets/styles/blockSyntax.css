@@ -1643,6 +1643,10 @@ div[contenteditable='false'] figure.mu-html-block .mu-html-details-edit-btn {
     display: none;
 }
 
+[data-inkiva-editor-root='true'].mu-readonly {
+    caret-color: transparent;
+}
+
 /* math block and diagram */
 figure.mu-math-block,
 figure.mu-diagram-block {

@@ -88,6 +88,7 @@ export interface ImeBridgeCallbacks {
 export interface ImeBridgeOptions {
   readonly mode?: ImeMode
   readonly rootEl?: DomElementLike
+  readonly readOnly?: boolean
 }
 
 function detectImeMode(rootEl?: DomElementLike): ImeMode {
@@ -112,6 +113,7 @@ export class ImeBridge {
   private _composing = false
   private _reflowFrozen = false
   private _pendingReflow = false
+  private _readOnly = false
   private _anchorUtf16 = 0
   private _baseGlobalUtf16 = 0
   private _preeditText = ''
@@ -125,9 +127,25 @@ export class ImeBridge {
   constructor(callbacks: ImeBridgeCallbacks, options?: ImeBridgeOptions) {
     this._callbacks = callbacks
     this._rootEl = options?.rootEl
+    this._readOnly = Boolean(options?.readOnly)
     this._mode = options?.mode ?? detectImeMode(this._rootEl)
     if (this._rootEl) {
       this._rootEl.setAttribute('data-composing', 'false')
+    }
+  }
+
+  get isReadOnly(): boolean {
+    return this._readOnly
+  }
+
+  setReadOnly(readOnly: boolean): void {
+    const next = Boolean(readOnly)
+    this._readOnly = next
+    if (next && (this._composing || this._preeditText.length > 0)) {
+      this.handleCompositionCancel()
+    }
+    if (this._rootEl && this._mode === 'plaintext-only') {
+      this._rootEl.setAttribute('contenteditable', next ? 'false' : 'plaintext-only')
     }
   }
 
@@ -156,6 +174,7 @@ export class ImeBridge {
   }
 
   handleCompositionStart(anchorUtf16?: number): void {
+    if (this._readOnly) return
     this._composing = true
     this._reflowFrozen = true
     this._pendingReflow = false
@@ -167,6 +186,7 @@ export class ImeBridge {
   }
 
   handleCompositionUpdate(preedit: string, selStart = preedit.length, selEnd = preedit.length): void {
+    if (this._readOnly) return
     if (!this._composing) {
       this.handleCompositionStart()
     }
@@ -192,6 +212,18 @@ export class ImeBridge {
 
   handleCompositionEnd(finalText: string): ImeCommitEvent {
     const anchor = this._composing ? this._anchorUtf16 : this._callbacks.getCaretUtf16()
+    if (this._readOnly) {
+      if (this._composing || this._preeditText.length > 0) {
+        this.handleCompositionCancel()
+      }
+      return {
+        anchorUtf16: anchor,
+        deleteLength: 0,
+        text: '',
+        nextCaretUtf16: anchor,
+        isCompositionCommit: true
+      }
+    }
     const nextCaret = anchor + finalText.length
     const event: ImeCommitEvent = {
       anchorUtf16: anchor,
@@ -232,6 +264,7 @@ export class ImeBridge {
     text: string,
     selectionEnd?: number
   ): ImeCommitEvent | null {
+    if (this._readOnly) return null
     const start = Math.max(0, updateRangeStart)
     const end = Math.max(start, updateRangeEnd)
     const deleteLength = end - start
@@ -279,10 +312,12 @@ export class ImeBridge {
     }
 
     bind('compositionstart', () => {
+      if (this._readOnly) return
       this.handleCompositionStart()
     })
 
     bind('compositionend', () => {
+      if (this._readOnly) return
       this._preeditText = ''
       this._composing = false
       this._reflowFrozen = false
@@ -382,7 +417,7 @@ export class ImeBridge {
     this.detachDomEvents()
     this._domTarget = target
     if (this._rootEl && this._mode === 'plaintext-only') {
-      this._rootEl.setAttribute('contenteditable', 'plaintext-only')
+      this._rootEl.setAttribute('contenteditable', this._readOnly ? 'false' : 'plaintext-only')
     }
 
     const bind = (type: string, handler: (ev: unknown) => void): void => {
@@ -390,23 +425,39 @@ export class ImeBridge {
       this._domListeners.push([type, handler])
     }
 
-    bind('compositionstart', () => {
+    bind('compositionstart', (raw) => {
+      if (this._readOnly) {
+        ;(raw as ImeDomInputEventLike)?.preventDefault?.()
+        return
+      }
       this.handleCompositionStart()
     })
 
     bind('compositionupdate', (raw) => {
+      if (this._readOnly) {
+        ;(raw as ImeDomInputEventLike)?.preventDefault?.()
+        return
+      }
       const ev = raw as ImeDomInputEventLike
       const data = ev?.data ?? ''
       this.handleCompositionUpdate(data, 0, data.length)
     })
 
     bind('compositionend', (raw) => {
+      if (this._readOnly) {
+        ;(raw as ImeDomInputEventLike)?.preventDefault?.()
+        return
+      }
       const ev = raw as ImeDomInputEventLike
       this.handleCompositionEnd(ev?.data ?? '')
     })
 
     bind('beforeinput', (raw) => {
       const ev = raw as ImeDomInputEventLike
+      if (this._readOnly) {
+        ev?.preventDefault?.()
+        return
+      }
       const inputType = ev?.inputType ?? ''
       // Strictly suppress composition sub-events so browsers cannot double-commit or leave ghost text
       if (
@@ -423,6 +474,7 @@ export class ImeBridge {
     })
 
     bind('input', (raw) => {
+      if (this._readOnly) return
       const ev = raw as ImeDomInputEventLike
       const inputType = ev?.inputType ?? ''
       if (

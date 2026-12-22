@@ -2558,7 +2558,8 @@ watch(
 
 watch(
   () => Boolean(currentFile.value?.isReadOnly),
-  () => {
+  (readOnly) => {
+    editorHostPort.value?.setOptions({ readOnly })
     inkivayaDiagramTools?.syncReadOnly?.()
   }
 )
