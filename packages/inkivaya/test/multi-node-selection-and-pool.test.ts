@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createFlatTokenBuffer, pushFlatToken, TokenFlag, TokenKind } from '../src/core/parser/flatTokens'
-import { type DomBlockSlot, type DomElementLike, type DomFactoryLike, type DomTextLike } from '../src/view/domPool'
+import { createViewportDomPool, type DomBlockSlot, type DomElementLike, type DomFactoryLike, type DomTextLike } from '../src/view/domPool'
 import { InkivayaEditor } from '../src/view/editorView'
 import { type VirtualHighlightDriver, type StaticRangeLike } from '../src/view/highlightLayer'
 import { patchBlockTokens, patchPlainTextInPlace } from '../src/view/patchRenderer'
@@ -169,5 +169,92 @@ describe('B-3e: multi-node selection/highlight mapping and spanPool tag isolatio
 
     handle.clear()
     editor.destroy()
+  })
+
+  it('clears diagram and highlight state classes/attributes when a pooled <pre> is reused for a fenced code block', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const fence = '```'
+    const md = [
+      `${fence}mermaid`,
+      'graph TD',
+      '  A --> B',
+      fence,
+      '',
+      ...Array.from({ length: 80 }, (_, i) => `filler paragraph ${i}`),
+      '',
+      `${fence}js`,
+      'const ok = true',
+      fence,
+      ''
+    ].join('\n')
+
+    editor.mount(container, md, { factory: dom, viewportHeight: 320, overscanBlocks: 2 })
+
+    const pre0 = container.childNodes.find(
+      (n) => !('replaceData' in n) && n.tagName === 'PRE'
+    ) as DomElementLike | undefined
+    expect(pre0).toBeDefined()
+    if (!pre0) throw new Error('Expected initial mermaid <pre>')
+
+    // Simulate desktop host decorators marking this <pre> as preview-only diagram & highlighted
+    pre0.setAttribute(
+      'class',
+      'mu-code-block mu-fenced-code mu-diagram-block mu-diagram-preview-only mu-diagram-error-state'
+    )
+    pre0.setAttribute('data-diagram-pending', 'true')
+    pre0.setAttribute('data-code-highlighted', 'true')
+
+    // Scroll to the trailing js fenced code block so the pooled <pre> is evicted and reused
+    editor.scrollTo(4000)
+
+    const cls = pre0.getAttribute('class') ?? ''
+    expect(pre0.getAttribute('data-code-lang')).toBe('js')
+    expect(cls).not.toContain('mu-diagram-block')
+    expect(cls).not.toContain('mu-diagram-preview-only')
+    expect(cls).not.toContain('mu-diagram-error-state')
+    expect(pre0.getAttribute('data-diagram-pending')).toBeNull()
+    expect(pre0.getAttribute('data-code-highlighted')).toBeNull()
+
+    editor.destroy()
+  })
+
+  it('excludes host-decorated and non-text-child spans from spanPool and clears spanPool on domPool release', () => {
+    const dom = createMockDom()
+    const pool = createViewportDomPool(dom)
+    const slot = pool.acquire('paragraph', 1, 0)
+
+    const imgHost = dom.createElement('span')
+    imgHost.setAttribute('data-inkivaya-image', 'true')
+    imgHost.appendChild(dom.createTextNode('img'))
+
+    const nonEditable = dom.createElement('span')
+    nonEditable.setAttribute('contenteditable', 'false')
+    nonEditable.appendChild(dom.createTextNode('atom'))
+
+    const nestedHost = dom.createElement('span')
+    nestedHost.appendChild(dom.createElement('img'))
+
+    const plainSpan = dom.createElement('span')
+    plainSpan.appendChild(dom.createTextNode('ok'))
+
+    slot.rootEl.appendChild(imgHost)
+    slot.rootEl.appendChild(nonEditable)
+    slot.rootEl.appendChild(nestedHost)
+    slot.rootEl.appendChild(plainSpan)
+
+    patchPlainTextInPlace(slot, 'imgatomok', 'next', dom)
+    expect(slot.spanPool).toEqual([plainSpan])
+
+    // release() must empty spanPool so detached spans cannot leak while pooled
+    pool.release(slot)
+    expect(slot.spanPool).toHaveLength(0)
+
+    // releaseAll() must also empty spanPool
+    const slot2 = pool.acquire('paragraph', 2, 1)
+    slot2.spanPool.push(dom.createElement('span'))
+    pool.releaseAll()
+    expect(slot2.spanPool).toHaveLength(0)
   })
 })

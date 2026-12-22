@@ -276,4 +276,93 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
       vi.useRealTimers()
     }
   })
+
+  it('discards stale Mermaid SVG resolution when <pre> is recycled into a non-diagram code block', async() => {
+    let resolveSvg!: (svg: string) => void
+    const container = document.createElement('div')
+    const block = makeFencedCodeBlock('mermaid', 'graph TD\nA --> B', 1)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: () => new Promise<string>((resolve) => {
+        resolveSvg = resolve
+      })
+    })
+
+    // Simulate DOM pool reusing the same connected <pre> for a TypeScript block before Mermaid finishes
+    block.setAttribute('data-code-lang', 'ts')
+    block.classList.remove('mu-diagram-block', 'mu-diagram-preview-only', 'mu-diagram-error-state')
+    block.removeAttribute('data-diagram-pending')
+    const preview = block.querySelector('.mu-diagram-preview')
+    preview?.remove()
+    const bodySpan = block.querySelector('[data-code-body="true"]')
+    if (bodySpan) bodySpan.textContent = 'const x: number = 1'
+
+    resolveSvg('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(block.querySelector('.mu-diagram-preview svg')).toBeNull()
+    expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
+    expect(block.querySelector('[data-code-body="true"]')?.textContent).toBe('const x: number = 1')
+  })
+
+  it('discards stale Mermaid rejection error card when <pre> is recycled into another Mermaid block', async() => {
+    let rejectSvg!: (err: Error) => void
+    const container = document.createElement('div')
+    const block = makeFencedCodeBlock('mermaid', 'graph TD\nOLD --> ERR', 2)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: () => new Promise<string>((_resolve, reject) => {
+        rejectSvg = reject
+      })
+    })
+
+    // Simulate DOM pool swapping body to a different code before rejection settles (without re-calling renderBlock yet)
+    const bodySpan = block.querySelector('[data-code-body="true"]')
+    if (bodySpan) bodySpan.textContent = 'graph TD\nNEW --> OK'
+
+    rejectSvg(new Error('old diagram syntax error'))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(block.querySelector('.mu-diagram-error')).toBeNull()
+    expect(block.classList.contains('mu-diagram-error-state')).toBe(false)
+  })
+
+  it('discards stale PlantUML async image writeback when <pre> is recycled into a plain code block', async() => {
+    const container = document.createElement('div')
+    const block = makeFencedCodeBlock('plantuml', '@startuml\nA -> B\n@enduml', 3)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default'
+    })
+
+    // Immediately simulate DOM pool reusing this <pre> as a js code block before encodePlantUmlAsync resolves
+    block.setAttribute('data-code-lang', 'js')
+    block.classList.remove('mu-diagram-block', 'mu-diagram-preview-only', 'mu-diagram-error-state')
+    block.removeAttribute('data-diagram-pending')
+    block.querySelector('.mu-diagram-preview')?.remove()
+    const bodySpan = block.querySelector('[data-code-body="true"]')
+    if (bodySpan) bodySpan.textContent = 'console.log(42)'
+
+    await new Promise((resolve) => setTimeout(resolve, 60))
+
+    expect(block.querySelector('.mu-diagram-preview img')).toBeNull()
+    expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
+    expect(block.querySelector('[data-code-body="true"]')?.textContent).toBe('console.log(42)')
+  })
 })

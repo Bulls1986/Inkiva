@@ -963,4 +963,65 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
       else g.cancelAnimationFrame = savedCancelRaf
     }
   })
+
+  it('uses resolveMountedEndIndex + 1 for bottomSpacerPx in refreshVirtualSpacersFromIndex so trailing multi-line fenced blocks are not double-counted', () => {
+    const width = 900
+    const parent = new FakeElement('div', () => width)
+    parent.clientHeight = 300
+    const container = new FakeElement('div', () => width)
+    container.setAttribute('data-inkiva-root', 'true')
+    container.clientHeight = 300
+    parent.appendChild(container)
+
+    const fence = '```'
+    const md = [
+      `${fence}mermaid`,
+      'flowchart TD',
+      '  A --> B',
+      '  B --> C',
+      '  C --> D',
+      '  D --> E',
+      fence,
+      '',
+      'Trailing paragraph after diagram'
+    ].join('\n')
+
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory: makeFactory(() => width), viewportHeight: 300, overscanBlocks: 0 })
+
+    const internal = editor as unknown as {
+      _activeTab: { scanner: { index: { count: number; totalHeight: number; getBlockOffsetY: (i: number) => number; setBlockHeight: (i: number, h: number) => void } } }
+      _mountedByIndex: Map<number, { groupEl?: FakeElement; slot: { rootEl: FakeElement } }>
+      resolveMountedEndIndex: (tab: unknown, blockIndex: number) => number
+      refreshVirtualSpacersFromIndex: (tab: unknown) => void
+    }
+
+    const idxTree = internal._activeTab.scanner.index
+    // Keep only the opening block 0 mounted (representing a multi-line fenced code block covering 0..6)
+    for (const [idx, entry] of [...internal._mountedByIndex.entries()]) {
+      if (idx > 0) {
+        container.removeChild(entry.groupEl ?? entry.slot.rootEl)
+        internal._mountedByIndex.delete(idx)
+      }
+    }
+    const endIdx = internal.resolveMountedEndIndex(internal._activeTab, 0)
+    expect(endIdx).toBeGreaterThan(0)
+    // Assign distinct heights so double-counting lines 1..endIdx produces a clear discrepancy
+    for (let i = 1; i < idxTree.count; i++) {
+      idxTree.setBlockHeight(i, 40)
+    }
+
+    internal.refreshVirtualSpacersFromIndex(internal._activeTab)
+    const bottomSpacer = container.children.find(
+      (el) => el.getAttribute('data-inkiva-spacer') === 'bottom'
+    )
+    const expectedBottom = Math.max(
+      0,
+      idxTree.totalHeight - idxTree.getBlockOffsetY(endIdx + 1)
+    )
+    const actualBottom = Number.parseFloat(bottomSpacer?.style.height ?? '-1')
+    expect(actualBottom).toBeCloseTo(expectedBottom, 1)
+
+    editor.destroy()
+  })
 })

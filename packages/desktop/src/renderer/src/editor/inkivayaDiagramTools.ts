@@ -607,6 +607,11 @@ export function attachInkivayaDiagramTools(
       isMutating = false
     }
 
+    const matchesCurrentDiagramBlock = (): boolean => {
+      const currentLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+      return currentLang === lang && readDiagramBody(blockEl) === code
+    }
+
     if (lang === 'mermaid') {
       const inFlightToken = { sig, gen: runGen }
       inFlightByBlock.set(blockEl, inFlightToken)
@@ -620,6 +625,7 @@ export function attachInkivayaDiagramTools(
           clearInFlight()
           if (disposed || runGen !== generation || !blockEl.isConnected) return
           if (renderedSignatureByBlock.get(blockEl) !== sig) return
+          if (!matchesCurrentDiagramBlock()) return
           const safeSvg = parseSanitizedSvgElement(svgMarkup, doc)
           if (!safeSvg) {
             renderErrorState(blockEl, 'Invalid or empty SVG output')
@@ -637,6 +643,7 @@ export function attachInkivayaDiagramTools(
           clearInFlight()
           if (disposed || runGen !== generation || !blockEl.isConnected) return
           if (renderedSignatureByBlock.get(blockEl) !== sig) return
+          if (!matchesCurrentDiagramBlock()) return
           const message =
             err instanceof Error ? err.message : String(err ?? 'Invalid Mermaid diagram syntax')
           renderErrorState(blockEl, message || 'Invalid Mermaid diagram syntax')
@@ -649,6 +656,7 @@ export function attachInkivayaDiagramTools(
     const setPlantumlImg = (encoded: string): void => {
       if (disposed || runGen !== generation || !blockEl.isConnected) return
       if (renderedSignatureByBlock.get(blockEl) !== sig) return
+      if (!matchesCurrentDiagramBlock()) return
       const url = buildPlantUmlUrl(server, encoded)
       isMutating = true
       try {

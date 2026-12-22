@@ -51,7 +51,13 @@ function replaceTextDiff(textNode: DomTextLike, prev: string, next: string): boo
 }
 
 function isPoolableSpan(el: DomElementLike): boolean {
-  return el.tagName.toUpperCase() === 'SPAN'
+  if (el.tagName.toUpperCase() !== 'SPAN') return false
+  if (el.getAttribute('data-inkivaya-image') !== null) return false
+  if (el.getAttribute('contenteditable') === 'false') return false
+  for (let i = 0; i < el.childNodes.length; i++) {
+    if (!isTextNode(el.childNodes[i])) return false
+  }
+  return true
 }
 
 /**

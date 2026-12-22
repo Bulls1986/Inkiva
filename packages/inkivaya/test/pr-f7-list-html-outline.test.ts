@@ -145,6 +145,34 @@ describe('PR-F7: nested unordered list under task list, safe inline HTML, outlin
     editor.destroy()
   })
 
+  it('renders allowlisted inline HTML tags alongside other Markdown formatting (**bold**, ==highlight==, links, math)', () => {
+    const md = [
+      '**粗体** ==高亮== <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>、<mark>HTML标记</mark>、H<sub>2</sub>O 与 x<sup>2</sup> 和 [Inkiva](https://inkiva.net) 与 $E=mc^2$。',
+      '安全边界：<kbd onclick="evil()">x</kbd> <script>alert(1)</script> 和 <kbd>unclosed `</kbd>`.',
+      ''
+    ].join('\n')
+
+    const container = new FakeEl('DIV')
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory: createFactory(), viewportHeight: 720 })
+
+    const kbds = findAll(container, (el) => el.tagName === 'KBD')
+    expect(kbds.map((k) => k.textContent)).toEqual(['<kbd>Cmd</kbd>', '<kbd>Shift</kbd>', '<kbd>P</kbd>'])
+    const marks = findAll(container, (el) => el.tagName === 'MARK')
+    expect(marks.map((m) => m.textContent)).toEqual(['高亮', '<mark>HTML标记</mark>'])
+    expect(findAll(container, (el) => el.tagName === 'SUB').map((s) => s.textContent)).toEqual(['<sub>2</sub>'])
+    expect(findAll(container, (el) => el.tagName === 'SUP').map((s) => s.textContent)).toEqual(['<sup>2</sup>'])
+    expect(findAll(container, (el) => el.tagName === 'STRONG')).toHaveLength(1)
+    expect(findAll(container, (el) => el.tagName === 'A')).toHaveLength(1)
+    // XSS and attribute-bearing tags stay text
+    expect(findAll(container, (el) => el.tagName === 'SCRIPT')).toHaveLength(0)
+    expect(container.textContent).toContain('<kbd onclick="evil()">x</kbd>')
+    // Inline code backtick `</kbd>` must not close unclosed <kbd>
+    expect(kbds.some((k) => k.textContent.includes('unclosed'))).toBe(false)
+
+    editor.destroy()
+  })
+
   it('strips inline Markdown markers from outline heading titles in O(L)', () => {
     expect(extractHeadingTitle('# **目标：构建 AI 中台**', BlockFlag.None)).toBe('目标：构建 AI 中台')
     expect(extractHeadingTitle('## __强调__ *斜体* ~~删除~~ ==高亮== `代码` [链接](https://example.com)', BlockFlag.None)).toBe(

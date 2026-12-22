@@ -385,7 +385,11 @@ export function attachInkivayaCodeHighlight(
     if (disposed) return
     const rawLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
     if (DIAGRAM_LANGS.has(rawLang)) {
-      if (blockEl.getAttribute('data-code-highlighted') === 'true') {
+      if (
+        blockEl.getAttribute('data-code-highlighted') === 'true' ||
+        Boolean(blockEl.querySelector(`:scope > .${TOOLBAR_CLASS}`)) ||
+        Boolean(blockEl.querySelector(`:scope > .mu-code > .${OVERLAY_CLASS}`))
+      ) {
         isMutating = true
         try {
           clearOverlay(blockEl)
@@ -469,7 +473,7 @@ export function attachInkivayaCodeHighlight(
 
   const scan = (): void => {
     if (disposed || isMutating) return
-    const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
+    const blocks = container.querySelectorAll('.mu-fenced-code')
     for (let i = 0; i < blocks.length; i++) {
       highlightBlock(blocks[i] as HTMLElement)
     }
