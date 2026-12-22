@@ -125,6 +125,7 @@ export function attachInkivayaMathTools(options: InkivayaMathToolsOptions): Inki
           existing.remove()
           host.removeAttribute('data-math-rendered')
         } finally {
+          observer?.takeRecords()
           isMutating = false
         }
       }
@@ -158,7 +159,9 @@ export function attachInkivayaMathTools(options: InkivayaMathToolsOptions): Inki
 
     isMutating = true
     try {
-      const target = existing ?? doc.createElement(displayMode ? 'div' : 'span')
+      // Re-query after await so concurrent non-force scans update in place instead of appending duplicates.
+      const liveExisting = host.querySelector(`.${renderClass}`) as HTMLElement | null
+      const target = liveExisting ?? doc.createElement(displayMode ? 'div' : 'span')
       target.className = renderClass
       target.setAttribute('contenteditable', 'false')
       if (!displayMode) {
@@ -172,6 +175,7 @@ export function attachInkivayaMathTools(options: InkivayaMathToolsOptions): Inki
       }
       host.setAttribute('data-math-rendered', 'true')
     } finally {
+      observer?.takeRecords()
       isMutating = false
     }
   }

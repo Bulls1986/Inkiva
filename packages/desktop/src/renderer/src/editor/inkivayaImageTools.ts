@@ -1195,9 +1195,33 @@ export function attachInkivayaImageTools(
     }
   }
 
+  const cleanupRemovedLazyImages = (records: MutationRecord[]): void => {
+    for (let r = 0; r < records.length; r++) {
+      const removed = records[r].removedNodes
+      for (let i = 0; i < removed.length; i++) {
+        const node = removed[i]
+        if (node.nodeType !== 1) continue
+        const el = node as Element
+        if (el.matches?.('[data-image-lazy="pending"]')) {
+          lazyImageObserver?.unobserve(el)
+          lazyImageMountFns.delete(el)
+        }
+        const nested = el.querySelectorAll?.('[data-image-lazy="pending"]')
+        if (nested) {
+          for (let j = 0; j < nested.length; j++) {
+            const target = nested[j]
+            lazyImageObserver?.unobserve(target)
+            lazyImageMountFns.delete(target)
+          }
+        }
+      }
+    }
+  }
+
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver((records) => {
       if (isDecorating || disposed) return
+      cleanupRemovedLazyImages(records)
       const touchedParagraphs = new Set<HTMLElement>()
       const touchedFigures = new Set<HTMLElement>()
       collectMatchingTargets(records, PARAGRAPH_SELECTOR, touchedParagraphs)

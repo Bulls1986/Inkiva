@@ -708,6 +708,8 @@ export function attachInkivayaTableTools(
 
   const onScroll = (): void => {
     if (isOpen) hideMenu(false)
+    hidePropsToolbar()
+    hideDragBars()
   }
 
   const applyTsvPaste = async(ctx: TableCellContext, matrix: string[][]): Promise<void> => {
@@ -1797,6 +1799,7 @@ export function attachInkivayaTableTools(
         }
         if (needsFitSync) {
           scheduleTableOverflowFit()
+          scheduleMathRender()
         }
       })
       : null
