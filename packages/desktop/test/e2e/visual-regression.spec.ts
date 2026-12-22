@@ -311,6 +311,13 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   })
 
   test('captures v0.5 table editing and its primary context menu', async() => {
+    // PR-I2 removes the stale 1180x600 clamp in inkivayaTableTools.openMenuAt so
+    // the context menu anchors at the clicked cell instead of shifting upward
+    // over the blockquote callout; refresh the Linux PNG baseline accordingly.
+    test.info().annotations.push({
+      type: 'visual-baseline',
+      description: 'PR-I2 table context menu viewport-accurate positioning'
+    })
     // Keep the captured open menu in its own window lifecycle; dismissal is
     // a separate interaction contract and must not contaminate later captures.
     const table = await launchWithMarkdown(MARKDOWN_KITCHEN_SINK)

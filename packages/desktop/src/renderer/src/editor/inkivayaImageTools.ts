@@ -25,7 +25,8 @@ export interface InkivayaImageToolsOptions {
   readonly onRemoteImageBlocked?: (item: BlockedRemoteImageItem) => void
   readonly showImageCaption?: () => boolean
   readonly fallbackImageCaptionToAlt?: () => boolean
-  readonly onPreviewImage?: (url: string) => void
+  readonly onPreviewImage?: (url: string, alt?: string) => void
+  readonly onDropImageFiles?: (files: File[]) => void | Promise<void>
   readonly onImageDecoded?: (evidence: InkivayaImageDecodedEvidence) => void
   readonly getCachedDimension?: (url: string) => { width: number; height: number } | null
   readonly probeRemoteDimension?: (url: string) => Promise<{ width: number; height: number } | null>
@@ -77,6 +78,32 @@ const HTTP_SCHEME_RE = /^https?:\/\//i
 const FILE_SCHEME_RE = /^file:\/\//i
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/
 const INLINE_IMG_TAG_RE = /<img\b[^>]*?\/?\s*>/gi
+const IMAGE_FILE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i
+
+const isImageFile = (file: File): boolean =>
+  file.type.startsWith('image/') || IMAGE_FILE_EXT_RE.test(file.name)
+
+const isImageDragOverEvent = (dt: DataTransfer | null): boolean => {
+  if (!dt) return false
+  if (dt.items && dt.items.length > 0) {
+    const items = Array.from(dt.items)
+    if (items.every((item) => item.kind === 'file' && item.type.startsWith('image/'))) {
+      return true
+    }
+  }
+  if (dt.files && dt.files.length > 0) {
+    const files = Array.from(dt.files)
+    return files.every(isImageFile)
+  }
+  return false
+}
+
+const extractDroppedImageFiles = (dt: DataTransfer | null): File[] => {
+  if (!dt || !dt.files || dt.files.length === 0) return []
+  const allFiles = Array.from(dt.files)
+  const imageFiles = allFiles.filter(isImageFile)
+  return imageFiles.length > 0 && imageFiles.length === allFiles.length ? imageFiles : []
+}
 
 const STYLE_ELEMENT_ID = 'inkivaya-image-tools-style'
 
@@ -123,14 +150,38 @@ const ensureImageToolStyles = (doc: Document): void => {
     '  min-width: 1px;',
     '  min-height: 1px;',
     '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail {',
+    '  height: auto;',
+    '  min-height: 0;',
+    '  background: transparent;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail::before {',
+    '  content: none;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-fail .mu-image-container img {',
+    '  display: none;',
+    '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text {',
-    '  display: inline-block;',
-    '  padding: 4px 8px;',
-    '  border: 1px dashed var(--color-danger, rgba(207, 34, 46, 0.45));',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  gap: 6px;',
+    '  padding: 8px 12px;',
+    '  border: 1px dashed var(--border-default, var(--float-border-color, rgba(128, 128, 128, 0.35)));',
     '  border-radius: 6px;',
-    '  font-size: 0.85em;',
+    '  font-size: 13px;',
+    '  line-height: 1.4;',
+    '  color: var(--text-secondary, #59636e);',
+    '  background: var(--surface-elevated, var(--float-bg-color, rgba(128, 128, 128, 0.06)));',
+    '  cursor: pointer;',
+    '  user-select: none;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text:hover {',
+    '  border-color: var(--color-danger, rgba(207, 34, 46, 0.55));',
+    '  color: var(--text-primary, inherit);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-icon {',
+    '  flex-shrink: 0;',
     '  color: var(--color-danger, #cf222e);',
-    '  background: var(--float-bg-color, rgba(207, 34, 46, 0.06));',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-remote-image-placeholder {',
     '  display: inline-flex;',
@@ -139,7 +190,8 @@ const ensureImageToolStyles = (doc: Document): void => {
     '  padding: 6px 10px;',
     '  border: 1px dashed var(--float-border-color, rgba(128, 128, 128, 0.45));',
     '  border-radius: 6px;',
-    '  font-size: 0.85em;',
+    '  font-size: 13px;',
+    '  line-height: 1.4;',
     '  color: var(--text-secondary, #59636e);',
     '  background: var(--float-bg-color, rgba(128, 128, 128, 0.08));',
     '  user-select: none;',
@@ -314,6 +366,7 @@ export function attachInkivayaImageTools(
     showImageCaption = () => true,
     fallbackImageCaptionToAlt = () => false,
     onPreviewImage,
+    onDropImageFiles,
     onImageDecoded,
     getCachedDimension,
     probeRemoteDimension,
@@ -430,6 +483,7 @@ export function attachInkivayaImageTools(
   let isDecorating = false
   let selectedImageEl: HTMLElement | null = null
   let selectedImageUrl: string | null = null
+  let selectedImageAlt: string | null = null
   let floatWrapper: HTMLDivElement | null = null
   let activeEditContext: {
     rawMatch: string | null
@@ -450,6 +504,7 @@ export function attachInkivayaImageTools(
     }
     selectedImageEl = null
     selectedImageUrl = null
+    selectedImageAlt = null
   }
 
   const closeImageEditTool = (): void => {
@@ -763,9 +818,60 @@ export function attachInkivayaImageTools(
         if (!failHint) {
           failHint = doc.createElement('span')
           failHint.className = 'mu-image-fail-text'
+          failHint.setAttribute('role', 'button')
+          failHint.setAttribute('tabindex', '0')
+          const svgNS = 'http://www.w3.org/2000/svg'
+          const icon = doc.createElementNS(svgNS, 'svg')
+          icon.setAttribute('class', 'mu-image-fail-icon')
+          icon.setAttribute('viewBox', '0 0 16 16')
+          icon.setAttribute('width', '14')
+          icon.setAttribute('height', '14')
+          icon.setAttribute('fill', 'none')
+          icon.setAttribute('stroke', 'currentColor')
+          icon.setAttribute('stroke-width', '1.4')
+          icon.setAttribute('aria-hidden', 'true')
+          const frame = doc.createElementNS(svgNS, 'rect')
+          frame.setAttribute('x', '1.5')
+          frame.setAttribute('y', '2.5')
+          frame.setAttribute('width', '13')
+          frame.setAttribute('height', '11')
+          frame.setAttribute('rx', '1.5')
+          const slash = doc.createElementNS(svgNS, 'path')
+          slash.setAttribute('d', 'M2 14L14 2')
+          icon.appendChild(frame)
+          icon.appendChild(slash)
+          const label = doc.createElement('span')
+          label.className = 'mu-image-fail-label'
+          failHint.appendChild(icon)
+          failHint.appendChild(label)
+          const openFixTool = (event: Event): void => {
+            event.preventDefault()
+            event.stopPropagation()
+            clearSelection()
+            selectedImageEl = wrapper
+            selectedImageUrl = resolved
+            selectedImageAlt = alt
+            wrapper.classList.add('mu-image-selected')
+            openImageEditTool({
+              src: rawSrc,
+              alt,
+              title,
+              rawMatch,
+              blockEl,
+              anchorEl: failHint,
+              focusField: 'src'
+            })
+          }
+          failHint.addEventListener('click', openFixTool)
+          failHint.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              openFixTool(event)
+            }
+          })
           inner.appendChild(failHint)
         }
-        failHint.textContent = failText
+        const label = failHint.querySelector('.mu-image-fail-label')
+        if (label) label.textContent = failText
       }
 
       wrapper.classList.add('mu-image-loading')
@@ -781,12 +887,13 @@ export function attachInkivayaImageTools(
         const ctrlOrMeta = (isOsx && event.metaKey) || (!isOsx && event.ctrlKey)
         if (ctrlOrMeta && onPreviewImage) {
           event.preventDefault()
-          onPreviewImage(resolved)
+          onPreviewImage(resolved, alt)
           return
         }
         clearSelection()
         selectedImageEl = wrapper
         selectedImageUrl = resolved
+        selectedImageAlt = alt
         wrapper.classList.add('mu-image-selected')
       })
 
@@ -1177,8 +1284,46 @@ export function attachInkivayaImageTools(
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
       event.preventDefault()
       event.stopPropagation()
-      onPreviewImage(selectedImageUrl)
+      onPreviewImage(selectedImageUrl, selectedImageAlt ?? '')
     }
+  }
+
+  const onContainerScroll = (): void => {
+    if (disposed || !floatWrapper) return
+    closeImageEditTool()
+  }
+
+  const onDragOver = (event: DragEvent): void => {
+    if (disposed || isReadOnly()) return
+    if (!isImageDragOverEvent(event.dataTransfer)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy'
+    }
+  }
+
+  const onDrop = (event: DragEvent): void => {
+    if (disposed || isReadOnly()) return
+    const imageFiles = extractDroppedImageFiles(event.dataTransfer)
+    if (imageFiles.length === 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (onDropImageFiles) {
+      void Promise.resolve(onDropImageFiles(imageFiles)).catch(() => {})
+      return
+    }
+    const inserted = imageFiles
+      .map((file) => {
+        const rawPath = (file as { path?: string }).path || file.name
+        const encoded = rawPath.includes(' ') ? `<${rawPath}>` : rawPath
+        return `![](${encoded})`
+      })
+      .join('\n\n')
+    const current = readHostMarkdown(host)
+    const trimmed = current.replace(/\r?\n$/, '')
+    const next = trimmed ? `${trimmed}\n\n${inserted}\n` : `${inserted}\n`
+    host.replaceContent(next)
   }
 
   const onDocClick = (event: MouseEvent): void => {
@@ -1232,7 +1377,9 @@ export function attachInkivayaImageTools(
     observer.observe(container, { childList: true, subtree: true, characterData: true })
   }
 
-  container.addEventListener('keydown', onKeyDown, true)
+  container.addEventListener('scroll', onContainerScroll, { passive: true })
+  container.addEventListener('dragover', onDragOver)
+  container.addEventListener('drop', onDrop)
   doc.addEventListener?.('keydown', onKeyDown, true)
   doc.addEventListener?.('click', onDocClick)
 
@@ -1249,7 +1396,9 @@ export function attachInkivayaImageTools(
       observer = null
       lazyImageObserver?.disconnect()
       lazyImageObserver = null
-      container.removeEventListener('keydown', onKeyDown, true)
+      container.removeEventListener('scroll', onContainerScroll)
+      container.removeEventListener('dragover', onDragOver)
+      container.removeEventListener('drop', onDrop)
       doc.removeEventListener?.('keydown', onKeyDown, true)
       doc.removeEventListener?.('click', onDocClick)
       closeImageEditTool()

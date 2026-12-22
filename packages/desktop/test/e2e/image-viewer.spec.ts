@@ -7,29 +7,17 @@ import {
   clearRendererErrors
 } from './helpers'
 
-// Item 124 — Space on a selected image opens the desktop SimpleImageViewer;
+// Item 124 — Space on a selected image opens the unified ImageLightbox;
 // Esc closes it (desktop e2e).
 //
-// The engine half (the `preview-image` emit on Space, and `format-click` on a
-// Cmd/Ctrl-click) is unit-covered in:
-//   packages/muya/src/selection/__tests__/parityPreviewImage.spec.ts
-//   packages/muya/src/__tests__/formatClickEvents.spec.ts
-// The UNTESTED half is the desktop SimpleImageViewer wired up in
-// editor.vue: the `.image-viewer` overlay container (template line 20), the
-// SimpleImageViewer class (line 450), opened from the `preview-image`
-// (line 1859) and `format-click` (line 1838) bus handlers, and closed by the
-// document-level `keyup` Escape handler (line 966) / the close affordance.
-//
 // We drive the REAL built Electron app: render an SVG data-URI image, click it
-// to select, press Space, assert `.image-viewer` becomes visible with an
-// `<img>` mounted, press Escape, assert it is hidden and the viewer DOM is
-// destroyed. We also assert Space did NOT insert a literal space into the
-// markdown (the engine `preventDefault`s the Space keydown for a selected
-// image), and exercise the Cmd/Ctrl-click path (item 130) that opens the same
-// viewer.
+// to select, press Space, assert `[data-testid="image-lightbox-overlay"]`
+// becomes visible with an `<img>` mounted, press Escape, assert it is hidden
+// and unmounted. We also assert Space did NOT insert a literal space into the
+// markdown, and exercise the Cmd/Ctrl-click path (item 130) that opens the same
+// ImageLightbox.
 
-// 1x1 red SVG, base64-encoded. `getImageSrc` (packages/muya/src/utils/image.ts)
-// recognises this via DATA_URL_REG so the preview path resolves a real src.
+// 1x1 red SVG, base64-encoded.
 const SVG_DATA_URI =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiNmMDAiLz48L3N2Zz4='
 
@@ -39,14 +27,13 @@ const modifierKey: 'Meta' | 'Control' = process.platform === 'darwin' ? 'Meta' :
 
 const viewerVisible = (page: Page): Promise<boolean> =>
   page.evaluate(() => {
-    const el = document.querySelector('.image-viewer') as HTMLElement | null
+    const el = document.querySelector('[data-testid="image-lightbox-overlay"]') as HTMLElement | null
     if (!el) return false
-    // v-show toggles `display: none`; treat that as hidden.
     return el.offsetParent !== null || getComputedStyle(el).display !== 'none'
   })
 
 const viewerImgCount = (page: Page): Promise<number> =>
-  page.locator('.image-viewer img').count()
+  page.locator('[data-testid="image-lightbox-img"]').count()
 
 // Click the rendered inline image to populate the engine's selected-image
 // state (ImageSelection._handleClick → selectImage). Returns the clicked
@@ -57,7 +44,7 @@ const selectImage = async(page: Page): Promise<void> => {
   await img.click({ timeout: 5000 })
 }
 
-test.describe('SimpleImageViewer (Space-to-preview + Esc close)', () => {
+test.describe('ImageLightbox (Space-to-preview + Esc close)', () => {
   let app: ElectronApplication
   let page: Page
 
@@ -111,16 +98,14 @@ test.describe('SimpleImageViewer (Space-to-preview + Esc close)', () => {
     expect(await viewerVisible(page)).toBe(false)
   })
 
-  test('Space on a selected image opens the .image-viewer overlay', async() => {
+  test('Space on a selected image opens the ImageLightbox overlay', async() => {
     await selectImage(page)
     await page.keyboard.press('Space')
 
     await expect.poll(() => viewerVisible(page), { timeout: 5000 }).toBe(true)
-    // The SimpleImageViewer mounts an <img> with the selected src into the
-    // overlay container.
     await expect.poll(() => viewerImgCount(page), { timeout: 5000 }).toBeGreaterThanOrEqual(1)
 
-    const overlaySrc = await page.locator('.image-viewer img').first().getAttribute('src')
+    const overlaySrc = await page.locator('[data-testid="image-lightbox-img"]').first().getAttribute('src')
     expect(overlaySrc).toBe(SVG_DATA_URI)
 
     await expectNoRendererErrors(app)
@@ -172,12 +157,11 @@ test.describe('SimpleImageViewer (Space-to-preview + Esc close)', () => {
     await expect.poll(() => viewerVisible(page), { timeout: 5000 }).toBe(true)
     await expect.poll(() => viewerImgCount(page), { timeout: 5000 }).toBeGreaterThanOrEqual(1)
 
-    const overlaySrc = await page.locator('.image-viewer img').first().getAttribute('src')
+    const overlaySrc = await page.locator('[data-testid="image-lightbox-img"]').first().getAttribute('src')
     expect(overlaySrc).toBe(SVG_DATA_URI)
 
-    // Close via the overlay's close affordance (the .icon-close span calls
-    // setImageViewerVisible(false)).
-    await page.locator('.image-viewer .icon-close').click({ timeout: 5000 })
+    // Close via ImageLightbox's close button.
+    await page.locator('[data-testid="lightbox-close"]').click({ timeout: 5000 })
     await expect.poll(() => viewerVisible(page), { timeout: 5000 }).toBe(false)
     await expect.poll(() => viewerImgCount(page), { timeout: 5000 }).toBe(0)
 

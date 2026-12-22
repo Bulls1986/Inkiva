@@ -430,7 +430,8 @@ const resolveTableCellContext = (
         : null
   if (!el || !container.contains(el)) return null
   const cellEl = (el.closest('.mu-table-cell-content') ??
-    el.closest('.mu-table-cell')) as HTMLElement | null
+    el.closest('.mu-table-cell') ??
+    el.closest('td, th')) as HTMLElement | null
   if (!cellEl || !container.contains(cellEl)) return null
   const tableEl = cellEl.closest('table.mu-table') as HTMLElement | null
   if (!tableEl || !container.contains(tableEl)) return null
@@ -441,8 +442,16 @@ const resolveTableCellContext = (
 
   const rawRow = cellEl.getAttribute('data-table-row')
   const rawCol = cellEl.getAttribute('data-table-col')
-  const row = rawRow !== null ? Number.parseInt(rawRow, 10) : 0
-  const col = rawCol !== null ? Number.parseInt(rawCol, 10) : 0
+  let row = rawRow !== null ? Number.parseInt(rawRow, 10) : Number.NaN
+  let col = rawCol !== null ? Number.parseInt(rawCol, 10) : Number.NaN
+  if (!Number.isFinite(row) || !Number.isFinite(col)) {
+    const domCell = cellEl.closest('td, th')
+    const tr = domCell?.closest('tr')
+    if (domCell && tr) {
+      row = [...tableEl.querySelectorAll('tr')].indexOf(tr)
+      col = [...tr.querySelectorAll('th, td')].indexOf(domCell)
+    }
+  }
   if (!Number.isFinite(row) || !Number.isFinite(col) || row < 0 || col < 0) return null
 
   const allTables = [...container.querySelectorAll('table.mu-table')]
@@ -455,7 +464,7 @@ const readMatrixFromTableDom = (tableEl: HTMLElement): string[][] => {
   const trs = tableEl.querySelectorAll('tr')
   for (let r = 0; r < trs.length; r++) {
     const cells: string[] = []
-    const tds = trs[r].querySelectorAll('td')
+    const tds = trs[r].querySelectorAll('th, td')
     for (let c = 0; c < tds.length; c++) {
       cells.push((tds[c].textContent ?? '').replace(/\u00a0/g, ' ').trim())
     }
@@ -660,8 +669,10 @@ export function attachInkivayaTableTools(
 
     const vw = window.innerWidth || 1280
     const vh = window.innerHeight || 720
-    const maxLeft = Math.max(8, Math.min(vw - MENU_ESTIMATED_WIDTH - 24, 1180 - MENU_ESTIMATED_WIDTH - 24))
-    const maxTop = Math.max(8, Math.min(vh - MENU_ESTIMATED_HEIGHT - 24, 600 - MENU_ESTIMATED_HEIGHT - 24))
+    const menuWidth = floatWrapper.offsetWidth || MENU_ESTIMATED_WIDTH
+    const menuHeight = floatWrapper.offsetHeight || MENU_ESTIMATED_HEIGHT
+    const maxLeft = Math.max(8, vw - menuWidth - 12)
+    const maxTop = Math.max(8, vh - menuHeight - 12)
     const cellRect = ctx.cellEl.getBoundingClientRect?.()
     const rawLeft = clientX > 0 ? clientX : (cellRect?.left ?? 16)
     const rawTop = clientY > 0 ? clientY : (cellRect?.bottom ?? 16)
@@ -708,6 +719,11 @@ export function attachInkivayaTableTools(
 
   const onScroll = (): void => {
     if (isOpen) hideMenu(false)
+    if (activeDrag) {
+      activeDrag = null
+      clearDragClasses()
+    }
+    rectDragging = false
     hidePropsToolbar()
     hideDragBars()
   }
@@ -1269,7 +1285,7 @@ export function attachInkivayaTableTools(
       }
       const trs = dragHoverCtx.tableEl.querySelectorAll('tr')
       for (let r = 0; r < trs.length; r++) {
-        const tds = trs[r].querySelectorAll('td')
+        const tds = trs[r].querySelectorAll('th, td')
         for (let c = 0; c < tds.length; c++) {
           const isTarget = type === 'right' ? r === dragHoverCtx.row : c === dragHoverCtx.col
           if (!isTarget) tds[c].classList.add('mu-cell-transform')
@@ -1280,15 +1296,23 @@ export function attachInkivayaTableTools(
     return bar
   }
 
+  const resolveLiveTableEl = (ctx: TableCellContext): HTMLElement | null => {
+    if (ctx.tableEl.isConnected) return ctx.tableEl
+    const allTables = container.querySelectorAll('table.mu-table')
+    return (allTables[ctx.tableIndex] as HTMLElement | undefined) ?? null
+  }
+
   const onTablePointerMove = (ev: MouseEvent): void => {
     if (disposed || isReadOnly()) return
     if (activeDrag) {
       const dist = Math.hypot(ev.clientX - activeDrag.startX, ev.clientY - activeDrag.startY)
       if (!activeDrag.crossedThreshold && dist > 5) {
+        const liveTableEl = resolveLiveTableEl(activeDrag.ctx)
+        if (!liveTableEl) return
         activeDrag.crossedThreshold = true
-        const trs = activeDrag.ctx.tableEl.querySelectorAll('tr')
+        const trs = liveTableEl.querySelectorAll('tr')
         for (let r = 0; r < trs.length; r++) {
-          const tds = trs[r].querySelectorAll('td')
+          const tds = trs[r].querySelectorAll('th, td')
           for (let c = 0; c < tds.length; c++) {
             const isTarget = activeDrag.type === 'right' ? r === activeDrag.ctx.row : c === activeDrag.ctx.col
             if (isTarget) tds[c].classList.add('mu-drag-cell')
@@ -1301,39 +1325,41 @@ export function attachInkivayaTableTools(
     for (let t = 0; t < tables.length; t++) {
       const tableEl = tables[t] as HTMLElement
       const tRect = tableEl.getBoundingClientRect()
-      const firstTd = tableEl.querySelector('td')
-      const firstTdRect = firstTd ? firstTd.getBoundingClientRect() : null
-      const hoverBottom = Math.max(tRect.top + 2, firstTdRect ? firstTdRect.top : tRect.top + 2)
-      // Hover above table or in table top padding above first cell -> properties toolbar
+      const firstCell = tableEl.querySelector('th, td')
+      const firstCellRect = firstCell ? firstCell.getBoundingClientRect() : null
+      const hoverBottom = Math.max(tRect.top + 2, firstCellRect ? firstCellRect.top + 8 : tRect.top + 8)
+      // Hover above table or in table top strip above/on header row -> properties toolbar
       if (
         ev.clientX >= tRect.left &&
-        ev.clientX <= tRect.right &&
+        ev.clientX <= tRect.right - 6 &&
         ev.clientY >= tRect.top - 22 &&
         ev.clientY <= hoverBottom
       ) {
-        const ctx = firstTd ? resolveTableCellContext(container, firstTd) : null
+        const ctx = firstCell ? resolveTableCellContext(container, firstCell) : null
         if (ctx) openPropsToolbar(ctx, false)
         return
       }
       // Hover right edge of a row -> right drag handle
       const trs = tableEl.querySelectorAll('tr')
       for (let r = 0; r < trs.length; r++) {
-        const tds = trs[r].querySelectorAll('td')
-        const lastTd = tds[tds.length - 1]
-        if (!lastTd) continue
-        const rRect = lastTd.getBoundingClientRect()
+        const cells = trs[r].querySelectorAll('th, td')
+        const lastCell = cells[cells.length - 1]
+        if (!lastCell) continue
+        const rRect = lastCell.getBoundingClientRect()
+        const effectiveRight =
+          tRect.width > 0 && rRect.right > tRect.right + 2 ? tRect.right : rRect.right
         if (
-          ev.clientX >= rRect.right + 1 &&
-          ev.clientX <= rRect.right + 20 &&
+          ev.clientX >= effectiveRight - 4 &&
+          ev.clientX <= effectiveRight + 20 &&
           ev.clientY >= rRect.top &&
           ev.clientY <= rRect.bottom
         ) {
-          const ctx = resolveTableCellContext(container, lastTd)
+          const ctx = resolveTableCellContext(container, lastCell)
           if (ctx) {
             dragHoverCtx = ctx
             if (!rightDragBar) rightDragBar = createDragBar('right')
             rightDragBar.style.display = 'block'
-            rightDragBar.style.left = `${Math.round(rRect.right + 4)}px`
+            rightDragBar.style.left = `${Math.round(effectiveRight + 4)}px`
             rightDragBar.style.top = `${Math.round(rRect.top + 2)}px`
             rightDragBar.style.width = '10px'
             rightDragBar.style.height = `${Math.max(12, Math.round(rRect.height - 4))}px`
@@ -1345,16 +1371,16 @@ export function attachInkivayaTableTools(
       // Hover bottom edge of last row -> bottom drag handle
       const lastRow = trs[trs.length - 1]
       if (lastRow) {
-        const tds = lastRow.querySelectorAll('td')
-        for (let c = 0; c < tds.length; c++) {
-          const bRect = tds[c].getBoundingClientRect()
+        const cells = lastRow.querySelectorAll('th, td')
+        for (let c = 0; c < cells.length; c++) {
+          const bRect = cells[c].getBoundingClientRect()
           if (
             ev.clientX >= bRect.left &&
             ev.clientX <= bRect.right &&
-            ev.clientY >= bRect.bottom + 1 &&
+            ev.clientY >= bRect.bottom - 4 &&
             ev.clientY <= bRect.bottom + 20
           ) {
-            const ctx = resolveTableCellContext(container, tds[c])
+            const ctx = resolveTableCellContext(container, cells[c])
             if (ctx) {
               dragHoverCtx = ctx
               if (!bottomDragBar) bottomDragBar = createDragBar('bottom')
@@ -1384,8 +1410,11 @@ export function attachInkivayaTableTools(
     hideDragBars()
     if (!drag.crossedThreshold || isReadOnly()) return
 
-    const { rows, aligns } = readTableData(drag.ctx)
-    const trs = drag.ctx.tableEl.querySelectorAll('tr')
+    const liveTableEl = resolveLiveTableEl(drag.ctx)
+    if (!liveTableEl) return
+    const liveCtx: TableCellContext = { ...drag.ctx, tableEl: liveTableEl }
+    const { rows, aligns } = readTableData(liveCtx)
+    const trs = liveTableEl.querySelectorAll('tr')
     if (drag.type === 'right') {
       let targetRow = -1
       for (let r = 0; r < trs.length; r++) {
@@ -1395,38 +1424,32 @@ export function attachInkivayaTableTools(
           break
         }
       }
-      if (targetRow >= 0 && targetRow !== drag.ctx.row && targetRow < rows.length) {
-        const [moved] = rows.splice(drag.ctx.row, 1)
+      if (targetRow >= 0 && targetRow !== liveCtx.row && targetRow < rows.length) {
+        const [moved] = rows.splice(liveCtx.row, 1)
         rows.splice(targetRow, 0, moved)
-        replaceTableMatrix(drag.ctx, rows, aligns)
+        replaceTableMatrix(liveCtx, rows, aligns)
       }
     } else {
       const refRow = trs[trs.length - 1]
-      const tds = refRow?.querySelectorAll('td') ?? []
+      const cells = refRow?.querySelectorAll('th, td') ?? []
       let targetCol = -1
-      for (let c = 0; c < tds.length; c++) {
-        const rect = tds[c].getBoundingClientRect()
+      for (let c = 0; c < cells.length; c++) {
+        const rect = cells[c].getBoundingClientRect()
         if (ev.clientX >= rect.left && ev.clientX <= rect.right) {
           targetCol = c
           break
         }
       }
-      if (targetCol >= 0 && targetCol !== drag.ctx.col && targetCol < aligns.length) {
-        const [movedAlign] = aligns.splice(drag.ctx.col, 1)
+      if (targetCol >= 0 && targetCol !== liveCtx.col && targetCol < aligns.length) {
+        const [movedAlign] = aligns.splice(liveCtx.col, 1)
         aligns.splice(targetCol, 0, movedAlign)
         for (let r = 0; r < rows.length; r++) {
-          const [movedCell] = rows[r].splice(drag.ctx.col, 1)
+          const [movedCell] = rows[r].splice(liveCtx.col, 1)
           rows[r].splice(targetCol, 0, movedCell)
         }
-        replaceTableMatrix(drag.ctx, rows, aligns)
+        replaceTableMatrix(liveCtx, rows, aligns)
       }
     }
-  }
-
-  const resolveLiveTableEl = (ctx: TableCellContext): HTMLElement | null => {
-    if (ctx.tableEl.isConnected) return ctx.tableEl
-    const allTables = container.querySelectorAll('table.mu-table')
-    return (allTables[ctx.tableIndex] as HTMLElement | undefined) ?? null
   }
 
   const resolveTableCellAtPoint = (

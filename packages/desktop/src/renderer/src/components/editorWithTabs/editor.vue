@@ -7172,14 +7172,38 @@ onMounted(() => {
       confirmTableOverwrite: requestTablePasteOverwrite,
       confirmTableResize: requestTableResizeConfirm
     })
-    const openInkivayaImagePreview = (url: string) => {
-      if (imageViewer) {
-        imageViewer.destroy()
+    const openInkivayaImagePreview = (url: string, alt = '') => {
+      openImageLightbox(url, alt, false, '')
+    }
+    const handleInkivayaDropImageFiles = async (files: File[]) => {
+      if (currentFile.value?.isReadOnly) return
+      const inserted: string[] = []
+      for (const file of files) {
+        let source: string | File = file
+        try {
+          const filePath = window.electron?.webUtils?.getPathForFile?.(file)
+          if (filePath) source = filePath
+        } catch {
+          // Fallback to File object when webUtils cannot resolve a path.
+        }
+        const destPath = await imageAction(source, null, '')
+        if (destPath) {
+          const encoded = destPath.includes(' ') ? `<${destPath}>` : destPath
+          inserted.push(`![](${encoded})`)
+        }
       }
-      if (imageViewerRef.value) {
-        imageViewer = new SimpleImageViewer(imageViewerRef.value, { url })
-        setImageViewerVisible(true)
+      if (inserted.length === 0) return
+      const snap = host.captureSnapshot()
+      let current: string
+      try {
+        current = snap.toMarkdownString()
+      } finally {
+        snap.release()
       }
+      const trimmed = current.replace(/\r?\n$/, '')
+      const block = inserted.join('\n\n')
+      const next = trimmed ? `${trimmed}\n\n${block}\n` : `${block}\n`
+      host.replaceContent(next)
     }
     inkivayaImageTools?.dispose()
     inkivayaImageTools = attachInkivayaImageTools({
@@ -7205,6 +7229,7 @@ onMounted(() => {
       showImageCaption: () => Boolean(showImageCaption.value),
       fallbackImageCaptionToAlt: () => Boolean(fallbackImageCaptionToAlt.value),
       onPreviewImage: openInkivayaImagePreview,
+      onDropImageFiles: handleInkivayaDropImageFiles,
       onImageDecoded: handleEditorImageDecoded
     })
     inkivayaDiagramTools?.dispose()

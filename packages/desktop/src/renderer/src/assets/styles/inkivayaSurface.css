@@ -350,6 +350,12 @@
   text-align: left;
 }
 
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-inline,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-render,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .katex {
+  white-space: nowrap;
+}
+
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table [data-align='center'] {
   text-align: center;
 }
