@@ -1,0 +1,723 @@
+// Standard jsdom environment (matches repository default vitest.config.ts)
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  attachInkivayaDiagramTools,
+  INKIVAYA_DIAGRAM_ZOOM_EVENT,
+  type InkivayaDiagramToolsHandle
+} from '../../../src/renderer/src/editor/inkivayaDiagramTools'
+import {
+  attachInkivayaFloatTools,
+  type InkivayaFloatToolsHandle
+} from '../../../src/renderer/src/editor/inkivayaFloatTools'
+import {
+  attachInkivayaTableTools,
+  type InkivayaTableEngine,
+  type InkivayaTableToolsHandle
+} from '../../../src/renderer/src/editor/inkivayaTableTools'
+import { registerDiagramLanguage } from '../../../src/renderer/src/editor/plugins/builtin/diagramNodeViewPlugin'
+import type { EditorHostPort } from '../../../src/renderer/src/editor/EditorHostPort'
+
+const flushMicrotasks = async(turns = 6): Promise<void> => {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve()
+  }
+}
+
+const createEditorContainer = (): HTMLElement => {
+  const wrap = document.createElement('div')
+  wrap.className = 'editor-component'
+  wrap.setAttribute('data-inkiva-kernel', 'inkivaya')
+  const container = document.createElement('div')
+  container.className = 'mu-container'
+  container.tabIndex = -1
+  wrap.appendChild(container)
+  document.body.appendChild(wrap)
+  return container
+}
+
+const createMermaidBlock = (code = 'flowchart LR\n  A --> B', blockIndex = 0): HTMLElement => {
+  const pre = document.createElement('pre')
+  pre.className = 'mu-fenced-code mu-code-block'
+  pre.setAttribute('data-code-lang', 'mermaid')
+  pre.setAttribute('data-block-index', String(blockIndex))
+  const body = document.createElement('code')
+  body.className = 'mu-code'
+  body.setAttribute('data-code-body', 'true')
+  body.textContent = code
+  pre.appendChild(body)
+  return pre
+}
+
+const createStubHost = (initialMd: string) => {
+  let md = initialMd
+  const replaceBlockText = vi.fn((_blockIndex: number, text: string, _caretOffset?: number) => {
+    md = text
+    return true
+  })
+  const replaceContent = vi.fn((next: string) => {
+    md = next
+  })
+  const host = {
+    captureSnapshot: () => ({
+      toMarkdownString: () => md,
+      release: () => {}
+    }),
+    replaceContent,
+    replaceBlockText,
+    on: () => () => {}
+  } as unknown as EditorHostPort & {
+    replaceBlockText: ReturnType<typeof vi.fn>
+    replaceContent: ReturnType<typeof vi.fn>
+  }
+  return {
+    host,
+    getMarkdown: () => md,
+    replaceBlockText,
+    replaceContent
+  }
+}
+
+const mockRect = (el: Element, left: number, top: number, width: number, height: number): void => {
+  Object.defineProperty(el, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({
+      left,
+      top,
+      right: left + width,
+      bottom: top + height,
+      width,
+      height,
+      x: left,
+      y: top,
+      toJSON: () => ({})
+    })
+  })
+}
+
+const buildResizableTableDom = (container: HTMLElement): { table: HTMLTableElement; cells: HTMLElement[] } => {
+  const table = document.createElement('table')
+  table.className = 'mu-table'
+  table.setAttribute('data-block-index', '0')
+  const tbody = document.createElement('tbody')
+  const rows = [
+    ['H1', 'H2', 'H3'],
+    ['A1', 'A2', 'A3']
+  ]
+  const allCells: HTMLElement[] = []
+  rows.forEach((cols, r) => {
+    const tr = document.createElement('tr')
+    cols.forEach((text, c) => {
+      const cell = document.createElement(r === 0 ? 'th' : 'td')
+      cell.className = 'mu-table-cell'
+      cell.setAttribute('data-table-row', String(r))
+      cell.setAttribute('data-table-col', String(c))
+      const inner = document.createElement('div')
+      inner.className = 'mu-table-cell-content'
+      inner.textContent = text
+      cell.appendChild(inner)
+      mockRect(cell, 100 + c * 120, 100 + r * 36, 120, 36)
+      tr.appendChild(cell)
+      allCells.push(cell)
+    })
+    tbody.appendChild(tr)
+  })
+  table.appendChild(tbody)
+  mockRect(table, 100, 100, 360, 72)
+  container.appendChild(table)
+  return { table, cells: allCells }
+}
+
+const createMockTableEngine = (): InkivayaTableEngine => ({
+  getTableInfo: () => ({
+    startIndex: 0,
+    endIndex: 0,
+    rows: 2,
+    cols: 3,
+    alignments: [null, null, null],
+    cells: [
+      ['H1', 'H2', 'H3'],
+      ['A1', 'A2', 'A3']
+    ],
+    activeCell: { row: 0, col: 0 }
+  }),
+  insertTableRow: () => true,
+  deleteTableRow: () => true,
+  insertTableColumn: () => true,
+  deleteTableColumn: () => true,
+  setTableColumnAlignment: () => true,
+  deleteTable: () => true
+})
+
+describe('Group D: Inkivaya diagram preview toolbar (previewToolBar)', () => {
+  let diagramHandle: InkivayaDiagramToolsHandle | null = null
+
+  beforeEach(() => {
+    document.body.textContent = ''
+    document.head.querySelector('#inkivaya-diagram-tools-style')?.remove()
+  })
+
+  afterEach(() => {
+    diagramHandle?.dispose()
+    diagramHandle = null
+    document.body.textContent = ''
+    vi.restoreAllMocks()
+  })
+
+  it('mounts resting-hidden .mu-diagram-toolbar with chrome markers and keeps it clear of .mu-code-header', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 2)
+    container.appendChild(block)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const toolbar = block.querySelector('.mu-diagram-toolbar') as HTMLElement | null
+    expect(toolbar).not.toBeNull()
+    expect(toolbar?.getAttribute('role')).toBe('toolbar')
+    expect(toolbar?.getAttribute('data-inkiva-ui-chrome')).toBe('true')
+    expect(toolbar?.getAttribute('data-inkiva-print-hide')).toBe('true')
+
+    const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
+    expect(styleText).toMatch(/\.mu-diagram-toolbar[\s\S]*?opacity:\s*0;/)
+    expect(styleText).toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?top:\s*42px;/)
+  })
+
+  it('mounts toolbar on dynamically registered extension diagram blocks without fake renderers', async() => {
+    const unregister = registerDiagramLanguage('d2-ext-test')
+    try {
+      const container = createEditorContainer()
+      const block = document.createElement('pre')
+      block.className = 'mu-fenced-code mu-code-block mu-diagram-block mu-diagram-preview-only'
+      block.setAttribute('data-code-lang', 'd2-ext-test')
+      block.setAttribute('data-block-index', '1')
+      const body = document.createElement('code')
+      body.className = 'mu-code'
+      body.setAttribute('data-code-body', 'true')
+      body.textContent = 'a -> b'
+      const preview = document.createElement('div')
+      preview.className = 'mu-diagram-preview'
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('viewBox', '0 0 100 60')
+      preview.appendChild(svg)
+      block.append(body, preview)
+      container.appendChild(block)
+
+      diagramHandle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid: async() => ''
+      })
+      await flushMicrotasks()
+
+      expect(block.querySelector('.mu-diagram-toolbar')).not.toBeNull()
+    } finally {
+      unregister()
+    }
+  })
+
+  it('supports edit, copy, zoom/reset, fullscreen lightbox (with Esc close), export error toast, and delete', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  Start --> End', 4)
+    container.appendChild(block)
+
+    const onRequestFocusBlock = vi.fn()
+    const onDeleteBlock = vi.fn(() => true)
+    const onNotify = vi.fn()
+    const onExportDiagram = vi.fn(async() => {
+      throw new Error('disk full')
+    })
+    const writeText = vi.fn(async() => {})
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    })
+
+    const zoomEvents: CustomEvent[] = []
+    container.addEventListener(INKIVAYA_DIAGRAM_ZOOM_EVENT, (ev) => zoomEvents.push(ev as CustomEvent))
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 90" width="180" height="90"><rect width="180" height="90"/></svg>',
+      onRequestFocusBlock,
+      onDeleteBlock,
+      onNotify,
+      onExportDiagram
+    })
+    await flushMicrotasks()
+
+    const toolbar = block.querySelector('.mu-diagram-toolbar') as HTMLElement
+    expect(toolbar).not.toBeNull()
+
+    // Copy source
+    const copyBtn = toolbar.querySelector('[data-action="copy"]') as HTMLButtonElement
+    copyBtn.click()
+    await flushMicrotasks()
+    expect(writeText).toHaveBeenCalledWith('flowchart LR\n  Start --> End')
+    expect(copyBtn.classList.contains('is-copied')).toBe(true)
+
+    // Zoom in / out / reset with live percentage readout
+    const pct = toolbar.querySelector('[data-role="zoom-percent"]') as HTMLElement
+    const zoomInBtn = toolbar.querySelector('[data-action="zoom-in"]') as HTMLButtonElement
+    const zoomOutBtn = toolbar.querySelector('[data-action="zoom-out"]') as HTMLButtonElement
+    const zoomResetBtn = toolbar.querySelector('[data-action="zoom-reset"]') as HTMLButtonElement
+    expect(pct.textContent).toBe('100%')
+    zoomInBtn.click()
+    expect(pct.textContent).toBe('125%')
+    const svg = block.querySelector('.mu-diagram-preview svg') as SVGElement
+    expect(svg.style.transform).toBe('scale(1.25)')
+    zoomOutBtn.click()
+    zoomOutBtn.click()
+    expect(pct.textContent).toBe('75%')
+    zoomResetBtn.click()
+    expect(pct.textContent).toBe('100%')
+    expect(svg.style.transform).toBe('')
+
+    // Fullscreen fallback modal (no onDiagramZoom supplied) + Escape close
+    const fullscreenBtn = toolbar.querySelector('[data-action="fullscreen"]') as HTMLButtonElement
+    fullscreenBtn.click()
+    expect(zoomEvents).toHaveLength(1)
+    const lightbox = document.body.querySelector('.mu-diagram-lightbox') as HTMLElement | null
+    expect(lightbox).not.toBeNull()
+    expect(lightbox?.getAttribute('data-inkiva-ui-chrome')).toBe('true')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(document.body.querySelector('.mu-diagram-lightbox')).toBeNull()
+
+    // Export failure -> toast & preserves original SVG block
+    const exportSvgBtn = toolbar.querySelector('[data-action="export-svg"]') as HTMLButtonElement
+    exportSvgBtn.click()
+    await flushMicrotasks()
+    expect(onExportDiagram).toHaveBeenCalledWith(expect.objectContaining({ format: 'svg', lang: 'mermaid' }))
+    expect(onNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(document.body.querySelector('.mu-diagram-toast')?.getAttribute('data-inkiva-ui-chrome')).toBe('true')
+    expect(block.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+
+    // Edit source
+    const editBtn = toolbar.querySelector('[data-action="edit"]') as HTMLButtonElement
+    editBtn.click()
+    expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+    expect(onRequestFocusBlock).toHaveBeenCalledWith(4)
+
+    // Delete block
+    const deleteBtn = toolbar.querySelector('[data-action="delete"]') as HTMLButtonElement
+    deleteBtn.click()
+    expect(onDeleteBlock).toHaveBeenCalledWith(block, 4)
+
+    // Cleanup on dispose
+    diagramHandle.dispose()
+    expect(block.querySelector('.mu-diagram-toolbar')).toBeNull()
+    expect(document.body.querySelector('.mu-diagram-toast')).toBeNull()
+  })
+
+  it('hides edit and delete actions in read-only mode while preserving read-only browse actions', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 0)
+    container.appendChild(block)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      isReadOnly: () => true,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" width="100" height="50"><rect width="100" height="50"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const toolbar = block.querySelector('.mu-diagram-toolbar') as HTMLElement
+    expect(toolbar).not.toBeNull()
+    expect((toolbar.querySelector('[data-action="edit"]') as HTMLElement).hidden).toBe(true)
+    expect((toolbar.querySelector('[data-action="delete"]') as HTMLElement).hidden).toBe(true)
+    expect((toolbar.querySelector('[data-action="copy"]') as HTMLElement).hidden).toBe(false)
+    expect((toolbar.querySelector('[data-action="zoom-in"]') as HTMLElement).hidden).toBe(false)
+    expect((toolbar.querySelector('[data-action="fullscreen"]') as HTMLElement).hidden).toBe(false)
+    expect((toolbar.querySelector('[data-action="export-svg"]') as HTMLElement).hidden).toBe(false)
+    expect((toolbar.querySelector('[data-action="export-png"]') as HTMLElement).hidden).toBe(false)
+  })
+})
+
+describe('Group E: Table chessboard insert (tableChessboard) and column width resize (tableDragBar)', () => {
+  let floatHandle: InkivayaFloatToolsHandle | null = null
+  let tableHandle: InkivayaTableToolsHandle | null = null
+
+  beforeEach(() => {
+    document.body.textContent = ''
+  })
+
+  afterEach(() => {
+    floatHandle?.dispose()
+    floatHandle = null
+    tableHandle?.dispose()
+    tableHandle = null
+    document.body.textContent = ''
+    vi.restoreAllMocks()
+  })
+
+  it('opens 10x10 table chessboard from / menu, previews hover dimensions, and inserts standard GFM table on click', () => {
+    const container = createEditorContainer()
+    const p = document.createElement('p')
+    p.className = 'mu-paragraph'
+    p.setAttribute('data-block-index', '0')
+    p.textContent = '/table'
+    mockRect(p, 40, 80, 300, 24)
+    container.appendChild(p)
+
+    const { host, replaceBlockText, getMarkdown } = createStubHost('/table')
+    const fakeSel = {
+      rangeCount: 1,
+      isCollapsed: true,
+      anchorNode: p.firstChild,
+      anchorOffset: 6,
+      getRangeAt: () => ({
+        startContainer: p.firstChild,
+        startOffset: 6,
+        endContainer: p.firstChild,
+        endOffset: 6,
+        collapsed: true,
+        getBoundingClientRect: () => ({ left: 80, top: 80, right: 80, bottom: 100, width: 0, height: 20 })
+      })
+    }
+    vi.spyOn(document, 'getSelection').mockReturnValue(fakeSel as unknown as Selection)
+
+    floatHandle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false
+    })
+
+    // Trigger / menu
+    p.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', bubbles: true }))
+    const tableItem = document.body.querySelector('.mu-quick-insert-popover [data-label="table"]') as HTMLButtonElement | null
+    expect(tableItem).not.toBeNull()
+    tableItem!.click()
+
+    const chessboard = document.body.querySelector('.mu-table-chessboard') as HTMLElement | null
+    expect(chessboard).not.toBeNull()
+    expect(chessboard?.getAttribute('data-inkiva-ui-chrome')).toBe('true')
+    expect(chessboard?.getAttribute('data-inkiva-print-hide')).toBe('true')
+    expect(chessboard?.querySelectorAll('[role="gridcell"]').length).toBe(100)
+
+    // Hover 3x4 highlights 12 cells and updates label
+    const cell34 = chessboard!.querySelector('[data-row="3"][data-col="4"]') as HTMLElement
+    cell34.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
+    expect(chessboard!.querySelector('.mu-table-chessboard-label')?.textContent).toBe('3 × 4')
+    expect(chessboard!.querySelectorAll('[role="gridcell"].is-active').length).toBe(12)
+
+    // Click inserts 3-row x 4-col standard GFM table
+    cell34.click()
+    expect(document.body.querySelector('.mu-table-chessboard')).toBeNull()
+    expect(replaceBlockText).toHaveBeenCalledTimes(1)
+    const lines = getMarkdown().split('\n')
+    expect(lines).toHaveLength(4) // header + delimiter + 2 body rows = 3 data rows
+    expect(lines[0]).toBe('|   |   |   |   |')
+    expect(lines[1]).toBe('| --- | --- | --- | --- |')
+  })
+
+  it('supports keyboard navigation (Arrow keys, Enter, Escape) and clamps chessboard at 10x10', () => {
+    const container = createEditorContainer()
+    const p = document.createElement('p')
+    p.className = 'mu-paragraph'
+    p.setAttribute('data-block-index', '0')
+    p.textContent = '/table'
+    mockRect(p, 40, 80, 300, 24)
+    container.appendChild(p)
+
+    const { host, replaceBlockText, getMarkdown } = createStubHost('/table')
+    const fakeSel = {
+      rangeCount: 1,
+      isCollapsed: true,
+      anchorNode: p.firstChild,
+      anchorOffset: 6,
+      getRangeAt: () => ({
+        startContainer: p.firstChild,
+        startOffset: 6,
+        endContainer: p.firstChild,
+        endOffset: 6,
+        collapsed: true,
+        getBoundingClientRect: () => ({ left: 80, top: 80, right: 80, bottom: 100, width: 0, height: 20 })
+      })
+    }
+    vi.spyOn(document, 'getSelection').mockReturnValue(fakeSel as unknown as Selection)
+
+    floatHandle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false
+    })
+
+    // First test Escape closes without mutating
+    p.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', bubbles: true }))
+    ;(document.body.querySelector('.mu-quick-insert-popover [data-label="table"]') as HTMLButtonElement).click()
+    const board1 = document.body.querySelector('.mu-table-chessboard') as HTMLElement
+    expect(board1.querySelector('.mu-table-chessboard-label')?.textContent).toBe('1 × 1')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(document.body.querySelector('.mu-table-chessboard')).toBeNull()
+    expect(replaceBlockText).not.toHaveBeenCalled()
+
+    // Reopen and navigate with arrows -> clamp check -> Enter
+    p.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', bubbles: true }))
+    ;(document.body.querySelector('.mu-quick-insert-popover [data-label="table"]') as HTMLButtonElement).click()
+    const board2 = document.body.querySelector('.mu-table-chessboard') as HTMLElement
+    for (let i = 0; i < 12; i++) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(board2.querySelector('.mu-table-chessboard-label')?.textContent).toBe('2 × 10')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(replaceBlockText).toHaveBeenCalledTimes(1)
+    expect(getMarkdown().split('\n')[1].split('|').length - 2).toBe(10)
+  })
+
+  it('supports header column resize bar with col-resize cursor, min-width >= 48px, live badge, hides props toolbar during drag, and dblclick reset', () => {
+    const container = createEditorContainer()
+    const { table } = buildResizableTableDom(container)
+    const { host } = createStubHost('| H1 | H2 | H3 |\n| --- | --- | --- |\n| A1 | A2 | A3 |')
+
+    tableHandle = attachInkivayaTableTools({
+      container,
+      host,
+      getEngine: createMockTableEngine,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    // First reveal properties toolbar above table
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, clientY: 102, bubbles: true }))
+    const propToolbar = document.body.querySelector('.mu-table-column-tools-container') as HTMLElement | null
+    expect(propToolbar).not.toBeNull()
+    expect(propToolbar?.style.opacity).toBe('1')
+
+    // Hover internal divider between col 0 and col 1 (x = 100 + 120 = 220)
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    const colBar = document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]') as HTMLElement | null
+    expect(colBar).not.toBeNull()
+    expect(colBar?.style.display).toBe('block')
+    expect(colBar?.style.cursor).toBe('col-resize')
+    expect(colBar?.getAttribute('data-inkiva-ui-chrome')).toBe('true')
+    expect(colBar?.getAttribute('data-inkiva-print-hide')).toBe('true')
+
+    // Start dragging wider (+40px => 160px), props toolbar must hide during drag
+    colBar!.dispatchEvent(new MouseEvent('mousedown', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(propToolbar?.style.opacity).toBe('0')
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 260, clientY: 118, bubbles: true }))
+    const cols = table.querySelectorAll('colgroup col')
+    expect(cols.length).toBe(3)
+    expect((cols[0] as HTMLElement).style.width).toBe('160px')
+    expect(table.style.tableLayout).toBe('fixed')
+    const badge = document.body.querySelector('.mu-table-col-resize-badge') as HTMLElement | null
+    expect(badge?.textContent).toContain('160px')
+
+    // Drag way left (-200px) -> clamped to minimum 48px
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, clientY: 118, bubbles: true }))
+    expect((cols[0] as HTMLElement).style.width).toBe('48px')
+    expect(badge?.textContent).toContain('48px')
+
+    // Release hides badge
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 20, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('false')
+
+    // Double-click resets explicit column width back to auto
+    colBar!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(table.style.tableLayout).toBe('')
+    expect(table.querySelector('colgroup')).toBeNull()
+
+    // Dispose cleans up bar & badge
+    tableHandle.dispose()
+    expect(document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]')).toBeNull()
+    expect(document.body.querySelector('.mu-table-col-resize-badge')).toBeNull()
+  })
+
+  it('blocks column resize bar in read-only mode', () => {
+    const container = createEditorContainer()
+    buildResizableTableDom(container)
+    const { host } = createStubHost('| H1 | H2 | H3 |\n| --- | --- | --- |\n| A1 | A2 | A3 |')
+
+    tableHandle = attachInkivayaTableTools({
+      container,
+      host,
+      getEngine: createMockTableEngine,
+      isReadOnly: () => true,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]')).toBeNull()
+  })
+
+  it('releases column resize drag and hides badge on pointercancel and window blur', () => {
+    const container = createEditorContainer()
+    const { table } = buildResizableTableDom(container)
+    const { host } = createStubHost('| H1 | H2 | H3 |\n| --- | --- | --- |\n| A1 | A2 | A3 |')
+
+    tableHandle = attachInkivayaTableTools({
+      container,
+      host,
+      getEngine: createMockTableEngine,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    const colBar = document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]') as HTMLElement | null
+    expect(colBar).not.toBeNull()
+
+    // Case 1: pointercancel ends drag
+    colBar!.dispatchEvent(new MouseEvent('mousedown', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('true')
+    document.dispatchEvent(new Event('pointercancel', { bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('false')
+    // Further mousemove must not mutate column width after pointercancel
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 340, clientY: 118, bubbles: true }))
+    expect(table.querySelector('colgroup')).toBeNull()
+
+    // Case 2: window blur ends drag
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    colBar!.dispatchEvent(new MouseEvent('mousedown', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('true')
+    window.dispatchEvent(new Event('blur'))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('false')
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 340, clientY: 118, bubbles: true }))
+    expect(table.querySelector('colgroup')).toBeNull()
+  })
+})
+
+describe('Regression guards: dynamic lang switch & modal Escape isolation', () => {
+  let diagramHandle: InkivayaDiagramToolsHandle | null = null
+  let floatHandle: InkivayaFloatToolsHandle | null = null
+
+  afterEach(() => {
+    diagramHandle?.dispose()
+    diagramHandle = null
+    floatHandle?.dispose()
+    floatHandle = null
+    document.body.innerHTML = ''
+  })
+
+  it('keeps dynamically registered diagram language active on data-code-lang switch', async() => {
+    const unregister = registerDiagramLanguage('graphviz-dyn-switch')
+    const container = createEditorContainer()
+    const block = createMermaidBlock('digraph G { A -> B }', 0)
+    block.setAttribute('data-code-lang', 'javascript')
+    container.appendChild(block)
+
+    const renderMermaid = vi.fn(async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"></svg>')
+    try {
+      diagramHandle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://example.invalid/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid
+      })
+      await flushMicrotasks()
+      block.setAttribute('data-code-lang', 'graphviz-dyn-switch')
+      diagramHandle.handleLanguageChanged?.(block, 'graphviz-dyn-switch', 'javascript')
+      await flushMicrotasks()
+      expect(block.classList.contains('mu-diagram-block')).toBe(true)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(renderMermaid).not.toHaveBeenCalled()
+
+      block.setAttribute('data-code-lang', 'javascript')
+      diagramHandle.handleLanguageChanged?.(block, 'javascript', 'graphviz-dyn-switch')
+      expect(block.classList.contains('mu-diagram-block')).toBe(false)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('does not swallow Escape or pop inline format bar while focus is inside .ag-link-completion-dialog', () => {
+    vi.useFakeTimers()
+    try {
+      const container = createEditorContainer()
+      const p = document.createElement('p')
+      p.className = 'mu-paragraph'
+      p.setAttribute('data-block-index', '0')
+      p.textContent = 'Guide'
+      container.appendChild(p)
+
+      const mockEngine = {
+        getSelection: () => ({
+          anchor: { blockIndex: 0, utf16Offset: 0 },
+          focus: { blockIndex: 0, utf16Offset: 5 },
+          isCollapsed: false
+        }),
+        getSelectionMapper: () => ({
+          docPositionToGlobal: (pos: { blockIndex: number; utf16Offset: number }) => pos.utf16Offset,
+          globalToDocPosition: (offset: number) => ({ blockIndex: 0, utf16Offset: offset })
+        }),
+        getBlockKind: () => 'paragraph'
+      }
+      const { host } = createStubHost('Guide')
+      ;(host as unknown as { getInkivayaEditor: () => typeof mockEngine }).getInkivayaEditor = () => mockEngine
+
+      floatHandle = attachInkivayaFloatTools({
+        container,
+        host,
+        isReadOnly: () => false
+      })
+
+      // Step 1: selecting text triggers delayed inline format bar (Shift+End)
+      p.dispatchEvent(new KeyboardEvent('keyup', { key: 'End', shiftKey: true, bubbles: true }))
+      vi.advanceTimersByTime(150)
+      expect(document.body.querySelector('.mu-inline-format-bar')).not.toBeNull()
+
+      // Step 2: Ctrl+K opens .ag-link-completion-dialog and focuses its input
+      const dialog = document.createElement('div')
+      dialog.className = 'el-dialog ag-link-completion-dialog'
+      const input = document.createElement('input')
+      input.className = 'ag-link-completion-input'
+      dialog.appendChild(input)
+      document.body.appendChild(dialog)
+      input.focus()
+
+      // Pressing Escape inside the dialog must NOT be prevented or stopped by inkivayaFloatTools
+      let inputReceivedEscape = false
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') inputReceivedEscape = true
+      })
+      const escEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      input.dispatchEvent(escEvent)
+      expect(inputReceivedEscape).toBe(true)
+      expect(escEvent.defaultPrevented).toBe(false)
+
+      // Delayed Shift+End timer firing while dialog input is focused must NOT re-open inline format bar
+      floatHandle.dispose()
+      document.body.querySelector('.mu-inline-format-bar')?.remove()
+      floatHandle = attachInkivayaFloatTools({
+        container,
+        host,
+        isReadOnly: () => false
+      })
+      p.dispatchEvent(new KeyboardEvent('keyup', { key: 'End', shiftKey: true, bubbles: true }))
+      input.focus()
+      vi.advanceTimersByTime(200)
+      expect(document.body.querySelector('.mu-inline-format-bar')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('Print/PDF hide rules for Group D & E overlays', () => {
+  it('hides diagram toolbar/toast/lightbox and table chessboard/resize overlays in @media print', () => {
+    const pdfSrc = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/util/pdf.ts'),
+      'utf8'
+    )
+    expect(pdfSrc).toContain('.markdown-body .mu-diagram-toolbar')
+    expect(pdfSrc).toContain('.markdown-body .mu-diagram-toast')
+    expect(pdfSrc).toContain('.markdown-body .mu-diagram-lightbox')
+    expect(pdfSrc).toContain('.markdown-body .mu-table-chessboard')
+    expect(pdfSrc).toContain('.markdown-body .mu-table-drag-bar')
+    expect(pdfSrc).toContain('.markdown-body .mu-table-col-resize-badge')
+    expect(pdfSrc).toContain('.markdown-body [data-inkiva-ui-chrome="true"]')
+  })
+})

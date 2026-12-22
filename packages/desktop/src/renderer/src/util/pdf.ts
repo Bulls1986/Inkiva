@@ -270,9 +270,13 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
       '.markdown-body .mu-code-copy,.markdown-body .mu-code-header,.markdown-body .mu-lang-popover,' +
       '.markdown-body .mu-diagram-mode-pill,.markdown-body .mu-diagram-done-btn,' +
       '.markdown-body .mu-diagram-toolbar,.markdown-body .mu-diagram-zoom,' +
+      '.markdown-body .mu-diagram-toast,.markdown-body .mu-diagram-lightbox,' +
       '.markdown-body .mu-inline-format-bar,.markdown-body .mu-emoji-popover,' +
       '.markdown-body .mu-quick-insert-popover,.markdown-body .mu-paragraph-front-btn,' +
       '.markdown-body .mu-paragraph-front-menu,.markdown-body .mu-link-tools-container,' +
+      '.markdown-body .mu-table-chessboard,.markdown-body .mu-table-drag-bar,' +
+      '.markdown-body .mu-table-col-resize-badge,.markdown-body .mu-table-column-tools-container,' +
+      '.markdown-body .mu-table-bar-tools,' +
       '.markdown-body .mu-remote-image-banner,.markdown-body .inkiva-remote-image-bar,' +
       '.markdown-body .mu-image-toolbar,.markdown-body .mu-image-dropdown,.markdown-body .mu-image-resize-bar,' +
       '.markdown-body .mu-image-resize-badge,.markdown-body .mu-image-selector,.markdown-body .mu-image-toast,' +

@@ -7432,6 +7432,7 @@ onMounted(() => {
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
       getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
+      isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
       onRequestFocusBlock: (blockIndex: number) => {
         const inkEditor =
           (
@@ -7447,6 +7448,60 @@ onMounted(() => {
         } else {
           inkEditor?.focusBlock?.(blockIndex)
         }
+      },
+      onDeleteBlock: (blockEl: HTMLElement, blockIndex: number) => {
+        if (currentFile.value?.isReadOnly) return false
+        const inkEditor = (
+          host as {
+            getInkivayaEditor?: () => {
+              getSelectionMapper?: () => {
+                docPositionToGlobal: (pos: { blockIndex: number; utf16Offset: number }) => number
+                globalToDocPosition: (offset: number) => { blockIndex: number; utf16Offset: number }
+              } | null
+              getBlockText?: (idx: number) => { text: string } | null
+              setSelection?: (sel: {
+                anchor: { blockIndex: number; utf16Offset: number }
+                focus: { blockIndex: number; utf16Offset: number }
+                isCollapsed: boolean
+                affinity: 'trailing'
+              }) => void
+              insertTextAtSelection?: (text: string, opts?: { isolate?: boolean }) => void
+            } | null
+          }
+        ).getInkivayaEditor?.() ?? null
+        const mapper = inkEditor?.getSelectionMapper?.() ?? null
+        if (inkEditor && mapper && blockIndex >= 0) {
+          const endAttr = blockEl.getAttribute('data-fenced-end')
+          const parsedEnd = endAttr !== null ? Number.parseInt(endAttr, 10) : blockIndex
+          const endBlockIndex = Number.isInteger(parsedEnd) && parsedEnd >= blockIndex ? parsedEnd : blockIndex
+          const endTextLen = inkEditor.getBlockText?.(endBlockIndex)?.text.length ?? 0
+          const startGlobal = mapper.docPositionToGlobal({ blockIndex, utf16Offset: 0 })
+          const endGlobal = mapper.docPositionToGlobal({ blockIndex: endBlockIndex, utf16Offset: endTextLen })
+          const snap = host.captureSnapshot()
+          let mdLen: number
+          try {
+            mdLen = snap.toMarkdownString().length
+          } finally {
+            snap.release()
+          }
+          const delEnd = Math.min(mdLen, endGlobal < mdLen ? endGlobal + 1 : endGlobal)
+          inkEditor.setSelection?.({
+            anchor: mapper.globalToDocPosition(startGlobal),
+            focus: mapper.globalToDocPosition(delEnd),
+            isCollapsed: startGlobal === delEnd,
+            affinity: 'trailing'
+          })
+          inkEditor.insertTextAtSelection?.('', { isolate: true })
+          return true
+        }
+        return false
+      },
+      onNotify: ({ type, message }) => {
+        notice.notify({
+          title: 'Diagram',
+          type: type === 'success' ? 'primary' : type,
+          message
+        })
       },
       onDiagramSettled: () => {
         const pending = pendingInkivayaScrollRestore

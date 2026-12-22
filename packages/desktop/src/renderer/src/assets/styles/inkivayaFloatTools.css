@@ -595,3 +595,69 @@
   font-size: 10.5px;
   color: var(--text-tertiary, #7b8794);
 }
+
+/* ── Table Chessboard Picker (Group E.1) ────────────────────────────────── */
+.mu-float-wrapper.mu-table-chessboard {
+  padding: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-floating);
+  color: var(--text-primary);
+  font-family: var(--font-family-ui);
+  user-select: none;
+}
+
+.mu-table-chessboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.mu-table-chessboard-label {
+  font-family: var(--font-family-mono);
+  font-weight: 600;
+  color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mu-table-chessboard-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 18px);
+  grid-template-rows: repeat(10, 18px);
+  gap: 3px;
+}
+
+.mu-table-chessboard-cell {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 3px;
+  background: var(--surface-editor);
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+.mu-table-chessboard-cell.is-active {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.mu-table-chessboard-cell:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mu-table-chessboard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}

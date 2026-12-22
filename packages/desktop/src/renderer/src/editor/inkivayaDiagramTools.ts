@@ -1,4 +1,7 @@
-import { computeDiagramHeightCacheKey } from '@/editor/plugins/builtin/diagramNodeViewPlugin'
+import {
+  computeDiagramHeightCacheKey,
+  getRegisteredDiagramLanguages
+} from '@/editor/plugins/builtin/diagramNodeViewPlugin'
 
 export const MAX_MERMAID_SVG_CACHE_ENTRIES = 24
 export const MAX_DIAGRAM_HEIGHT_CACHE_ENTRIES = 1000
@@ -66,14 +69,26 @@ export interface DiagramZoomPayload {
   readonly diagramType: 'mermaid' | 'plantuml'
 }
 
+export interface DiagramExportPayload {
+  readonly format: 'svg' | 'png'
+  readonly lang: string
+  readonly code: string
+  readonly svgMarkup?: string
+  readonly imageUrl?: string
+}
+
 export interface InkivayaDiagramToolsOptions {
   readonly container: HTMLElement
   readonly getPlantumlServer: () => string
   readonly getMermaidTheme: () => 'default' | 'dark'
+  readonly isReadOnly?: () => boolean
   readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
   readonly onDiagramSettled?: () => void
   readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
   readonly onRequestFocusBlock?: (blockIndex: number) => void
+  readonly onDeleteBlock?: (blockEl: HTMLElement, blockIndex: number) => boolean | void
+  readonly onNotify?: (payload: { type: 'success' | 'warning' | 'error'; message: string }) => void
+  readonly onExportDiagram?: (payload: DiagramExportPayload) => Promise<boolean | void> | boolean | void
   readonly heightCache?: Map<string, number>
   readonly svgCache?: Map<string, string>
 }
@@ -157,6 +172,145 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error-retry:focus-visible {',
     '  outline: 2px solid var(--border-focus);',
     '  outline-offset: 2px;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block {',
+    '  position: relative;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block > .mu-diagram-toolbar {',
+    '  position: absolute;',
+    '  top: 8px;',
+    '  right: 8px;',
+    '  max-width: calc(100% - 16px);',
+    '  z-index: 4;',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  gap: 2px;',
+    '  height: 28px;',
+    '  padding: 2px 6px;',
+    '  border-radius: var(--radius-md);',
+    '  background: var(--surface-elevated);',
+    '  border: 1px solid var(--border-default);',
+    '  box-shadow: var(--elevation-floating);',
+    '  color: var(--text-primary);',
+    '  font-family: var(--font-family-ui);',
+    '  font-size: 12px;',
+    '  opacity: 0;',
+    '  pointer-events: none;',
+    '  overflow-x: auto;',
+    '  white-space: nowrap;',
+    '  transition: opacity var(--motion-fast) ease;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-toolbar {',
+    '  top: 42px;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block:hover > .mu-diagram-toolbar,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block:focus-within > .mu-diagram-toolbar,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.is-selected > .mu-diagram-toolbar {',
+    '  opacity: 1;',
+    '  pointer-events: auto;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn {',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  min-width: 22px;',
+    '  height: 22px;',
+    '  padding: 0 4px;',
+    '  border: 0;',
+    '  border-radius: var(--radius-sm);',
+    '  background: transparent;',
+    '  color: var(--text-secondary);',
+    '  font: inherit;',
+    '  font-size: 11px;',
+    '  cursor: pointer;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[hidden] {',
+    '  display: none;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn:hover {',
+    '  background: var(--surface-hover);',
+    '  color: var(--text-primary);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn:focus-visible {',
+    '  outline: none;',
+    '  box-shadow: var(--focus-ring);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn.is-copied {',
+    '  color: var(--color-success-text);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn.is-danger:hover {',
+    '  background: var(--color-danger-soft);',
+    '  color: var(--color-danger-text);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-zoom-percent {',
+    '  min-width: 34px;',
+    '  text-align: center;',
+    '  font-family: var(--font-family-mono);',
+    '  font-size: 11px;',
+    '  color: var(--text-secondary);',
+    '  font-variant-numeric: tabular-nums;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-sep {',
+    '  width: 1px;',
+    '  height: 14px;',
+    '  margin: 0 2px;',
+    '  background: var(--border-subtle);',
+    '}',
+    '.mu-diagram-lightbox {',
+    '  position: fixed;',
+    '  inset: 0;',
+    '  z-index: var(--z-modal);',
+    '  display: flex;',
+    '  align-items: center;',
+    '  justify-content: center;',
+    '  padding: 24px;',
+    '  background: var(--overlay-backdrop);',
+    '}',
+    '.mu-diagram-lightbox-panel {',
+    '  position: relative;',
+    '  max-width: min(92vw, 1200px);',
+    '  max-height: 88vh;',
+    '  overflow: auto;',
+    '  padding: 20px;',
+    '  border-radius: var(--radius-lg);',
+    '  border: 1px solid var(--border-default);',
+    '  background: var(--surface-elevated);',
+    '  box-shadow: var(--elevation-floating);',
+    '}',
+    '.mu-diagram-lightbox-close {',
+    '  position: absolute;',
+    '  top: 8px;',
+    '  right: 8px;',
+    '  width: 28px;',
+    '  height: 28px;',
+    '  border: 1px solid var(--border-default);',
+    '  border-radius: var(--radius-sm);',
+    '  background: var(--surface-editor);',
+    '  color: var(--text-primary);',
+    '  cursor: pointer;',
+    '}',
+    '.mu-diagram-lightbox-img {',
+    '  display: block;',
+    '  max-width: 100%;',
+    '  height: auto;',
+    '}',
+    '.mu-diagram-toast {',
+    '  position: fixed;',
+    '  bottom: 24px;',
+    '  left: 50%;',
+    '  transform: translateX(-50%);',
+    '  z-index: var(--z-modal);',
+    '  padding: 8px 14px;',
+    '  border-radius: var(--radius-md);',
+    '  border: 1px solid var(--border-default);',
+    '  background: var(--capsule-bg);',
+    '  color: var(--capsule-text);',
+    '  font-family: var(--font-family-ui);',
+    '  font-size: 12px;',
+    '  box-shadow: var(--elevation-floating);',
+    '}',
+    '.mu-diagram-toast.is-error {',
+    '  border-color: var(--color-danger);',
     '}'
   ].join('\n')
   head.appendChild(style)
@@ -544,10 +698,14 @@ export function attachInkivayaDiagramTools(
     container,
     getPlantumlServer,
     getMermaidTheme,
+    isReadOnly,
     renderMermaid = defaultRenderMermaid,
     onDiagramSettled,
     onDiagramZoom,
-    onRequestFocusBlock
+    onRequestFocusBlock,
+    onDeleteBlock,
+    onNotify,
+    onExportDiagram
   } = options
 
   const heightCache = options.heightCache ?? new Map<string, number>()
@@ -557,14 +715,426 @@ export function attachInkivayaDiagramTools(
   ensureDiagramStyles(doc)
 
   const CLICK_EDIT_DELAY_MS = 220
+  const ZOOM_STEP = 0.25
+  const MIN_ZOOM = 0.25
+  const MAX_ZOOM = 3
+  const SVG_NS = 'http://www.w3.org/2000/svg'
   let disposed = false
   let isMutating = false
   let generation = 0
   let editingBlock: HTMLElement | null = null
   let pendingEditTimer: ReturnType<typeof setTimeout> | null = null
   let pendingEditBlock: HTMLElement | null = null
+  let toastEl: HTMLDivElement | null = null
+  let toastTimer: ReturnType<typeof setTimeout> | null = null
+  let lightboxEl: HTMLDivElement | null = null
   const renderedSignatureByBlock = new WeakMap<HTMLElement, string>()
   const inFlightByBlock = new WeakMap<HTMLElement, { sig: string; gen: number }>()
+  const zoomByBlock = new WeakMap<HTMLElement, number>()
+  const mountedToolbars = new Set<HTMLElement>()
+  const copyTimers = new Set<ReturnType<typeof setTimeout>>()
+
+  const markUiChrome = (el: HTMLElement): void => {
+    el.setAttribute('data-inkiva-ui-chrome', 'true')
+    el.setAttribute('data-inkiva-print-hide', 'true')
+  }
+
+  const showToast = (type: 'success' | 'warning' | 'error', message: string): void => {
+    onNotify?.({ type, message })
+    if (disposed) return
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer)
+      toastTimer = null
+    }
+    if (!toastEl) {
+      toastEl = doc.createElement('div')
+      toastEl.className = 'mu-diagram-toast'
+      toastEl.setAttribute('role', 'status')
+      toastEl.setAttribute('aria-live', 'polite')
+      markUiChrome(toastEl)
+      doc.body.appendChild(toastEl)
+    }
+    toastEl.classList.toggle('is-error', type === 'error')
+    toastEl.textContent = message
+    toastTimer = setTimeout(() => {
+      toastTimer = null
+      toastEl?.remove()
+      toastEl = null
+    }, 2600)
+  }
+
+  const closeFallbackLightbox = (): void => {
+    if (!lightboxEl) return
+    lightboxEl.remove()
+    lightboxEl = null
+  }
+
+  const openFallbackLightbox = (payload: DiagramZoomPayload): void => {
+    closeFallbackLightbox()
+    if (disposed) return
+    const overlay = doc.createElement('div')
+    overlay.className = 'mu-diagram-lightbox'
+    overlay.setAttribute('role', 'dialog')
+    overlay.setAttribute('aria-modal', 'true')
+    overlay.setAttribute('aria-label', payload.alt)
+    markUiChrome(overlay)
+
+    const panel = doc.createElement('div')
+    panel.className = 'mu-diagram-lightbox-panel'
+    const closeBtn = doc.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'mu-diagram-lightbox-close'
+    closeBtn.setAttribute('aria-label', 'Close preview')
+    closeBtn.textContent = '×'
+    closeBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      closeFallbackLightbox()
+    })
+
+    const img = doc.createElement('img')
+    img.className = 'mu-diagram-lightbox-img'
+    img.setAttribute('src', payload.src)
+    img.setAttribute('alt', payload.alt)
+    img.draggable = false
+
+    panel.append(closeBtn, img)
+    overlay.appendChild(panel)
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay) closeFallbackLightbox()
+    })
+    doc.body.appendChild(overlay)
+    lightboxEl = overlay
+  }
+
+  const createToolbarIcon = (pathD: string): SVGSVGElement => {
+    const svg = doc.createElementNS(SVG_NS, 'svg')
+    svg.setAttribute('viewBox', '0 0 16 16')
+    svg.setAttribute('width', '13')
+    svg.setAttribute('height', '13')
+    svg.setAttribute('fill', 'none')
+    svg.setAttribute('stroke', 'currentColor')
+    svg.setAttribute('stroke-width', '1.5')
+    svg.setAttribute('stroke-linecap', 'round')
+    svg.setAttribute('stroke-linejoin', 'round')
+    svg.setAttribute('aria-hidden', 'true')
+    const p = doc.createElementNS(SVG_NS, 'path')
+    p.setAttribute('d', pathD)
+    svg.appendChild(p)
+    return svg
+  }
+
+  const applyBlockZoom = (blockEl: HTMLElement, nextZoom: number): void => {
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(nextZoom * 100) / 100))
+    zoomByBlock.set(blockEl, clamped)
+    const media = blockEl.querySelector('.mu-diagram-preview svg, .mu-diagram-preview img') as HTMLElement | SVGElement | null
+    if (media) {
+      if (media.style) {
+        if (Math.abs(clamped - 1) < 0.001) {
+          media.style.transform = ''
+          media.style.transformOrigin = ''
+        } else {
+          media.style.transformOrigin = 'top center'
+          media.style.transform = `scale(${clamped})`
+        }
+      } else if (Math.abs(clamped - 1) < 0.001) {
+        media.removeAttribute('style')
+      } else {
+        media.setAttribute('style', `transform-origin: top center; transform: scale(${clamped});`)
+      }
+    }
+    const pctEl = blockEl.querySelector(':scope > .mu-diagram-toolbar [data-role="zoom-percent"]')
+    const label = `${Math.round(clamped * 100)}%`
+    if (pctEl && pctEl.textContent !== label) {
+      const prevMutating = isMutating
+      isMutating = true
+      try {
+        pctEl.textContent = label
+      } finally {
+        observer?.takeRecords()
+        isMutating = prevMutating
+      }
+    }
+  }
+
+  const triggerDownloadBlob = (blob: Blob, filename: string): void => {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      throw new Error('Download URL API unavailable')
+    }
+    const url = URL.createObjectURL(blob)
+    try {
+      const a = doc.createElement('a')
+      a.href = url
+      a.download = filename
+      a.style.display = 'none'
+      doc.body.appendChild(a)
+      a.click()
+      a.remove()
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  }
+
+  const runDiagramExport = async(blockEl: HTMLElement, format: 'svg' | 'png'): Promise<void> => {
+    const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase() || 'diagram'
+    const code = readDiagramBody(blockEl)
+    const preview = blockEl.querySelector(':scope > .mu-diagram-preview')
+    const svg = preview?.querySelector('svg') ?? null
+    const img = preview?.querySelector('img') ?? null
+    const svgMarkup = svg ? serializeZoomSvg(svg) : undefined
+    const imageUrl = img?.getAttribute('src')?.trim() || undefined
+
+    try {
+      if (onExportDiagram) {
+        await onExportDiagram({ format, lang, code, svgMarkup, imageUrl })
+        showToast('success', `已导出 ${format.toUpperCase()}`)
+        return
+      }
+      if (format === 'svg') {
+        if (svgMarkup) {
+          triggerDownloadBlob(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }), `${lang}-diagram.svg`)
+          showToast('success', '已导出 SVG')
+          return
+        }
+        if (imageUrl) {
+          const resp = await fetch(imageUrl)
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+          triggerDownloadBlob(await resp.blob(), `${lang}-diagram.svg`)
+          showToast('success', '已导出 SVG')
+          return
+        }
+        throw new Error('No SVG preview available')
+      }
+      // PNG rasterization from SVG or image
+      const src = svgMarkup
+        ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
+        : imageUrl
+      if (!src) throw new Error('No diagram preview available')
+      const bitmapImg = new Image()
+      bitmapImg.crossOrigin = 'anonymous'
+      await new Promise<void>((resolve, reject) => {
+        bitmapImg.onload = () => resolve()
+        bitmapImg.onerror = () => reject(new Error('Image load failed'))
+        bitmapImg.src = src
+      })
+      const w = Math.max(1, bitmapImg.naturalWidth || 800)
+      const h = Math.max(1, bitmapImg.naturalHeight || 600)
+      const canvas = doc.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('Canvas 2D context unavailable')
+      ctx.drawImage(bitmapImg, 0, 0, w, h)
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encode failed'))), 'image/png')
+      })
+      triggerDownloadBlob(blob, `${lang}-diagram.png`)
+      showToast('success', '已导出 PNG')
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err ?? '导出失败')
+      showToast('error', `导出 ${format.toUpperCase()} 失败：${msg}`)
+    }
+  }
+
+  const syncToolbarReadOnly = (toolbar: HTMLElement): void => {
+    const readOnly = Boolean(isReadOnly?.())
+    const editBtn = toolbar.querySelector('[data-action="edit"]') as HTMLElement | null
+    const deleteBtn = toolbar.querySelector('[data-action="delete"]') as HTMLElement | null
+    if (editBtn) editBtn.hidden = readOnly
+    if (deleteBtn) deleteBtn.hidden = readOnly
+  }
+
+  const ensurePreviewToolbar = (blockEl: HTMLElement): void => {
+    if (disposed || !blockEl.isConnected) return
+    if (blockEl.querySelector('.mu-diagram-error') || blockEl.classList.contains('mu-diagram-error-state')) {
+      blockEl.querySelector(':scope > .mu-diagram-toolbar')?.remove()
+      return
+    }
+    const preview = blockEl.querySelector(':scope > .mu-diagram-preview')
+    if (!preview || !preview.querySelector('svg, img')) return
+    const existing = blockEl.querySelector(':scope > .mu-diagram-toolbar') as HTMLElement | null
+    if (existing) {
+      syncToolbarReadOnly(existing)
+      applyBlockZoom(blockEl, zoomByBlock.get(blockEl) ?? 1)
+      return
+    }
+
+    const toolbar = doc.createElement('div')
+    toolbar.className = 'mu-diagram-toolbar'
+    toolbar.setAttribute('role', 'toolbar')
+    toolbar.setAttribute('aria-label', 'Diagram preview actions')
+    toolbar.setAttribute('contenteditable', 'false')
+    markUiChrome(toolbar)
+
+    const makeBtn = (
+      action: string,
+      title: string,
+      content: Node | string,
+      onClick: (btn: HTMLButtonElement) => void,
+      extraClass?: string
+    ): HTMLButtonElement => {
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = extraClass ? `mu-diagram-toolbar-btn ${extraClass}` : 'mu-diagram-toolbar-btn'
+      btn.setAttribute('data-action', action)
+      btn.setAttribute('title', title)
+      btn.setAttribute('aria-label', title)
+      if (typeof content === 'string') {
+        btn.textContent = content
+      } else {
+        btn.appendChild(content)
+      }
+      btn.addEventListener('mousedown', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+      })
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        if (disposed || !blockEl.isConnected) return
+        onClick(btn)
+      })
+      return btn
+    }
+
+    const makeSep = (): HTMLSpanElement => {
+      const sep = doc.createElement('span')
+      sep.className = 'mu-diagram-toolbar-sep'
+      sep.setAttribute('aria-hidden', 'true')
+      return sep
+    }
+
+    const editBtn = makeBtn(
+      'edit',
+      '编辑源码',
+      createToolbarIcon('M11.2 2.8a1.6 1.6 0 0 1 2.2 2.2L5.5 13l-3 .7.7-3 8-7.9Z'),
+      () => {
+        if (isReadOnly?.()) return
+        enterEditMode(blockEl)
+      }
+    )
+
+    const copyBtn = makeBtn(
+      'copy',
+      '复制源码',
+      createToolbarIcon('M5.5 5.5h7v8h-7zM3.5 10.5v-7h7'),
+      (btn) => {
+        const src = readDiagramBody(blockEl)
+        const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+        if (!clipboard || typeof clipboard.writeText !== 'function') {
+          showToast('error', '复制图表源码失败')
+          return
+        }
+        void Promise.resolve(clipboard.writeText(src))
+          .then(() => {
+            if (disposed) return
+            btn.classList.add('is-copied')
+            btn.setAttribute('title', '已复制')
+            btn.setAttribute('aria-label', '已复制')
+            showToast('success', '已复制图表源码')
+            const t = setTimeout(() => {
+              copyTimers.delete(t)
+              btn.classList.remove('is-copied')
+              btn.setAttribute('title', '复制源码')
+              btn.setAttribute('aria-label', '复制源码')
+            }, 1500)
+            copyTimers.add(t)
+          })
+          .catch(() => {
+            showToast('error', '复制图表源码失败')
+          })
+      }
+    )
+
+    const zoomOutBtn = makeBtn('zoom-out', '缩小视图', '−', () => {
+      applyBlockZoom(blockEl, (zoomByBlock.get(blockEl) ?? 1) - ZOOM_STEP)
+    })
+    const zoomPct = doc.createElement('span')
+    zoomPct.className = 'mu-diagram-zoom-percent'
+    zoomPct.setAttribute('data-role', 'zoom-percent')
+    zoomPct.textContent = `${Math.round((zoomByBlock.get(blockEl) ?? 1) * 100)}%`
+    const zoomInBtn = makeBtn('zoom-in', '放大视图', '+', () => {
+      applyBlockZoom(blockEl, (zoomByBlock.get(blockEl) ?? 1) + ZOOM_STEP)
+    })
+    const zoomResetBtn = makeBtn('zoom-reset', '重置缩放 (100%)', '1:1', () => {
+      applyBlockZoom(blockEl, 1)
+    })
+
+    const fullscreenBtn = makeBtn(
+      'fullscreen',
+      '全屏预览',
+      createToolbarIcon('M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10'),
+      () => {
+        const currentPreview = blockEl.querySelector(':scope > .mu-diagram-preview')
+        if (!currentPreview) return
+        const payload = resolveDiagramZoomPayload(currentPreview)
+        if (!payload) return
+        let handled = false
+        if (onDiagramZoom) {
+          onDiagramZoom(payload)
+          handled = true
+        }
+        if (typeof CustomEvent === 'function') {
+          const ev = new CustomEvent(INKIVAYA_DIAGRAM_ZOOM_EVENT, {
+            bubbles: true,
+            cancelable: true,
+            detail: payload
+          })
+          container.dispatchEvent(ev)
+          if (ev.defaultPrevented) handled = true
+        }
+        if (!handled) {
+          openFallbackLightbox(payload)
+        }
+      }
+    )
+
+    const exportSvgBtn = makeBtn('export-svg', '导出 SVG', 'SVG', () => {
+      void runDiagramExport(blockEl, 'svg')
+    })
+    const exportPngBtn = makeBtn('export-png', '导出 PNG', 'PNG', () => {
+      void runDiagramExport(blockEl, 'png')
+    })
+
+    const deleteBtn = makeBtn(
+      'delete',
+      '删除图表块',
+      createToolbarIcon('M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 8.5a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8.5'),
+      () => {
+        if (isReadOnly?.()) return
+        const rawIndex = blockEl.getAttribute('data-block-index')
+        const blockIndex = rawIndex !== null ? Number.parseInt(rawIndex, 10) : -1
+        onDeleteBlock?.(blockEl, Number.isInteger(blockIndex) ? blockIndex : -1)
+      },
+      'is-danger'
+    )
+
+    toolbar.append(
+      editBtn,
+      copyBtn,
+      makeSep(),
+      zoomOutBtn,
+      zoomPct,
+      zoomInBtn,
+      zoomResetBtn,
+      makeSep(),
+      fullscreenBtn,
+      exportSvgBtn,
+      exportPngBtn,
+      makeSep(),
+      deleteBtn
+    )
+
+    syncToolbarReadOnly(toolbar)
+    isMutating = true
+    try {
+      blockEl.appendChild(toolbar)
+      mountedToolbars.add(toolbar)
+      applyBlockZoom(blockEl, zoomByBlock.get(blockEl) ?? 1)
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+  }
 
   const clearPendingEditTimer = (): void => {
     if (pendingEditTimer !== null) {
@@ -669,6 +1239,7 @@ export function attachInkivayaDiagramTools(
       observer?.takeRecords()
       isMutating = false
     }
+    ensurePreviewToolbar(blockEl)
   }
 
   const tryRestoreCachedMermaidSvg = (
@@ -828,6 +1399,7 @@ export function attachInkivayaDiagramTools(
         observer?.takeRecords()
         isMutating = false
       }
+      ensurePreviewToolbar(blockEl)
       onDiagramSettled?.()
     }
 
@@ -854,9 +1426,15 @@ export function attachInkivayaDiagramTools(
 
   const DIAGRAM_BLOCK_SELECTOR = '.mu-fenced-code[data-code-lang]'
 
-  const isDiagramLang = (blockEl: Element): boolean => {
+  const isBuiltinDiagramLang = (blockEl: Element): boolean => {
     const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
     return lang === 'mermaid' || lang === 'plantuml'
+  }
+
+  const isDiagramLang = (blockEl: Element): boolean => {
+    const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    if (!lang) return false
+    return getRegisteredDiagramLanguages().includes(lang)
   }
 
   const pruneStaleEditingBlock = (): void => {
@@ -924,6 +1502,11 @@ export function attachInkivayaDiagramTools(
       blockEl.removeAttribute('data-diagram-pending')
       blockEl.querySelector(':scope > .mu-diagram-preview')?.remove()
       blockEl.querySelector(':scope > .mu-diagram-container')?.remove()
+      const toolbar = blockEl.querySelector(':scope > .mu-diagram-toolbar') as HTMLElement | null
+      if (toolbar) {
+        mountedToolbars.delete(toolbar)
+        toolbar.remove()
+      }
     } finally {
       observer?.takeRecords()
       isMutating = false
@@ -933,7 +1516,7 @@ export function attachInkivayaDiagramTools(
   const handleLanguageChanged = (blockEl: HTMLElement, nextLang: string, _prevLang: string): void => {
     if (disposed || !blockEl.isConnected) return
     const cleanNext = nextLang.trim().toLowerCase()
-    if (cleanNext !== 'mermaid' && cleanNext !== 'plantuml') {
+    if (!getRegisteredDiagramLanguages().includes(cleanNext)) {
       unwrapDiagramBlock(blockEl)
       return
     }
@@ -995,12 +1578,15 @@ export function attachInkivayaDiagramTools(
           record.target.nodeType === 1
             ? (record.target as Element)
             : record.target.parentElement
+        if (parent?.closest?.('.mu-diagram-toolbar')) continue
         const ancestor = parent?.closest?.(DIAGRAM_BLOCK_SELECTOR)
         if (ancestor && container.contains(ancestor) && isDiagramLang(ancestor)) {
           found.add(ancestor as HTMLElement)
         }
       } else if (record.type === 'characterData') {
-        const ancestor = record.target.parentElement?.closest?.(DIAGRAM_BLOCK_SELECTOR)
+        const parent = record.target.parentElement
+        if (parent?.closest?.('.mu-diagram-toolbar')) continue
+        const ancestor = parent?.closest?.(DIAGRAM_BLOCK_SELECTOR)
         if (ancestor && container.contains(ancestor) && isDiagramLang(ancestor)) {
           found.add(ancestor as HTMLElement)
         }
@@ -1072,7 +1658,13 @@ export function attachInkivayaDiagramTools(
     if (disposed || isMutating) return
     const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
     for (let i = 0; i < blocks.length; i++) {
-      renderBlock(blocks[i] as HTMLElement, force)
+      const el = blocks[i] as HTMLElement
+      if (isBuiltinDiagramLang(el)) {
+        renderBlock(el, force)
+      }
+      if (isDiagramLang(el) && el.querySelector(':scope > .mu-diagram-preview svg, :scope > .mu-diagram-preview img')) {
+        ensurePreviewToolbar(el)
+      }
     }
   }
 
@@ -1184,7 +1776,7 @@ export function attachInkivayaDiagramTools(
     if (disposed) return
     const target = event.target as Element | null
     if (!target) return
-    if (target.closest?.('.mu-diagram-error, .mu-diagram-error-retry')) return
+    if (target.closest?.('.mu-diagram-error, .mu-diagram-error-retry, .mu-diagram-toolbar')) return
     const preview = target.closest?.('.mu-diagram-preview')
     if (!preview || !container.contains(preview)) return
     const blockEl = preview.closest('.mu-diagram-block, .mu-fenced-code[data-code-lang]') as HTMLElement | null
@@ -1238,9 +1830,16 @@ export function attachInkivayaDiagramTools(
   }
 
   const onEscapeKeyDown = (event: Event): void => {
-    if (disposed || !editingBlock) return
+    if (disposed) return
     const ke = event as KeyboardEvent
     if (ke.key !== 'Escape' || ke.defaultPrevented) return
+    if (lightboxEl) {
+      closeFallbackLightbox()
+      ke.preventDefault()
+      ke.stopPropagation()
+      return
+    }
+    if (!editingBlock) return
     if (doc.querySelector('.mu-lang-popover.is-open')) return
     pruneStaleEditingBlock()
     if (!editingBlock) return
@@ -1281,6 +1880,17 @@ export function attachInkivayaDiagramTools(
       generation += 1
       clearDeferredTimers()
       clearPendingEditTimer()
+      closeFallbackLightbox()
+      if (toastTimer !== null) {
+        clearTimeout(toastTimer)
+        toastTimer = null
+      }
+      toastEl?.remove()
+      toastEl = null
+      for (const t of copyTimers) clearTimeout(t)
+      copyTimers.clear()
+      for (const tb of mountedToolbars) tb.remove()
+      mountedToolbars.clear()
       if (editingBlock) {
         editingBlock.classList.remove('mu-diagram-editing')
         editingBlock = null
