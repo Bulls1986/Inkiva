@@ -18,6 +18,18 @@ export function isUserScrollIntentKey(key: string): boolean {
 }
 
 /**
+ * Prevents `watch(currentFile)`'s delayed `scrollToCursor(0)` from clobbering
+ * a tab's saved scroll position (especially after synchronous warm Mermaid SVG
+ * restore settles `pendingInkivayaScrollRestore` before the Vue microtask runs).
+ */
+export function shouldSkipTabSwitchScrollToCursor(
+  savedTabScroll: number,
+  hasPendingScrollRestore: boolean
+): boolean {
+  return hasPendingScrollRestore || (Number.isFinite(savedTabScroll) && savedTabScroll > 0)
+}
+
+/**
  * Cancels pending programmatic scroll restoration on the first explicit user
  * scroll intent (`wheel`, `touchstart`, or scroll keys) in the capture phase
  * so async diagram settlement cannot hijack `scrollTop`.

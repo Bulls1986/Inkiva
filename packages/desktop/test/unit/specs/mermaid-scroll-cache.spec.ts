@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   attachInkivayaDiagramTools,
   type InkivayaDiagramToolsHandle
@@ -268,5 +270,34 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
       expect(renderMermaid).toHaveBeenCalledTimes(2)
     })
     expect(preview.style.minHeight).toBe('120px')
+  })
+
+  it('skips watch(currentFile) scrollToCursor(0) after synchronous cache restore settles saved tab scroll', () => {
+    const shouldSkipTabSwitchScrollToCursor = (
+      diagramToolsMod as unknown as {
+        shouldSkipTabSwitchScrollToCursor?: (
+          savedTabScroll: number,
+          hasPendingScrollRestore: boolean
+        ) => boolean
+      }
+    ).shouldSkipTabSwitchScrollToCursor
+    expect(typeof shouldSkipTabSwitchScrollToCursor).toBe('function')
+
+    // Case 1: warm Mermaid SVG cache restores scrollTop synchronously and clears pending restore
+    // BEFORE Vue's watch(currentFile) microtask runs -> must still skip scrollToCursor(0).
+    expect(shouldSkipTabSwitchScrollToCursor!(12538, false)).toBe(true)
+    // Case 2: pending restore still waiting for async diagram -> must skip scrollToCursor(0).
+    expect(shouldSkipTabSwitchScrollToCursor!(0, true)).toBe(true)
+    // Case 3: fresh tab at top with no pending restore -> allow scrollToCursor(0).
+    expect(shouldSkipTabSwitchScrollToCursor!(0, false)).toBe(false)
+
+    // Verify editor.vue guards scrollToCursor(0) inside watch(currentFile)
+    const editorVuePath = resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const editorVueSource = readFileSync(editorVuePath, 'utf-8')
+    const watcherMatch = editorVueSource.match(/watch\(currentFile,[\s\S]{0,600}?\n\}\)/)
+    expect(watcherMatch?.[0] ?? '').toContain('shouldSkipTabSwitchScrollToCursor')
   })
 })
