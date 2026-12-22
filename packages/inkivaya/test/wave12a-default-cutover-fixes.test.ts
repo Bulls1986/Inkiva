@@ -361,4 +361,225 @@ describe('Wave 12A: default-cutover kernel fixes', () => {
 
     editor.destroy()
   })
+
+  it('focusCodeBlockBody places caret on first fenced code body line without falling back to block 0 DOM selection, preserves .mu-diagram-editing across edits, and keeps empty fences safe', () => {
+    const addedRanges: Array<{ node: unknown; offset: number }> = []
+    g.EditContext = MockEditContext
+    g.document = {
+      createRange: () => {
+        let startNode: unknown = null
+        let startOffset = 0
+        return {
+          setStart(node: unknown, offset: number) {
+            startNode = node
+            startOffset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          get startNode() {
+            return startNode
+          },
+          get startOffset() {
+            return startOffset
+          }
+        }
+      },
+      getSelection: () => ({
+        removeAllRanges() {},
+        addRange(r: { startNode: unknown; startOffset: number }) {
+          addedRanges.push({ node: r.startNode, offset: r.startOffset })
+        }
+      })
+    }
+    g.getSelection = (g.document as { getSelection: () => unknown }).getSelection
+
+    const { factory, createContainer } = createMockDomEnv()
+    const container = createContainer()
+    const editor = new InkivayaEditor()
+    const md = [
+      '<a id="sd-01"></a>',
+      '',
+      '```mermaid',
+      'sequenceDiagram',
+      '  A->>B: hi',
+      '```',
+      ''
+    ].join('\n')
+    editor.mount(container, md, { factory, imeMode: 'edit-context' })
+    const ec = container.editContext
+    expect(ec).toBeTruthy()
+    if (!ec) throw new Error('expected EditContext to be attached')
+
+    const pre = container.childNodes.find(
+      (n) => !('replaceData' in n) && n.getAttribute('data-fenced-end') !== null
+    ) as MockEl | undefined
+    expect(pre).toBeDefined()
+    const openBlockIndex = Number.parseInt(pre?.getAttribute('data-block-index') ?? '-1', 10)
+    expect(openBlockIndex).toBeGreaterThan(0)
+    pre?.setAttribute('class', `${pre.getAttribute('class') ?? ''} mu-diagram-block mu-diagram-editing`.trim())
+
+    // Simulate click inside .mu-diagram-preview: handleContainerClick must ignore it
+    // instead of moving caret to the opening fence line.
+    editor.focusBlock(0, 0)
+    const previewEl = factory.createElement('div')
+    previewEl.setAttribute('class', 'mu-diagram-preview')
+    const svgEl = factory.createElement('svg')
+    previewEl.appendChild(svgEl)
+    ;(svgEl as unknown as { parentElement?: unknown }).parentElement = previewEl
+    ;(previewEl as unknown as { parentElement?: unknown }).parentElement = pre
+    container.dispatch('click', { target: svgEl })
+    expect(editor.getSelection()?.focus).toEqual({ blockIndex: 0, utf16Offset: 0 })
+
+    // Now enter diagram edit mode via focusCodeBlockBody(openBlockIndex):
+    addedRanges.length = 0
+    const res = (
+      editor as unknown as {
+        focusCodeBlockBody: (idx: number) => { focused: boolean; blockId?: number; actualOffset?: number }
+      }
+    ).focusCodeBlockBody(openBlockIndex)
+    expect(res.focused).toBe(true)
+    expect(editor.getSelection()?.focus).toEqual({
+      blockIndex: openBlockIndex + 1,
+      utf16Offset: 'sequenceDiagram'.length
+    })
+    expect(ec.text).toBe('sequenceDiagram')
+    expect(ec.selectionStart).toBe('sequenceDiagram'.length)
+    expect(addedRanges).toHaveLength(0)
+
+    // Typing Enter + comment directly via EditContext must land strictly inside .mu-code
+    // without touching <a id="sd-01"></a> or corrupting the opening ```mermaid fence.
+    ec.dispatchTextUpdate(ec.selectionStart, ec.selectionEnd, '\n    %% VERIFIED_EDIT')
+    const afterMd = editor.captureSnapshot().toMarkdownString()
+    expect(afterMd).toContain('<a id="sd-01"></a>\n\n```mermaid\nsequenceDiagram\n    %% VERIFIED_EDIT\n  A->>B: hi\n```')
+    expect(pre?.getAttribute('class') ?? '').toContain('mu-diagram-editing')
+
+    // Empty fenced block must land at end of opening fence line (never offset 0 before ```).
+    const emptyContainer = createContainer()
+    const emptyEditor = new InkivayaEditor()
+    emptyEditor.mount(emptyContainer, '```mermaid\n```\n', { factory, imeMode: 'edit-context' })
+    const emptyEc = emptyContainer.editContext
+    expect(emptyEc).toBeTruthy()
+    const emptyRes = (
+      emptyEditor as unknown as {
+        focusCodeBlockBody: (idx: number) => { focused: boolean; actualOffset?: number }
+      }
+    ).focusCodeBlockBody(0)
+    expect(emptyRes.focused).toBe(true)
+    expect(emptyEditor.getSelection()?.focus).toEqual({ blockIndex: 0, utf16Offset: '```mermaid'.length })
+    expect(emptyEc?.selectionStart).toBe('```mermaid'.length)
+
+    emptyEditor.destroy()
+    editor.destroy()
+  })
+
+  it('syncDomSelection places collapsed caret inside .mu-codeblock-content for fenced code body lines instead of skipping DOM selection', () => {
+    const addedRanges: Array<{ node: unknown; offset: number }> = []
+    g.EditContext = MockEditContext
+    g.document = {
+      createRange: () => {
+        let startNode: unknown = null
+        let startOffset = 0
+        return {
+          setStart(node: unknown, offset: number) {
+            startNode = node
+            startOffset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          get startNode() {
+            return startNode
+          },
+          get startOffset() {
+            return startOffset
+          }
+        }
+      },
+      getSelection: () => ({
+        removeAllRanges() {},
+        addRange(r: { startNode: unknown; startOffset: number }) {
+          addedRanges.push({ node: r.startNode, offset: r.startOffset })
+        }
+      })
+    }
+    g.getSelection = (g.document as { getSelection: () => unknown }).getSelection
+
+    const { factory, createContainer } = createMockDomEnv()
+    const container = createContainer()
+    const editor = new InkivayaEditor()
+    const md = [
+      'before code paragraph 0',
+      '',
+      '```ts',
+      'const virtualCode = 1',
+      'const secondLine = 2',
+      '```',
+      ''
+    ].join('\n')
+    editor.mount(container, md, { factory, imeMode: 'edit-context' })
+
+    const pre = container.childNodes.find(
+      (n) => !('replaceData' in n) && n.getAttribute('data-fenced-end') !== null
+    ) as (MockEl & { querySelector?: (sel: string) => unknown }) | undefined
+    expect(pre).toBeDefined()
+    const openBlockIndex = Number.parseInt(pre?.getAttribute('data-block-index') ?? '-1', 10)
+    expect(openBlockIndex).toBeGreaterThan(0)
+
+    const findByClass = (node: MockEl, cls: string): MockEl | null => {
+      for (const child of node.childNodes) {
+        if ('replaceData' in child) continue
+        if ((child.getAttribute('class') ?? '').split(/\s+/).includes(cls)) return child
+        const nested = findByClass(child, cls)
+        if (nested) return nested
+      }
+      return null
+    }
+    if (pre) {
+      pre.querySelector = (sel: string) => {
+        if (sel === '.mu-codeblock-content') return findByClass(pre, 'mu-codeblock-content')
+        return null
+      }
+    }
+    const contentSpan = pre ? findByClass(pre, 'mu-codeblock-content') : null
+    expect(contentSpan).not.toBeNull()
+    const bodyTextNode = contentSpan?.firstChild as { data?: string } | null
+    expect(bodyTextNode?.data).toBe('const virtualCode = 1\nconst secondLine = 2')
+
+    // Setting selection onto line 1 of the fenced code body must place DOM range
+    // inside .mu-codeblock-content (not skip it, not hit .mu-language-input, not block 0).
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex + 1, utf16Offset: 5 },
+      focus: { blockIndex: openBlockIndex + 1, utf16Offset: 5 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(1)
+    expect(addedRanges[0]).toEqual({ node: bodyTextNode, offset: 5 })
+
+    // Line 2 of the fenced code body must offset past line 1 + '\n'.
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex + 2, utf16Offset: 6 },
+      focus: { blockIndex: openBlockIndex + 2, utf16Offset: 6 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(1)
+    expect(addedRanges[0]).toEqual({
+      node: bodyTextNode,
+      offset: 'const virtualCode = 1\n'.length + 6
+    })
+
+    // Opening fence line must still skip syncDomSelection in EditContext mode so typing ```js stays safe.
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex, utf16Offset: 3 },
+      focus: { blockIndex: openBlockIndex, utf16Offset: 3 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(0)
+
+    editor.destroy()
+  })
 })

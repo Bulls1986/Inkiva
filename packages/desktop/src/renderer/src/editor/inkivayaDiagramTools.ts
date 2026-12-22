@@ -73,6 +73,7 @@ export interface InkivayaDiagramToolsOptions {
   readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
   readonly onDiagramSettled?: () => void
   readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
+  readonly onRequestFocusBlock?: (blockIndex: number) => void
   readonly heightCache?: Map<string, number>
   readonly svgCache?: Map<string, string>
 }
@@ -95,22 +96,24 @@ const ensureDiagramStyles = (doc: Document): void => {
   const style = doc.createElement('style')
   style.id = STYLE_ELEMENT_ID
   style.textContent = [
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-code,',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-language-input,',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-line-numbers-rows {',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only:not(.mu-diagram-editing) > .mu-code,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only:not(.mu-diagram-editing) > .mu-language-input,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only:not(.mu-diagram-editing) > .mu-line-numbers-rows {',
     '  display: none !important;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview {',
     '  display: flex;',
     '  justify-content: center;',
+    '  align-items: flex-start;',
     '  overflow-x: auto;',
     '  padding: 8px 0;',
+    '  cursor: pointer;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview svg,',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',
     '  max-width: 100%;',
     '  height: auto;',
-    '  cursor: zoom-in;',
+    '  cursor: pointer;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error {',
     '  width: 100%;',
@@ -401,17 +404,28 @@ const parseSvgAttributeHeight = (svg: Element): number => {
   return 0
 }
 
-const measureRenderedDiagramHeight = (preview: HTMLElement, svg: Element): number => {
+const measureRenderedDiagramHeight = (
+  preview: HTMLElement,
+  svg: Element,
+  containerWidth: number
+): number => {
   const svgRect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect().height : 0
+  if (Number.isFinite(svgRect) && svgRect > 0) {
+    return Math.round(svgRect)
+  }
+  const vb = parseSvgViewBoxSize(svg)
+  const previewWidth =
+    typeof preview.getBoundingClientRect === 'function' ? preview.getBoundingClientRect().width : 0
+  const effectiveWidth = previewWidth > 0 ? previewWidth : containerWidth
+  if (vb.width > 0 && vb.height > 0 && effectiveWidth > 0 && vb.width > effectiveWidth) {
+    return Math.round(effectiveWidth * (vb.height / vb.width))
+  }
   const attrHeight = parseSvgAttributeHeight(svg)
-  const intrinsicHeight = Math.max(svgRect, attrHeight)
-  const measured =
-    intrinsicHeight > 0
-      ? intrinsicHeight
-      : typeof preview.getBoundingClientRect === 'function'
-        ? preview.getBoundingClientRect().height
-        : 0
-  return Number.isFinite(measured) && measured > 0 ? Math.round(measured) : 0
+  if (Number.isFinite(attrHeight) && attrHeight > 0) {
+    return Math.round(attrHeight)
+  }
+  const previewRect = typeof preview.getBoundingClientRect === 'function' ? preview.getBoundingClientRect().height : 0
+  return Number.isFinite(previewRect) && previewRect > 0 ? Math.round(previewRect) : 0
 }
 
 const parsePositivePx = (raw: string | null): number => {
@@ -523,7 +537,8 @@ export function attachInkivayaDiagramTools(
     getMermaidTheme,
     renderMermaid = defaultRenderMermaid,
     onDiagramSettled,
-    onDiagramZoom
+    onDiagramZoom,
+    onRequestFocusBlock
   } = options
 
   const heightCache = options.heightCache ?? new Map<string, number>()
@@ -532,11 +547,40 @@ export function attachInkivayaDiagramTools(
   const doc = container.ownerDocument ?? document
   ensureDiagramStyles(doc)
 
+  const CLICK_EDIT_DELAY_MS = 220
   let disposed = false
   let isMutating = false
   let generation = 0
+  let editingBlock: HTMLElement | null = null
+  let pendingEditTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingEditBlock: HTMLElement | null = null
   const renderedSignatureByBlock = new WeakMap<HTMLElement, string>()
   const inFlightByBlock = new WeakMap<HTMLElement, { sig: string; gen: number }>()
+
+  const clearPendingEditTimer = (): void => {
+    if (pendingEditTimer !== null) {
+      clearTimeout(pendingEditTimer)
+      pendingEditTimer = null
+    }
+    pendingEditBlock = null
+  }
+
+  const isEditingDiagramBlock = (blockEl: HTMLElement): boolean =>
+    blockEl === editingBlock || blockEl.classList.contains('mu-diagram-editing')
+
+  const hasSettledDiagram = (blockEl: HTMLElement): boolean =>
+    Boolean(blockEl.querySelector('.mu-diagram-preview svg, .mu-diagram-preview img')) &&
+    !blockEl.querySelector('.mu-diagram-error') &&
+    !blockEl.classList.contains('mu-diagram-error-state')
+
+  const syncDiagramBlockStateClasses = (blockEl: HTMLElement): void => {
+    if (isEditingDiagramBlock(blockEl)) {
+      blockEl.classList.add('mu-diagram-editing')
+      blockEl.classList.remove('mu-diagram-preview-only')
+    } else {
+      blockEl.classList.add('mu-diagram-preview-only')
+    }
+  }
 
   const getHeightKey = (lang: string, code: string): string =>
     computeDiagramHeightCacheKey(lang, code, readContainerContentWidth(container))
@@ -583,6 +627,7 @@ export function attachInkivayaDiagramTools(
 
       card.append(title, detail, retryBtn)
       preview.appendChild(card)
+      preview.style.minHeight = ''
       setDiagramPending(blockEl, preview, false)
       blockEl.classList.remove('mu-diagram-preview-only')
       blockEl.classList.add('mu-diagram-error-state')
@@ -603,14 +648,14 @@ export function attachInkivayaDiagramTools(
       const preview = ensurePreviewContainer(blockEl, doc)
       while (preview.firstChild) preview.removeChild(preview.firstChild)
       preview.appendChild(safeSvg)
-      const measured = measureRenderedDiagramHeight(preview, safeSvg)
+      const measured = measureRenderedDiagramHeight(preview, safeSvg, readContainerContentWidth(container))
       if (measured > 0) {
         setLruEntry(heightCache, getHeightKey('mermaid', code), measured, MAX_DIAGRAM_HEIGHT_CACHE_ENTRIES)
-        preview.style.minHeight = `${measured}px`
       }
+      preview.style.minHeight = ''
       setDiagramPending(blockEl, preview, false)
       blockEl.classList.remove('mu-diagram-error-state')
-      blockEl.classList.add('mu-diagram-preview-only')
+      syncDiagramBlockStateClasses(blockEl)
     } finally {
       observer?.takeRecords()
       isMutating = false
@@ -766,9 +811,10 @@ export function attachInkivayaDiagramTools(
         img.setAttribute('alt', 'PlantUML diagram')
         img.draggable = false
         preview.appendChild(img)
+        preview.style.minHeight = ''
         setDiagramPending(blockEl, preview, false)
         blockEl.classList.remove('mu-diagram-error-state')
-        blockEl.classList.add('mu-diagram-preview-only')
+        syncDiagramBlockStateClasses(blockEl)
       } finally {
         observer?.takeRecords()
         isMutating = false
@@ -802,6 +848,51 @@ export function attachInkivayaDiagramTools(
   const isDiagramLang = (blockEl: Element): boolean => {
     const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
     return lang === 'mermaid' || lang === 'plantuml'
+  }
+
+  const pruneStaleEditingBlock = (): void => {
+    if (editingBlock && (!editingBlock.isConnected || !isDiagramLang(editingBlock))) {
+      editingBlock.classList.remove('mu-diagram-editing')
+      editingBlock = null
+    }
+  }
+
+  const exitEditMode = (blockEl: HTMLElement): void => {
+    if (pendingEditBlock === blockEl) {
+      clearPendingEditTimer()
+    }
+    blockEl.classList.remove('mu-diagram-editing')
+    if (editingBlock === blockEl) {
+      editingBlock = null
+    }
+    if (blockEl.isConnected && isDiagramLang(blockEl) && hasSettledDiagram(blockEl)) {
+      blockEl.classList.add('mu-diagram-preview-only')
+    }
+  }
+
+  const enterEditMode = (blockEl: HTMLElement): void => {
+    if (disposed || !blockEl.isConnected || !isDiagramLang(blockEl)) return
+    pruneStaleEditingBlock()
+    if (editingBlock && editingBlock !== blockEl) {
+      exitEditMode(editingBlock)
+    }
+    isMutating = true
+    try {
+      editingBlock = blockEl
+      blockEl.classList.add('mu-diagram-editing')
+      blockEl.classList.remove('mu-diagram-preview-only')
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+    const rawIndex = blockEl.getAttribute('data-block-index')
+    const blockIndex = rawIndex !== null ? Number.parseInt(rawIndex, 10) : Number.NaN
+    if (onRequestFocusBlock && Number.isInteger(blockIndex) && blockIndex >= 0) {
+      onRequestFocusBlock(blockIndex)
+    } else {
+      const codeEl = blockEl.querySelector('.mu-code') as HTMLElement | null
+      codeEl?.focus?.()
+    }
   }
 
   const collectTouchedDiagramBlocks = (records: MutationRecord[]): HTMLElement[] => {
@@ -844,6 +935,7 @@ export function attachInkivayaDiagramTools(
 
   const ensurePlaceholders = (candidates?: Iterable<HTMLElement>): void => {
     if (disposed || isMutating) return
+    pruneStaleEditingBlock()
     const blocks = candidates
       ? Array.from(candidates)
       : (Array.from(container.querySelectorAll(DIAGRAM_BLOCK_SELECTOR)) as HTMLElement[])
@@ -877,6 +969,10 @@ export function attachInkivayaDiagramTools(
       isMutating = true
       try {
         if (needsClass) blockEl.classList.add('mu-diagram-block')
+        if (blockEl === editingBlock) {
+          blockEl.classList.add('mu-diagram-editing')
+          blockEl.classList.remove('mu-diagram-preview-only')
+        }
         const preview = needsPreview
           ? ensurePreviewContainer(blockEl, doc)
           : (blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLElement | null)
@@ -1002,11 +1098,37 @@ export function attachInkivayaDiagramTools(
     return null
   }
 
+  const onPreviewClick = (event: Event): void => {
+    if (disposed) return
+    const target = event.target as Element | null
+    if (!target) return
+    if (target.closest?.('.mu-diagram-error, .mu-diagram-error-retry')) return
+    const preview = target.closest?.('.mu-diagram-preview')
+    if (!preview || !container.contains(preview)) return
+    const blockEl = preview.closest('.mu-diagram-block, .mu-fenced-code[data-code-lang]') as HTMLElement | null
+    if (!blockEl || !container.contains(blockEl) || !isDiagramLang(blockEl)) return
+    if (isEditingDiagramBlock(blockEl)) return
+    if ((event as MouseEvent).detail >= 2) {
+      clearPendingEditTimer()
+      return
+    }
+    clearPendingEditTimer()
+    pendingEditBlock = blockEl
+    pendingEditTimer = setTimeout(() => {
+      const targetBlock = pendingEditBlock
+      pendingEditTimer = null
+      pendingEditBlock = null
+      if (disposed || !targetBlock) return
+      enterEditMode(targetBlock)
+    }, CLICK_EDIT_DELAY_MS)
+  }
+
   const onPreviewDoubleClick = (event: Event): void => {
     if (disposed) return
     const target = event.target as Element | null
     const preview = target?.closest?.('.mu-diagram-preview')
     if (!preview || !container.contains(preview)) return
+    clearPendingEditTimer()
     const payload = resolveDiagramZoomPayload(preview)
     if (!payload) return
     event.preventDefault?.()
@@ -1022,7 +1144,39 @@ export function attachInkivayaDiagramTools(
     }
   }
 
+  const onOutsidePointerDown = (event: Event): void => {
+    if (disposed || !editingBlock) return
+    pruneStaleEditingBlock()
+    if (!editingBlock) return
+    const target = event.target as Node | null
+    if (target && editingBlock.contains(target)) return
+    exitEditMode(editingBlock)
+  }
+
+  const onEscapeKeyDown = (event: Event): void => {
+    if (disposed || !editingBlock) return
+    const ke = event as KeyboardEvent
+    if (ke.key !== 'Escape' || ke.defaultPrevented) return
+    pruneStaleEditingBlock()
+    if (!editingBlock) return
+    const target = event.target as Node | null
+    if (
+      target === null ||
+      target === doc ||
+      target === doc.body ||
+      target === doc.documentElement ||
+      container.contains(target) ||
+      editingBlock.contains(target)
+    ) {
+      exitEditMode(editingBlock)
+    }
+  }
+
+  container.addEventListener('click', onPreviewClick)
   container.addEventListener('dblclick', onPreviewDoubleClick)
+  doc.addEventListener('pointerdown', onOutsidePointerDown, true)
+  doc.addEventListener('mousedown', onOutsidePointerDown, true)
+  doc.addEventListener('keydown', onEscapeKeyDown)
 
   if (isWaitingForEditableMilestone()) {
     ensurePlaceholders()
@@ -1038,7 +1192,16 @@ export function attachInkivayaDiagramTools(
       disposed = true
       generation += 1
       clearDeferredTimers()
+      clearPendingEditTimer()
+      if (editingBlock) {
+        editingBlock.classList.remove('mu-diagram-editing')
+        editingBlock = null
+      }
+      container.removeEventListener('click', onPreviewClick)
       container.removeEventListener('dblclick', onPreviewDoubleClick)
+      doc.removeEventListener('pointerdown', onOutsidePointerDown, true)
+      doc.removeEventListener('mousedown', onOutsidePointerDown, true)
+      doc.removeEventListener('keydown', onEscapeKeyDown)
       observer?.disconnect()
       observer = null
       milestoneObserver?.disconnect()

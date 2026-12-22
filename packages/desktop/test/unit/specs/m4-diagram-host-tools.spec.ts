@@ -365,4 +365,225 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
     expect(block.querySelector('[data-code-body="true"]')?.textContent).toBe('console.log(42)')
   })
+
+  it('enters Mermaid edit mode on single click, preserves editing across live re-render, and exits on outside click, Escape, or switching blocks', async() => {
+    vi.useFakeTimers()
+    try {
+      const onRequestFocusBlock = vi.fn()
+      let renderCount = 0
+      const renderMermaid = vi.fn(async() => {
+        renderCount += 1
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" data-rev="${renderCount}"><rect width="240" height="120"/></svg>`
+      })
+      const container = document.createElement('div')
+      const blockA = makeFencedCodeBlock('mermaid', 'graph TD\nA --> B', 4)
+      const blockB = makeFencedCodeBlock('mermaid', 'graph TD\nC --> D', 9)
+      const outside = document.createElement('p')
+      outside.textContent = 'outside paragraph'
+      container.append(blockA, blockB, outside)
+      document.body.appendChild(container)
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid,
+        onRequestFocusBlock
+      })
+
+      await vi.waitFor(() => {
+        expect(blockA.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+        expect(blockB.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+      })
+      expect(blockA.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+      // Single click on blockA preview enters edit mode after 220ms
+      const previewA = blockA.querySelector('.mu-diagram-preview') as HTMLElement
+      previewA.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(false)
+      await vi.advanceTimersByTimeAsync(230)
+
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(blockA.classList.contains('mu-diagram-preview-only')).toBe(false)
+      expect(onRequestFocusBlock).toHaveBeenCalledWith(4)
+
+      // Live re-render while editing MUST NOT collapse back to preview-only
+      const bodyA = blockA.querySelector('[data-code-body="true"]')
+      if (bodyA) bodyA.textContent = 'graph TD\nA --> B2'
+      handle.refresh()
+      await vi.waitFor(() => {
+        expect(blockA.querySelector('.mu-diagram-preview svg')?.getAttribute('data-rev')).toBe('3')
+      })
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(blockA.classList.contains('mu-diagram-preview-only')).toBe(false)
+
+      // Switching to blockB automatically closes blockA edit mode
+      const previewB = blockB.querySelector('.mu-diagram-preview') as HTMLElement
+      previewB.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(230)
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(false)
+      expect(blockA.classList.contains('mu-diagram-preview-only')).toBe(true)
+      expect(blockB.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(onRequestFocusBlock).toHaveBeenCalledWith(9)
+
+      // Escape dispatched on EditContext container closes active edit mode
+      container.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      expect(blockB.classList.contains('mu-diagram-editing')).toBe(false)
+      expect(blockB.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+      // Re-enter edit mode and click outside -> closes edit mode
+      previewA.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(230)
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(true)
+      outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      expect(blockA.classList.contains('mu-diagram-editing')).toBe(false)
+      expect(blockA.classList.contains('mu-diagram-preview-only')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('supports PlantUML click-to-edit, clears minHeight on settle, and keeps edit mode across re-render', async() => {
+    vi.useFakeTimers()
+    try {
+      let server = 'https://www.plantuml.com/plantuml'
+      const container = document.createElement('div')
+      const block = makeFencedCodeBlock('plantuml', '@startuml\nA -> B\n@enduml', 2)
+      container.appendChild(block)
+      document.body.appendChild(container)
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => server,
+        getMermaidTheme: () => 'default'
+      })
+
+      await vi.waitFor(() => {
+        expect(block.querySelector('.mu-diagram-preview img')).not.toBeNull()
+      })
+      const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
+      expect(preview.style.minHeight).toBe('')
+      expect(block.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+      // Fallback focus to .mu-code when onRequestFocusBlock is omitted
+      const codeEl = block.querySelector('.mu-code') as HTMLElement
+      const focusSpy = vi.spyOn(codeEl, 'focus')
+      preview.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(230)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
+      expect(focusSpy).toHaveBeenCalledTimes(1)
+
+      // Re-rendering PlantUML while editing must NOT collapse back to preview-only
+      server = 'http://localhost:8888/plantuml'
+      preview.style.minHeight = '300px'
+      handle.refresh()
+      await vi.waitFor(() => {
+        expect(block.querySelector('img[src*="localhost:8888"]')).not.toBeNull()
+      })
+      expect(preview.style.minHeight).toBe('')
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels pending single-click edit timer on dblclick zoom and still allows zoom while editing', async() => {
+    vi.useFakeTimers()
+    try {
+      const onDiagramZoom = vi.fn()
+      const container = document.createElement('div')
+      const block = makeFencedCodeBlock('mermaid', 'graph TD\nA --> B', 0)
+      container.appendChild(block)
+      document.body.appendChild(container)
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid: async() =>
+          '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><rect width="160" height="80"/></svg>',
+        onDiagramZoom
+      })
+
+      await vi.waitFor(() => {
+        expect(block.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+      })
+      const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
+
+      // Single click followed quickly by dblclick -> zoom only, NO edit mode
+      preview.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(80)
+      preview.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(onDiagramZoom).toHaveBeenCalledTimes(1)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+      expect(block.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+      // Enter edit mode via single click, then dblclick preview -> still zooms without exiting edit mode
+      preview.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(230)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+      preview.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+      expect(onDiagramZoom).toHaveBeenCalledTimes(2)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+
+      // Dispose clears pending timer & listeners
+      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+      preview.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      handle.dispose()
+      handle = null
+      await vi.advanceTimersByTimeAsync(300)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not schedule edit mode when clicking diagram error card or retry button', async() => {
+    vi.useFakeTimers()
+    try {
+      const container = document.createElement('div')
+      const block = makeFencedCodeBlock('mermaid', 'graph TD\nBROKEN -->', 0)
+      container.appendChild(block)
+      document.body.appendChild(container)
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid: async() => {
+          throw new Error('bad syntax')
+        }
+      })
+
+      await vi.waitFor(() => {
+        expect(block.querySelector('.mu-diagram-error-retry')).not.toBeNull()
+      })
+      const errorCard = block.querySelector('.mu-diagram-error') as HTMLElement
+      errorCard.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await vi.advanceTimersByTimeAsync(300)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sets cursor: pointer on outer .mu-diagram-preview container', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default'
+    })
+    const styleEl = document.getElementById('inkivaya-diagram-tools-style') as HTMLStyleElement | null
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ''
+    const previewRuleMatch = css.match(/\.mu-diagram-block \.mu-diagram-preview\s*\{([^}]*)\}/)
+    expect(previewRuleMatch?.[1] ?? '').toContain('cursor: pointer;')
+  })
 })

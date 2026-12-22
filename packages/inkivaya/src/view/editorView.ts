@@ -2435,6 +2435,89 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  /**
+   * Moves focus and EditContext selection safely into the first body line of a
+   * fenced code block (e.g. when clicking a Mermaid/PlantUML preview to edit),
+   * never onto offset 0 of the opening fence where typing would corrupt ```lang.
+   */
+  focusCodeBlockBody(
+    openBlockIndex: number
+  ): { focused: boolean; blockId?: number; actualOffset?: number } {
+    const tab = this._activeTab
+    if (!tab) return { focused: false }
+    if (!this.revealBlock(openBlockIndex, { viewportOffset: 24 })) {
+      return { focused: false }
+    }
+    const span = this.resolveFencedCodeSpan(tab, openBlockIndex)
+    if (!span) {
+      return this.focusBlock(openBlockIndex, 0)
+    }
+    const targetBlockIndex =
+      span.bodyStart <= span.bodyEnd ? span.bodyStart : span.openIndex
+    const targetBlk = tab.scanner.index.getBlock(targetBlockIndex)
+    const targetText = this.readBlockDisplayText(tab, targetBlk.byteStart, targetBlk.byteEnd)
+    const targetOffset = targetText.length
+
+    this._selectionActive = true
+    this.setSelection(
+      makeCollapsedSelection({ blockIndex: targetBlockIndex, utf16Offset: targetOffset }, 'trailing')
+    )
+
+    // Keep Chromium DOM selection off stale blocks outside the code block so
+    // container.focus() in EditContext mode cannot fire selectionchange and
+    // clobber tab.selection back to an earlier paragraph or opening fence.
+    const g = globalThis as {
+      getSelection?: () => Selection | null
+      document?: {
+        createRange?: () => Range
+        getSelection?: () => Selection | null
+      }
+    }
+    const mountedRoot = this._mountedByIndex.get(span.openIndex)?.slot.rootEl as
+      | (DomElementLike & { querySelector?: (sel: string) => Element | null })
+      | undefined
+    const codeBodyEl =
+      typeof mountedRoot?.querySelector === 'function'
+        ? mountedRoot.querySelector('.mu-codeblock-content')
+        : null
+    const prevSyncing = this._syncingDomSelection
+    this._syncingDomSelection = true
+    try {
+      const domSel =
+        typeof g.getSelection === 'function'
+          ? g.getSelection()
+          : typeof g.document?.getSelection === 'function'
+            ? g.document.getSelection()
+            : null
+      if (
+        codeBodyEl &&
+        domSel &&
+        typeof domSel.removeAllRanges === 'function' &&
+        typeof domSel.addRange === 'function' &&
+        typeof g.document?.createRange === 'function'
+      ) {
+        const r = g.document.createRange()
+        r.selectNodeContents(codeBodyEl)
+        r.collapse(false)
+        domSel.removeAllRanges()
+        domSel.addRange(r)
+      }
+      this._container?.focus?.()
+    } catch {
+      this._container?.focus?.()
+    } finally {
+      queueMicrotask(() => {
+        this._syncingDomSelection = prevSyncing
+      })
+    }
+
+    return {
+      focused: true,
+      blockId: targetBlk.id,
+      actualOffset: targetOffset
+    }
+  }
+
   getSelectionMapper(): SelectionMapper<unknown> | null {
     return this._activeTab?.selectionMapper ?? null
   }
@@ -2538,17 +2621,47 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
 
-    const resolveGroupedBlockEl = (targetBlockIndex: number): DomElementLike | null => {
+    const resolveGroupedBlockEl = (
+      targetBlockIndex: number,
+      targetUtf16Offset: number
+    ): { el: DomElementLike; offset: number } | null => {
       for (const [mountedIdx, entry] of this._mountedByIndex) {
         const root = entry.groupEl ?? entry.slot.rootEl
         if (mountedIdx > targetBlockIndex) continue
+        const fencedEndAttr = root.getAttribute?.('data-fenced-end')
+        const fencedEnd = fencedEndAttr !== null && fencedEndAttr !== undefined ? Number(fencedEndAttr) : NaN
+        if (Number.isInteger(fencedEnd) && targetBlockIndex <= fencedEnd) {
+          const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
+          const codeBodyEl =
+            targetBlockIndex > mountedIdx && typeof q === 'function'
+              ? q.call(root, '.mu-codeblock-content')
+              : null
+          if (codeBodyEl) {
+            const span = this.resolveFencedCodeSpan(tab, mountedIdx)
+            let bodyOffset = targetUtf16Offset
+            if (span && span.bodyStart <= span.bodyEnd && targetBlockIndex >= span.bodyStart) {
+              if (targetBlockIndex > span.bodyEnd) {
+                bodyOffset = span.bodyText.length
+              } else {
+                let prefixLen = 0
+                for (let j = span.bodyStart; j < targetBlockIndex; j++) {
+                  const b = idx.getBlock(j)
+                  prefixLen += this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length + 1
+                }
+                bodyOffset = prefixLen + targetUtf16Offset
+              }
+            }
+            return { el: codeBodyEl, offset: bodyOffset }
+          }
+          return { el: root, offset: targetUtf16Offset }
+        }
         const groupEndAttr = root.getAttribute?.('data-list-group-end')
         const groupEnd = groupEndAttr !== null && groupEndAttr !== undefined ? Number(groupEndAttr) : NaN
         if (!Number.isInteger(groupEnd) || targetBlockIndex > groupEnd) continue
         const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
         if (typeof q === 'function') {
           const matched = q.call(root, `[data-block-index="${targetBlockIndex}"]`)
-          if (matched) return matched
+          if (matched) return { el: matched, offset: targetUtf16Offset }
         }
       }
       return null
@@ -2560,7 +2673,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (directStart) {
       startRoot = directStart.groupEl ?? directStart.slot.rootEl
     } else {
-      startRoot = resolveGroupedBlockEl(startPos.blockIndex)
+      const groupedStart = resolveGroupedBlockEl(startPos.blockIndex, startPos.utf16Offset)
+      startRoot = groupedStart?.el ?? null
+      if (groupedStart) startOffset = groupedStart.offset
     }
     if (!startRoot && this._mountedByIndex.size > 0) {
       let minIdx = Infinity
@@ -2578,7 +2693,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (directEnd) {
       endRoot = directEnd.groupEl ?? directEnd.slot.rootEl
     } else {
-      endRoot = resolveGroupedBlockEl(endPos.blockIndex)
+      const groupedEnd = resolveGroupedBlockEl(endPos.blockIndex, endPos.utf16Offset)
+      endRoot = groupedEnd?.el ?? null
+      if (groupedEnd) endOffset = groupedEnd.offset
     }
     if (!endRoot && this._mountedByIndex.size > 0) {
       let maxIdx = -1
@@ -2882,6 +2999,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let tableCellPos: TableCellPosition | null = null
     let matchedBlockIndex: number | null = null
     while (target && target !== container) {
+      if (typeof target.getAttribute === 'function') {
+        const previewCls = target.getAttribute('class') ?? ''
+        if (previewCls.split(/\s+/).includes('mu-diagram-preview')) {
+          return
+        }
+      }
       if (!isCheckboxClick && isTaskCheckboxElement(target)) {
         isCheckboxClick = true
       }

@@ -7373,6 +7373,22 @@ onMounted(() => {
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
       getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
+      onRequestFocusBlock: (blockIndex: number) => {
+        const inkEditor =
+          (
+            host as {
+              getInkivayaEditor?: () => {
+                focusCodeBlockBody?: (idx: number) => unknown
+                focusBlock?: (idx: number) => unknown
+              } | null
+            }
+          ).getInkivayaEditor?.() ?? null
+        if (inkEditor?.focusCodeBlockBody) {
+          inkEditor.focusCodeBlockBody(blockIndex)
+        } else {
+          inkEditor?.focusBlock?.(blockIndex)
+        }
+      },
       onDiagramSettled: () => {
         const pending = pendingInkivayaScrollRestore
         if (pending && currentFile.value?.id === pending.id) {
