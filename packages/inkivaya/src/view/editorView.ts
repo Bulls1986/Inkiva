@@ -2621,14 +2621,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
 
-    const resolveGroupedBlockEl = (targetBlockIndex: number): DomElementLike | null => {
+    const resolveGroupedBlockEl = (
+      targetBlockIndex: number,
+      targetUtf16Offset: number
+    ): { el: DomElementLike; offset: number } | null => {
       for (const [mountedIdx, entry] of this._mountedByIndex) {
         const root = entry.groupEl ?? entry.slot.rootEl
         if (mountedIdx > targetBlockIndex) continue
         const fencedEndAttr = root.getAttribute?.('data-fenced-end')
         const fencedEnd = fencedEndAttr !== null && fencedEndAttr !== undefined ? Number(fencedEndAttr) : NaN
         if (Number.isInteger(fencedEnd) && targetBlockIndex <= fencedEnd) {
-          return root
+          const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
+          const codeBodyEl =
+            targetBlockIndex > mountedIdx && typeof q === 'function'
+              ? q.call(root, '.mu-codeblock-content')
+              : null
+          if (codeBodyEl) {
+            const span = this.resolveFencedCodeSpan(tab, mountedIdx)
+            let bodyOffset = targetUtf16Offset
+            if (span && span.bodyStart <= span.bodyEnd && targetBlockIndex >= span.bodyStart) {
+              if (targetBlockIndex > span.bodyEnd) {
+                bodyOffset = span.bodyText.length
+              } else {
+                let prefixLen = 0
+                for (let j = span.bodyStart; j < targetBlockIndex; j++) {
+                  const b = idx.getBlock(j)
+                  prefixLen += this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length + 1
+                }
+                bodyOffset = prefixLen + targetUtf16Offset
+              }
+            }
+            return { el: codeBodyEl, offset: bodyOffset }
+          }
+          return { el: root, offset: targetUtf16Offset }
         }
         const groupEndAttr = root.getAttribute?.('data-list-group-end')
         const groupEnd = groupEndAttr !== null && groupEndAttr !== undefined ? Number(groupEndAttr) : NaN
@@ -2636,7 +2661,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
         if (typeof q === 'function') {
           const matched = q.call(root, `[data-block-index="${targetBlockIndex}"]`)
-          if (matched) return matched
+          if (matched) return { el: matched, offset: targetUtf16Offset }
         }
       }
       return null
@@ -2648,7 +2673,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (directStart) {
       startRoot = directStart.groupEl ?? directStart.slot.rootEl
     } else {
-      startRoot = resolveGroupedBlockEl(startPos.blockIndex)
+      const groupedStart = resolveGroupedBlockEl(startPos.blockIndex, startPos.utf16Offset)
+      startRoot = groupedStart?.el ?? null
+      if (groupedStart) startOffset = groupedStart.offset
     }
     if (!startRoot && this._mountedByIndex.size > 0) {
       let minIdx = Infinity
@@ -2666,7 +2693,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (directEnd) {
       endRoot = directEnd.groupEl ?? directEnd.slot.rootEl
     } else {
-      endRoot = resolveGroupedBlockEl(endPos.blockIndex)
+      const groupedEnd = resolveGroupedBlockEl(endPos.blockIndex, endPos.utf16Offset)
+      endRoot = groupedEnd?.el ?? null
+      if (groupedEnd) endOffset = groupedEnd.offset
     }
     if (!endRoot && this._mountedByIndex.size > 0) {
       let maxIdx = -1

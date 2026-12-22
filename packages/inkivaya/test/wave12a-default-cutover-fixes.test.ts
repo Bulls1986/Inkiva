@@ -471,4 +471,115 @@ describe('Wave 12A: default-cutover kernel fixes', () => {
     emptyEditor.destroy()
     editor.destroy()
   })
+
+  it('syncDomSelection places collapsed caret inside .mu-codeblock-content for fenced code body lines instead of skipping DOM selection', () => {
+    const addedRanges: Array<{ node: unknown; offset: number }> = []
+    g.EditContext = MockEditContext
+    g.document = {
+      createRange: () => {
+        let startNode: unknown = null
+        let startOffset = 0
+        return {
+          setStart(node: unknown, offset: number) {
+            startNode = node
+            startOffset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          get startNode() {
+            return startNode
+          },
+          get startOffset() {
+            return startOffset
+          }
+        }
+      },
+      getSelection: () => ({
+        removeAllRanges() {},
+        addRange(r: { startNode: unknown; startOffset: number }) {
+          addedRanges.push({ node: r.startNode, offset: r.startOffset })
+        }
+      })
+    }
+    g.getSelection = (g.document as { getSelection: () => unknown }).getSelection
+
+    const { factory, createContainer } = createMockDomEnv()
+    const container = createContainer()
+    const editor = new InkivayaEditor()
+    const md = [
+      'before code paragraph 0',
+      '',
+      '```ts',
+      'const virtualCode = 1',
+      'const secondLine = 2',
+      '```',
+      ''
+    ].join('\n')
+    editor.mount(container, md, { factory, imeMode: 'edit-context' })
+
+    const pre = container.childNodes.find(
+      (n) => !('replaceData' in n) && n.getAttribute('data-fenced-end') !== null
+    ) as (MockEl & { querySelector?: (sel: string) => unknown }) | undefined
+    expect(pre).toBeDefined()
+    const openBlockIndex = Number.parseInt(pre?.getAttribute('data-block-index') ?? '-1', 10)
+    expect(openBlockIndex).toBeGreaterThan(0)
+
+    const findByClass = (node: MockEl, cls: string): MockEl | null => {
+      for (const child of node.childNodes) {
+        if ('replaceData' in child) continue
+        if ((child.getAttribute('class') ?? '').split(/\s+/).includes(cls)) return child
+        const nested = findByClass(child, cls)
+        if (nested) return nested
+      }
+      return null
+    }
+    if (pre) {
+      pre.querySelector = (sel: string) => {
+        if (sel === '.mu-codeblock-content') return findByClass(pre, 'mu-codeblock-content')
+        return null
+      }
+    }
+    const contentSpan = pre ? findByClass(pre, 'mu-codeblock-content') : null
+    expect(contentSpan).not.toBeNull()
+    const bodyTextNode = contentSpan?.firstChild as { data?: string } | null
+    expect(bodyTextNode?.data).toBe('const virtualCode = 1\nconst secondLine = 2')
+
+    // Setting selection onto line 1 of the fenced code body must place DOM range
+    // inside .mu-codeblock-content (not skip it, not hit .mu-language-input, not block 0).
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex + 1, utf16Offset: 5 },
+      focus: { blockIndex: openBlockIndex + 1, utf16Offset: 5 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(1)
+    expect(addedRanges[0]).toEqual({ node: bodyTextNode, offset: 5 })
+
+    // Line 2 of the fenced code body must offset past line 1 + '\n'.
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex + 2, utf16Offset: 6 },
+      focus: { blockIndex: openBlockIndex + 2, utf16Offset: 6 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(1)
+    expect(addedRanges[0]).toEqual({
+      node: bodyTextNode,
+      offset: 'const virtualCode = 1\n'.length + 6
+    })
+
+    // Opening fence line must still skip syncDomSelection in EditContext mode so typing ```js stays safe.
+    addedRanges.length = 0
+    editor.setSelection({
+      anchor: { blockIndex: openBlockIndex, utf16Offset: 3 },
+      focus: { blockIndex: openBlockIndex, utf16Offset: 3 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    expect(addedRanges).toHaveLength(0)
+
+    editor.destroy()
+  })
 })
