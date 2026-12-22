@@ -129,4 +129,71 @@ describe('PR-F5: lazy KaTeX math tools & frontmatter deduplication', () => {
     handle.dispose()
     container.remove()
   })
+
+  it('prevents inline .mu-math-render from resolving percentage --editor-area-width against .mu-math (BUG-1)', () => {
+    const inlineCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inlineSyntax.css'),
+      'utf8'
+    )
+    const surfaceCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inkivayaSurface.css'),
+      'utf8'
+    )
+
+    // When --editor-area-width is `calc(100px + 80%)`, subtracting 100px yields
+    // `max-width: 80%`, which resolves against shrink-wrapped `.mu-math` and clips
+    // short inline KaTeX formulas (e.g. $E = mc^2$ shrunk from 84px to 67px).
+    expect(inlineCss).not.toMatch(/\.mu-math\s*>\s*\.mu-math-render\s*\{[^}]*--editor-area-width/)
+    expect(inlineCss).toMatch(/\.mu-math\s*\{[^}]*max-width:\s*100%/)
+    expect(inlineCss).toMatch(/\.mu-hide\.mu-math\s*>\s*\.mu-math-render\s*\{[^}]*max-width:\s*100%/)
+
+    // Inkivaya surface caps the inline host and rendered span to the containing block width
+    // so normal formulas expand in full with no scrollbar while ultra-long ones scroll safely.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+\.mu-math\s*\{[^}]*max-width:\s*100%/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+\.mu-math\[data-math-rendered='true'\]\s*>\s*\.mu-math-render\s*\{[^}]*max-width:\s*100%/
+    )
+  })
+
+  it('styles Inkivaya links and <kbd> keycaps and forwards createElementNS for callout icons (UI-P1-1, UI-P1-2, UI-P2-1)', async() => {
+    const surfaceCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inkivayaSurface.css'),
+      'utf8'
+    )
+
+    // UI-P1-1: rendered inline links must use high-contrast accent token + underline.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*color:\s*var\(--color-accent-text/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*text-decoration:\s*underline/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*text-underline-offset:\s*2px/
+    )
+
+    // UI-P1-2: <kbd> must render as a visible keycap in light and dark themes.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*font-size:\s*0\.85em/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*padding:\s*1px\s+5px/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*border-radius:/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*box-shadow:/
+    )
+
+    // UI-P2-1: browser DOM factory must forward createElementNS so alert/callout SVG icons render
+    // in the SVG namespace instead of creating invisible HTMLUnknownElement placeholders.
+    const { createBrowserDomFactory } = await import('@/editor/inkivayaEngineBridge')
+    const factory = createBrowserDomFactory(document)
+    expect(typeof factory.createElementNS).toBe('function')
+    const svg = factory.createElementNS?.('http://www.w3.org/2000/svg', 'svg') as unknown as Element
+    expect(svg.namespaceURI).toBe('http://www.w3.org/2000/svg')
+  })
 })

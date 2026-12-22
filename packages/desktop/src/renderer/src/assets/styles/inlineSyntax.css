@@ -173,6 +173,7 @@ code.mu-inline-rule {
     position: relative;
 
     display: inline-block;
+    max-width: 100%;
 
     color: var(--editor-color);
     font-family: monospace;
@@ -200,9 +201,12 @@ code.mu-inline-rule {
 }
 
 /* A long inline-math formula must scroll horizontally (in the editing popup and
-   inline when hidden) instead of overflowing the editor area. */
+   inline when hidden) instead of overflowing the editor area. Avoid
+   `calc(var(--editor-area-width) - 100px)` here because percentage widths like
+   `calc(100px + 80%)` reduce to `80%` and resolve against the shrink-wrapped
+   `.mu-math` box, clipping every short formula (BUG-1). */
 .mu-math > .mu-math-render {
-    max-width: calc(var(--editor-area-width, 800px) - 100px);
+    max-width: calc(100vw - 100px);
     overflow: auto hidden;
 
     scrollbar-width: thin;
@@ -300,6 +304,10 @@ div .mu-math-error,
     box-shadow: none;
 
     user-select: auto;
+}
+
+.mu-hide.mu-math > .mu-math-render {
+    max-width: 100%;
 }
 
 .mu-ruby:not(.mu-hide) > .mu-ruby-render,
