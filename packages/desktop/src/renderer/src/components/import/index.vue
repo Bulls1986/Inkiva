@@ -22,10 +22,10 @@
         <div
           class="drop-container"
           :class="{ active: isOver }"
-          @dragenter.prevent="dragOverHandler"
-          @dragover.prevent="dragOverHandler"
+          @dragenter.prevent.stop="dragOverHandler"
+          @dragover.prevent.stop="dragOverHandler"
           @dragleave="dragLeaveHandler"
-          @drop.prevent="dropHandler"
+          @drop.prevent.stop="dropHandler"
         >
           <div class="img-wrapper">
             <img
@@ -122,9 +122,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import bus from '@/bus'
 import importIconUrl from '@/assets/icons/import_file.svg?url'
+import { extractDroppedFilePaths } from '@/util/fileDrop'
 import { useI18n } from 'vue-i18n'
 
 const PANDOC_INSTALL_URL = 'https://pandoc.org/installing.html'
@@ -200,28 +201,23 @@ const dragLeaveHandler = () => {
 }
 
 const dropHandler = (e: DragEvent) => {
-  const fileList: string[] = []
   e.preventDefault()
-  if (!e.dataTransfer) return
-  if (e.dataTransfer.files.length > 0) {
-    for (const file of Array.from(e.dataTransfer.files)) {
-      fileList.push(window.electron.webUtils.getPathForFile(file))
-    }
-  } else {
-    for (const file of Array.from(e.dataTransfer.items)) {
-      if (file.kind === 'file') {
-        const asFile = file.getAsFile()
-        if (asFile) {
-          fileList.push(window.electron.webUtils.getPathForFile(asFile))
-        }
-      }
-    }
-  }
-  window.electron.ipcRenderer.send('mt::window::drop', fileList)
+  isOver.value = false
+  const fileList = extractDroppedFilePaths(e.dataTransfer, (file) =>
+    window.electron.webUtils.getPathForFile(file)
+  )
   if (fileList.length > 0) {
+    window.electron.ipcRenderer.send('mt::window::drop', fileList)
     showImport.value = false
   }
 }
+
+watch(showImport, (open) => {
+  if (!open) {
+    isOver.value = false
+    bus.emit('importDialog', false)
+  }
+})
 
 onMounted(() => {
   bus.on('importDialog', showDialog)

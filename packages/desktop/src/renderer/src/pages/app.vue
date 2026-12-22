@@ -83,6 +83,7 @@
     <link-refactor-dialog v-if="linkRefactorStore.dialogVisible" />
     <image-rename-prompt-dialog />
     <import-modal />
+    <full-window-drop-overlay :visible="fullWindowDropOverlayVisible" />
     <batch-replace-confirm-modal />
     <save-failure-recovery-modal />
     <document-encryption-modal
@@ -178,6 +179,8 @@ import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import SaveFailureRecoveryModal from '@/components/editorWithTabs/SaveFailureRecoveryModal.vue'
+import FullWindowDropOverlay from '@/components/import/FullWindowDropOverlay.vue'
+import { createWindowFileDropController, type WindowFileDropController } from '@/util/fileDrop'
 import bus from '@/bus'
 import notice from '@/services/notification'
 import { DEFAULT_STYLE } from '@/config'
@@ -846,7 +849,8 @@ const handleDiffKeepLocal = (): void => {
   if (callback) callback()
 }
 
-const timer = ref<ReturnType<typeof setTimeout> | null>(null)
+const fullWindowDropOverlayVisible = ref(false)
+const isImportDialogOpen = ref(false)
 const windowWidth = ref<number>(window.innerWidth)
 
 const { windowActive, platform, init } = storeToRefs(mainStore)
@@ -938,32 +942,27 @@ const handleOnboardingKeydown = (e: KeyboardEvent): void => {
   }
 }
 
-const handleDragOver = (e: DragEvent): void => {
-  if (!e.dataTransfer || !e.dataTransfer.types.length) return
-
-  if (e.dataTransfer.types.indexOf('Files') >= 0) {
-    if (
-      e.dataTransfer.items.length > 0 &&
-      Array.from(e.dataTransfer.items).every(
-        (item) => item.kind === 'file' && item.type.startsWith('image/')
-      )
-    ) {
-      return
-    }
-
-    e.preventDefault()
-    if (timer.value) clearTimeout(timer.value)
-    timer.value = setTimeout(() => {
-      bus.emit('importDialog', false)
-      timer.value = null
-    }, 300)
-    bus.emit('importDialog', true)
-    e.dataTransfer.dropEffect = 'copy'
-  } else if (e.dataTransfer.types.indexOf('text/uri-list') < 0) {
-    e.stopPropagation()
-    e.dataTransfer.dropEffect = 'none'
+const handleImportDialogVisibility = (open: unknown): void => {
+  isImportDialogOpen.value = Boolean(open)
+  if (isImportDialogOpen.value) {
+    fileDropController.hide()
   }
 }
+
+const fileDropController: WindowFileDropController = createWindowFileDropController({
+  getIsImportDialogOpen: () => isImportDialogOpen.value,
+  onOverlayChange: (visible) => {
+    fullWindowDropOverlayVisible.value = visible
+  },
+  onDropFiles: (filePaths) => {
+    if (filePaths.length === 0) return
+    window.electron.ipcRenderer.send('mt::window::drop', filePaths)
+    if (isImportDialogOpen.value) {
+      bus.emit('importDialog', false)
+    }
+  },
+  getPathForFile: (file) => window.electron.webUtils.getPathForFile(file)
+})
 
 onMounted(async () => {
   rendererPerformance.mark('editor_shell_mounted', { phase: 'startup' })
@@ -1204,7 +1203,8 @@ onMounted(async () => {
   }
   bus.on('file:new-from-template', handleOpenTemplatesBus)
   bus.on('edit:add-frontmatter', handleAddFrontmatterBus)
-  window.addEventListener('dragover', handleDragOver, false)
+  bus.on('importDialog', handleImportDialogVisibility)
+  fileDropController.attach()
   window.addEventListener('resize', handleAppWindowResize, false)
   window.addEventListener('keydown', handleOnboardingKeydown, false)
   bus.on('open-preflight', handleOpenPreflight)
@@ -1276,13 +1276,10 @@ onBeforeUnmount(() => {
   disposeDocumentExportProgress = null
   disposeExportSuccessListener?.()
   disposeExportSuccessListener = null
-  window.removeEventListener('dragover', handleDragOver, false)
+  bus.off('importDialog', handleImportDialogVisibility)
+  fileDropController.dispose()
   window.removeEventListener('resize', handleAppWindowResize, false)
   window.removeEventListener('keydown', handleOnboardingKeydown, false)
-  if (timer.value) {
-    clearTimeout(timer.value)
-    timer.value = null
-  }
 })
 </script>
 
