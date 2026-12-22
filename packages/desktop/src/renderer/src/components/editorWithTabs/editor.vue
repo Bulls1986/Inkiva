@@ -614,6 +614,7 @@ import {
 } from '@/editor/inkivayaImageTools'
 import {
   attachInkivayaDiagramTools,
+  bindScrollRestoreCancel,
   type InkivayaDiagramToolsHandle
 } from '@/editor/inkivayaDiagramTools'
 import {
@@ -7201,6 +7202,12 @@ onMounted(() => {
       onImageDecoded: handleEditorImageDecoded
     })
     inkivayaDiagramTools?.dispose()
+    const disposeScrollRestoreCancel = bindScrollRestoreCancel(ele, () => {
+      if (pendingInkivayaScrollRestore) {
+        pendingInkivayaScrollRestore.cancel()
+        pendingInkivayaScrollRestore = null
+      }
+    })
     inkivayaDiagramTools = attachInkivayaDiagramTools({
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
@@ -7244,6 +7251,7 @@ onMounted(() => {
     })
     const prevDisposeHostEvents = disposeInkivayaSelectionListener
     disposeInkivayaSelectionListener = () => {
+      disposeScrollRestoreCancel()
       disposeReadOnlyBlocked()
       disposeDiagramZoom()
       prevDisposeHostEvents?.()

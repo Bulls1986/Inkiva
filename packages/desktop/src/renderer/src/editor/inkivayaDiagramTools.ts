@@ -1,9 +1,61 @@
+import { computeDiagramHeightCacheKey } from '@/editor/plugins/builtin/diagramNodeViewPlugin'
+
+export const MAX_MERMAID_SVG_CACHE_ENTRIES = 24
+export const MAX_DIAGRAM_HEIGHT_CACHE_ENTRIES = 1000
+
+const SCROLL_INTENT_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  ' '
+])
+
+export function isUserScrollIntentKey(key: string): boolean {
+  return SCROLL_INTENT_KEYS.has(key)
+}
+
+/**
+ * Cancels pending programmatic scroll restoration on the first explicit user
+ * scroll intent (`wheel`, `touchstart`, `pointerdown`, or scroll keys) in the
+ * capture phase so async diagram settlement cannot hijack `scrollTop`.
+ */
+export function bindScrollRestoreCancel(
+  target: EventTarget,
+  onUserScrollIntent: () => void
+): () => void {
+  const handleIntent = () => {
+    onUserScrollIntent()
+  }
+  const handleKeydown = (ev: Event) => {
+    const key = (ev as KeyboardEvent).key
+    if (typeof key === 'string' && isUserScrollIntentKey(key)) {
+      onUserScrollIntent()
+    }
+  }
+  const opts = { capture: true, passive: true } as const
+  target.addEventListener('wheel', handleIntent, opts)
+  target.addEventListener('touchstart', handleIntent, opts)
+  target.addEventListener('pointerdown', handleIntent, opts)
+  target.addEventListener('keydown', handleKeydown, opts)
+  return () => {
+    target.removeEventListener('wheel', handleIntent, opts)
+    target.removeEventListener('touchstart', handleIntent, opts)
+    target.removeEventListener('pointerdown', handleIntent, opts)
+    target.removeEventListener('keydown', handleKeydown, opts)
+  }
+}
+
 export interface InkivayaDiagramToolsOptions {
   readonly container: HTMLElement
   readonly getPlantumlServer: () => string
   readonly getMermaidTheme: () => 'default' | 'dark'
   readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
   readonly onDiagramSettled?: () => void
+  readonly heightCache?: Map<string, number>
+  readonly svgCache?: Map<string, string>
 }
 
 export interface InkivayaDiagramToolsHandle {
@@ -284,6 +336,73 @@ const ensurePreviewContainer = (blockEl: HTMLElement, doc: Document): HTMLDivEle
   return preview
 }
 
+const setDiagramPending = (blockEl: HTMLElement, preview: Element, pending: boolean): void => {
+  if (pending) {
+    blockEl.setAttribute('data-diagram-pending', 'true')
+    preview.setAttribute('data-diagram-pending', 'true')
+  } else {
+    blockEl.removeAttribute('data-diagram-pending')
+    preview.removeAttribute('data-diagram-pending')
+  }
+}
+
+const getLruEntry = <V>(cache: Map<string, V>, key: string): V | undefined => {
+  if (!cache.has(key)) return undefined
+  const value = cache.get(key) as V
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+const setLruEntry = <V>(cache: Map<string, V>, key: string, value: V, maxEntries: number): void => {
+  cache.delete(key)
+  cache.set(key, value)
+  while (cache.size > maxEntries) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
+const parseSvgAttributeHeight = (svg: Element): number => {
+  const heightAttr = svg.getAttribute('height')?.trim() ?? ''
+  if (heightAttr && !heightAttr.endsWith('%')) {
+    const parsed = Number.parseFloat(heightAttr)
+    if (Number.isFinite(parsed) && parsed > 0) return parsed
+  }
+  const viewBox = svg.getAttribute('viewBox')?.trim() ?? ''
+  if (viewBox) {
+    const parts = viewBox.split(/[\s,]+/)
+    if (parts.length === 4) {
+      const vbHeight = Number.parseFloat(parts[3])
+      if (Number.isFinite(vbHeight) && vbHeight > 0) return vbHeight
+    }
+  }
+  return 0
+}
+
+const measureRenderedDiagramHeight = (preview: HTMLElement, svg: Element): number => {
+  const svgRect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect().height : 0
+  const previewRect =
+    typeof preview.getBoundingClientRect === 'function' ? preview.getBoundingClientRect().height : 0
+  const attrHeight = parseSvgAttributeHeight(svg)
+  const measured = Math.max(svgRect, attrHeight, previewRect)
+  return Number.isFinite(measured) && measured > 0 ? Math.round(measured) : 0
+}
+
+const serializeSanitizedSvg = (svg: Element): string => {
+  if (typeof XMLSerializer !== 'undefined') {
+    return new XMLSerializer().serializeToString(svg)
+  }
+  return svg.outerHTML ?? ''
+}
+
+const readContainerContentWidth = (container: HTMLElement): number => {
+  const rectWidth =
+    typeof container.getBoundingClientRect === 'function' ? container.getBoundingClientRect().width : 0
+  return Math.max(0, Math.round(rectWidth || container.clientWidth || 0))
+}
+
 export function attachInkivayaDiagramTools(
   options: InkivayaDiagramToolsOptions
 ): InkivayaDiagramToolsHandle {
@@ -295,6 +414,9 @@ export function attachInkivayaDiagramTools(
     onDiagramSettled
   } = options
 
+  const heightCache = options.heightCache ?? new Map<string, number>()
+  const svgCache = options.svgCache ?? new Map<string, string>()
+
   const doc = container.ownerDocument ?? document
   ensureDiagramStyles(doc)
 
@@ -302,6 +424,17 @@ export function attachInkivayaDiagramTools(
   let isMutating = false
   let generation = 0
   const renderedSignatureByBlock = new WeakMap<HTMLElement, string>()
+
+  const getHeightKey = (lang: string, code: string): string =>
+    computeDiagramHeightCacheKey(lang, code, readContainerContentWidth(container))
+
+  const applyCachedHeight = (preview: HTMLElement, lang: string, code: string): number | undefined => {
+    const cached = getLruEntry(heightCache, getHeightKey(lang, code))
+    if (cached !== undefined && cached > 0) {
+      preview.style.minHeight = `${cached}px`
+    }
+    return cached
+  }
 
   const readDiagramBody = (blockEl: HTMLElement): string => {
     const bodyEl = blockEl.querySelector('[data-code-body="true"], .mu-codeblock-content, .mu-code')
@@ -332,11 +465,12 @@ export function attachInkivayaDiagramTools(
         ev.preventDefault()
         ev.stopPropagation()
         if (disposed || !blockEl.isConnected) return
-        renderBlock(blockEl, true)
+        renderBlock(blockEl, true, true)
       })
 
       card.append(title, detail, retryBtn)
       preview.appendChild(card)
+      setDiagramPending(blockEl, preview, false)
       blockEl.classList.remove('mu-diagram-preview-only')
       blockEl.classList.add('mu-diagram-error-state')
     } finally {
@@ -345,7 +479,32 @@ export function attachInkivayaDiagramTools(
     }
   }
 
-  const renderBlock = (blockEl: HTMLElement, force = false): void => {
+  const commitMermaidSvg = (
+    blockEl: HTMLElement,
+    code: string,
+    safeSvg: Element
+  ): void => {
+    isMutating = true
+    try {
+      ensureHiddenSourceContainer(blockEl, doc)
+      const preview = ensurePreviewContainer(blockEl, doc)
+      while (preview.firstChild) preview.removeChild(preview.firstChild)
+      preview.appendChild(safeSvg)
+      const measured = measureRenderedDiagramHeight(preview, safeSvg)
+      if (measured > 0) {
+        setLruEntry(heightCache, getHeightKey('mermaid', code), measured, MAX_DIAGRAM_HEIGHT_CACHE_ENTRIES)
+        preview.style.minHeight = `${measured}px`
+      }
+      setDiagramPending(blockEl, preview, false)
+      blockEl.classList.remove('mu-diagram-error-state')
+      blockEl.classList.add('mu-diagram-preview-only')
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+  }
+
+  const renderBlock = (blockEl: HTMLElement, force = false, bypassSvgCache = false): void => {
     if (disposed) return
     const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
     if (lang !== 'mermaid' && lang !== 'plantuml') return
@@ -367,9 +526,42 @@ export function attachInkivayaDiagramTools(
     }
     renderedSignatureByBlock.set(blockEl, sig)
     const runGen = generation
+
+    // Fast 0ms synchronous restore on Mermaid SVG LRU cache hit (scroll-out / scroll-back)
+    if (lang === 'mermaid' && !bypassSvgCache) {
+      const cachedSvg = getLruEntry(svgCache, sig)
+      if (cachedSvg) {
+        const safeCachedSvg = parseSanitizedSvgElement(cachedSvg, doc)
+        if (safeCachedSvg) {
+          isMutating = true
+          try {
+            const preview = ensurePreviewContainer(blockEl, doc)
+            applyCachedHeight(preview, 'mermaid', code)
+            if (!preview.getAttribute('data-diagram-first-render-start')) {
+              const startTs =
+                typeof performance !== 'undefined' && typeof performance.now === 'function'
+                  ? performance.now()
+                  : Date.now()
+              preview.setAttribute('data-diagram-first-render-start', String(startTs))
+            }
+          } finally {
+            observer?.takeRecords()
+            isMutating = false
+          }
+          commitMermaidSvg(blockEl, code, safeCachedSvg)
+          onDiagramSettled?.()
+          return
+        }
+      }
+    }
+
     isMutating = true
     try {
       const previewForStamp = ensurePreviewContainer(blockEl, doc)
+      if (lang === 'mermaid') {
+        applyCachedHeight(previewForStamp, 'mermaid', code)
+        setDiagramPending(blockEl, previewForStamp, true)
+      }
       if (!previewForStamp.getAttribute('data-diagram-first-render-start')) {
         const startTs =
           typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -393,18 +585,11 @@ export function attachInkivayaDiagramTools(
             onDiagramSettled?.()
             return
           }
-          isMutating = true
-          try {
-            ensureHiddenSourceContainer(blockEl, doc)
-            const preview = ensurePreviewContainer(blockEl, doc)
-            while (preview.firstChild) preview.removeChild(preview.firstChild)
-            preview.appendChild(safeSvg)
-            blockEl.classList.remove('mu-diagram-error-state')
-            blockEl.classList.add('mu-diagram-preview-only')
-          } finally {
-            observer?.takeRecords()
-            isMutating = false
+          const sanitizedMarkup = serializeSanitizedSvg(safeSvg)
+          if (sanitizedMarkup) {
+            setLruEntry(svgCache, sig, sanitizedMarkup, MAX_MERMAID_SVG_CACHE_ENTRIES)
           }
+          commitMermaidSvg(blockEl, code, safeSvg)
           onDiagramSettled?.()
         })
         .catch((err: unknown) => {
@@ -517,7 +702,9 @@ export function attachInkivayaDiagramTools(
     for (let i = 0; i < blocks.length; i++) {
       const blockEl = blocks[i]
       if (!isDiagramLang(blockEl)) continue
-      if (!readDiagramBody(blockEl)) continue
+      const body = readDiagramBody(blockEl)
+      if (!body) continue
+      const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
       const needsClass = !blockEl.classList.contains('mu-diagram-block')
       const needsPreview = !blockEl.querySelector(':scope > .mu-diagram-preview')
       if (!needsClass && !needsPreview) continue
@@ -526,7 +713,15 @@ export function attachInkivayaDiagramTools(
         mutated = true
       }
       if (needsClass) blockEl.classList.add('mu-diagram-block')
-      if (needsPreview) ensurePreviewContainer(blockEl, doc)
+      const preview = needsPreview
+        ? ensurePreviewContainer(blockEl, doc)
+        : (blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLElement | null)
+      if (preview && lang === 'mermaid') {
+        applyCachedHeight(preview, 'mermaid', body)
+        if (!preview.querySelector('svg')) {
+          setDiagramPending(blockEl, preview, true)
+        }
+      }
     }
     if (mutated) {
       observer?.takeRecords()
