@@ -107,6 +107,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  align-items: flex-start;',
     '  overflow-x: auto;',
     '  padding: 8px 0;',
+    '  cursor: pointer;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview svg,',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',

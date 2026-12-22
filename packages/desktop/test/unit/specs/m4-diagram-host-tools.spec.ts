@@ -571,4 +571,19 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
       vi.useRealTimers()
     }
   })
+
+  it('sets cursor: pointer on outer .mu-diagram-preview container', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default'
+    })
+    const styleEl = document.getElementById('inkivaya-diagram-tools-style') as HTMLStyleElement | null
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ''
+    const previewRuleMatch = css.match(/\.mu-diagram-block \.mu-diagram-preview\s*\{([^}]*)\}/)
+    expect(previewRuleMatch?.[1] ?? '').toContain('cursor: pointer;')
+  })
 })

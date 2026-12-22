@@ -7246,9 +7246,18 @@ onMounted(() => {
       onRequestFocusBlock: (blockIndex: number) => {
         const inkEditor =
           (
-            host as { getInkivayaEditor?: () => { focusBlock?: (idx: number) => unknown } | null }
+            host as {
+              getInkivayaEditor?: () => {
+                focusCodeBlockBody?: (idx: number) => unknown
+                focusBlock?: (idx: number) => unknown
+              } | null
+            }
           ).getInkivayaEditor?.() ?? null
-        inkEditor?.focusBlock?.(blockIndex)
+        if (inkEditor?.focusCodeBlockBody) {
+          inkEditor.focusCodeBlockBody(blockIndex)
+        } else {
+          inkEditor?.focusBlock?.(blockIndex)
+        }
       },
       onDiagramSettled: () => {
         const pending = pendingInkivayaScrollRestore
