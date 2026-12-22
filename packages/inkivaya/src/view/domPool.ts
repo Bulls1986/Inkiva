@@ -67,7 +67,7 @@ function tagForKind(kind: PoolableBlockKind): string {
     case 'table':
       return 'table'
     case 'thematic-break':
-      return 'hr'
+      return 'div'
     case 'math-block':
       return 'div'
     case 'html-block':

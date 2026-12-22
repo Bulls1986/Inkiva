@@ -24,6 +24,40 @@
   user-select: text;
 }
 
+/* Guarantee visible bold weight on CJK serif fonts. */
+.editor-component[data-inkiva-kernel='inkivaya'] strong {
+  font-weight: 700;
+  font-synthesis-weight: auto;
+}
+
+/* Thematic break (---): quiet 1px centered line at rest; reveal raw text when active. */
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-thematic-break {
+  position: relative;
+  margin: 16px 0;
+  min-height: 20px;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-thematic-break:not(.mu-active)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 1px;
+  background: none;
+  border-top: 1px solid var(--markdown-border-subtle, var(--hr-color, var(--editor-color-10)));
+  transform: translateY(-50%);
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-thematic-break.mu-active::before {
+  content: none;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-thematic-break:not(.mu-active) > .mu-thematic-break-content {
+  opacity: 0;
+}
+
 /* [P1 #6] Heading hierarchy, left baseline, and outer left gutter anchor. */
 .editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) {
   position: relative;

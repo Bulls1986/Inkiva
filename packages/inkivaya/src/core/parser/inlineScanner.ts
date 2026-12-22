@@ -89,7 +89,11 @@ function findClosingRun(text: string, ch: number, runLen: number, from: number, 
         }
       }
       if (ok) {
-        if (i + runLen === end || text.charCodeAt(i + runLen) !== ch) {
+        if (
+          i + runLen === end ||
+          text.charCodeAt(i + runLen) !== ch ||
+          (ch === 0x2a && runLen === 2)
+        ) {
           return i
         }
         while (i < end && text.charCodeAt(i) === ch) i++
