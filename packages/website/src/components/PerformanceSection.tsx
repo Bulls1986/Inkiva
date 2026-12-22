@@ -55,7 +55,7 @@ const SECTION_COPY = {
     c1Kicker: 'KERNEL SPEED & GIT-SAFE SAVING',
     c1Title: 'Edit one line. Diff one line.',
     c1Desc:
-      'v0.16.1 hot-path reductions (146×–283× microbench) and B-Tree block/outline indexing (62×–109×) keep 0 untouched-paragraph byte drift on save (0.1 ms, 15× faster than Muya). Diagram is illustrative.',
+      'Incremental block serialization keeps main-thread save at 0.1 ms (15× faster than Muya) with 0 untouched-paragraph byte drift. Diagram is illustrative.',
     c1Zero: '0 drift',
     c1Unit: 'count',
     c1SampleNote: 'Illustrative diff example',
@@ -74,6 +74,17 @@ const SECTION_COPY = {
     c3Desc:
       'All plugins start at 0 load—auto-waking on use and releasing when idle—backed by L0 kernel (13/13), L1 PR (27/27), and L2 release gates plus CommonMark/GFM compliance.',
     c3m3: 'Plugins / macOS delta',
+    c3ZeroLoad: '0 load',
+    microbenchHead: 'KERNEL MICROBENCHMARKS · v0.16.1',
+    microbenchAria: 'Kernel microbenchmarks for v0.16.1',
+    microbenchItems: [
+      { value: '283×', label: 'GFM emphasis parsing', scope: '(10k chars)' },
+      { value: '146×–223×', label: 'Viewport highlight clipping', scope: '(50k lines)' },
+      { value: '62×–109×', label: 'B-Tree head insert/delete', scope: '(20k blocks)' }
+    ],
+    microbenchFoot:
+      'Isolated algorithmic hot-path benchmarks—not whole-app speedups. Built to eliminate latency spikes on long documents.',
+    microbenchLink: 'Inspect methodology & L0 gates →',
     methodNote:
       'Methodology: System A bars compare Inkivaya vs. legacy Muya on identical fixtures (no unmeasured third-party scores); v0.16.1 microbench, build, and L0/L1 scopes are isolated on /benchmarks.',
     methodLink: 'See full 21/21, 27/27 & L0 13/13 benchmarks →'
@@ -113,7 +124,7 @@ const SECTION_COPY = {
     c1Kicker: '极速内核与零漂移',
     c1Title: '未编辑段落，0 处字节漂移。',
     c1Desc:
-      'v0.16.1 热点算法降阶（微基准提速 146×–283×）与 B-Tree 块索引/大纲局部更新（62×–109×）；保存主线程仅 0.1 ms（15×）且保持 0 处字节漂移。下方为视觉示意。',
+      '增量块级序列化将保存主线程压至 0.1 ms（较旧核快 15×），未编辑段落保持 0 处字节漂移。下方为视觉示意。',
     c1Zero: '0 处漂移',
     c1Unit: '处',
     c1SampleNote: '示意对比窗口',
@@ -131,6 +142,17 @@ const SECTION_COPY = {
     c3Desc:
       '全品类插件默认 0 加载、用时自动唤醒、闲置自动释放；配合 L0（13/13）、L1（27/27）、L2 三层硬门禁及 CommonMark/GFM 标准合规。',
     c3m3: '插件冷启 / 增量省流',
+    c3ZeroLoad: '0 加载',
+    microbenchHead: '内核微基准 · v0.16.1',
+    microbenchAria: 'v0.16.1 内核微基准',
+    microbenchItems: [
+      { value: '283×', label: 'GFM 强调解析', scope: '（10k 字符）' },
+      { value: '146×–223×', label: '视口高亮裁剪', scope: '（50k 行）' },
+      { value: '62×–109×', label: 'B-Tree 头部增删', scope: '（20k 块）' }
+    ],
+    microbenchFoot:
+      '以上为隔离的算法热路径微基准（非整机体感倍率），用于消除超长文档编辑时的延迟长尾。',
+    microbenchLink: '查看复现口径与 L0 门禁 →',
     methodNote:
       '数据口径：柱状图保持体系 A（Inkivaya vs 旧核 Muya）同机实测；v0.16.1 微基准、构建产物与 L0/L1 数据已在基准页分口径独立展示，不混入竞品跑分。',
     methodLink: '查看完整 21/21、27/27 与 L0 13/13 基准 →'
@@ -146,6 +168,9 @@ export default function PerformanceSection({
   const copy = SECTION_COPY[locale]
   const isChinese = locale === 'zh-CN'
   const benchmarksHref = isChinese ? '/zh-CN/benchmarks/' : '/benchmarks/'
+  const microbenchHref = showBenchmarksLink
+    ? `${benchmarksHref}#v0161-effortless-speed`
+    : '#v0161-effortless-speed'
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -333,6 +358,25 @@ export default function PerformanceSection({
           </div>
         </div>
 
+        {/* B2. Secondary Kernel Microbenchmarks Strip (v0.16.1) */}
+        <div className="perf-microbench-strip" aria-label={copy.microbenchAria}>
+          <span className="perf-microbench-head">{copy.microbenchHead}</span>
+          <div className="perf-microbench-grid" role="list">
+            {copy.microbenchItems.map((item) => (
+              <div key={item.value} className="perf-microbench-item" role="listitem">
+                <span className="perf-microbench-val">{item.value}</span>
+                <span className="perf-microbench-label">
+                  {item.label} <span className="perf-microbench-scope">{item.scope}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="perf-microbench-foot">
+            <span>{copy.microbenchFoot}</span>
+            <Link href={microbenchHref}>{copy.microbenchLink}</Link>
+          </div>
+        </div>
+
         {/* C. Three Pain-Point Highlight Cards */}
         <div className="perf-highlight-grid">
           <article className="perf-hl-card">
@@ -423,7 +467,7 @@ export default function PerformanceSection({
               <div className="perf-mini-stat">
                 <span>{copy.c3m3}</span>
                 <strong className="is-ok">
-                  0 load · {M4_SUPPLEMENTARY_RECORD.macDeltaSavings}
+                  {copy.c3ZeroLoad} · {M4_SUPPLEMENTARY_RECORD.macDeltaSavings}
                 </strong>
               </div>
             </div>

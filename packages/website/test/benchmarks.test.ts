@@ -198,3 +198,78 @@ test('homepage, compare pages, benchmarks page, seo, llms.txt, and bilingual REA
     assert.doesNotMatch(text, /zero\s+git\s+diff|零\s*git\s*diff/i)
   }
 })
+
+test('homepage PerformanceSection renders v0.16.1 microbench strip with bilingual copy, anchors, responsive CSS, and localized card tweaks', async () => {
+  const [perfSrc, cssSrc] = await Promise.all([
+    readFile(path.join(WEBSITE_ROOT, 'src/components/PerformanceSection.tsx'), 'utf8'),
+    readFile(path.join(WEBSITE_ROOT, 'src/app/globals.css'), 'utf8')
+  ])
+
+  // Strip must appear strictly after .perf-panel and before .perf-highlight-grid
+  const panelIdx = perfSrc.indexOf('className="perf-panel"')
+  const stripIdx = perfSrc.indexOf('className="perf-microbench-strip"')
+  const highlightIdx = perfSrc.indexOf('className="perf-highlight-grid"')
+  assert.ok(panelIdx > -1, 'expected .perf-panel in PerformanceSection.tsx')
+  assert.ok(stripIdx > panelIdx, 'expected .perf-microbench-strip after .perf-panel')
+  assert.ok(highlightIdx > stripIdx, 'expected .perf-microbench-strip before .perf-highlight-grid')
+
+  // Head label, list semantics, and 3 microbenchmark metric pairs
+  assert.match(perfSrc, /KERNEL MICROBENCHMARKS · v0\.16\.1/)
+  assert.match(perfSrc, /内核微基准 · v0\.16\.1/)
+  assert.match(perfSrc, /className="perf-microbench-grid"[\s\S]*?role="list"/)
+  assert.match(perfSrc, /className="perf-microbench-item"[\s\S]*?role="listitem"/)
+  assert.match(perfSrc, /283×/)
+  assert.match(perfSrc, /GFM emphasis parsing/)
+  assert.match(perfSrc, /10k chars/)
+  assert.match(perfSrc, /GFM 强调解析/)
+  assert.match(perfSrc, /10k 字符/)
+  assert.match(perfSrc, /146×–223×/)
+  assert.match(perfSrc, /Viewport highlight clipping/)
+  assert.match(perfSrc, /50k lines/)
+  assert.match(perfSrc, /视口高亮裁剪/)
+  assert.match(perfSrc, /50k 行/)
+  assert.match(perfSrc, /62×–109×/)
+  assert.match(perfSrc, /B-Tree head insert\/delete/)
+  assert.match(perfSrc, /20k blocks/)
+  assert.match(perfSrc, /B-Tree 头部增删/)
+  assert.match(perfSrc, /20k 块/)
+
+  // Footer methodology text & conditional anchor link
+  assert.match(
+    perfSrc,
+    /Isolated algorithmic hot-path benchmarks—not whole-app speedups\. Built to eliminate latency spikes on long documents\./
+  )
+  assert.match(
+    perfSrc,
+    /以上为隔离的算法热路径微基准（非整机体感倍率），用于消除超长文档编辑时的延迟长尾。/
+  )
+  assert.match(perfSrc, /Inspect methodology & L0 gates →/)
+  assert.match(perfSrc, /查看复现口径与 L0 门禁 →/)
+  assert.match(perfSrc, /#v0161-effortless-speed/)
+  assert.match(perfSrc, /showBenchmarksLink\s*\?\s*`\$\{benchmarksHref\}#v0161-effortless-speed`\s*:\s*'#v0161-effortless-speed'/)
+
+  // Card 1 trimmed description & Card 3 localized "0 load" / "0 加载"
+  assert.match(
+    perfSrc,
+    /Incremental block serialization keeps main-thread save at 0\.1 ms \(15× faster than Muya\) with 0 untouched-paragraph byte drift\. Diagram is illustrative\./
+  )
+  assert.match(
+    perfSrc,
+    /增量块级序列化将保存主线程压至 0\.1 ms（较旧核快 15×），未编辑段落保持 0 处字节漂移。下方为视觉示意。/
+  )
+  assert.match(perfSrc, /c3ZeroLoad:\s*'0 load'/)
+  assert.match(perfSrc, /c3ZeroLoad:\s*'0 加载'/)
+  assert.doesNotMatch(perfSrc, />\s*0 load ·/)
+
+  // Copy redline: exclude valid anchor slug #v0161-effortless-speed
+  const perfWithoutAnchor = perfSrc.replaceAll('v0161-effortless-speed', '')
+  assert.doesNotMatch(perfWithoutAnchor, /无感之快|Effortless Speed/i)
+
+  // CSS tokens, transparent background, focus-visible, and responsive breakpoints
+  assert.match(cssSrc, /\.perf-microbench-strip\s*\{[^}]*background:\s*transparent/)
+  assert.match(cssSrc, /\.perf-microbench-strip\s*\{[^}]*border:\s*1px solid var\(--perf-line\)/)
+  assert.match(cssSrc, /\.perf-microbench-foot a:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--perf-accent\)/)
+  assert.match(cssSrc, /\.perf-microbench-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/)
+  assert.match(cssSrc, /@media\s*\(max-width:\s*980px\)[\s\S]*?\.perf-microbench-grid\s*\{[^}]*grid-template-columns:\s*1fr/)
+  assert.match(cssSrc, /@media\s*\(max-width:\s*520px\)[\s\S]*?\.perf-microbench-strip\s*\{[^}]*padding:\s*14px/)
+})

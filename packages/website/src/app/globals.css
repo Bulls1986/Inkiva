@@ -4219,6 +4219,101 @@ h2.sec-title {
   font-weight: 700;
 }
 
+.perf-microbench-strip {
+  background: transparent;
+  border: 1px solid var(--perf-line);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 22px;
+}
+
+.perf-microbench-head {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--quiet-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--perf-muted);
+  background: var(--perf-track);
+  border: 1px solid var(--perf-line);
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.perf-microbench-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+
+.perf-microbench-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.perf-microbench-item + .perf-microbench-item {
+  border-left: 1px solid var(--perf-line);
+  padding-left: 16px;
+}
+
+.perf-microbench-item:last-child {
+  padding-right: 0;
+}
+
+.perf-microbench-val {
+  font-family: var(--quiet-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--perf-accent);
+  white-space: nowrap;
+}
+
+.perf-microbench-label {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--perf-fg);
+}
+
+.perf-microbench-scope {
+  color: var(--perf-muted);
+}
+
+.perf-microbench-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--perf-line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--perf-muted);
+}
+
+.perf-microbench-foot a {
+  color: var(--perf-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.perf-microbench-foot a:focus-visible {
+  outline: 2px solid var(--perf-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 .perf-highlight-grid {
   display: grid;
   grid-template-columns: 1.25fr 0.95fr 0.85fr;
@@ -4613,6 +4708,23 @@ h2.sec-title {
   .perf-bar-mult {
     justify-self: start;
   }
+
+  .perf-microbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .perf-microbench-item {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 0;
+  }
+
+  .perf-microbench-item + .perf-microbench-item {
+    border-left: 0;
+    border-top: 1px solid var(--perf-line);
+    padding-left: 0;
+  }
 }
 
 @media (max-width: 520px) {
@@ -4637,5 +4749,21 @@ h2.sec-title {
 
   .perf-panel {
     padding: 18px 16px;
+  }
+
+  .perf-microbench-strip {
+    padding: 14px;
+  }
+
+  .perf-microbench-val {
+    font-size: 16px;
+  }
+
+  .perf-microbench-item {
+    flex-wrap: wrap;
+  }
+
+  .perf-microbench-foot a {
+    white-space: normal;
   }
 }
