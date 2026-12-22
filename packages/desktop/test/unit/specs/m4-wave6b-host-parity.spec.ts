@@ -262,9 +262,17 @@ describe('M4-Wave 6B: host outline/empty-hint/cursor/quick-insert parity', () =>
     const overview = Array.from(container.querySelectorAll('p')).find(
       (p) => p.textContent?.trim() === 'Overview paragraph.'
     ) as HTMLElement | undefined
-    expect(overview).toBeDefined()
-    expect(overview?.hidden).toBe(true)
-    expect(overview?.style.display).toBe('none')
+    // Under kernel-level collapsed ranges, collapsed body blocks are evicted from DOM (not merely display:none).
+    expect(overview).toBeUndefined()
+
+    // Expanding re-mounts the body block visibly.
+    adapter.setHeadingCollapsed('core-architecture', false)
+    const restoredOverview = Array.from(container.querySelectorAll('p')).find(
+      (p) => p.textContent?.trim() === 'Overview paragraph.'
+    ) as HTMLElement | undefined
+    expect(restoredOverview).toBeDefined()
+    expect(restoredOverview?.hidden).toBe(false)
+    expect(restoredOverview?.style.display).not.toBe('none')
   })
 
   it('skips redundant DOM sync and collapse-listener notification when setHeadingCollapseState is unchanged', () => {
