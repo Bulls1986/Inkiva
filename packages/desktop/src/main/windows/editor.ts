@@ -78,6 +78,7 @@ class EditorWindow extends BaseWindow {
     statusBarVisibility: boolean
     sourceCodeModeEnabled: boolean
     pinOutlineRight: boolean
+    openFilesReadOnlyByDefault: boolean
   } | null = null
 
   public bufferStoreInfo: BufferStoreInfo | null
@@ -131,7 +132,8 @@ class EditorWindow extends BaseWindow {
       spellcheckerEnabled,
       spellcheckerLanguage,
       spellcheckerLanguages,
-      pinOutlineRight
+      pinOutlineRight,
+      openFilesReadOnlyByDefault
     } = preferences.getAll()
     const mainWindowState = windowStateKeeper({ defaultWidth: 1200, defaultHeight: 800 })
     const restoredWindowState = restoreLayoutState
@@ -182,7 +184,8 @@ class EditorWindow extends BaseWindow {
       tabBarVisibility: resolvedTabBarVisibility,
       statusBarVisibility: resolvedStatusBarVisibility,
       sourceCodeModeEnabled: resolvedSourceCodeModeEnabled,
-      pinOutlineRight: resolvedPinOutlineRight
+      pinOutlineRight: resolvedPinOutlineRight,
+      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault
     }
 
     // The bootstrap handshake only means the renderer can receive state. The
@@ -617,7 +620,8 @@ class EditorWindow extends BaseWindow {
         pinOutlineRight: initial?.pinOutlineRight ?? false,
         tabBarVisibility: initial?.tabBarVisibility ?? true,
         statusBarVisibility: initial?.statusBarVisibility ?? true,
-        sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false
+        sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false,
+        openFilesReadOnlyByDefault: initial?.openFilesReadOnlyByDefault ?? false
       })
 
       if (this._contentDeferred) {
@@ -639,7 +643,8 @@ class EditorWindow extends BaseWindow {
       restoreLayoutState,
       tabBarVisibility,
       statusBarVisibility,
-      sourceCodeModeEnabled
+      sourceCodeModeEnabled,
+      openFilesReadOnlyByDefault
     } = preferences.getAll()
     win.webContents.send('mt::bootstrap-editor', {
       addBlankTab: true,
@@ -650,7 +655,8 @@ class EditorWindow extends BaseWindow {
       pinOutlineRight: restoreLayoutState ? !!pinOutlineRight : false,
       tabBarVisibility: restoreLayoutState ? !!tabBarVisibility : true,
       statusBarVisibility: statusBarVisibility !== false,
-      sourceCodeModeEnabled: !!sourceCodeModeEnabled
+      sourceCodeModeEnabled: !!sourceCodeModeEnabled,
+      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault
     })
   }
 

@@ -96,6 +96,7 @@ export interface InkivayaDiagramToolsOptions {
 
 export interface InkivayaDiagramToolsHandle {
   readonly refresh: () => void
+  readonly syncReadOnly?: () => void
   readonly enterEditMode?: (blockEl: HTMLElement) => void
   readonly exitEditMode?: (blockEl: HTMLElement) => void
   readonly handleLanguageChanged?: (blockEl: HTMLElement, nextLang: string, prevLang: string) => void
@@ -267,7 +268,8 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  font-weight: 500;',
     '  color: var(--text-primary);',
     '}',
-    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[hidden] {',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn[hidden],',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-sep[hidden] {',
     '  display: none;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-toolbar .mu-diagram-toolbar-btn:hover {',
@@ -994,12 +996,17 @@ export function attachInkivayaDiagramTools(
     const editBtn = toolbar.querySelector('[data-action="edit"]') as HTMLElement | null
     const deleteBtn = toolbar.querySelector('[data-action="delete"]') as HTMLElement | null
     const langBtn = toolbar.querySelector('[data-action="lang-picker"]') as HTMLButtonElement | null
+    const langSep = toolbar.querySelector('[data-role="lang-sep"]') as HTMLElement | null
+    const deleteSep = toolbar.querySelector('[data-role="delete-sep"]') as HTMLElement | null
     if (editBtn) editBtn.hidden = readOnly
     if (deleteBtn) deleteBtn.hidden = readOnly
     if (langBtn) {
+      langBtn.hidden = readOnly
       langBtn.disabled = readOnly
       langBtn.setAttribute('aria-disabled', String(readOnly))
     }
+    if (langSep) langSep.hidden = readOnly
+    if (deleteSep) deleteSep.hidden = readOnly
   }
 
   const ensurePreviewToolbar = (blockEl: HTMLElement): void => {
@@ -1067,10 +1074,11 @@ export function attachInkivayaDiagramTools(
       return btn
     }
 
-    const makeSep = (): HTMLSpanElement => {
+    const makeSep = (role?: string): HTMLSpanElement => {
       const sep = doc.createElement('span')
       sep.className = 'mu-diagram-toolbar-sep'
       sep.setAttribute('aria-hidden', 'true')
+      if (role) sep.setAttribute('data-role', role)
       return sep
     }
 
@@ -1203,7 +1211,7 @@ export function attachInkivayaDiagramTools(
 
     toolbar.append(
       langBtn,
-      makeSep(),
+      makeSep('lang-sep'),
       editBtn,
       copyBtn,
       makeSep(),
@@ -1216,7 +1224,7 @@ export function attachInkivayaDiagramTools(
       makeSep(),
       exportSvgBtn,
       exportPngBtn,
-      makeSep(),
+      makeSep('delete-sep'),
       deleteBtn
     )
 
@@ -1556,7 +1564,7 @@ export function attachInkivayaDiagramTools(
   }
 
   const enterEditMode = (blockEl: HTMLElement): void => {
-    if (disposed || !blockEl.isConnected || !isDiagramLang(blockEl)) return
+    if (disposed || isReadOnly?.() || !blockEl.isConnected || !isDiagramLang(blockEl)) return
     pruneStaleEditingBlock()
     if (editingBlock && editingBlock !== blockEl) {
       exitEditMode(editingBlock)
@@ -1612,7 +1620,7 @@ export function attachInkivayaDiagramTools(
   }
 
   const handleLanguageChanged = (blockEl: HTMLElement, nextLang: string, _prevLang: string): void => {
-    if (disposed || !blockEl.isConnected) return
+    if (disposed || isReadOnly?.() || !blockEl.isConnected) return
     const cleanNext = nextLang.trim().toLowerCase()
     if (!getRegisteredDiagramLanguages().includes(cleanNext)) {
       unwrapDiagramBlock(blockEl)
@@ -1799,8 +1807,27 @@ export function attachInkivayaDiagramTools(
     }, 0)
   }
 
+  const syncReadOnly = (): void => {
+    if (disposed) return
+    const readOnly = Boolean(isReadOnly?.())
+    if (readOnly) {
+      clearPendingEditTimer()
+      if (editingBlock) {
+        exitEditMode(editingBlock)
+      }
+    }
+    for (const tb of mountedToolbars) {
+      if (tb.isConnected) {
+        syncToolbarReadOnly(tb)
+      } else {
+        mountedToolbars.delete(tb)
+      }
+    }
+  }
+
   const refresh = (): void => {
     if (disposed) return
+    syncReadOnly()
     clearDeferredTimers()
     generation += 1
     if (isWaitingForEditableMilestone()) {
@@ -1886,7 +1913,7 @@ export function attachInkivayaDiagramTools(
   }
 
   const onPreviewClick = (event: Event): void => {
-    if (disposed) return
+    if (disposed || isReadOnly?.()) return
     const target = event.target as Element | null
     if (!target) return
     if (target.closest?.('.mu-diagram-error, .mu-diagram-error-retry, .mu-diagram-toolbar')) return
@@ -1985,6 +2012,7 @@ export function attachInkivayaDiagramTools(
 
   return {
     refresh,
+    syncReadOnly,
     enterEditMode,
     exitEditMode,
     handleLanguageChanged,

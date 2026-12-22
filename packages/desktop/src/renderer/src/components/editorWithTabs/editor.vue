@@ -2556,6 +2556,13 @@ watch(
   }
 )
 
+watch(
+  () => Boolean(currentFile.value?.isReadOnly),
+  () => {
+    inkivayaDiagramTools?.syncReadOnly?.()
+  }
+)
+
 // Cross-session persistence (F5/F6), per the architecture diagnosis:
 //  - only a user collapse writes; restore, programmatic clears and tree
 //    replacement change the UI only;

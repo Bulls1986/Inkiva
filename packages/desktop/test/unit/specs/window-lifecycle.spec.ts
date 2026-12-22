@@ -135,6 +135,7 @@ vi.mock('main_renderer/spellchecker', () => ({
   switchLanguage: vi.fn()
 }))
 
+import { loadMarkdownFile } from 'main_renderer/filesystem/markdown'
 import EditorWindow from 'main_renderer/windows/editor'
 import { WindowLifecycle } from 'main_renderer/windows/base'
 
@@ -291,5 +292,51 @@ describe('editor window lifecycle', () => {
       markdownList: []
     })
     expect(browserWindow.webContents.listenerCount('zoom-changed')).toBe(1)
+  })
+
+  it('includes openFilesReadOnlyByDefault in initial and reload bootstrap payloads for CLI opens', () => {
+    vi.mocked(loadMarkdownFile).mockResolvedValue({
+      pathname: '/tmp/cli-doc.md',
+      filename: 'cli-doc.md',
+      markdown: '# CLI\n',
+      encoding: { encoding: 'utf8', isBom: false },
+      lineEnding: 'lf',
+      trimTrailingNewline: 2,
+      adjustLineEndingOnSave: false,
+      isMixedLineEndings: false,
+      isFileReadOnly: false,
+      readOnlySource: 'none'
+    } as never)
+    const accessor = createAccessor()
+    const prefs = accessor.preferences as { getAll: () => Record<string, unknown> }
+    const origGetAll = prefs.getAll
+    prefs.getAll = () => ({
+      ...origGetAll(),
+      openFilesReadOnlyByDefault: true
+    })
+
+    const editor = new EditorWindow(accessor as never)
+    editor.createWindow(null, ['/tmp/cli-doc.md'])
+
+    const browserWindow = editor.browserWindow as unknown as {
+      webContents: InstanceType<typeof testDoubles.FakeWebContents>
+    }
+    const getBootstrapCalls = (): unknown[][] =>
+      browserWindow.webContents.send.mock.calls.filter(
+        ([channel]) => channel === 'mt::bootstrap-editor'
+      )
+
+    browserWindow.webContents.emit('did-finish-load')
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(getBootstrapCalls()[0]?.[1]).toMatchObject({
+      openFilesReadOnlyByDefault: true
+    })
+
+    editor.reload()
+    browserWindow.webContents.emit('did-finish-load')
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(getBootstrapCalls()[1]?.[1]).toMatchObject({
+      openFilesReadOnlyByDefault: true
+    })
   })
 })

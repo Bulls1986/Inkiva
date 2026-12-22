@@ -930,4 +930,94 @@ describe('Visual audit regressions (P0-1, P0-2, P1-2, P1-3)', () => {
     diagramHandle.refresh()
     expect(toolbar.querySelector('[data-action="lang-picker"] span')?.textContent).toBe('plantuml')
   })
+
+  it('P2-1: hides write actions and guards edit/delete/lang-picker when toggling read-only mode', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 2)
+    container.appendChild(block)
+
+    let readOnly = false
+    const onOpenLanguagePicker = vi.fn()
+    const onRequestFocusBlock = vi.fn()
+    const onDeleteBlock = vi.fn(() => true)
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => 'default',
+      isReadOnly: () => readOnly,
+      onOpenLanguagePicker,
+      onRequestFocusBlock,
+      onDeleteBlock,
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 90" width="180" height="90"><rect width="180" height="90"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const toolbar = block.querySelector('.mu-diagram-toolbar') as HTMLElement
+    const langBtn = toolbar.querySelector('[data-action="lang-picker"]') as HTMLButtonElement
+    const editBtn = toolbar.querySelector('[data-action="edit"]') as HTMLButtonElement
+    const deleteBtn = toolbar.querySelector('[data-action="delete"]') as HTMLButtonElement
+    const langSep = langBtn.nextElementSibling as HTMLElement
+    const deleteSep = deleteBtn.previousElementSibling as HTMLElement
+    expect(langBtn.hidden).toBe(false)
+    expect(editBtn.hidden).toBe(false)
+    expect(deleteBtn.hidden).toBe(false)
+    expect(langSep.hidden).toBe(false)
+    expect(deleteSep.hidden).toBe(false)
+
+    // Enter edit mode first, then toggle read-only: should exit edit mode and hide write controls
+    diagramHandle.enterEditMode?.(block)
+    expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+
+    readOnly = true
+    diagramHandle.syncReadOnly?.()
+    expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(langBtn.hidden).toBe(true)
+    expect(langBtn.disabled).toBe(true)
+    expect(editBtn.hidden).toBe(true)
+    expect(deleteBtn.hidden).toBe(true)
+    expect(langSep.hidden).toBe(true)
+    expect(deleteSep.hidden).toBe(true)
+
+    // Read-only actions stay visible
+    for (const action of ['copy', 'zoom-out', 'zoom-in', 'zoom-reset', 'fullscreen', 'export-svg', 'export-png']) {
+      const btn = toolbar.querySelector(`[data-action="${action}"]`) as HTMLElement
+      expect(btn.hidden).toBe(false)
+    }
+
+    // Guards block clicking preview, enterEditMode, lang-picker, edit, delete
+    onRequestFocusBlock.mockClear()
+    const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
+    preview.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await new Promise((resolve) => setTimeout(resolve, 260))
+    expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+
+    diagramHandle.enterEditMode?.(block)
+    expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(onRequestFocusBlock).not.toHaveBeenCalled()
+
+    langBtn.click()
+    editBtn.click()
+    deleteBtn.click()
+    expect(onOpenLanguagePicker).not.toHaveBeenCalled()
+    expect(onDeleteBlock).not.toHaveBeenCalled()
+
+    // Restoring editable mode brings write actions back
+    readOnly = false
+    diagramHandle.syncReadOnly?.()
+    expect(langBtn.hidden).toBe(false)
+    expect(langBtn.disabled).toBe(false)
+    expect(editBtn.hidden).toBe(false)
+    expect(deleteBtn.hidden).toBe(false)
+    expect(langSep.hidden).toBe(false)
+    expect(deleteSep.hidden).toBe(false)
+
+    const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
+    expect(styleText).toMatch(/\.mu-diagram-toolbar-sep\[hidden\]\s*\{[^}]*display:\s*none;/)
+
+    const editorSrc = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue'),
+      'utf8'
+    )
+    expect(editorSrc).toMatch(/inkivayaDiagramTools\?\.syncReadOnly\?\.\(\)/)
+  })
 })

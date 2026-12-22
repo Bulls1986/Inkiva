@@ -559,4 +559,71 @@ describe('Group B: imageToolbar, imageEditTool, imagePicker & imageResizeBar', (
     expect(widthDoc.replaceContent).toHaveBeenCalledTimes(1)
     expect(widthDoc.getMarkdown().trim()).toBe('![Arch](./arch.png "Pipe")')
   })
+
+  it('P3: flips image edit popup above anchor and clamps within viewport when near bottom edge', () => {
+    const origInnerHeight = window.innerHeight
+    const origInnerWidth = window.innerWidth
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 720 })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 })
+
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement): DOMRect {
+      if (this.classList.contains('mu-float-wrapper')) {
+        return {
+          top: 0,
+          left: 0,
+          bottom: 340,
+          right: 380,
+          width: 380,
+          height: 340,
+          x: 0,
+          y: 0,
+          toJSON: () => ({})
+        } as DOMRect
+      }
+      if (this.getAttribute('data-test-anchor') === 'bottom') {
+        return {
+          top: 520,
+          left: 200,
+          bottom: 700,
+          right: 680,
+          width: 480,
+          height: 180,
+          x: 200,
+          y: 520,
+          toJSON: () => ({})
+        } as DOMRect
+      }
+      return origGetRect.call(this)
+    }
+
+    try {
+      mountDoc('![Bottom](./bottom.png)\n')
+      const anchor = document.createElement('div')
+      anchor.setAttribute('data-test-anchor', 'bottom')
+      document.body.appendChild(anchor)
+
+      expect(
+        handle!.openImageEditTool({
+          src: './bottom.png',
+          alt: 'Bottom',
+          rawMatch: '![Bottom](./bottom.png)',
+          anchorEl: anchor
+        })
+      ).toBe(true)
+
+      const popup = document.querySelector('.mu-float-wrapper') as HTMLElement
+      expect(popup).not.toBeNull()
+      const top = Number.parseFloat(popup.style.top)
+      // Popup height is 340px, viewport height is 720px, safe margin is 12px.
+      // Must flip above anchor (top: 520 -> 520 - 8 - 340 = 172) and never clip past 708px.
+      expect(top).toBe(172)
+      expect(top + 340).toBeLessThanOrEqual(720 - 12)
+      anchor.remove()
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight })
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth })
+    }
+  })
 })

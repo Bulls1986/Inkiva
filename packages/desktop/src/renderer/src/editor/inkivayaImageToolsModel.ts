@@ -170,6 +170,39 @@ export function computeAnchoredToolbarPosition(
   return { top, left, placement }
 }
 
+export function computeImageEditPopupPosition(
+  anchorRect: AnchorRect,
+  popupSize: ToolbarSize,
+  viewport: ViewportSize,
+  margin: number = IMAGE_TOOLBAR_SAFE_MARGIN_PX,
+  gap: number = 8
+): AnchoredToolbarPosition {
+  const pw = Math.max(0, popupSize.width)
+  const ph = Math.max(0, popupSize.height)
+  const vw = Math.max(margin * 2, viewport.width)
+  const vh = Math.max(margin * 2, viewport.height)
+  const maxLeft = Math.max(margin, vw - pw - margin)
+  const maxTop = Math.max(margin, vh - ph - margin)
+  const left = Math.round(Math.min(Math.max(margin, anchorRect.left), maxLeft))
+
+  const spaceBelow = vh - margin - (anchorRect.bottom + gap)
+  const spaceAbove = anchorRect.top - gap - margin
+  let placement: 'top' | 'bottom'
+  if (spaceBelow >= ph) {
+    placement = 'bottom'
+  } else if (spaceAbove >= ph) {
+    placement = 'top'
+  } else {
+    placement = spaceAbove > spaceBelow ? 'top' : 'bottom'
+  }
+
+  const rawTop = placement === 'bottom'
+    ? anchorRect.bottom + gap
+    : anchorRect.top - gap - ph
+  const top = Math.round(Math.min(Math.max(margin, rawTop), maxTop))
+  return { top, left, placement }
+}
+
 export function computeResizeWidth(
   startWidth: number,
   deltaX: number,
