@@ -106,4 +106,66 @@ describe('M3-Stream B-3r: codeblock options passthrough & source-mode undo/curso
     expect(fcBlock).toContain('isBatchReplace || isHostSourceModeHandoff')
     expect(fcBlock).toContain('host.setCursorByOffset?.(')
   })
+
+  it('ignores selectionchange inside fenced code block .mu-language-input and [data-fenced-end] so typing ```js never resets caret to 0', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    try {
+      adapter.mount(container, '```j', { readOnly: false })
+      const editor = (
+        adapter as unknown as {
+          editor: {
+            setSelection: (range: {
+              anchor: { blockIndex: number; utf16Offset: number }
+              focus: { blockIndex: number; utf16Offset: number }
+              isCollapsed: boolean
+              affinity: 'trailing'
+            }) => void
+            getSelection: () => {
+              anchor: { blockIndex: number; utf16Offset: number }
+              focus: { blockIndex: number; utf16Offset: number }
+            } | null
+          }
+        }
+      ).editor
+      editor.setSelection({
+        anchor: { blockIndex: 0, utf16Offset: 4 },
+        focus: { blockIndex: 0, utf16Offset: 4 },
+        isCollapsed: true,
+        affinity: 'trailing'
+      })
+
+      const pre = container.querySelector('pre[data-fenced-end]')
+      const langText = pre?.querySelector('.mu-language-input')?.firstChild
+      const sel = window.getSelection()
+      expect(pre).not.toBeNull()
+      expect(langText).not.toBeNull()
+      expect(sel).not.toBeNull()
+      if (!pre || !langText || !sel) return
+
+      const langRange = document.createRange()
+      langRange.setStart(langText, 0)
+      langRange.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(langRange)
+      document.dispatchEvent(new Event('selectionchange'))
+
+      expect(editor.getSelection()?.anchor.utf16Offset).toBe(4)
+      expect(editor.getSelection()?.focus.utf16Offset).toBe(4)
+
+      const preRange = document.createRange()
+      preRange.setStart(pre, 0)
+      preRange.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(preRange)
+      document.dispatchEvent(new Event('selectionchange'))
+
+      expect(editor.getSelection()?.anchor.utf16Offset).toBe(4)
+      expect(editor.getSelection()?.focus.utf16Offset).toBe(4)
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
 })

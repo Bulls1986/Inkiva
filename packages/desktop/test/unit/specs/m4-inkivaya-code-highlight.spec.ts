@@ -111,4 +111,51 @@ describe('M4-Wave 12B: inkivayaCodeHighlight', () => {
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(lateBlock.querySelector('span.token.keyword')?.textContent).toBe('const')
   })
+
+  it('clears stale data-code-highlighted overlay on no-language fenced code blocks reused from pool', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const plain = document.createElement('pre')
+    plain.className = 'mu-code-block mu-fenced-code'
+    plain.setAttribute('data-block-index', '3')
+    // No data-code-lang attribute (plain ``` fence)
+    plain.setAttribute('data-code-highlighted', 'true')
+    const code = document.createElement('code')
+    code.className = 'mu-code'
+    const bodySpan = document.createElement('span')
+    bodySpan.className = 'mu-codeblock-content'
+    bodySpan.setAttribute('data-code-body', 'true')
+    bodySpan.textContent = 'plain text body'
+    const staleOverlay = document.createElement('span')
+    staleOverlay.className = 'mu-code-highlight-overlay'
+    staleOverlay.textContent = 'stale'
+    code.append(bodySpan, staleOverlay)
+    plain.appendChild(code)
+    container.appendChild(plain)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaCodeHighlight({ container })
+
+    expect(plain.getAttribute('data-code-highlighted')).toBeNull()
+    expect(plain.querySelector('.mu-code-highlight-overlay')).toBeNull()
+    expect(plain.querySelector('.mu-code-toolbar')).not.toBeNull()
+  })
+
+  it('clears leftover .mu-code-toolbar on diagram blocks even when data-code-highlighted is absent', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const mermaid = makeCodeBlock('mermaid', 'graph TD\nA-->B', 4)
+    const staleToolbar = document.createElement('div')
+    staleToolbar.className = 'mu-code-toolbar'
+    mermaid.appendChild(staleToolbar)
+    container.appendChild(mermaid)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaCodeHighlight({ container })
+
+    expect(mermaid.querySelector('.mu-code-toolbar')).toBeNull()
+    expect(mermaid.getAttribute('data-code-highlighted')).toBeNull()
+  })
 })

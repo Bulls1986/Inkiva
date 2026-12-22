@@ -2821,9 +2821,16 @@ export class InkivayaHostAdapter implements EditorHostPort {
       const focusEl = focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement
       // Table cell clicks are routed explicitly through editorView.focusTableCell;
       // avoid mapping a cell selection against the outer <table> data-block-index.
+      // Fenced code blocks manage selection via EditContext/editorView; ignore
+      // Chromium async selectionchange inside .mu-language-input or [data-fenced-end]
+      // (mirrors editorView.handleDomSelectionChange).
       if (
-        anchorEl?.closest('.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content') ||
-        focusEl?.closest('.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content')
+        anchorEl?.closest(
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+        ) ||
+        focusEl?.closest(
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+        )
       ) {
         return
       }

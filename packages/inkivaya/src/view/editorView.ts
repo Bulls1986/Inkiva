@@ -1291,10 +1291,16 @@ function clearFencedCodeAttributes(el: DomElementLike): void {
   if (el.getAttribute('data-diagram-pending') !== null) {
     el.removeAttribute('data-diagram-pending')
   }
+  if (el.getAttribute('data-code-highlighted') !== null) {
+    el.removeAttribute('data-code-highlighted')
+  }
   updateClassToken(el, 'mu-code-block', false)
   updateClassToken(el, 'mu-fenced-code', false)
   updateClassToken(el, 'mu-indented-code', false)
   updateClassToken(el, 'mu-line-numbers', false)
+  updateClassToken(el, 'mu-diagram-block', false)
+  updateClassToken(el, 'mu-diagram-preview-only', false)
+  updateClassToken(el, 'mu-diagram-error-state', false)
 }
 
 function clearCodeDomChildren(el: DomElementLike): void {
@@ -7012,7 +7018,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (!Number.isFinite(first) || last < 0) return
     const topSpacerPx = first > 0 ? idx.getBlockOffsetY(first) : 0
-    const bottomSpacerPx = last + 1 < total ? idx.totalHeight - idx.getBlockOffsetY(last + 1) : 0
+    const endExclusive = this.resolveMountedEndIndex(tab, last) + 1
+    const bottomSpacerPx =
+      endExclusive < total ? Math.max(0, idx.totalHeight - idx.getBlockOffsetY(endExclusive)) : 0
     this.updateVirtualSpacers(topSpacerPx, bottomSpacerPx)
   }
 
@@ -7601,6 +7609,55 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
 
+      // Pair allowlisted inline HTML open/close tokens when mixed with other Markdown tokens
+      if (
+        kind === TokenKind.HtmlInline &&
+        slice.length >= 3 &&
+        slice.charCodeAt(0) === 0x3c &&
+        slice.charCodeAt(slice.length - 1) === 0x3e
+      ) {
+        const rawTag = slice.slice(1, -1)
+        const lowerTag = rawTag.toLowerCase()
+        if (SAFE_INLINE_HTML_TAGS.has(lowerTag)) {
+          let closeTokIdx = -1
+          for (let j = i + 1; j < buf.count; j++) {
+            const jOff = j * TOKEN_STRIDE
+            if (unpackTokenKind(buf.data[jOff]) !== TokenKind.HtmlInline) continue
+            const jSlice = text.slice(buf.data[jOff + 1], buf.data[jOff + 2])
+            if (
+              jSlice.length === rawTag.length + 3 &&
+              jSlice.charCodeAt(0) === 0x3c &&
+              jSlice.charCodeAt(1) === 0x2f &&
+              jSlice.charCodeAt(jSlice.length - 1) === 0x3e &&
+              jSlice.slice(2, -1).toLowerCase() === lowerTag
+            ) {
+              closeTokIdx = j
+              break
+            }
+          }
+          if (closeTokIdx > i) {
+            const closeOff = closeTokIdx * TOKEN_STRIDE
+            const innerText = text.slice(buf.data[off + 2], buf.data[closeOff + 1])
+            const closeSlice = text.slice(buf.data[closeOff + 1], buf.data[closeOff + 2])
+            const el = factory.createElement(lowerTag)
+            const openMarker = factory.createElement('span')
+            openMarker.setAttribute('class', 'mu-syntax-marker')
+            this.appendPooledTextNode(openMarker, slot, slice, factory)
+            el.appendChild(openMarker)
+            if (innerText.length > 0) {
+              this.appendPooledTextNode(el, slot, innerText, factory)
+            }
+            const closeMarker = factory.createElement('span')
+            closeMarker.setAttribute('class', 'mu-syntax-marker')
+            this.appendPooledTextNode(closeMarker, slot, closeSlice, factory)
+            el.appendChild(closeMarker)
+            target.appendChild(el)
+            i = closeTokIdx
+            continue
+          }
+        }
+      }
+
       const tag = tagForInlineToken(kind)
       if (!tag) {
         if (!tryRenderSafeInlineHtml(target, slot, slice, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f)) &&
@@ -7681,7 +7738,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (
       slot.rootEl.getAttribute('data-fenced-end') !== null ||
-      slot.rootEl.getAttribute('data-code-lang') !== null
+      slot.rootEl.getAttribute('data-code-lang') !== null ||
+      slot.rootEl.getAttribute('data-code-highlighted') !== null ||
+      slot.rootEl.getAttribute('data-diagram-pending') !== null
     ) {
       clearFencedCodeAttributes(slot.rootEl)
       clearCodeDomChildren(slot.rootEl)
