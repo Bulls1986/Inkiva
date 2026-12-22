@@ -861,7 +861,16 @@ export function createCodeLanguagePicker(
       ev.preventDefault()
       ev.stopPropagation()
       if (flatOptions.length > 0 && activeIndex >= 0) {
-        commitSelection(flatOptions[activeIndex].id)
+        const option = flatOptions[activeIndex]
+        const trimmedQuery = currentQuery.trim().toLowerCase()
+        const exactAliasMatch =
+          ev.key === 'Enter' &&
+          !userNavigated &&
+          option.entry !== undefined &&
+          option.entry.group !== 'diagrams' &&
+          (option.entry.id.toLowerCase() === trimmedQuery ||
+            option.entry.aliases.some((alias) => alias.toLowerCase() === trimmedQuery))
+        commitSelection(exactAliasMatch ? trimmedQuery : option.id)
         return true
       }
       const custom = sanitizeCustomLanguage(currentQuery)

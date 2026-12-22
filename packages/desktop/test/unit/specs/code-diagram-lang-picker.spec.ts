@@ -267,6 +267,57 @@ describe('code & diagram language picker', () => {
     expect(document.querySelector('.mu-lang-popover.is-open')).toBeNull()
   })
 
+  it('Path A: exact alias + Enter preserves literal alias, while prefix fuzzy Enter, Tab, and navigated Enter apply canonical id', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const block = makeFencedCodeBlock('', '', 0)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    const setLang = vi.fn(() => true)
+    const focusBody = vi.fn()
+    codeHandle = attachInkivayaCodeHighlight({
+      container,
+      isReadOnly: () => false,
+      onSetCodeBlockLanguage: setLang,
+      onFocusCodeBlockBody: focusBody
+    })
+
+    const api = codeHandle as unknown as {
+      openFenceAutocomplete: (blockEl: HTMLElement, query: string) => void
+      handleFenceAutocompleteKeyDown: (ev: KeyboardEvent) => boolean
+    }
+
+    // 1. Exact alias 'js' + Enter (no arrow navigation) preserves literal 'js' and records canonical recent
+    api.openFenceAutocomplete(block, 'js')
+    const jsEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    expect(api.handleFenceAutocompleteKeyDown(jsEnter)).toBe(true)
+    expect(setLang).toHaveBeenLastCalledWith(0, 'js')
+    expect(focusBody).toHaveBeenLastCalledWith(0)
+    expect(readRecentLanguages()[0]).toBe('javascript')
+
+    // 2. Prefix fuzzy 'mer' + Enter completes to canonical 'mermaid'
+    api.openFenceAutocomplete(block, 'mer')
+    const merEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    expect(api.handleFenceAutocompleteKeyDown(merEnter)).toBe(true)
+    expect(setLang).toHaveBeenLastCalledWith(0, 'mermaid')
+
+    // 3. Exact alias 'js' + Tab completes to canonical 'javascript'
+    api.openFenceAutocomplete(block, 'js')
+    const jsTab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    expect(api.handleFenceAutocompleteKeyDown(jsTab)).toBe(true)
+    expect(setLang).toHaveBeenLastCalledWith(0, 'javascript')
+
+    // 4. User navigated with arrow keys on 'js' + Enter completes to canonical 'javascript'
+    api.openFenceAutocomplete(block, 'js')
+    expect(api.handleFenceAutocompleteKeyDown(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))).toBe(true)
+    expect(api.handleFenceAutocompleteKeyDown(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))).toBe(true)
+    const navEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    expect(api.handleFenceAutocompleteKeyDown(navEnter)).toBe(true)
+    expect(setLang).toHaveBeenLastCalledWith(0, 'javascript')
+  })
+
   it('switches bidirectionally between regular code block and diagram while preserving edit mode, Esc layering, and source code', async() => {
     const container = document.createElement('div')
     container.className = 'editor-component'
