@@ -938,8 +938,19 @@ export function attachInkivayaFloatTools(
     return blockEl ? getAnchorRect(blockEl) : getAnchorRect(container)
   }
 
+  const isFocusInsideExternalDialog = (target?: EventTarget | null): boolean => {
+    const el = (target instanceof Element ? target : doc.activeElement) as Element | null
+    if (!el || typeof el.closest !== 'function') return false
+    const dialog = el.closest('.ag-link-completion-dialog, .el-dialog, [role="dialog"], [aria-modal="true"]')
+    return Boolean(dialog && !dialog.hasAttribute('data-inkiva-ui-chrome'))
+  }
+
   const showInlineFormatToolbar = (): void => {
     if (disposed || isReadOnly() || isComposing) return
+    if (isFocusInsideExternalDialog()) {
+      hideInlineFormat()
+      return
+    }
     const engine = getEngine()
     const mapper = engine?.getSelectionMapper?.() ?? null
     if (!engine || !mapper) return
@@ -1773,6 +1784,9 @@ export function attachInkivayaFloatTools(
 
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (disposed) return
+    if (isFocusInsideExternalDialog(event.target)) {
+      return
+    }
     if (event.key === 'Escape') {
       if (emojiWrapper || quickInsertWrapper || chessboardWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
         hideFootnote()

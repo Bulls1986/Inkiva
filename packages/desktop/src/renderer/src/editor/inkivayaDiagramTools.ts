@@ -1516,7 +1516,7 @@ export function attachInkivayaDiagramTools(
   const handleLanguageChanged = (blockEl: HTMLElement, nextLang: string, _prevLang: string): void => {
     if (disposed || !blockEl.isConnected) return
     const cleanNext = nextLang.trim().toLowerCase()
-    if (cleanNext !== 'mermaid' && cleanNext !== 'plantuml') {
+    if (!getRegisteredDiagramLanguages().includes(cleanNext)) {
       unwrapDiagramBlock(blockEl)
       return
     }

@@ -551,6 +551,159 @@ describe('Group E: Table chessboard insert (tableChessboard) and column width re
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
     expect(document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]')).toBeNull()
   })
+
+  it('releases column resize drag and hides badge on pointercancel and window blur', () => {
+    const container = createEditorContainer()
+    const { table } = buildResizableTableDom(container)
+    const { host } = createStubHost('| H1 | H2 | H3 |\n| --- | --- | --- |\n| A1 | A2 | A3 |')
+
+    tableHandle = attachInkivayaTableTools({
+      container,
+      host,
+      getEngine: createMockTableEngine,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    const colBar = document.body.querySelector('.mu-table-drag-bar[data-drag="col-resize"]') as HTMLElement | null
+    expect(colBar).not.toBeNull()
+
+    // Case 1: pointercancel ends drag
+    colBar!.dispatchEvent(new MouseEvent('mousedown', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('true')
+    document.dispatchEvent(new Event('pointercancel', { bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('false')
+    // Further mousemove must not mutate column width after pointercancel
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 340, clientY: 118, bubbles: true }))
+    expect(table.querySelector('colgroup')).toBeNull()
+
+    // Case 2: window blur ends drag
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 220, clientY: 118, bubbles: true }))
+    colBar!.dispatchEvent(new MouseEvent('mousedown', { clientX: 220, clientY: 118, bubbles: true }))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('true')
+    window.dispatchEvent(new Event('blur'))
+    expect(document.body.querySelector('.mu-table-col-resize-badge')?.getAttribute('data-visible')).toBe('false')
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 340, clientY: 118, bubbles: true }))
+    expect(table.querySelector('colgroup')).toBeNull()
+  })
+})
+
+describe('Regression guards: dynamic lang switch & modal Escape isolation', () => {
+  let diagramHandle: InkivayaDiagramToolsHandle | null = null
+  let floatHandle: InkivayaFloatToolsHandle | null = null
+
+  afterEach(() => {
+    diagramHandle?.dispose()
+    diagramHandle = null
+    floatHandle?.dispose()
+    floatHandle = null
+    document.body.innerHTML = ''
+  })
+
+  it('keeps dynamically registered diagram language active on data-code-lang switch', async() => {
+    const unregister = registerDiagramLanguage('graphviz-dyn-switch')
+    const container = createEditorContainer()
+    const block = createMermaidBlock('digraph G { A -> B }', 0)
+    block.setAttribute('data-code-lang', 'javascript')
+    container.appendChild(block)
+
+    const renderMermaid = vi.fn(async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"></svg>')
+    try {
+      diagramHandle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://example.invalid/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid
+      })
+      await flushMicrotasks()
+      block.setAttribute('data-code-lang', 'graphviz-dyn-switch')
+      diagramHandle.handleLanguageChanged?.(block, 'graphviz-dyn-switch', 'javascript')
+      await flushMicrotasks()
+      expect(block.classList.contains('mu-diagram-block')).toBe(true)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+      expect(renderMermaid).not.toHaveBeenCalled()
+
+      block.setAttribute('data-code-lang', 'javascript')
+      diagramHandle.handleLanguageChanged?.(block, 'javascript', 'graphviz-dyn-switch')
+      expect(block.classList.contains('mu-diagram-block')).toBe(false)
+      expect(block.classList.contains('mu-diagram-editing')).toBe(false)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('does not swallow Escape or pop inline format bar while focus is inside .ag-link-completion-dialog', () => {
+    vi.useFakeTimers()
+    try {
+      const container = createEditorContainer()
+      const p = document.createElement('p')
+      p.className = 'mu-paragraph'
+      p.setAttribute('data-block-index', '0')
+      p.textContent = 'Guide'
+      container.appendChild(p)
+
+      const mockEngine = {
+        getSelection: () => ({
+          anchor: { blockIndex: 0, utf16Offset: 0 },
+          focus: { blockIndex: 0, utf16Offset: 5 },
+          isCollapsed: false
+        }),
+        getSelectionMapper: () => ({
+          docPositionToGlobal: (pos: { blockIndex: number; utf16Offset: number }) => pos.utf16Offset,
+          globalToDocPosition: (offset: number) => ({ blockIndex: 0, utf16Offset: offset })
+        }),
+        getBlockKind: () => 'paragraph'
+      }
+      const { host } = createStubHost('Guide')
+      ;(host as unknown as { getInkivayaEditor: () => typeof mockEngine }).getInkivayaEditor = () => mockEngine
+
+      floatHandle = attachInkivayaFloatTools({
+        container,
+        host,
+        isReadOnly: () => false
+      })
+
+      // Step 1: selecting text triggers delayed inline format bar (Shift+End)
+      p.dispatchEvent(new KeyboardEvent('keyup', { key: 'End', shiftKey: true, bubbles: true }))
+      vi.advanceTimersByTime(150)
+      expect(document.body.querySelector('.mu-inline-format-bar')).not.toBeNull()
+
+      // Step 2: Ctrl+K opens .ag-link-completion-dialog and focuses its input
+      const dialog = document.createElement('div')
+      dialog.className = 'el-dialog ag-link-completion-dialog'
+      const input = document.createElement('input')
+      input.className = 'ag-link-completion-input'
+      dialog.appendChild(input)
+      document.body.appendChild(dialog)
+      input.focus()
+
+      // Pressing Escape inside the dialog must NOT be prevented or stopped by inkivayaFloatTools
+      let inputReceivedEscape = false
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') inputReceivedEscape = true
+      })
+      const escEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      input.dispatchEvent(escEvent)
+      expect(inputReceivedEscape).toBe(true)
+      expect(escEvent.defaultPrevented).toBe(false)
+
+      // Delayed Shift+End timer firing while dialog input is focused must NOT re-open inline format bar
+      floatHandle.dispose()
+      document.body.querySelector('.mu-inline-format-bar')?.remove()
+      floatHandle = attachInkivayaFloatTools({
+        container,
+        host,
+        isReadOnly: () => false
+      })
+      p.dispatchEvent(new KeyboardEvent('keyup', { key: 'End', shiftKey: true, bubbles: true }))
+      input.focus()
+      vi.advanceTimersByTime(200)
+      expect(document.body.querySelector('.mu-inline-format-bar')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('Print/PDF hide rules for Group D & E overlays', () => {

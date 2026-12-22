@@ -90,10 +90,7 @@
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
          mode (the fixed full-screen BL-049 overlay swallows pointer events). -->
-    <div
-      v-if="edgeWidthZones.enabled"
-      class="editor-width-layer"
-    >
+    <div v-if="edgeWidthZones.enabled" class="editor-width-layer">
       <div
         class="editor-width-hotzone editor-width-hotzone--left"
         :style="{ left: `${edgeWidthZones.leftOffsetPx}px`, width: `${edgeWidthZones.zoneWidthPx}px` }"
@@ -104,10 +101,7 @@
         @wheel="handleEdgeZoneWheel"
         @dblclick="toggleEdgeWidthFullComfort"
       >
-        <span
-          class="editor-width-hotzone-line"
-          aria-hidden="true"
-        />
+        <span class="editor-width-hotzone-line" aria-hidden="true" />
       </div>
       <div
         class="editor-width-hotzone editor-width-hotzone--right"
@@ -119,10 +113,7 @@
         @wheel="handleEdgeZoneWheel"
         @dblclick="toggleEdgeWidthFullComfort"
       >
-        <span
-          class="editor-width-hotzone-line"
-          aria-hidden="true"
-        />
+        <span class="editor-width-hotzone-line" aria-hidden="true" />
       </div>
     </div>
     <!-- BL-059: live width readout / toggle toast capsule. -->

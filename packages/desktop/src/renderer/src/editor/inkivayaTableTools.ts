@@ -1270,6 +1270,7 @@ export function attachInkivayaTableTools(
     tableWidth: number
   } | null = null
   let colResizeListenersBound = false
+  let colResizeWindow: Window | null = null
   let dragHoverCtx: TableCellContext | null = null
   let activeDrag: {
     type: 'right' | 'bottom'
@@ -1364,8 +1365,11 @@ export function attachInkivayaTableTools(
     colResizeListenersBound = false
     doc.removeEventListener('pointermove', onColResizeMove)
     doc.removeEventListener('pointerup', onColResizeEnd)
+    doc.removeEventListener('pointercancel', onColResizeEnd)
     doc.removeEventListener('mousemove', onColResizeMove)
     doc.removeEventListener('mouseup', onColResizeEnd)
+    colResizeWindow?.removeEventListener('blur', onColResizeEnd)
+    colResizeWindow = null
   }
 
   const stopColResize = (): void => {
@@ -1421,8 +1425,11 @@ export function attachInkivayaTableTools(
       colResizeListenersBound = true
       doc.addEventListener('pointermove', onColResizeMove)
       doc.addEventListener('pointerup', onColResizeEnd)
+      doc.addEventListener('pointercancel', onColResizeEnd)
       doc.addEventListener('mousemove', onColResizeMove)
       doc.addEventListener('mouseup', onColResizeEnd)
+      colResizeWindow = doc.defaultView ?? null
+      colResizeWindow?.addEventListener('blur', onColResizeEnd)
     }
     showColResizeBadge(ev.clientX, ev.clientY, startWidth, activeColResize.tableWidth)
   }
