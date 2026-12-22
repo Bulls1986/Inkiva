@@ -383,6 +383,7 @@
 .editor-component[data-inkiva-kernel='inkivaya'] .mu-math {
   position: relative;
   display: inline-block;
+  max-width: 100%;
   vertical-align: middle;
 }
 
@@ -399,7 +400,9 @@
 .editor-component[data-inkiva-kernel='inkivaya'] .mu-math[data-math-rendered='true'] > .mu-math-render {
   position: static;
   display: inline-block;
+  max-width: 100%;
   padding: 0;
+  overflow: auto hidden;
   color: inherit;
   background: transparent;
   border: 0;

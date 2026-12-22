@@ -129,4 +129,31 @@ describe('PR-F5: lazy KaTeX math tools & frontmatter deduplication', () => {
     handle.dispose()
     container.remove()
   })
+
+  it('prevents inline .mu-math-render from resolving percentage --editor-area-width against .mu-math (BUG-1)', () => {
+    const inlineCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inlineSyntax.css'),
+      'utf8'
+    )
+    const surfaceCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inkivayaSurface.css'),
+      'utf8'
+    )
+
+    // When --editor-area-width is `calc(100px + 80%)`, subtracting 100px yields
+    // `max-width: 80%`, which resolves against shrink-wrapped `.mu-math` and clips
+    // short inline KaTeX formulas (e.g. $E = mc^2$ shrunk from 84px to 67px).
+    expect(inlineCss).not.toMatch(/\.mu-math\s*>\s*\.mu-math-render\s*\{[^}]*--editor-area-width/)
+    expect(inlineCss).toMatch(/\.mu-math\s*\{[^}]*max-width:\s*100%/)
+    expect(inlineCss).toMatch(/\.mu-hide\.mu-math\s*>\s*\.mu-math-render\s*\{[^}]*max-width:\s*100%/)
+
+    // Inkivaya surface caps the inline host and rendered span to the containing block width
+    // so normal formulas expand in full with no scrollbar while ultra-long ones scroll safely.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+\.mu-math\s*\{[^}]*max-width:\s*100%/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+\.mu-math\[data-math-rendered='true'\]\s*>\s*\.mu-math-render\s*\{[^}]*max-width:\s*100%/
+    )
+  })
 })
