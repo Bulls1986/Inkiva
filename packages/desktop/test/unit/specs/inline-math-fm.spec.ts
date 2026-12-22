@@ -156,4 +156,44 @@ describe('PR-F5: lazy KaTeX math tools & frontmatter deduplication', () => {
       /\[data-inkiva-kernel='inkivaya'\]\s+\.mu-math\[data-math-rendered='true'\]\s*>\s*\.mu-math-render\s*\{[^}]*max-width:\s*100%/
     )
   })
+
+  it('styles Inkivaya links and <kbd> keycaps and forwards createElementNS for callout icons (UI-P1-1, UI-P1-2, UI-P2-1)', async() => {
+    const surfaceCss = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/assets/styles/inkivayaSurface.css'),
+      'utf8'
+    )
+
+    // UI-P1-1: rendered inline links must use high-contrast accent token + underline.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*color:\s*var\(--color-accent-text/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*text-decoration:\s*underline/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+a(?:\.mu-link)?\s*\{[^}]*text-underline-offset:\s*2px/
+    )
+
+    // UI-P1-2: <kbd> must render as a visible keycap in light and dark themes.
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*font-size:\s*0\.85em/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*padding:\s*1px\s+5px/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*border-radius:/
+    )
+    expect(surfaceCss).toMatch(
+      /\[data-inkiva-kernel='inkivaya'\]\s+kbd\s*\{[^}]*box-shadow:/
+    )
+
+    // UI-P2-1: browser DOM factory must forward createElementNS so alert/callout SVG icons render
+    // in the SVG namespace instead of creating invisible HTMLUnknownElement placeholders.
+    const { createBrowserDomFactory } = await import('@/editor/inkivayaEngineBridge')
+    const factory = createBrowserDomFactory(document)
+    expect(typeof factory.createElementNS).toBe('function')
+    const svg = factory.createElementNS?.('http://www.w3.org/2000/svg', 'svg') as unknown as Element
+    expect(svg.namespaceURI).toBe('http://www.w3.org/2000/svg')
+  })
 })

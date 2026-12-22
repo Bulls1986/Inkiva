@@ -14,6 +14,9 @@ export function createBrowserDomFactory(doc: Document = document): DomFactoryLik
     createElement(tag: string): DomElementLike {
       return doc.createElement(tag) as unknown as DomElementLike
     },
+    createElementNS(namespaceURI: string, tagName: string): DomElementLike {
+      return doc.createElementNS(namespaceURI, tagName) as unknown as DomElementLike
+    },
     createTextNode(text: string): DomTextLike {
       return doc.createTextNode(text) as unknown as DomTextLike
     }

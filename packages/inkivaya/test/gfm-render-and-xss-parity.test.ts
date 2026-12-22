@@ -168,6 +168,30 @@ describe('B-3v: Semantic H1-H6 tags, GFM tables, safe inline links (XSS), and li
     editor.destroy()
   })
 
+  it('renders inline links inside mixed formatted paragraphs as <a class="mu-link" href> and blocks XSS (UI-P1-1)', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const md =
+      '样式：*斜体*、**粗体**、~~删除~~、`code`；点击链接：[Inkiva GitHub](https://github.com/Bulls1986/Inkiva) 与 [evil](javascript:alert(1))。'
+    editor.mount(container, md, { factory: dom, viewportHeight: 600 })
+
+    const anchors = findAll(container, (el) => el.tagName === 'A' && hasClass(el, 'mu-link'))
+    expect(anchors.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Inkiva GitHub', 'https://github.com/Bulls1986/Inkiva']
+    ])
+    expect(anchors[0].getAttribute('data-raw')).toBe('[Inkiva GitHub](https://github.com/Bulls1986/Inkiva)')
+    expect(anchors[0].getAttribute('data-logical-start')).not.toBeNull()
+    expect(anchors[0].getAttribute('data-logical-end')).not.toBeNull()
+
+    const allHrefs = findAll(container, (el) => el.getAttribute('href') !== null).map((el) =>
+      el.getAttribute('href')
+    )
+    expect(allHrefs.some((h) => /javascript|vbscript|data:/i.test(h ?? ''))).toBe(false)
+
+    editor.destroy()
+  })
+
   it('continues bullet and ordered list items on Enter atomically and supports undo', () => {
     const dom = createMockDom()
     const container = dom.createElement('div')

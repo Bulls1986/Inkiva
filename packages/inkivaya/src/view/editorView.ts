@@ -650,6 +650,25 @@ function isValidFootnoteId(raw: string): boolean {
   return true
 }
 
+function extractLinkHrefFromCloseMarker(closeSlice: string): string | null {
+  if (!closeSlice.startsWith('](') || !closeSlice.endsWith(')')) return null
+  const inner = closeSlice.slice(2, -1).trim()
+  if (!inner) return null
+  if (inner.startsWith('<')) {
+    const closeAngle = inner.indexOf('>')
+    return closeAngle > 1 ? inner.slice(1, closeAngle).trim() : null
+  }
+  let end = inner.length
+  for (let k = 0; k < inner.length; k++) {
+    const ch = inner.charCodeAt(k)
+    if (ch === 0x20 || ch === 0x09 || ch === 0x0a) {
+      end = k
+      break
+    }
+  }
+  return inner.slice(0, end)
+}
+
 function appendTextWithSafeLinks(
   target: DomElementLike,
   slot: DomBlockSlot,
@@ -7543,6 +7562,43 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         mathEl.appendChild(srcSpan)
         target.appendChild(mathEl)
         continue
+      }
+
+      if (kind === TokenKind.Link && i > 0 && i + 1 < buf.count) {
+        const prevOff = (i - 1) * TOKEN_STRIDE
+        const nextOff = (i + 1) * TOKEN_STRIDE
+        const prevMeta = buf.data[prevOff]
+        const nextMeta = buf.data[nextOff]
+        const prevSlice = text.slice(buf.data[prevOff + 1], buf.data[prevOff + 2])
+        const nextSlice = text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+        if (
+          unpackTokenKind(prevMeta) === TokenKind.SyntaxMark &&
+          (unpackTokenFlags(prevMeta) & TokenFlag.OpenMark) !== 0 &&
+          prevSlice === '[' &&
+          unpackTokenKind(nextMeta) === TokenKind.SyntaxMark &&
+          (unpackTokenFlags(nextMeta) & TokenFlag.CloseMark) !== 0
+        ) {
+          const rawHref = extractLinkHrefFromCloseMarker(nextSlice)
+          if (rawHref) {
+            const safeHref = sanitizeSafeHref(rawHref)
+            const customProtocolHref = !safeHref ? isUnsupportedCustomProtocolHref(rawHref) : null
+            if (safeHref || customProtocolHref) {
+              const a = factory.createElement('a')
+              a.setAttribute('class', 'mu-link')
+              if (safeHref) {
+                a.setAttribute('href', safeHref)
+              } else if (customProtocolHref) {
+                a.setAttribute('data-raw-href', customProtocolHref)
+              }
+              a.setAttribute('data-raw', `[${slice}]${nextSlice.slice(1)}`)
+              a.setAttribute('data-logical-start', String(buf.data[off + 1]))
+              a.setAttribute('data-logical-end', String(buf.data[off + 2]))
+              this.appendPooledTextNode(a, slot, slice, factory)
+              target.appendChild(a)
+              continue
+            }
+          }
+        }
       }
 
       const tag = tagForInlineToken(kind)
