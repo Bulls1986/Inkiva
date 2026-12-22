@@ -527,4 +527,440 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
       else g.cancelAnimationFrame = savedCancelRaf
     }
   })
+
+  it('backfills newly exposed trailing blocks when mounted blocks shrink below viewportHeight', () => {
+    const g = globalThis as {
+      requestAnimationFrame?: (cb: () => void) => unknown
+      cancelAnimationFrame?: (id: unknown) => void
+    }
+    const savedRaf = g.requestAnimationFrame
+    const savedCancelRaf = g.cancelAnimationFrame
+    const rafQueue: Array<() => void> = []
+    g.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    g.cancelAnimationFrame = () => {}
+
+    try {
+      const container = new FakeElement('div', () => 800)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 400
+
+      // Each image line initially estimates tall (~44px), pushing the trailing mermaid
+      // block outside the initial mount window with overscanBlocks: 0.
+      // Actual layout height is tiny (8px), exposing the trailing mermaid block inside
+      // the 400px viewport even though scrollTop stays at 0.
+      const shrinkFactory: DomFactoryLike = {
+        createElement(tag) {
+          const el = new FakeElement(tag, () => 800)
+          el.getBoundingClientRect = () => {
+            const idxAttr = el.getAttribute('data-block-index')
+            const idxNum = idxAttr ? Number.parseInt(idxAttr, 10) : 0
+            const h = el.getAttribute('data-inkiva-spacer') ? Number.parseFloat(el.style.height || '0') : 8
+            return {
+              x: 0,
+              y: idxNum * 8,
+              top: idxNum * 8,
+              left: 0,
+              right: 800,
+              bottom: idxNum * 8 + h,
+              width: 800,
+              height: h
+            }
+          }
+          return el
+        },
+        createTextNode(data) {
+          return new FakeText(data)
+        }
+      }
+
+      const md = [
+        '# Fixture',
+        '',
+        ...Array.from({ length: 12 }, (_, i) => `![img${i}](./img${i}.png)`),
+        '',
+        '```mermaid',
+        'graph TD;',
+        '  Start-->Finish;',
+        '```'
+      ].join('\n\n')
+
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, { factory: shrinkFactory, viewportHeight: 400, overscanBlocks: 0 })
+
+      // Flush deferred rAF geometry pass (or ResizeObserver flush)
+      const pending = rafQueue.splice(0)
+      for (const cb of pending) cb()
+
+      const hasMermaid = container.children.some(
+        (el) => el.getAttribute('data-code-lang') === 'mermaid'
+      )
+      expect(hasMermaid).toBe(true)
+
+      editor.destroy()
+    } finally {
+      if (savedRaf === undefined) delete g.requestAnimationFrame
+      else g.requestAnimationFrame = savedRaf
+      if (savedCancelRaf === undefined) delete g.cancelAnimationFrame
+      else g.cancelAnimationFrame = savedCancelRaf
+    }
+  })
+
+  it('counts full multi-line MathBlock group span in resolveMountedEndIndex so needsViewportBackfill does not misfire', () => {
+    const container = new FakeElement('div', () => 800)
+    container.setAttribute('data-inkiva-root', 'true')
+    container.clientHeight = 200
+
+    const md = [
+      'Intro',
+      '',
+      '$$',
+      'a = 1',
+      'b = 2',
+      'c = 3',
+      '$$'
+    ].join('\n')
+
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory: makeFactory(() => 800), viewportHeight: 200, overscanBlocks: 0 })
+
+    const internal = editor as unknown as {
+      _activeTab: { scanner: { index: { count: number; findBlockAtY: (y: number) => number; getBlockOffsetY: (i: number) => number } } }
+      resolveMountedEndIndex: (tab: unknown, blockIndex: number) => number
+      needsViewportBackfill: (tab: unknown) => boolean
+    }
+    const tab = internal._activeTab
+    const idx = tab.scanner.index
+    const mathStart = 2
+    const mathEnd = idx.count - 1
+    expect(mathEnd).toBeGreaterThan(mathStart)
+
+    expect(internal.resolveMountedEndIndex(tab, mathStart)).toBe(mathEnd)
+
+    // Simulate viewBottomY landing inside the tail lines of the multi-line MathBlock group
+    const origFind = idx.findBlockAtY.bind(idx)
+    idx.findBlockAtY = (y: number) => (y > 0 ? mathEnd : origFind(y))
+    expect(internal.needsViewportBackfill(tab)).toBe(false)
+
+    editor.destroy()
+  })
+
+  it('still runs outer renderViewport tail sync when backfillViewport performs no DOM changes', () => {
+    const container = new FakeElement('div', () => 800)
+    container.setAttribute('data-inkiva-root', 'true')
+    container.clientHeight = 200
+
+    const measureFactory: DomFactoryLike = {
+      createElement(tag) {
+        const el = new FakeElement(tag, () => 800)
+        el.getBoundingClientRect = () => {
+          const idxAttr = el.getAttribute('data-block-index')
+          const idxNum = idxAttr ? Number.parseInt(idxAttr, 10) : 0
+          const h = el.getAttribute('data-inkiva-spacer') ? Number.parseFloat(el.style.height || '0') : 24
+          return {
+            x: 0,
+            y: idxNum * 24,
+            top: idxNum * 24,
+            left: 0,
+            right: 800,
+            bottom: idxNum * 24 + h,
+            width: 800,
+            height: h
+          }
+        }
+        return el
+      },
+      createTextNode(data) {
+        return new FakeText(data)
+      }
+    }
+
+    const md = Array.from({ length: 12 }, (_, i) => `Line ${i}`).join('\n')
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory: measureFactory, viewportHeight: 100, overscanBlocks: 0 })
+
+    const internal = editor as unknown as {
+      _activeTab: {
+        blockVersions: Map<number, number>
+        scanner: { index: { getBlock: (i: number) => { id: number } } }
+      }
+      syncMountedBlockHeights: () => { changed: boolean; deltaAbove: number; anchorIndex: number }
+      needsViewportBackfill: () => boolean
+      syncObservedBlockElements: () => void
+      updateVirtualWindowAttr: (first?: number, last?: number) => void
+      renderViewport: () => void
+    }
+    const observedSpy = vi.spyOn(internal, 'syncObservedBlockElements')
+    const winAttrSpy = vi.spyOn(internal, 'updateVirtualWindowAttr')
+    // Force outer renderViewport down the measured.changed + needsViewportBackfill path
+    // while the inner backfill renderViewport produces zero DOM changes.
+    let backfillCheckCount = 0
+    vi.spyOn(internal, 'syncMountedBlockHeights').mockReturnValueOnce({
+      changed: true,
+      deltaAbove: 0,
+      anchorIndex: 0
+    })
+    vi.spyOn(internal, 'needsViewportBackfill').mockImplementation(() => {
+      backfillCheckCount += 1
+      return backfillCheckCount === 1
+    })
+
+    // Bump block 0 version so outer renderViewport enters domChanged === true
+    const block0Id = internal._activeTab.scanner.index.getBlock(0).id
+    internal._activeTab.blockVersions.set(block0Id, (internal._activeTab.blockVersions.get(block0Id) ?? 0) + 1)
+    internal.renderViewport()
+
+    expect(backfillCheckCount).toBeGreaterThanOrEqual(1)
+    expect(observedSpy).toHaveBeenCalled()
+    expect(winAttrSpy).toHaveBeenCalled()
+
+    editor.destroy()
+  })
+
+  it('backfills only up to visible viewBottomY without mounting offscreen overscan blocks', () => {
+    const g = globalThis as {
+      requestAnimationFrame?: (cb: () => void) => unknown
+      cancelAnimationFrame?: (id: unknown) => void
+    }
+    const savedRaf = g.requestAnimationFrame
+    const savedCancelRaf = g.cancelAnimationFrame
+    const rafQueue: Array<() => void> = []
+    g.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    g.cancelAnimationFrame = () => {}
+
+    try {
+      const container = new FakeElement('div', () => 800)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 400
+
+      // Each block initially estimates ~26px, while actual measured height shrinks to 20px.
+      // After measuring blocks 0..19 (max Y = 400), block 20 is at y=400 (exposed boundary),
+      // while blocks 21..24 are strictly offscreen below viewBottomY=400 (inside overscan=4).
+      const shrinkFactory: DomFactoryLike = {
+        createElement(tag) {
+          const el = new FakeElement(tag, () => 800)
+          el.getBoundingClientRect = () => {
+            const idxAttr = el.getAttribute('data-block-index')
+            const idxNum = idxAttr ? Number.parseInt(idxAttr, 10) : 0
+            const h = el.getAttribute('data-inkiva-spacer') ? Number.parseFloat(el.style.height || '0') : 16
+            return {
+              x: 0,
+              y: idxNum * 16,
+              top: idxNum * 16,
+              left: 0,
+              right: 800,
+              bottom: idxNum * 16 + h,
+              width: 800,
+              height: h
+            }
+          }
+          return el
+        },
+        createTextNode(data) {
+          return new FakeText(data)
+        }
+      }
+
+      const md = Array.from({ length: 40 }, (_, i) =>
+        i === 28 ? `![Offscreen ${i}](./fixture-image.png)` : `Paragraph ${i}`
+      ).join('\n')
+
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, { factory: shrinkFactory, viewportHeight: 400, overscanBlocks: 4 })
+
+      const mountedBefore = container.children
+        .map((el) => el.getAttribute('data-block-index'))
+        .filter((v): v is string => v !== null)
+        .map((v) => Number.parseInt(v, 10))
+      const maxBefore = Math.max(...mountedBefore)
+
+      const pending = rafQueue.splice(0)
+      for (const cb of pending) cb()
+
+      const mountedAfter = container.children
+        .map((el) => el.getAttribute('data-block-index'))
+        .filter((v): v is string => v !== null)
+        .map((v) => Number.parseInt(v, 10))
+      const maxAfter = Math.max(...mountedAfter)
+
+      // Backfill must mount the newly exposed in-viewport block(s) beyond maxBefore...
+      expect(maxAfter).toBeGreaterThan(maxBefore)
+      // ...but must NOT mount extra overscan blocks beyond the visible viewBottomY.
+      const internal = editor as unknown as {
+        _activeTab: { scanner: { index: { findBlockAtY: (y: number) => number } } }
+      }
+      const visibleLast = internal._activeTab.scanner.index.findBlockAtY(400)
+      expect(maxAfter).toBeLessThanOrEqual(visibleLast)
+      expect(mountedAfter).not.toContain(28)
+
+      editor.destroy()
+    } finally {
+      if (savedRaf === undefined) delete g.requestAnimationFrame
+      else g.requestAnimationFrame = savedRaf
+      if (savedCancelRaf === undefined) delete g.cancelAnimationFrame
+      else g.cancelAnimationFrame = savedCancelRaf
+    }
+  })
+
+  it('bounds backfill by actual DOM trailing gap so skipped pending diagrams never mount offscreen images', () => {
+    const g = globalThis as {
+      requestAnimationFrame?: (cb: () => void) => unknown
+      cancelAnimationFrame?: (id: unknown) => void
+    }
+    const savedRaf = g.requestAnimationFrame
+    const savedCancelRaf = g.cancelAnimationFrame
+    const rafQueue: Array<() => void> = []
+    g.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    g.cancelAnimationFrame = () => {}
+
+    try {
+      // Simulate real Electron geometry of diagram-image.md:
+      // container viewport is bottom=774 (height=698, top=76).
+      // Initial mounted blocks 0..19 contain two pending diagrams (8 and 19) whose
+      // actual heights are 130px each, leaving only a 60px gap below block 19 (bottom=714).
+      // Because BlockIndex underestimates the pending diagrams, idx.findBlockAtY(viewBottomY)
+      // overshoots all the way past the offscreen image at block 28 (real top=840).
+      const realTops = new Map<number, { top: number; height: number }>([
+        [0, { top: 143, height: 47 }],
+        [2, { top: 217, height: 35 }],
+        [4, { top: 272, height: 31 }],
+        [6, { top: 323, height: 3 }],
+        [8, { top: 346, height: 109 }],
+        [13, { top: 476, height: 35 }],
+        [15, { top: 531, height: 31 }],
+        [17, { top: 582, height: 3 }],
+        [19, { top: 605, height: 109 }],
+        [24, { top: 734, height: 35 }],
+        [26, { top: 790, height: 31 }],
+        [28, { top: 840, height: 3 }]
+      ])
+
+      const container = new FakeElement('div', () => 800)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 698
+      container.getBoundingClientRect = () => ({
+        x: 0,
+        y: 76,
+        top: 76,
+        left: 0,
+        right: 800,
+        bottom: 774,
+        width: 800,
+        height: 698
+      })
+
+      const realFactory: DomFactoryLike = {
+        createElement(tag) {
+          const el = new FakeElement(tag, () => 800)
+          el.getBoundingClientRect = () => {
+            if (el.getAttribute('data-inkiva-spacer')) {
+              const h = Number.parseFloat(el.style.height || '0')
+              return { x: 0, y: 0, top: 0, left: 0, right: 800, bottom: h, width: 800, height: h }
+            }
+            const idxAttr = el.getAttribute('data-block-index')
+            const idxNum = idxAttr ? Number.parseInt(idxAttr, 10) : -1
+            const geom = realTops.get(idxNum)
+            if (geom) {
+              return {
+                x: 0,
+                y: geom.top,
+                top: geom.top,
+                left: 0,
+                right: 800,
+                bottom: geom.top + geom.height,
+                width: 800,
+                height: geom.height
+              }
+            }
+            const blankSet = new Set([1, 3, 5, 7, 12, 14, 16, 18, 23, 25, 27, 29, 34, 36, 38])
+            if (blankSet.has(idxNum)) {
+              return { x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 0, width: 800, height: 0 }
+            }
+            return { x: 0, y: 860, top: 860, left: 0, right: 800, bottom: 890, width: 800, height: 30 }
+          }
+          return el
+        },
+        createTextNode(data) {
+          return new FakeText(data)
+        }
+      }
+
+      const fence = '```'
+      const sections = Array.from({ length: 6 }, (_, i) => [
+        `## Diagram ${i}`,
+        '',
+        'This section keeps the image below the initial viewport.',
+        '',
+        `![Image ${i}](fixture-image.png)`,
+        '',
+        `${fence}mermaid`,
+        'flowchart LR',
+        `  Start${i} --> End${i}`,
+        fence,
+        ''
+      ].join('\n')).join('\n')
+      const md = '# Fast diagram and image gate\n\n' + sections
+
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, { factory: realFactory, viewportHeight: 698, overscanBlocks: 0 })
+
+      // Keep only initial blocks 0..19 (matching Electron cold-open before backfill)
+      // and mark mermaid blocks 8 and 19 as pending so syncMountedBlockHeights skips their writes.
+      const internal = editor as unknown as {
+        _activeTab: { scanner: { index: { count: number; getBlockKind: (i: number) => number; getBlockOffsetY: (i: number) => number; setBlockHeight: (i: number, h: number) => void } } }
+        _mountedByIndex: Map<number, { groupEl?: FakeElement; slot: { rootEl: FakeElement } }>
+        syncMountedBlockHeights: (tab: unknown) => { changed: boolean; deltaAbove: number; anchorIndex: number }
+        needsViewportBackfill: (tab: unknown) => boolean
+        backfillViewport: () => boolean
+      }
+      const idxTree = internal._activeTab.scanner.index
+      for (const [idx, entry] of [...internal._mountedByIndex.entries()]) {
+        if (idx > 19) {
+          const el = entry.groupEl ?? entry.slot.rootEl
+          container.removeChild(el)
+          internal._mountedByIndex.delete(idx)
+        }
+      }
+      // Reset trailing blocks to unmeasured initial estimates (H2=38, P=26, Code=22, Blank=0)
+      for (let i = 20; i < idxTree.count; i++) {
+        const k = idxTree.getBlockKind(i)
+        idxTree.setBlockHeight(i, k === 0 ? 0 : k === 1 ? 38 : k === 3 ? 22 : 26)
+      }
+      for (const el of container.children) {
+        const idx = el.getAttribute('data-block-index')
+        if (idx === '8' || idx === '19') {
+          el.setAttribute('data-diagram-pending', 'true')
+        }
+      }
+
+      const measured = internal.syncMountedBlockHeights(internal._activeTab)
+      expect(measured.changed).toBe(true)
+      expect(internal.needsViewportBackfill(internal._activeTab)).toBe(true)
+      internal.backfillViewport()
+
+      const mountedAfter = container.children
+        .map((el) => el.getAttribute('data-block-index'))
+        .filter((v): v is string => v !== null)
+        .map((v) => Number.parseInt(v, 10))
+
+      // Block 24 (top 734..769) fills the 60px gap, block 28 (top 840 > 774) MUST NOT be mounted.
+      expect(mountedAfter).toContain(24)
+      expect(mountedAfter).not.toContain(28)
+
+      editor.destroy()
+    } finally {
+      if (savedRaf === undefined) delete g.requestAnimationFrame
+      else g.requestAnimationFrame = savedRaf
+      if (savedCancelRaf === undefined) delete g.cancelAnimationFrame
+      else g.cancelAnimationFrame = savedCancelRaf
+    }
+  })
 })

@@ -614,6 +614,8 @@ import {
 } from '@/editor/inkivayaImageTools'
 import {
   attachInkivayaDiagramTools,
+  bindScrollRestoreCancel,
+  shouldSkipTabSwitchScrollToCursor,
   type InkivayaDiagramToolsHandle
 } from '@/editor/inkivayaDiagramTools'
 import {
@@ -3860,7 +3862,12 @@ watch(currentFile, (value, oldValue) => {
   if (value && value !== oldValue) {
     cancelLinkCompletion()
     tocRefreshScheduler.cancel()
-    scrollToCursor(0)
+    const inkivayaSavedScroll = !editor.value && editorHostPort.value
+      ? (inkivayaTabScrollTop.get(value.id) ?? value.scrollTop ?? 0)
+      : 0
+    if (!shouldSkipTabSwitchScrollToCursor(inkivayaSavedScroll, Boolean(pendingInkivayaScrollRestore))) {
+      scrollToCursor(0)
+    }
     // Hide float tools if needed.
     if (editor.value) {
       editor.value.hideAllFloatTools()
@@ -7201,6 +7208,12 @@ onMounted(() => {
       onImageDecoded: handleEditorImageDecoded
     })
     inkivayaDiagramTools?.dispose()
+    const disposeScrollRestoreCancel = bindScrollRestoreCancel(ele, () => {
+      if (pendingInkivayaScrollRestore) {
+        pendingInkivayaScrollRestore.cancel()
+        pendingInkivayaScrollRestore = null
+      }
+    })
     inkivayaDiagramTools = attachInkivayaDiagramTools({
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
@@ -7244,6 +7257,7 @@ onMounted(() => {
     })
     const prevDisposeHostEvents = disposeInkivayaSelectionListener
     disposeInkivayaSelectionListener = () => {
+      disposeScrollRestoreCancel()
       disposeReadOnlyBlocked()
       disposeDiagramZoom()
       prevDisposeHostEvents?.()

@@ -478,6 +478,7 @@ export function attachInkivayaCodeHighlight(
   const SCROLL_IDLE_MS = 120
   let scrollTimer: ReturnType<typeof setTimeout> | null = null
   let isScrolling = false
+  let lastScrollTop = typeof container.scrollTop === 'number' ? container.scrollTop : 0
 
   const clearScrollTimer = (): void => {
     if (scrollTimer !== null) {
@@ -502,6 +503,11 @@ export function attachInkivayaCodeHighlight(
 
   const onScroll = (): void => {
     if (disposed) return
+    const nextScrollTop = typeof container.scrollTop === 'number' ? container.scrollTop : lastScrollTop
+    // Ignore zero-displacement scroll events (e.g. polling loops dispatching scroll at document bottom)
+    // so pending highlight scans are never starved indefinitely.
+    if (Math.abs(nextScrollTop - lastScrollTop) <= 0.5) return
+    lastScrollTop = nextScrollTop
     isScrolling = true
     scheduleScan(SCROLL_IDLE_MS)
   }
