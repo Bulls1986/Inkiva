@@ -19,8 +19,8 @@ export function isUserScrollIntentKey(key: string): boolean {
 
 /**
  * Cancels pending programmatic scroll restoration on the first explicit user
- * scroll intent (`wheel`, `touchstart`, `pointerdown`, or scroll keys) in the
- * capture phase so async diagram settlement cannot hijack `scrollTop`.
+ * scroll intent (`wheel`, `touchstart`, or scroll keys) in the capture phase
+ * so async diagram settlement cannot hijack `scrollTop`.
  */
 export function bindScrollRestoreCancel(
   target: EventTarget,
@@ -38,12 +38,10 @@ export function bindScrollRestoreCancel(
   const opts = { capture: true, passive: true } as const
   target.addEventListener('wheel', handleIntent, opts)
   target.addEventListener('touchstart', handleIntent, opts)
-  target.addEventListener('pointerdown', handleIntent, opts)
   target.addEventListener('keydown', handleKeydown, opts)
   return () => {
     target.removeEventListener('wheel', handleIntent, opts)
     target.removeEventListener('touchstart', handleIntent, opts)
-    target.removeEventListener('pointerdown', handleIntent, opts)
     target.removeEventListener('keydown', handleKeydown, opts)
   }
 }
@@ -383,10 +381,14 @@ const parseSvgAttributeHeight = (svg: Element): number => {
 
 const measureRenderedDiagramHeight = (preview: HTMLElement, svg: Element): number => {
   const svgRect = typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect().height : 0
-  const previewRect =
-    typeof preview.getBoundingClientRect === 'function' ? preview.getBoundingClientRect().height : 0
   const attrHeight = parseSvgAttributeHeight(svg)
-  const measured = Math.max(svgRect, attrHeight, previewRect)
+  const intrinsicHeight = Math.max(svgRect, attrHeight)
+  const measured =
+    intrinsicHeight > 0
+      ? intrinsicHeight
+      : typeof preview.getBoundingClientRect === 'function'
+        ? preview.getBoundingClientRect().height
+        : 0
   return Number.isFinite(measured) && measured > 0 ? Math.round(measured) : 0
 }
 
@@ -504,6 +506,37 @@ export function attachInkivayaDiagramTools(
     }
   }
 
+  const tryRestoreCachedMermaidSvg = (
+    blockEl: HTMLElement,
+    code: string,
+    theme: 'default' | 'dark',
+    stampRenderStart: boolean
+  ): boolean => {
+    const sig = `mermaid:${theme}:${code}`
+    const cachedSvg = getLruEntry(svgCache, sig)
+    if (!cachedSvg) return false
+    const safeCachedSvg = parseSanitizedSvgElement(cachedSvg, doc)
+    if (!safeCachedSvg) return false
+    renderedSignatureByBlock.set(blockEl, sig)
+    isMutating = true
+    try {
+      const preview = ensurePreviewContainer(blockEl, doc)
+      applyCachedHeight(preview, 'mermaid', code)
+      if (stampRenderStart && !preview.getAttribute('data-diagram-first-render-start')) {
+        const startTs =
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now()
+        preview.setAttribute('data-diagram-first-render-start', String(startTs))
+      }
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+    commitMermaidSvg(blockEl, code, safeCachedSvg)
+    return true
+  }
+
   const renderBlock = (blockEl: HTMLElement, force = false, bypassSvgCache = false): void => {
     if (disposed) return
     const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
@@ -529,29 +562,9 @@ export function attachInkivayaDiagramTools(
 
     // Fast 0ms synchronous restore on Mermaid SVG LRU cache hit (scroll-out / scroll-back)
     if (lang === 'mermaid' && !bypassSvgCache) {
-      const cachedSvg = getLruEntry(svgCache, sig)
-      if (cachedSvg) {
-        const safeCachedSvg = parseSanitizedSvgElement(cachedSvg, doc)
-        if (safeCachedSvg) {
-          isMutating = true
-          try {
-            const preview = ensurePreviewContainer(blockEl, doc)
-            applyCachedHeight(preview, 'mermaid', code)
-            if (!preview.getAttribute('data-diagram-first-render-start')) {
-              const startTs =
-                typeof performance !== 'undefined' && typeof performance.now === 'function'
-                  ? performance.now()
-                  : Date.now()
-              preview.setAttribute('data-diagram-first-render-start', String(startTs))
-            }
-          } finally {
-            observer?.takeRecords()
-            isMutating = false
-          }
-          commitMermaidSvg(blockEl, code, safeCachedSvg)
-          onDiagramSettled?.()
-          return
-        }
+      if (tryRestoreCachedMermaidSvg(blockEl, code, theme, true)) {
+        onDiagramSettled?.()
+        return
       }
     }
 
@@ -698,7 +711,8 @@ export function attachInkivayaDiagramTools(
     const blocks = candidates
       ? Array.from(candidates)
       : (Array.from(container.querySelectorAll(DIAGRAM_BLOCK_SELECTOR)) as HTMLElement[])
-    let mutated = false
+    const theme = getMermaidTheme()
+    let restoredCount = 0
     for (let i = 0; i < blocks.length; i++) {
       const blockEl = blocks[i]
       if (!isDiagramLang(blockEl)) continue
@@ -706,26 +720,43 @@ export function attachInkivayaDiagramTools(
       if (!body) continue
       const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
       const needsClass = !blockEl.classList.contains('mu-diagram-block')
-      const needsPreview = !blockEl.querySelector(':scope > .mu-diagram-preview')
+      const existingPreview = blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLElement | null
+      const needsPreview = !existingPreview
       if (!needsClass && !needsPreview) continue
-      if (!mutated) {
-        isMutating = true
-        mutated = true
-      }
-      if (needsClass) blockEl.classList.add('mu-diagram-block')
-      const preview = needsPreview
-        ? ensurePreviewContainer(blockEl, doc)
-        : (blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLElement | null)
-      if (preview && lang === 'mermaid') {
-        applyCachedHeight(preview, 'mermaid', body)
-        if (!preview.querySelector('svg')) {
-          setDiagramPending(blockEl, preview, true)
+      if (lang === 'mermaid' && (!existingPreview || !existingPreview.querySelector('svg'))) {
+        if (needsClass) {
+          isMutating = true
+          try {
+            blockEl.classList.add('mu-diagram-block')
+          } finally {
+            observer?.takeRecords()
+            isMutating = false
+          }
+        }
+        if (tryRestoreCachedMermaidSvg(blockEl, body, theme, false)) {
+          restoredCount += 1
+          continue
         }
       }
+      isMutating = true
+      try {
+        if (needsClass) blockEl.classList.add('mu-diagram-block')
+        const preview = needsPreview
+          ? ensurePreviewContainer(blockEl, doc)
+          : (blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLElement | null)
+        if (preview && lang === 'mermaid') {
+          applyCachedHeight(preview, 'mermaid', body)
+          if (!preview.querySelector('svg')) {
+            setDiagramPending(blockEl, preview, true)
+          }
+        }
+      } finally {
+        observer?.takeRecords()
+        isMutating = false
+      }
     }
-    if (mutated) {
-      observer?.takeRecords()
-      isMutating = false
+    if (restoredCount > 0) {
+      onDiagramSettled?.()
     }
   }
 

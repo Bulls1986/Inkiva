@@ -143,8 +143,9 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     }
     const disposeGuard = bindScrollRestoreCancel!(ele, cancelPending)
 
-    // Non-scroll typing key must not cancel
+    // Non-scroll typing key and pointerdown must not cancel capture guard
     ele.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    ele.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     expect(pending).not.toBeNull()
 
     // Wheel cancels immediately and prevents onDiagramSettled from restoring scrollTop
@@ -171,5 +172,101 @@ describe('PR-F2: Mermaid height + SVG LRU cache and scroll-restore guard', () =>
     }
 
     disposeGuard()
+  })
+
+  it('restores warm SVG LRU cache synchronously on refresh() even while waiting for editorEditableAt (tab switch-back)', async() => {
+    const svgCache = new Map<string, string>()
+    const heightCache = new Map<string, number>()
+    const renderMermaid = vi.fn(async() =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480"/></svg>'
+    )
+    const onSettled = vi.fn()
+    const container = document.createElement('div')
+    const code = 'graph TD\nA-->B'
+    const firstBlock = makeMermaidBlock(code, 0)
+    container.appendChild(firstBlock)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid,
+      onDiagramSettled: onSettled,
+      heightCache,
+      svgCache
+    })
+
+    await vi.waitFor(() => {
+      expect(firstBlock.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    expect(renderMermaid).toHaveBeenCalledTimes(1)
+
+    // Simulate tab switch-back: detach/remount DOM node while beginEditorPerformanceOperation
+    // sets data-editor-open-start-at and deletes data-editor-editable-at.
+    firstBlock.remove()
+    container.dataset.editorOpenStartAt = '100'
+    delete container.dataset.editorEditableAt
+    const remountedBlock = makeMermaidBlock(code, 0)
+    container.appendChild(remountedBlock)
+    onSettled.mockClear()
+    handle.refresh()
+
+    const remountPreview = remountedBlock.querySelector('.mu-diagram-preview') as HTMLElement | null
+    expect(remountPreview?.querySelector('svg')).not.toBeNull()
+    expect(remountPreview?.style.minHeight).toBe('480px')
+    expect(remountPreview?.getAttribute('data-diagram-pending')).toBeNull()
+    expect(remountedBlock.classList.contains('mu-diagram-preview-only')).toBe(true)
+    expect(remountedBlock.querySelector('.mu-diagram-container')).not.toBeNull()
+    expect(onSettled).toHaveBeenCalledTimes(1)
+    expect(renderMermaid).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates cached height downward instead of locking onto previous preview minHeight', async() => {
+    let nextHeight = 360
+    const renderMermaid = vi.fn(async() =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="${nextHeight}"><rect width="320" height="${nextHeight}"/></svg>`
+    )
+    const heightCache = new Map<string, number>()
+    const container = document.createElement('div')
+    const block = makeMermaidBlock('graph TD\nX-->Y', 0)
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid,
+      heightCache
+    })
+
+    await vi.waitFor(() => {
+      expect(block.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    const preview = block.querySelector('.mu-diagram-preview') as HTMLElement
+    expect(preview.style.minHeight).toBe('360px')
+
+    // Simulate preview retaining old minHeight rect while new SVG is shorter (120px)
+    vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 320,
+      bottom: 360,
+      width: 320,
+      height: 360,
+      toJSON: () => ({})
+    })
+    nextHeight = 120
+    const bodySpan = block.querySelector('[data-code-body="true"]')!
+    bodySpan.textContent = 'graph TD\nX-->Z'
+    handle.refresh()
+
+    await vi.waitFor(() => {
+      expect(renderMermaid).toHaveBeenCalledTimes(2)
+    })
+    expect(preview.style.minHeight).toBe('120px')
   })
 })
