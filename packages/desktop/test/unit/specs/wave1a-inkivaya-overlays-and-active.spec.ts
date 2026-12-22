@@ -218,4 +218,37 @@ describe('Wave 1A: Inkivaya overlay root resolution, block mapping, and grouped 
       container.remove()
     }
   })
+
+  it('InkivayaHostAdapter preserves data-content-offset when syncing list item selectionchange', async() => {
+    const markdown = '# Doc\n\n- one\n- two\n'
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+
+    try {
+      await adapter.mount(container, markdown, {})
+      const liOne = container.querySelector('li[data-block-index="2"]')
+      expect(liOne).not.toBeNull()
+      const spanOne = liOne!.querySelector('span.mu-paragraph-content')
+      expect(spanOne?.textContent).toBe('one')
+
+      const range = document.createRange()
+      range.selectNodeContents(spanOne!)
+      range.collapse(false)
+      const sel = window.getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+
+      expect(adapter.getCursorOffset()).toEqual({
+        anchor: { line: 2, ch: 5 },
+        focus: { line: 2, ch: 5 }
+      })
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
 })

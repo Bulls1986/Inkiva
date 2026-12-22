@@ -607,4 +607,115 @@ describe('M4-Wave 15A: WYSIWYG syntax marker DOM wrapping & .mu-active contract'
       editor.destroy()
     }
   })
+
+  it('keeps caret at end of first list item and after "- " on Enter when selectionchange fires after syncDomSelection', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const md = '# Doc\n\n- one\n- two\n'
+
+    const docListeners = new Map<string, Array<() => void>>()
+    const currentSel: { rangeCount: number; anchorNode: unknown; anchorOffset: number; focusNode: unknown; focusOffset: number } = {
+      rangeCount: 0,
+      anchorNode: null,
+      anchorOffset: 0,
+      focusNode: null,
+      focusOffset: 0
+    }
+    const recordedRanges: Array<{ node: unknown; offset: number }> = []
+    const g = globalThis as unknown as Record<string, unknown>
+    const prevDoc = g.document
+    const prevGetSel = g.getSelection
+    g.document = {
+      addEventListener(type: string, fn: () => void) {
+        const list = docListeners.get(type) ?? []
+        list.push(fn)
+        docListeners.set(type, list)
+      },
+      removeEventListener(type: string, fn: () => void) {
+        const list = docListeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx !== -1) list.splice(idx, 1)
+      },
+      createRange: () => {
+        const rec = { node: null as unknown, offset: 0 }
+        return {
+          setStart(node: unknown, offset: number) {
+            rec.node = node
+            rec.offset = offset
+          },
+          setEnd() {},
+          collapse() {},
+          _rec: rec
+        }
+      },
+      getSelection: () => null
+    }
+    const fireSelectionChange = (): void => {
+      for (const fn of [...(docListeners.get('selectionchange') ?? [])]) fn()
+    }
+    g.getSelection = () => ({
+      ...currentSel,
+      isCollapsed: currentSel.anchorNode === currentSel.focusNode && currentSel.anchorOffset === currentSel.focusOffset,
+      toString: () => '',
+      removeAllRanges: () => {
+        currentSel.rangeCount = 0
+      },
+      addRange: (r: { _rec: { node: unknown; offset: number } }) => {
+        recordedRanges.push({ ...r._rec })
+        currentSel.rangeCount = 1
+        currentSel.anchorNode = r._rec.node
+        currentSel.anchorOffset = r._rec.offset
+        currentSel.focusNode = r._rec.node
+        currentSel.focusOffset = r._rec.offset
+      }
+    })
+
+    try {
+      editor.mount(container, md, { factory: dom.factory, viewportHeight: 800, overscanBlocks: 2 })
+      const liOne = container.querySelector('[data-block-index="2"] li') ??
+        findAll(container, (el) => el.tagName === 'LI')[0]
+      const spanOne = liOne.querySelector('.mu-paragraph-content')!
+      expect(spanOne.textContent).toBe('one')
+
+      // Mirror editor-regressions.spec.ts placeCaretInSpanContaining(page, 'one')
+      currentSel.rangeCount = 1
+      currentSel.anchorNode = spanOne
+      currentSel.anchorOffset = spanOne.childNodes.length
+      currentSel.focusNode = spanOne
+      currentSel.focusOffset = spanOne.childNodes.length
+      fireSelectionChange()
+
+      expect(editor.getSelection()?.focus).toEqual({ blockIndex: 2, utf16Offset: 5 })
+
+      // Simulate syncDomSelection firing (e.g. focus / render) on first list item
+      editor.setSelection({
+        anchor: { blockIndex: 2, utf16Offset: 5 },
+        focus: { blockIndex: 2, utf16Offset: 5 },
+        isCollapsed: true,
+        affinity: 'trailing'
+      })
+      // Chromium delivers selectionchange asynchronously after _syncingDomSelection resets
+      fireSelectionChange()
+
+      const afterSyncSel = editor.getSelection()?.focus
+      expect(afterSyncSel).toEqual({ blockIndex: 2, utf16Offset: 5 })
+
+      expect(editor.handleKeyDown({ key: 'Enter' })).toBe(true)
+      // Chromium delivers async selectionchange after Enter's syncDomSelection too
+      fireSelectionChange()
+
+      editor.insertTextAtSelection('inserted')
+      const snap = editor.captureSnapshot()
+      const out = snap.toMarkdownString()
+      snap.release()
+      expect(out).toBe('# Doc\n\n- one\n- inserted\n- two\n')
+      expect(findAll(container, (el) => el.tagName === 'LI').length).toBe(3)
+    } finally {
+      g.document = prevDoc
+      g.getSelection = prevGetSel
+      editor.destroy()
+    }
+  })
 })
