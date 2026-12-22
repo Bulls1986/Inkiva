@@ -272,6 +272,8 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
       '.markdown-body .mu-quick-insert-popover,.markdown-body .mu-paragraph-front-btn,' +
       '.markdown-body .mu-paragraph-front-menu,.markdown-body .mu-link-tools-container,' +
       '.markdown-body .mu-remote-image-banner,.markdown-body .inkiva-remote-image-bar,' +
+      '.markdown-body .mu-image-toolbar,.markdown-body .mu-image-dropdown,.markdown-body .mu-image-resize-bar,' +
+      '.markdown-body .mu-image-resize-badge,.markdown-body .mu-image-selector,.markdown-body .mu-image-toast,' +
       '.markdown-body [data-inkiva-print-hide="true"],.markdown-body [data-inkiva-ui-chrome="true"]{display:none!important;}'
     // Keep short code blocks, diagrams, math blocks, figures & short tables together
     // unless marked taller than a page by isolatedPrintShell.

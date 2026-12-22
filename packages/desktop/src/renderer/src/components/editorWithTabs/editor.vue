@@ -612,6 +612,7 @@ import {
   attachInkivayaImageTools,
   type InkivayaImageToolsHandle
 } from '@/editor/inkivayaImageTools'
+import { isImageUploaderConfigured } from '@/editor/inkivayaImageToolsModel'
 import {
   attachInkivayaDiagramTools,
   bindScrollRestoreCancel,
@@ -7368,7 +7369,57 @@ onMounted(() => {
       fallbackImageCaptionToAlt: () => Boolean(fallbackImageCaptionToAlt.value),
       onPreviewImage: openInkivayaImagePreview,
       onDropImageFiles: handleInkivayaDropImageFiles,
-      onImageDecoded: handleEditorImageDecoded
+      onImageDecoded: handleEditorImageDecoded,
+      getDocumentPath: () => currentFile.value?.pathname ?? null,
+      getImageOutputDir: () => {
+        const p = currentFile.value?.pathname
+        if (p && imagePreferRelativeDirectory.value) {
+          const docDir = window.path.dirname(p)
+          const rawName = (currentFile.value?.filename || '').replace(/\.[^/.]+$/, '')
+          const relDir = (imageRelativeDirectoryName.value || 'assets').replace(/\$\{filename\}/g, rawName)
+          return window.path.join(docDir, relDir)
+        }
+        return imageFolderPath.value || null
+      },
+      getPreferRelative: () => Boolean(imagePreferRelativeDirectory.value),
+      isUploaderConfigured: () => isImageUploaderConfigured(preferencesStore.$state),
+      pickLocalImage: () => window.electron.commands.askForImagePath(),
+      resolvePickedImagePath: async (absPath: string) => {
+        const resolved = await imageAction(absPath, null, '')
+        return resolved || absPath
+      },
+      uploadLocalImage: async (localPath: string) => {
+        const url = await uploadImage(
+          currentFile.value?.pathname ?? '',
+          localPath,
+          preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
+        )
+        return typeof url === 'string' ? url : ''
+      },
+      localizeRemoteImage: (req) => window.imageLocalize.localizeRemote(req),
+      readLocalImageForBase64: (req) => window.imageLocalize.readLocalForBase64(req),
+      extractBase64Image: (req) => window.imageLocalize.extractBase64(req),
+      confirmOfflineLocalize: (hostName: string) =>
+        new Promise<boolean>((resolve) => {
+          offlineImageConfirm.host = hostName
+          offlineImageConfirm.visible = true
+          offlineImageConfirmResolver = resolve
+        }),
+      confirmBase64Bloat: (sizeLabel: string, estimatedLabel: string) =>
+        new Promise<boolean>((resolve) => {
+          base64BloatConfirm.sizeLabel = sizeLabel
+          base64BloatConfirm.estimatedLabel = estimatedLabel
+          base64BloatConfirm.visible = true
+          base64BloatConfirmResolver = resolve
+        }),
+      onOpenImageSettings: () => window.electron?.commands?.openSettings?.('image'),
+      onNotify: ({ type, message }) => {
+        notice.notify({
+          title: t('image.action.edit'),
+          type: type === 'success' ? 'primary' : type,
+          message
+        })
+      }
     })
     inkivayaDiagramTools?.dispose()
     const disposeScrollRestoreCancel = bindScrollRestoreCancel(ele, () => {

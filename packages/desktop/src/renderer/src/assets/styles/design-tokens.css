@@ -42,6 +42,10 @@
   --tree-hidden-item-icon: #919BA6;
   --figure-caption-text: #59636E;
   --figure-caption-fallback-bg: #F4F6F8;
+  --image-outline-color: var(--color-accent);
+  --image-toolbar-height: 36px;
+  --image-resize-pill-bg: var(--color-accent);
+  --image-resize-pill-border: var(--surface-editor);
   --capsule-bg: #1F2329;
   --capsule-text: #FFFFFF;
 
@@ -282,6 +286,10 @@
   --tree-hidden-item-icon: #6D7784;
   --figure-caption-text: #9CA5B2;
   --figure-caption-fallback-bg: #22252B;
+  --image-outline-color: var(--color-accent);
+  --image-toolbar-height: 36px;
+  --image-resize-pill-bg: var(--color-accent);
+  --image-resize-pill-border: var(--surface-editor);
   --capsule-bg: #2D3139;
   --capsule-text: #E8EBF0;
 
@@ -420,6 +428,10 @@
   --tree-hidden-item-icon: #989EA4;
   --figure-caption-text: #666A70;
   --figure-caption-fallback-bg: #EFEFE9;
+  --image-outline-color: var(--color-accent);
+  --image-toolbar-height: 36px;
+  --image-resize-pill-bg: var(--color-accent);
+  --image-resize-pill-border: var(--surface-editor);
   --capsule-bg: #303236;
   --capsule-text: #FFFFFF;
 
