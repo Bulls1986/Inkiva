@@ -543,6 +543,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private options: EditorHostOptions = {}
   private resizeObserver: ResizeObserver | null = null
   private scrollHandler: (() => void) | null = null
+  private diagramZoomHandler: ((event: Event) => void) | null = null
   private boundaryNavDoc: Document | null = null
   private boundaryNavHandler: ((event: KeyboardEvent) => void) | null = null
   private selectionChangeDoc: Document | null = null
@@ -739,6 +740,14 @@ export class InkivayaHostAdapter implements EditorHostPort {
       container.setAttribute('spellcheck', options.spellcheckEnabled ? 'true' : 'false')
     }
 
+    const onDiagramZoom = (event: Event): void => {
+      const detail = (event as CustomEvent<{ src?: string; alt?: string; diagramType?: string }>).detail
+      if (!detail || typeof detail.src !== 'string' || !detail.src) return
+      this.emit('diagram-zoom', detail)
+    }
+    this.diagramZoomHandler = onDiagramZoom
+    container.addEventListener('inkivaya-diagram-zoom', onDiagramZoom)
+
     const settledAt = nowMs()
     this.lastKnownBlockCount = this.readBlockCount()
     this.attachViewportObservers(container, editor)
@@ -855,6 +864,38 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.editor?.setContent(markdown)
     this.lastKnownBlockCount = this.readBlockCount()
     this.syncHeadingDomAndCollapse()
+  }
+
+  replaceBlockText(blockIndex: number, text: string, caretOffset?: number): boolean {
+    if (this.delegated) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper) return false
+    const blockInfo = editor.getBlockText(blockIndex)
+    if (!blockInfo) return false
+    const startGlobal = mapper.docPositionToGlobal({ blockIndex, utf16Offset: 0 })
+    const endGlobal = startGlobal + blockInfo.text.length
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(startGlobal),
+      focus: mapper.globalToDocPosition(endGlobal),
+      isCollapsed: startGlobal === endGlobal,
+      affinity: 'trailing'
+    })
+    editor.insertTextAtSelection(text, { isolate: true })
+    if (caretOffset !== undefined && caretOffset !== text.length) {
+      const targetGlobal = startGlobal + Math.max(0, Math.min(caretOffset, text.length))
+      editor.setSelection({
+        anchor: mapper.globalToDocPosition(targetGlobal),
+        focus: mapper.globalToDocPosition(targetGlobal),
+        isCollapsed: true,
+        affinity: 'trailing'
+      })
+    }
+    return true
   }
 
   replaceContent(markdown: string, options?: ReplaceContentOptions): void {
@@ -2326,7 +2367,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const anchor = mapper.globalToDocPosition(start)
     const focus = mapper.globalToDocPosition(end)
     const isCollapsed = anchor.blockIndex === focus.blockIndex && anchor.utf16Offset === focus.utf16Offset
-    editor.surface.revealBlock(anchor.blockIndex, { viewportOffset: 24 })
+    this.surface.revealBlock(anchor.blockIndex, { viewportOffset: 24 })
 
     this.syncingSelection = true
     try {
@@ -3149,6 +3190,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.container.removeEventListener('scroll', this.scrollHandler)
     }
     this.scrollHandler = null
+    if (this.diagramZoomHandler && this.container) {
+      this.container.removeEventListener('inkivaya-diagram-zoom', this.diagramZoomHandler)
+    }
+    this.diagramZoomHandler = null
 
     for (const dispose of this.engineDisposers) {
       dispose()

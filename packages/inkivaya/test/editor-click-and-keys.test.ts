@@ -195,4 +195,63 @@ describe('InkivayaEditor click caret placement and desktop keyboard editing', ()
     expect(editor.captureSnapshot().toMarkdownString()).toBe('hello')
     editor.destroy()
   })
+
+  it('resolves click offset inside nested inline child nodes instead of jumping to end of paragraph', () => {
+    const dom = createInteractiveMockDom()
+    const container = dom.createEl('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, 'prefix **bold** suffix', { factory: dom.factory })
+
+    const pEl = Array.from(container.childNodes).find(
+      (node): node is EventfulElement =>
+        'getAttribute' in node && node.getAttribute('data-block-index') === '0'
+    )
+    expect(pEl).toBeDefined()
+    if (!pEl) {
+      editor.destroy()
+      return
+    }
+
+    // Find a text node after the first child (e.g. inside <strong> or trailing text)
+    let clickedNode: DomTextLike | null = null
+    const findSecondText = (el: DomElementLike): void => {
+      for (const ch of el.childNodes) {
+        if ('replaceData' in ch) {
+          if (ch !== pEl.firstChild && ch.data.includes('suffix')) {
+            clickedNode = ch
+            return
+          }
+        } else {
+          ;(ch as DomElementLike & { parentElement?: unknown }).parentElement = el
+          findSecondText(ch)
+          if (clickedNode) return
+        }
+      }
+    }
+    ;(pEl as DomElementLike & { parentElement?: unknown }).parentElement = container
+    findSecondText(pEl)
+    expect(clickedNode).not.toBeNull()
+    ;(clickedNode as DomTextLike & { parentElement?: unknown }).parentElement = pEl
+
+    const origGetSelection = (globalThis as { getSelection?: unknown }).getSelection
+    ;(globalThis as { getSelection?: unknown }).getSelection = () => ({
+      isCollapsed: true,
+      anchorNode: clickedNode,
+      anchorOffset: 2,
+      toString: () => ''
+    })
+    try {
+      container.dispatch('click', { target: pEl })
+      const focus = editor.getSelection()?.focus
+      expect(focus?.blockIndex).toBe(0)
+      expect(focus?.utf16Offset).toBeLessThan('prefix **bold** suffix'.length)
+    } finally {
+      if (origGetSelection === undefined) {
+        delete (globalThis as { getSelection?: unknown }).getSelection
+      } else {
+        ;(globalThis as { getSelection?: unknown }).getSelection = origGetSelection
+      }
+      editor.destroy()
+    }
+  })
 })

@@ -58,12 +58,21 @@ export function bindScrollRestoreCancel(
   }
 }
 
+export const INKIVAYA_DIAGRAM_ZOOM_EVENT = 'inkivaya-diagram-zoom'
+
+export interface DiagramZoomPayload {
+  readonly src: string
+  readonly alt: string
+  readonly diagramType: 'mermaid' | 'plantuml'
+}
+
 export interface InkivayaDiagramToolsOptions {
   readonly container: HTMLElement
   readonly getPlantumlServer: () => string
   readonly getMermaidTheme: () => 'default' | 'dark'
   readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
   readonly onDiagramSettled?: () => void
+  readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
   readonly heightCache?: Map<string, number>
   readonly svgCache?: Map<string, string>
 }
@@ -101,6 +110,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',
     '  max-width: 100%;',
     '  height: auto;',
+    '  cursor: zoom-in;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error {',
     '  width: 100%;',
@@ -404,11 +414,98 @@ const measureRenderedDiagramHeight = (preview: HTMLElement, svg: Element): numbe
   return Number.isFinite(measured) && measured > 0 ? Math.round(measured) : 0
 }
 
+const parsePositivePx = (raw: string | null): number => {
+  if (!raw) return 0
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.endsWith('%')) return 0
+  const match = /^(\d+(?:\.\d+)?)(?:px)?$/i.exec(trimmed)
+  if (!match) return 0
+  const value = Number.parseFloat(match[1])
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+const parseSvgViewBoxSize = (svg: Element): { width: number; height: number } => {
+  const raw = svg.getAttribute('viewBox') ?? svg.getAttribute('viewbox')
+  if (!raw) return { width: 0, height: 0 }
+  const parts = raw.trim().split(/[\s,]+/)
+  if (parts.length !== 4) return { width: 0, height: 0 }
+  const width = Number.parseFloat(parts[2])
+  const height = Number.parseFloat(parts[3])
+  return {
+    width: Number.isFinite(width) && width > 0 ? width : 0,
+    height: Number.isFinite(height) && height > 0 ? height : 0
+  }
+}
+
 const serializeSanitizedSvg = (svg: Element): string => {
   if (typeof XMLSerializer !== 'undefined') {
     return new XMLSerializer().serializeToString(svg)
   }
   return svg.outerHTML ?? ''
+}
+
+/**
+ * Serializes an SVG element for standalone `data:image/svg+xml` usage in `<img>`
+ * (e.g. `ImageLightbox`). Mermaid often emits `width="100%"` with no `height`,
+ * which collapses to 0×0 inside an auto-sized flex `<img>` container unless
+ * explicit positive pixel `width`/`height` attributes and `xmlns` are written.
+ */
+const serializeZoomSvg = (svg: Element): string => {
+  const clone = svg.cloneNode(true) as Element
+  if (!clone.getAttribute('xmlns')) {
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  }
+
+  let width = parsePositivePx(svg.getAttribute('width'))
+  let height = parsePositivePx(svg.getAttribute('height'))
+
+  if (width <= 0 || height <= 0) {
+    const vb = parseSvgViewBoxSize(svg)
+    if (vb.width > 0 && vb.height > 0) {
+      if (width > 0 && height <= 0) {
+        height = width * (vb.height / vb.width)
+      } else if (height > 0 && width <= 0) {
+        width = height * (vb.width / vb.height)
+      } else {
+        width = vb.width
+        height = vb.height
+      }
+    }
+  }
+
+  if (width <= 0 || height <= 0) {
+    const rect =
+      typeof svg.getBoundingClientRect === 'function' ? svg.getBoundingClientRect() : null
+    if (rect) {
+      if (width <= 0 && Number.isFinite(rect.width) && rect.width > 0) width = rect.width
+      if (height <= 0 && Number.isFinite(rect.height) && rect.height > 0) height = rect.height
+    }
+  }
+
+  if (width > 0 && height > 0) {
+    clone.setAttribute('width', String(Math.ceil(width)))
+    clone.setAttribute('height', String(Math.ceil(height)))
+    const rawStyle = clone.getAttribute('style')
+    if (rawStyle) {
+      const kept = rawStyle
+        .split(';')
+        .map((decl) => decl.trim())
+        .filter((decl) => {
+          if (!decl) return false
+          const colonIdx = decl.indexOf(':')
+          if (colonIdx === -1) return true
+          const prop = decl.slice(0, colonIdx).trim().toLowerCase()
+          return prop !== 'width' && prop !== 'height'
+        })
+      if (kept.length > 0) {
+        clone.setAttribute('style', `${kept.join('; ')};`)
+      } else {
+        clone.removeAttribute('style')
+      }
+    }
+  }
+
+  return serializeSanitizedSvg(clone)
 }
 
 const readContainerContentWidth = (container: HTMLElement): number => {
@@ -425,7 +522,8 @@ export function attachInkivayaDiagramTools(
     getPlantumlServer,
     getMermaidTheme,
     renderMermaid = defaultRenderMermaid,
-    onDiagramSettled
+    onDiagramSettled,
+    onDiagramZoom
   } = options
 
   const heightCache = options.heightCache ?? new Map<string, number>()
@@ -877,6 +975,55 @@ export function attachInkivayaDiagramTools(
     })
   }
 
+  const resolveDiagramZoomPayload = (preview: Element): DiagramZoomPayload | null => {
+    if (preview.querySelector('.mu-diagram-error')) return null
+    const blockEl = preview.closest('.mu-diagram-block, .mu-fenced-code[data-code-lang]')
+    const lang = (blockEl?.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    const svg = preview.querySelector('svg')
+    if (svg) {
+      const markup = serializeZoomSvg(svg)
+      if (!markup) return null
+      return {
+        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`,
+        alt: lang === 'plantuml' ? 'PlantUML diagram' : 'Mermaid diagram',
+        diagramType: lang === 'plantuml' ? 'plantuml' : 'mermaid'
+      }
+    }
+    const img = preview.querySelector('img')
+    if (img) {
+      const src = img.getAttribute('src')?.trim() ?? ''
+      if (!src) return null
+      return {
+        src,
+        alt: img.getAttribute('alt') || 'PlantUML diagram',
+        diagramType: lang === 'mermaid' ? 'mermaid' : 'plantuml'
+      }
+    }
+    return null
+  }
+
+  const onPreviewDoubleClick = (event: Event): void => {
+    if (disposed) return
+    const target = event.target as Element | null
+    const preview = target?.closest?.('.mu-diagram-preview')
+    if (!preview || !container.contains(preview)) return
+    const payload = resolveDiagramZoomPayload(preview)
+    if (!payload) return
+    event.preventDefault?.()
+    event.stopPropagation?.()
+    onDiagramZoom?.(payload)
+    if (typeof CustomEvent === 'function') {
+      container.dispatchEvent(
+        new CustomEvent(INKIVAYA_DIAGRAM_ZOOM_EVENT, {
+          bubbles: true,
+          detail: payload
+        })
+      )
+    }
+  }
+
+  container.addEventListener('dblclick', onPreviewDoubleClick)
+
   if (isWaitingForEditableMilestone()) {
     ensurePlaceholders()
     scheduleAsyncScan(false)
@@ -891,6 +1038,7 @@ export function attachInkivayaDiagramTools(
       disposed = true
       generation += 1
       clearDeferredTimers()
+      container.removeEventListener('dblclick', onPreviewDoubleClick)
       observer?.disconnect()
       observer = null
       milestoneObserver?.disconnect()
