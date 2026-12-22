@@ -1,21 +1,109 @@
+import { BlockKind } from '@inkiva/inkivaya'
 import type { EditorHostPort } from './EditorHostPort'
+import {
+  applyBlockFrontActionToMarkdown,
+  clearInlineFormatting,
+  computeFloatPopoverPosition,
+  detectActiveInlineFormats,
+  detectEmojiTrigger,
+  detectSlashQuery,
+  filterEmojiItems,
+  filterQuickInsertItems,
+  getBuiltInQuickInsertItems,
+  hasDocumentFrontMatter,
+  INLINE_FORMAT_ITEMS,
+  isDangerousHref,
+  isOffsetInsideExcludedBlock,
+  isPureImageSelection,
+  isSafeHref,
+  loadRecentEmojis,
+  recordRecentEmoji,
+  toggleInlineFormat,
+  utf16OffsetToLineIndex,
+  type BlockFrontAction,
+  type EmojiEntry,
+  type EmojiTriggerMatch,
+  type ExtraDiagramLanguage,
+  type InlineFormatType,
+  type QuickInsertItem,
+  type RectLike
+} from './inkivayaFloatToolsData'
 
 export interface InkivayaFloatToolsOptions {
   readonly container: HTMLElement
   readonly host: EditorHostPort
   readonly isReadOnly: () => boolean
   readonly onJumpClick?: (linkInfo: { href: string | null }) => void
+  readonly onInsertImage?: () => boolean | void
+  readonly getExtraDiagramLanguages?: () => readonly ExtraDiagramLanguage[]
 }
 
 export interface InkivayaFloatToolsHandle {
   readonly dispose: () => void
+  readonly openLinkEditorAtSelection?: () => boolean
+}
+
+interface HostEngineLike {
+  getSelection?: () => {
+    anchor: { blockIndex: number; utf16Offset: number }
+    focus: { blockIndex: number; utf16Offset: number }
+    isCollapsed: boolean
+  } | null
+  setSelection?: (sel: {
+    anchor: { blockIndex: number; utf16Offset: number }
+    focus: { blockIndex: number; utf16Offset: number }
+    isCollapsed: boolean
+    affinity: 'trailing'
+  }) => void
+  insertTextAtSelection?: (text: string, opts?: { isolate?: boolean }) => void
+  getSelectionMapper?: () => {
+    docPositionToGlobal: (pos: { blockIndex: number; utf16Offset: number }) => number
+    globalToDocPosition: (offset: number) => { blockIndex: number; utf16Offset: number }
+  } | null
+  getBlockText?: (idx: number) => { text: string } | null
+  getBlockCount?: () => number
+  getBlockKind?: (idx: number) => BlockKind
+}
+
+type HostWithExtensions = EditorHostPort & {
+  getInkivayaEditor?: () => HostEngineLike | null
+  getSelectionBlockRange?: () => readonly [number, number] | null
+  getSelectionLinkContext?: () => {
+    startGlobal: number
+    endGlobal: number
+    label: string
+    existingHref: string | null
+    markdown: string
+  } | null
+  replaceBlockText?: (blockIndex: number, text: string, caretOffset?: number) => boolean
+  selectRange?: (start: number, end: number) => void
+  setCursorByOffset?: (cursor: {
+    anchor: { line: number; ch: number }
+    focus: { line: number; ch: number }
+  }) => boolean
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const FOOTNOTE_PREVIEW_MAX_LEN = 240
-const SAFE_SCHEME_RE = /^(?:https?:|mailto:|tel:|file:)/i
+const INLINE_FORMAT_DELAY_MS = 120
+const EMOJI_EMPTY_DELAY_MS = 250
+const SCROLL_CLOSE_DELTA_PX = 24
 
-const createSvgIcon = (pathD: string, size = 14): SVGSVGElement => {
+const ICON_OPEN =
+  'M3.75 2h3.5a.75.75 0 0 1 0 1.5h-3.5a.25.25 0 0 0-.25.25v8.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-3.5a.75.75 0 0 1 1.5 0v3.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5C2 2.784 2.784 2 3.75 2Zm6.854-1h4.146a.25.25 0 0 1 .25.25v4.146a.25.25 0 0 1-.427.177L13.03 4.03 9.28 7.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.75-3.75-1.543-1.543A.25.25 0 0 1 10.604 1Z'
+const ICON_EDIT =
+  'M11.2 2.8a1.6 1.6 0 0 1 2.2 2.2L5.5 13l-3 .7.7-3 8-7.9Z'
+const ICON_COPY =
+  'M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z'
+const ICON_CHECK = 'M3.5 8.5 6.5 11.5 12.5 5'
+const ICON_UNLINK =
+  'M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Zm-4.69 9.64a2 2 0 0 1 0-2.83l2.5-2.5a2 2 0 0 1 2.83 0 .75.75 0 0 0 1.06-1.06 3.5 3.5 0 0 0-4.95 0l-2.5 2.5a3.5 3.5 0 0 0 4.95 4.95l1.25-1.25a.75.75 0 0 0-1.06-1.06l-1.25 1.25a2 2 0 0 1-2.83 0Z'
+const ICON_PLUS = 'M8 3.5v9M3.5 8h9'
+const ICON_DIVIDER = 'M2.5 8h11'
+const ICON_TRASH =
+  'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 8.5a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8.5'
+
+const createSvgFillIcon = (pathD: string, size = 14): SVGSVGElement => {
   const svg = document.createElementNS(SVG_NS, 'svg')
   svg.setAttribute('viewBox', '0 0 16 16')
   svg.setAttribute('width', String(size))
@@ -29,30 +117,58 @@ const createSvgIcon = (pathD: string, size = 14): SVGSVGElement => {
   return svg
 }
 
-const isSafeHref = (rawHref: string | null): boolean => {
-  if (!rawHref) return false
-  const trimmed = rawHref.trim()
-  if (!trimmed) return false
-  if (trimmed.startsWith('#')) return true
-  if (SAFE_SCHEME_RE.test(trimmed)) return true
-  // Reject any explicit unknown/dangerous scheme such as javascript:, data:, vbscript:.
-  if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) return false
-  return true
+const createSvgStrokeIcon = (pathD: string, size = 15, strokeWidth = 1.6): SVGSVGElement => {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', String(size))
+  svg.setAttribute('height', String(size))
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', String(strokeWidth))
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(SVG_NS, 'path')
+  path.setAttribute('d', pathD)
+  svg.appendChild(path)
+  return svg
+}
+
+const createSixDotHandleIcon = (): SVGSVGElement => {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 12 14')
+  svg.setAttribute('width', '12')
+  svg.setAttribute('height', '14')
+  svg.setAttribute('fill', 'currentColor')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const cx of [3.5, 8.5]) {
+    for (const cy of [3, 7, 11]) {
+      const c = document.createElementNS(SVG_NS, 'circle')
+      c.setAttribute('cx', String(cx))
+      c.setAttribute('cy', String(cy))
+      c.setAttribute('r', '1.2')
+      svg.appendChild(c)
+    }
+  }
+  return svg
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const readMarkdownSnapshot = (host: EditorHostPort): string => {
+  const snap = host.captureSnapshot()
+  try {
+    return snap.toMarkdownString()
+  } finally {
+    snap.release()
+  }
+}
 
 const lookupFootnoteDefinition = (
   host: EditorHostPort,
   identifier: string
 ): { found: boolean; text: string; line: number | null } => {
-  const snap = host.captureSnapshot()
-  let markdown: string
-  try {
-    markdown = snap.toMarkdownString()
-  } finally {
-    snap.release()
-  }
+  const markdown = readMarkdownSnapshot(host)
   const lines = markdown.split(/\r?\n/)
   const defRe = new RegExp(`^[ \\t]{0,3}\\[\\^${escapeRegExp(identifier)}\\]:[ \\t]*(.*)$`)
   for (let i = 0; i < lines.length; i++) {
@@ -86,173 +202,218 @@ const lookupFootnoteDefinition = (
   }
 }
 
-const positionPopover = (popover: HTMLElement, anchor: HTMLElement): void => {
-  const margin = 12
-  const rect = anchor.getBoundingClientRect()
-  const vw = window.innerWidth || 1280
-  const vh = window.innerHeight || 720
-  const popRect = typeof popover.getBoundingClientRect === 'function'
-    ? popover.getBoundingClientRect()
-    : null
-  const fallbackWidth = popover.classList.contains('mu-footnote-tool-container')
-    ? Math.min(340, Math.max(180, vw - margin * 2))
-    : 220
-  const measuredWidth = popRect?.width || popover.offsetWidth || 0
-  const width = measuredWidth > 0 ? measuredWidth : fallbackWidth
-  const measuredHeight = popRect?.height || popover.offsetHeight || 0
-  const height = measuredHeight > 0 ? measuredHeight : 80
-  const maxLeft = Math.max(margin, vw - width - margin)
-  const maxTop = Math.max(margin, vh - height - margin)
-  const top = Math.min(Math.max(margin, rect.bottom + 4), maxTop)
-  const left = Math.min(Math.max(margin, rect.left), maxLeft)
-  popover.style.top = `${Math.round(top)}px`
-  popover.style.left = `${Math.round(left)}px`
+const markUiChrome = (el: HTMLElement): void => {
+  el.setAttribute('data-inkiva-ui-chrome', 'true')
+  if (el.classList.contains('mu-float-wrapper')) {
+    el.style.opacity = '1'
+  }
 }
 
-const applyFloatWrapperStyle = (el: HTMLDivElement): void => {
-  el.style.position = 'fixed'
-  el.style.zIndex = '10000'
-  el.style.opacity = '1'
-  el.style.pointerEvents = 'auto'
-  el.style.background = 'var(--float-bg-color, var(--surface-elevated, #ffffff))'
-  el.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.25))'
-  el.style.borderRadius = '6px'
-  el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.14)'
-  el.style.overflow = 'visible'
+const measurePopover = (popover: HTMLElement, fallbackW: number, fallbackH: number): { w: number; h: number } => {
+  const rect = typeof popover.getBoundingClientRect === 'function' ? popover.getBoundingClientRect() : null
+  const w = (rect?.width || popover.offsetWidth || 0) > 0 ? (rect?.width || popover.offsetWidth) : fallbackW
+  const h = (rect?.height || popover.offsetHeight || 0) > 0 ? (rect?.height || popover.offsetHeight) : fallbackH
+  return { w, h }
+}
+
+const positionPopover = (
+  popover: HTMLElement,
+  anchorRect: RectLike,
+  options?: { preferAbove?: boolean; fallbackW?: number; fallbackH?: number }
+): void => {
+  const { w, h } = measurePopover(popover, options?.fallbackW ?? 220, options?.fallbackH ?? 80)
+  const pos = computeFloatPopoverPosition(
+    anchorRect,
+    w,
+    h,
+    window.innerWidth || 1280,
+    window.innerHeight || 720,
+    { preferAbove: options?.preferAbove ?? false, margin: 12, gap: 6 }
+  )
+  popover.style.top = `${pos.top}px`
+  popover.style.left = `${pos.left}px`
+  popover.setAttribute('data-placement', pos.placement)
+}
+
+const getAnchorRect = (anchor: HTMLElement): RectLike => {
+  const r = anchor.getBoundingClientRect()
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+}
+
+const isExcludedFormatBlockKind = (kind: BlockKind | undefined): boolean => {
+  return (
+    kind === BlockKind.Code ||
+    kind === BlockKind.Frontmatter ||
+    kind === BlockKind.MathBlock
+  )
+}
+
+const isExcludedDomNode = (el: Element | null): boolean => {
+  if (!el || typeof el.closest !== 'function') return false
+  return Boolean(
+    el.closest(
+      'pre.mu-code-block, figure.mu-math-block, figure.inkiva-figure, .mu-math-source, [data-block-kind="code"], [data-block-kind="frontmatter"], [data-block-kind="math-block"]'
+    )
+  )
+}
+
+const isTopLevelBlockElement = (el: HTMLElement, container: HTMLElement): boolean => {
+  if (!container.contains(el) || el === container) return false
+  if (el.hasAttribute('data-inkiva-ui-chrome')) return false
+  if (el.hasAttribute('data-block-index')) return true
+  const tag = el.tagName
+  return (
+    el.parentElement === container &&
+    (tag === 'P' ||
+      tag === 'H1' ||
+      tag === 'H2' ||
+      tag === 'H3' ||
+      tag === 'H4' ||
+      tag === 'H5' ||
+      tag === 'H6' ||
+      tag === 'PRE' ||
+      tag === 'TABLE' ||
+      tag === 'BLOCKQUOTE' ||
+      tag === 'FIGURE' ||
+      tag === 'UL' ||
+      tag === 'OL' ||
+      tag === 'HR')
+  )
+}
+
+const resolveHoveredBlock = (target: EventTarget | null, container: HTMLElement): HTMLElement | null => {
+  if (!(target instanceof HTMLElement)) return null
+  let cur: HTMLElement | null = target
+  while (cur && cur !== container) {
+    if (isTopLevelBlockElement(cur, container)) return cur
+    cur = cur.parentElement
+  }
+  return null
+}
+
+const findFirstMarkdownLinkSpan = (
+  markdown: string,
+  label: string,
+  href: string
+): { start: number; end: number; label: string; href: string } | null => {
+  if (!label) return null
+  const needle = `[${label}](${href})`
+  const idx = markdown.indexOf(needle)
+  if (idx !== -1) {
+    return { start: idx, end: idx + needle.length, label, href }
+  }
+  return null
+}
+
+const findMarkdownLinkAtOffset = (
+  markdown: string,
+  offset: number
+): { start: number; end: number; label: string; href: string } | null => {
+  const re = /\[([^\]]+)\]\(([^)]*)\)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(markdown)) !== null) {
+    const start = m.index
+    const end = start + m[0].length
+    if (offset >= start && offset <= end) {
+      return { start, end, label: m[1], href: m[2] }
+    }
+  }
+  return null
 }
 
 export function attachInkivayaFloatTools(
   options: InkivayaFloatToolsOptions
 ): InkivayaFloatToolsHandle {
-  const { container, host, isReadOnly, onJumpClick } = options
+  const { container, host: rawHost, isReadOnly, onJumpClick, onInsertImage, getExtraDiagramLanguages } = options
+  const host = rawHost as HostWithExtensions
   const doc = container.ownerDocument
   let disposed = false
+  let isComposing = false
+  let anchorScrollTop: number | null = null
 
+  // Active overlay states
   let footnoteWrapper: HTMLDivElement | null = null
   let footnoteHideTimer: ReturnType<typeof setTimeout> | null = null
+
   let linkWrapper: HTMLDivElement | null = null
   let linkHideTimer: ReturnType<typeof setTimeout> | null = null
-  let activeLinkInfo: { href: string | null; label: string } | null = null
+  let linkEditMode = false
+  let activeLinkInfo: { href: string | null; rawHref: string | null; label: string; anchor: HTMLElement | null } | null = null
+
   let quickInsertWrapper: HTMLDivElement | null = null
   let quickInsertBlock: HTMLElement | null = null
   let quickInsertBlockIndex: number | null = null
+  let quickInsertItems: QuickInsertItem[] = []
+  let quickInsertActiveIndex = 0
+  let quickInsertQuery = ''
 
-  const hideQuickInsert = (): void => {
-    quickInsertWrapper?.remove()
-    quickInsertWrapper = null
-    quickInsertBlock = null
-    quickInsertBlockIndex = null
+  let inlineFormatWrapper: HTMLDivElement | null = null
+  let inlineFormatTimer: ReturnType<typeof setTimeout> | null = null
+  let inlineFormatRange: { start: number; end: number } | null = null
+
+  let emojiWrapper: HTMLDivElement | null = null
+  let emojiTimer: ReturnType<typeof setTimeout> | null = null
+  let emojiTrigger: EmojiTriggerMatch | null = null
+  let emojiBlockIndex: number | null = null
+  let emojiItems: readonly EmojiEntry[] = []
+  let emojiActiveIndex = 0
+
+  let frontBtn: HTMLButtonElement | null = null
+  let frontMenu: HTMLDivElement | null = null
+  let frontHoveredBlock: HTMLElement | null = null
+
+  const getEngine = (): HostEngineLike | null => host.getInkivayaEditor?.() ?? null
+
+  const recordScrollAnchor = (): void => {
+    anchorScrollTop = container.scrollTop || 0
   }
 
-  const QUICK_INSERT_ITEMS: Array<{ label: string; title: string; prefix: string }> = [
-    { label: 'atx-heading 1', title: 'Header 1', prefix: '# ' },
-    { label: 'atx-heading 2', title: 'Header 2', prefix: '## ' },
-    { label: 'atx-heading 3', title: 'Header 3', prefix: '### ' },
-    { label: 'atx-heading 4', title: 'Header 4', prefix: '#### ' },
-    { label: 'paragraph', title: 'Paragraph', prefix: '' },
-    { label: 'bullet-list', title: 'Bullet List', prefix: '- ' },
-    { label: 'order-list', title: 'Ordered List', prefix: '1. ' },
-    { label: 'task-list', title: 'Task List', prefix: '- [ ] ' },
-    { label: 'block-quote', title: 'Quote', prefix: '> ' },
-    { label: 'pre', title: 'Code Block', prefix: '```\n\n```' },
-    { label: 'hr', title: 'Horizontal Line', prefix: '---' }
-  ]
-
-  const applyQuickInsert = (prefix: string): void => {
-    const targetBlock = quickInsertBlock
-    const targetBlockIndex = quickInsertBlockIndex
-    hideQuickInsert()
-    if (isReadOnly()) return
-    const hostWithBlockReplace = host as {
-      replaceBlockText?: (blockIndex: number, text: string, caretOffset?: number) => boolean
-    }
-    const rawIdx = targetBlock?.getAttribute('data-block-index')
-    const parsedIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
-    const blockIdx =
-      targetBlockIndex !== null && targetBlockIndex >= 0
-        ? targetBlockIndex
-        : (Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : -1)
-    if (blockIdx >= 0 && typeof hostWithBlockReplace.replaceBlockText === 'function') {
-      const caretOffset = prefix === '```\n\n```' ? 4 : prefix.length
-      if (hostWithBlockReplace.replaceBlockText(blockIdx, prefix, caretOffset)) {
-        return
-      }
-    }
-    const snap = host.captureSnapshot()
-    let markdown: string
-    try {
-      markdown = snap.toMarkdownString()
-    } finally {
-      snap.release()
-    }
-    const lines = markdown.replace(/\r\n/g, '\n').split('\n')
-    const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
-    let replaced = false
-    if (blockIdx >= 0 && blockIdx < lines.length && lines[blockIdx].trim() === '/') {
-      lines[blockIdx] = prefix
-      replaced = true
-    } else {
-      const slashIdx = lines.findIndex((line) => line.trim() === '/')
-      if (slashIdx >= 0) {
-        lines[slashIdx] = prefix
-        replaced = true
-      }
-    }
-    if (replaced) {
-      host.replaceContent(lines.join(eol))
-    }
-  }
-
-  const showQuickInsert = (anchor: HTMLElement, blockIndex: number | null = null): void => {
-    if (disposed || isReadOnly()) return
-    hideQuickInsert()
-    const wrapper = doc.createElement('div')
-    wrapper.className = 'mu-float-wrapper'
-    applyFloatWrapperStyle(wrapper)
-    wrapper.style.minWidth = '180px'
-    wrapper.style.padding = '4px'
-
-    const menu = doc.createElement('div')
-    menu.className = 'mu-quick-insert'
-    menu.setAttribute('role', 'listbox')
-
-    for (const item of QUICK_INSERT_ITEMS) {
-      const btn = doc.createElement('button')
-      btn.type = 'button'
-      btn.setAttribute('role', 'option')
-      btn.setAttribute('data-label', item.label)
-      btn.textContent = item.title
-      btn.style.display = 'block'
-      btn.style.width = '100%'
-      btn.style.textAlign = 'left'
-      btn.style.padding = '6px 10px'
-      btn.style.border = 'none'
-      btn.style.background = 'transparent'
-      btn.style.borderRadius = '4px'
-      btn.style.cursor = 'pointer'
-      btn.style.color = 'var(--el-text-color-primary, inherit)'
-      btn.addEventListener('mousedown', (ev) => ev.preventDefault())
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation()
-        applyQuickInsert(item.prefix)
+  const applyGlobalEdit = (
+    startGlobal: number,
+    endGlobal: number,
+    replacement: string,
+    nextSelStart?: number,
+    nextSelEnd?: number
+  ): boolean => {
+    if (isReadOnly()) return false
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (engine && mapper && engine.setSelection && engine.insertTextAtSelection) {
+      const mdLen = readMarkdownSnapshot(host).length
+      const s = Math.max(0, Math.min(startGlobal, mdLen))
+      const e = Math.max(s, Math.min(endGlobal, mdLen))
+      engine.setSelection({
+        anchor: mapper.globalToDocPosition(s),
+        focus: mapper.globalToDocPosition(e),
+        isCollapsed: s === e,
+        affinity: 'trailing'
       })
-      menu.appendChild(btn)
+      engine.insertTextAtSelection(replacement, { isolate: true })
+      if (nextSelStart !== undefined) {
+        const endSel = nextSelEnd ?? nextSelStart
+        const nextLen = readMarkdownSnapshot(host).length
+        const ns = Math.max(0, Math.min(nextSelStart, nextLen))
+        const ne = Math.max(ns, Math.min(endSel, nextLen))
+        if (typeof host.selectRange === 'function') {
+          host.selectRange(ns, ne)
+        } else {
+          engine.setSelection({
+            anchor: mapper.globalToDocPosition(ns),
+            focus: mapper.globalToDocPosition(ne),
+            isCollapsed: ns === ne,
+            affinity: 'trailing'
+          })
+        }
+      }
+      return true
     }
-
-    wrapper.appendChild(menu)
-    doc.body.appendChild(wrapper)
-    positionPopover(wrapper, anchor)
-    quickInsertWrapper = wrapper
-    quickInsertBlock = anchor
-    const attrIdx = anchor.getAttribute('data-block-index')
-    const parsedAttrIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
-    quickInsertBlockIndex =
-      blockIndex !== null && Number.isInteger(blockIndex) && blockIndex >= 0
-        ? blockIndex
-        : (Number.isInteger(parsedAttrIdx) && parsedAttrIdx >= 0 ? parsedAttrIdx : null)
+    const md = readMarkdownSnapshot(host)
+    const next = `${md.slice(0, startGlobal)}${replacement}${md.slice(endGlobal)}`
+    host.replaceContent(next)
+    return true
   }
 
-  const clearTimer = (kind: 'footnote' | 'link'): void => {
+  const clearTimer = (kind: 'footnote' | 'link' | 'inlineFormat' | 'emoji'): void => {
     if (kind === 'footnote' && footnoteHideTimer !== null) {
       clearTimeout(footnoteHideTimer)
       footnoteHideTimer = null
@@ -260,6 +421,14 @@ export function attachInkivayaFloatTools(
     if (kind === 'link' && linkHideTimer !== null) {
       clearTimeout(linkHideTimer)
       linkHideTimer = null
+    }
+    if (kind === 'inlineFormat' && inlineFormatTimer !== null) {
+      clearTimeout(inlineFormatTimer)
+      inlineFormatTimer = null
+    }
+    if (kind === 'emoji' && emojiTimer !== null) {
+      clearTimeout(emojiTimer)
+      emojiTimer = null
     }
   }
 
@@ -273,19 +442,72 @@ export function attachInkivayaFloatTools(
     clearTimer('link')
     linkWrapper?.remove()
     linkWrapper = null
+    linkEditMode = false
     activeLinkInfo = null
+  }
+
+  const hideQuickInsert = (): void => {
+    quickInsertWrapper?.remove()
+    quickInsertWrapper = null
+    quickInsertBlock = null
+    quickInsertBlockIndex = null
+    quickInsertItems = []
+    quickInsertActiveIndex = 0
+    quickInsertQuery = ''
+  }
+
+  const hideInlineFormat = (): void => {
+    clearTimer('inlineFormat')
+    inlineFormatWrapper?.remove()
+    inlineFormatWrapper = null
+    inlineFormatRange = null
+  }
+
+  const hideEmoji = (): void => {
+    clearTimer('emoji')
+    emojiWrapper?.remove()
+    emojiWrapper = null
+    emojiTrigger = null
+    emojiBlockIndex = null
+    emojiItems = []
+    emojiActiveIndex = 0
+  }
+
+  const hideFrontMenu = (): void => {
+    frontMenu?.remove()
+    frontMenu = null
+    frontBtn?.classList.remove('is-open')
+    frontBtn?.setAttribute('aria-expanded', 'false')
+  }
+
+  const hideFrontBtn = (): void => {
+    hideFrontMenu()
+    frontBtn?.remove()
+    frontBtn = null
+    frontHoveredBlock = null
+  }
+
+  const closeActiveEditingOverlays = (
+    except?: 'inlineFormat' | 'emoji' | 'link' | 'quickInsert' | 'frontMenu'
+  ): void => {
+    if (except !== 'inlineFormat') hideInlineFormat()
+    if (except !== 'emoji') hideEmoji()
+    if (except !== 'link') hideLink()
+    if (except !== 'quickInsert') hideQuickInsert()
+    if (except !== 'frontMenu') hideFrontMenu()
   }
 
   const scheduleHide = (kind: 'footnote' | 'link', delayMs = 600): void => {
     clearTimer(kind)
     const timer = setTimeout(() => {
       if (kind === 'footnote') hideFootnote()
-      else hideLink()
+      else if (!linkEditMode) hideLink()
     }, delayMs)
     if (kind === 'footnote') footnoteHideTimer = timer
     else linkHideTimer = timer
   }
 
+  /* ── Footnote Card ──────────────────────────────────────────────────────── */
   const findMountedFootnoteDef = (identifier: string, fallbackText: string): HTMLElement | null => {
     const defs = container.querySelectorAll('figure.mu-footnote')
     for (let i = 0; i < defs.length; i++) {
@@ -335,7 +557,7 @@ export function attachInkivayaFloatTools(
     if (!footnoteWrapper) {
       const wrapper = doc.createElement('div')
       wrapper.className = 'mu-float-wrapper mu-footnote-tool-container'
-      applyFloatWrapperStyle(wrapper)
+      markUiChrome(wrapper)
       wrapper.addEventListener('mouseenter', () => clearTimer('footnote'))
       wrapper.addEventListener('mouseover', () => clearTimer('footnote'))
       wrapper.addEventListener('mouseleave', () => scheduleHide('footnote', 400))
@@ -353,7 +575,7 @@ export function attachInkivayaFloatTools(
     inner.style.padding = '10px 12px'
     inner.style.width = 'min(340px, calc(100vw - 24px))'
     inner.style.fontSize = '12px'
-    inner.style.color = 'var(--editor-color, inherit)'
+    inner.style.color = 'var(--text-primary, inherit)'
 
     const head = doc.createElement('div')
     head.className = 'mu-footnote-tool-head'
@@ -379,9 +601,7 @@ export function attachInkivayaFloatTools(
     btn.addEventListener('click', (event) => {
       event.preventDefault()
       event.stopPropagation()
-      if (info.found) {
-        jumpToFootnoteDefinition(identifier, info.text, info.line)
-      }
+      if (info.found) jumpToFootnoteDefinition(identifier, info.text, info.line)
       hideFootnote()
     })
     foot.appendChild(btn)
@@ -389,123 +609,914 @@ export function attachInkivayaFloatTools(
     inner.append(head, textEl, foot)
     tool.appendChild(inner)
     footnoteWrapper.appendChild(tool)
-    positionPopover(footnoteWrapper, anchor)
+    recordScrollAnchor()
+    positionPopover(footnoteWrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 340, fallbackH: 96 })
   }
 
+  /* ── Group A.3: Link Tools (Compact Preview + Inline Edit + Read-Only) ──── */
   const createLinkToolButton = (
-    itemClass: 'jump' | 'copy' | 'unlink',
+    itemClass: 'jump' | 'edit' | 'copy' | 'unlink',
     titleText: string,
-    iconPath: string,
-    onClick: () => void
+    iconNode: SVGSVGElement,
+    onClick: (el: HTMLLIElement) => void
   ): HTMLLIElement => {
     const li = doc.createElement('li')
     li.className = `item ${itemClass}`
     li.setAttribute('role', 'button')
     li.setAttribute('aria-label', titleText)
     li.setAttribute('title', titleText)
-    li.style.display = 'flex'
-    li.style.alignItems = 'center'
-    li.style.justifyContent = 'center'
-    li.style.width = '28px'
-    li.style.height = '28px'
-    li.style.cursor = 'pointer'
-    li.style.listStyle = 'none'
     const iconWrapper = doc.createElement('div')
     iconWrapper.className = 'icon-wrapper'
-    iconWrapper.appendChild(createSvgIcon(iconPath))
+    iconWrapper.appendChild(iconNode)
     li.appendChild(iconWrapper)
+    li.addEventListener('mousedown', (ev) => ev.preventDefault())
     li.addEventListener('click', (event) => {
       event.preventDefault()
       event.stopPropagation()
-      onClick()
+      onClick(li)
     })
     return li
   }
 
+  const ensureLinkWrapper = (): HTMLDivElement => {
+    if (!linkWrapper) {
+      const wrapper = doc.createElement('div')
+      wrapper.className = 'mu-float-wrapper mu-link-tools-container'
+      markUiChrome(wrapper)
+      wrapper.addEventListener('mouseenter', () => clearTimer('link'))
+      wrapper.addEventListener('mouseover', () => clearTimer('link'))
+      wrapper.addEventListener('mouseleave', () => {
+        if (!linkEditMode) scheduleHide('link', 400)
+      })
+      doc.body.appendChild(wrapper)
+      linkWrapper = wrapper
+    }
+    return linkWrapper
+  }
+
+  const openLinkInlineEditor = (spec: {
+    anchorRect: RectLike
+    initialText: string
+    initialUrl: string
+    spanStart?: number
+    spanEnd?: number
+    originalLabel?: string
+    originalRawHref?: string | null
+  }): boolean => {
+    if (disposed || isReadOnly()) return false
+    closeActiveEditingOverlays('link')
+    clearTimer('link')
+    linkEditMode = true
+    const wrapper = ensureLinkWrapper()
+    wrapper.replaceChildren()
+
+    const panel = doc.createElement('div')
+    panel.className = 'mu-link-edit-panel'
+
+    const textRow = doc.createElement('div')
+    textRow.className = 'mu-link-edit-row'
+    const textLabel = doc.createElement('label')
+    textLabel.textContent = '显示文本 (Text)'
+    const textInput = doc.createElement('input')
+    textInput.type = 'text'
+    textInput.className = 'mu-link-field-input'
+    textInput.setAttribute('data-field', 'text')
+    textInput.value = spec.initialText
+    textRow.append(textLabel, textInput)
+
+    const urlRow = doc.createElement('div')
+    urlRow.className = 'mu-link-edit-row'
+    const urlLabel = doc.createElement('label')
+    urlLabel.textContent = '链接地址 (URL)'
+    const urlInput = doc.createElement('input')
+    urlInput.type = 'text'
+    urlInput.className = 'mu-link-field-input is-mono'
+    urlInput.setAttribute('data-field', 'url')
+    urlInput.placeholder = 'https://...'
+    urlInput.value = spec.initialUrl
+    const errEl = doc.createElement('div')
+    errEl.className = 'mu-link-inline-err'
+    errEl.textContent = '出于安全限制，禁止使用 javascript: / vbscript: / data:text/html: 危险协议。'
+    urlRow.append(urlLabel, urlInput, errEl)
+
+    const actions = doc.createElement('div')
+    actions.className = 'mu-link-edit-actions'
+    const cancelBtn = doc.createElement('button')
+    cancelBtn.type = 'button'
+    cancelBtn.className = 'mu-float-btn-ghost'
+    cancelBtn.setAttribute('data-action', 'cancel')
+    cancelBtn.textContent = '取消'
+    const applyBtn = doc.createElement('button')
+    applyBtn.type = 'button'
+    applyBtn.className = 'mu-float-btn-primary'
+    applyBtn.setAttribute('data-action', 'apply')
+    applyBtn.textContent = '应用'
+    actions.append(cancelBtn, applyBtn)
+
+    const validate = (): boolean => {
+      const val = urlInput.value.trim()
+      const dangerous = isDangerousHref(val)
+      urlInput.classList.toggle('is-error', dangerous)
+      errEl.classList.toggle('is-visible', dangerous)
+      applyBtn.disabled = dangerous
+      return !dangerous
+    }
+
+    const commit = (): void => {
+      if (!validate()) return
+      const nextText = textInput.value.trim() || spec.initialText || urlInput.value.trim()
+      const nextUrl = urlInput.value.trim()
+      const md = readMarkdownSnapshot(host)
+
+      let start = spec.spanStart
+      let end = spec.spanEnd
+      if ((start === undefined || end === undefined) && spec.originalLabel && spec.originalRawHref !== undefined && spec.originalRawHref !== null) {
+        const found = findFirstMarkdownLinkSpan(md, spec.originalLabel, spec.originalRawHref)
+        if (found) {
+          start = found.start
+          end = found.end
+        }
+      }
+
+      if (start !== undefined && end !== undefined) {
+        if (!nextUrl) {
+          // Empty URL unlinks while preserving text
+          applyGlobalEdit(start, end, nextText, start + nextText.length)
+        } else {
+          const replacement = `[${nextText}](${nextUrl})`
+          applyGlobalEdit(start, end, replacement, start + replacement.length)
+        }
+      } else if (!nextUrl && spec.originalLabel && spec.originalRawHref !== undefined && spec.originalRawHref !== null) {
+        host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref)
+      }
+      hideLink()
+    }
+
+    urlInput.addEventListener('input', validate)
+    const onInputKey = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        commit()
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        hideLink()
+      }
+    }
+    textInput.addEventListener('keydown', onInputKey)
+    urlInput.addEventListener('keydown', onInputKey)
+    cancelBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      hideLink()
+    })
+    applyBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      commit()
+    })
+
+    panel.append(textRow, urlRow, actions)
+    wrapper.appendChild(panel)
+    validate()
+    recordScrollAnchor()
+    positionPopover(wrapper, spec.anchorRect, { preferAbove: false, fallbackW: 360, fallbackH: 156 })
+    urlInput.focus()
+    urlInput.select?.()
+    return true
+  }
+
   const showLinkPopover = (anchor: HTMLAnchorElement): void => {
-    if (disposed) return
+    if (disposed || linkEditMode) return
     clearTimer('link')
     const rawHrefAttr = anchor.getAttribute('href')
     const rawHref = rawHrefAttr ?? anchor.getAttribute('data-raw-href')
     const safe = isSafeHref(rawHrefAttr) ? rawHrefAttr : null
     const label = anchor.textContent ?? ''
-    activeLinkInfo = { href: safe, label }
+    activeLinkInfo = { href: safe, rawHref, label, anchor }
 
-    if (!linkWrapper) {
-      const wrapper = doc.createElement('div')
-      wrapper.className = 'mu-float-wrapper mu-link-tools-container'
-      applyFloatWrapperStyle(wrapper)
-      wrapper.addEventListener('mouseenter', () => clearTimer('link'))
-      wrapper.addEventListener('mouseover', () => clearTimer('link'))
-      wrapper.addEventListener('mouseleave', () => scheduleHide('link', 400))
-      doc.body.appendChild(wrapper)
-      linkWrapper = wrapper
-    }
-
-    linkWrapper.replaceChildren()
+    const wrapper = ensureLinkWrapper()
+    wrapper.replaceChildren()
     const tool = doc.createElement('div')
     tool.className = 'mu-link-tools'
     const list = doc.createElement('ul')
-    list.style.display = 'flex'
-    list.style.alignItems = 'center'
-    list.style.gap = '4px'
-    list.style.margin = '0'
-    list.style.padding = '3px 6px'
+
+    if (safe) {
+      const urlText = doc.createElement('span')
+      urlText.className = 'mu-link-url-trunc'
+      urlText.textContent = safe
+      list.appendChild(urlText)
+
+      const sep = doc.createElement('span')
+      sep.className = 'mu-tb-divider'
+      sep.setAttribute('aria-hidden', 'true')
+      list.appendChild(sep)
+
+      list.appendChild(
+        createLinkToolButton('jump', 'Open link', createSvgFillIcon(ICON_OPEN), () => {
+          const href = activeLinkInfo?.href ?? null
+          if (href && isSafeHref(href)) onJumpClick?.({ href })
+          hideLink()
+        })
+      )
+    }
+
+    if (!isReadOnly() && (safe || Boolean(rawHrefAttr))) {
+      list.appendChild(
+        createLinkToolButton('edit', 'Edit link', createSvgStrokeIcon(ICON_EDIT, 14), () => {
+          openLinkInlineEditor({
+            anchorRect: getAnchorRect(anchor),
+            initialText: label,
+            initialUrl: rawHref ?? '',
+            originalLabel: label,
+            originalRawHref: rawHref
+          })
+        })
+      )
+    }
 
     if (safe) {
       list.appendChild(
-        createLinkToolButton(
-          'jump',
-          'Open link',
-          'M3.75 2h3.5a.75.75 0 0 1 0 1.5h-3.5a.25.25 0 0 0-.25.25v8.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-3.5a.75.75 0 0 1 1.5 0v3.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5C2 2.784 2.784 2 3.75 2Zm6.854-1h4.146a.25.25 0 0 1 .25.25v4.146a.25.25 0 0 1-.427.177L13.03 4.03 9.28 7.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.75-3.75-1.543-1.543A.25.25 0 0 1 10.604 1Z',
-          () => {
-            const href = activeLinkInfo?.href ?? null
-            if (href && isSafeHref(href)) {
-              onJumpClick?.({ href })
-            }
-            hideLink()
+        createLinkToolButton('copy', 'Copy link', createSvgFillIcon(ICON_COPY), (btnEl) => {
+          if (activeLinkInfo?.href) {
+            navigator.clipboard?.writeText?.(activeLinkInfo.href)?.catch?.(() => {})
+            btnEl.classList.add('is-ok')
+            btnEl.replaceChildren(createSvgStrokeIcon(ICON_CHECK, 14, 2))
+            setTimeout(() => hideLink(), 450)
           }
-        )
-      )
-      list.appendChild(
-        createLinkToolButton(
-          'copy',
-          'Copy link',
-          'M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z',
-          () => {
-            if (activeLinkInfo?.href) {
-              navigator.clipboard?.writeText?.(activeLinkInfo.href)?.catch?.(() => {})
-            }
-            hideLink()
-          }
-        )
+        })
       )
     }
 
     if (!isReadOnly()) {
       list.appendChild(
-        createLinkToolButton(
-          'unlink',
-          'Remove link',
-          'M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Zm-4.69 9.64a2 2 0 0 1 0-2.83l2.5-2.5a2 2 0 0 1 2.83 0 .75.75 0 0 0 1.06-1.06 3.5 3.5 0 0 0-4.95 0l-2.5 2.5a3.5 3.5 0 0 0 4.95 4.95l1.25-1.25a.75.75 0 0 0-1.06-1.06l-1.25 1.25a2 2 0 0 1-2.83 0Z',
-          () => {
-            const info = activeLinkInfo
-            if (info && rawHref !== null) {
-              host.unlinkAtText?.(info.label, rawHref)
-            }
-            hideLink()
+        createLinkToolButton('unlink', 'Remove link', createSvgFillIcon(ICON_UNLINK), () => {
+          const info = activeLinkInfo
+          if (info && info.rawHref !== null) {
+            host.unlinkAtText?.(info.label, info.rawHref)
           }
-        )
+          hideLink()
+        })
       )
+    } else if (safe) {
+      const roTag = doc.createElement('span')
+      roTag.className = 'mu-link-ro-badge'
+      roTag.textContent = '只读'
+      list.appendChild(roTag)
     }
 
-    if (list.children.length === 0) {
+    if (list.querySelectorAll('li.item').length === 0) {
       hideLink()
       return
     }
     tool.appendChild(list)
-    linkWrapper.appendChild(tool)
-    positionPopover(linkWrapper, anchor)
+    wrapper.appendChild(tool)
+    recordScrollAnchor()
+    positionPopover(wrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 320, fallbackH: 38 })
+  }
+
+  const openLinkEditorAtSelection = (): boolean => {
+    if (disposed || isReadOnly()) return false
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (!engine || !mapper) return false
+    const sel = engine.getSelection?.()
+    if (!sel) return false
+    const md = readMarkdownSnapshot(host)
+    const a = mapper.docPositionToGlobal(sel.anchor)
+    const b = mapper.docPositionToGlobal(sel.focus)
+    const start = Math.min(a, b)
+    const end = Math.max(a, b)
+    const existing = findMarkdownLinkAtOffset(md, start)
+    if (!existing) return false
+    const blockEl = container.querySelector(`[data-block-index="${sel.focus.blockIndex}"]`) as HTMLElement | null
+    const rect = blockEl ? getAnchorRect(blockEl) : getAnchorRect(container)
+    return openLinkInlineEditor({
+      anchorRect: rect,
+      initialText: existing.label,
+      initialUrl: existing.href,
+      spanStart: existing.start,
+      spanEnd: existing.end,
+      originalLabel: existing.label,
+      originalRawHref: existing.href
+    })
+  }
+
+  /* ── Group A.1: Inline Format Toolbar (P0) ──────────────────────────────── */
+  const resolveProseSelectionRect = (blockIndex: number): RectLike => {
+    const domSel = doc.getSelection?.()
+    if (domSel && domSel.rangeCount > 0) {
+      const range = domSel.getRangeAt(0)
+      if (typeof range.getBoundingClientRect === 'function') {
+        const r = range.getBoundingClientRect()
+        if (r.width > 0 || r.height > 0) {
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+        }
+      }
+    }
+    const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`) as HTMLElement | null
+    return blockEl ? getAnchorRect(blockEl) : getAnchorRect(container)
+  }
+
+  const showInlineFormatToolbar = (): void => {
+    if (disposed || isReadOnly() || isComposing) return
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (!engine || !mapper) return
+    const sel = engine.getSelection?.()
+    if (!sel || sel.isCollapsed) {
+      hideInlineFormat()
+      return
+    }
+    const aKind = engine.getBlockKind?.(sel.anchor.blockIndex)
+    const fKind = engine.getBlockKind?.(sel.focus.blockIndex)
+    if (isExcludedFormatBlockKind(aKind) || isExcludedFormatBlockKind(fKind)) {
+      hideInlineFormat()
+      return
+    }
+    const domAnchorEl = container.querySelector(`[data-block-index="${sel.focus.blockIndex}"]`)
+    if (isExcludedDomNode(domAnchorEl)) {
+      hideInlineFormat()
+      return
+    }
+
+    const a = mapper.docPositionToGlobal(sel.anchor)
+    const b = mapper.docPositionToGlobal(sel.focus)
+    const start = Math.min(a, b)
+    const end = Math.max(a, b)
+    if (end <= start) {
+      hideInlineFormat()
+      return
+    }
+    const md = readMarkdownSnapshot(host)
+    if (isOffsetInsideExcludedBlock(md, start) || isOffsetInsideExcludedBlock(md, Math.max(start, end - 1))) {
+      hideInlineFormat()
+      return
+    }
+    const selected = md.slice(start, end)
+    if (!selected.trim() || isPureImageSelection(selected)) {
+      hideInlineFormat()
+      return
+    }
+
+    closeActiveEditingOverlays()
+    inlineFormatRange = { start, end }
+    const activeSet = detectActiveInlineFormats(md, start, end)
+
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper mu-inline-format-bar'
+    wrapper.setAttribute('role', 'toolbar')
+    wrapper.setAttribute('aria-label', '行内格式工具栏')
+    markUiChrome(wrapper)
+
+    let lastGroup = 1
+    for (const item of INLINE_FORMAT_ITEMS) {
+      if (item.group !== lastGroup) {
+        lastGroup = item.group
+        const div = doc.createElement('span')
+        div.className = 'mu-tb-divider'
+        div.setAttribute('aria-hidden', 'true')
+        wrapper.appendChild(div)
+      }
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mu-tb-btn'
+      const isActive = activeSet.has(item.type)
+      if (isActive) btn.classList.add('is-active')
+      btn.setAttribute('data-format', item.type)
+      btn.setAttribute('data-tip', item.tip)
+      btn.setAttribute('aria-label', item.label)
+      if (item.type !== 'clear' && item.type !== 'image') {
+        btn.setAttribute('aria-pressed', String(isActive))
+      }
+      btn.appendChild(createSvgStrokeIcon(item.svgPath, 15, 1.55))
+      btn.addEventListener('mousedown', (ev) => ev.preventDefault())
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        if (isReadOnly() || !inlineFormatRange) return
+        const { start: rs, end: re } = inlineFormatRange
+        const curMd = readMarkdownSnapshot(host)
+        if (item.type === 'clear') {
+          const cleared = clearInlineFormatting(curMd.slice(rs, re))
+          applyGlobalEdit(rs, re, cleared, rs, rs + cleared.length)
+          hideInlineFormat()
+          return
+        }
+        if (item.type === 'image') {
+          hideInlineFormat()
+          const handled = onInsertImage?.()
+          if (!handled) {
+            applyGlobalEdit(re, re, ' ![]()', re + 4, re + 4)
+          }
+          return
+        }
+        if (item.type === 'link') {
+          const rect = resolveProseSelectionRect(sel.focus.blockIndex)
+          const existing = findMarkdownLinkAtOffset(curMd, rs)
+          openLinkInlineEditor({
+            anchorRect: rect,
+            initialText: existing ? existing.label : curMd.slice(rs, re),
+            initialUrl: existing ? existing.href : '',
+            spanStart: existing ? existing.start : rs,
+            spanEnd: existing ? existing.end : re,
+            originalLabel: existing?.label,
+            originalRawHref: existing?.href
+          })
+          return
+        }
+        const result = toggleInlineFormat(curMd, rs, re, item.type as Exclude<InlineFormatType, 'link' | 'image' | 'clear'>)
+        applyGlobalEdit(result.editStart, result.editEnd, result.replacement, result.selStart, result.selEnd)
+        showInlineFormatToolbar()
+      })
+      wrapper.appendChild(btn)
+    }
+
+    doc.body.appendChild(wrapper)
+    inlineFormatWrapper = wrapper
+    recordScrollAnchor()
+    positionPopover(wrapper, resolveProseSelectionRect(sel.focus.blockIndex), {
+      preferAbove: true,
+      fallbackW: 360,
+      fallbackH: 36
+    })
+  }
+
+  const scheduleInlineFormatToolbar = (): void => {
+    clearTimer('inlineFormat')
+    if (disposed || isReadOnly() || isComposing) {
+      hideInlineFormat()
+      return
+    }
+    inlineFormatTimer = setTimeout(() => {
+      inlineFormatTimer = null
+      showInlineFormatToolbar()
+    }, INLINE_FORMAT_DELAY_MS)
+  }
+
+  /* ── Group A.2: Emoji Selector (P1) ─────────────────────────────────────── */
+  const applyEmojiChoice = (emojiChar: string): void => {
+    const trigger = emojiTrigger
+    const blkIdx = emojiBlockIndex
+    hideEmoji()
+    if (!trigger || blkIdx === null || isReadOnly()) return
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (!engine || !mapper) return
+    recordRecentEmoji(emojiChar)
+    const startGlobal = mapper.docPositionToGlobal({ blockIndex: blkIdx, utf16Offset: trigger.start })
+    const endGlobal = mapper.docPositionToGlobal({ blockIndex: blkIdx, utf16Offset: trigger.end })
+    applyGlobalEdit(startGlobal, endGlobal, emojiChar, startGlobal + emojiChar.length)
+  }
+
+  const renderEmojiPopover = (anchor: HTMLElement, match: EmojiTriggerMatch, blockIndex: number): void => {
+    const list = filterEmojiItems(match.query)
+    if (list.length === 0) {
+      hideEmoji()
+      return
+    }
+    closeActiveEditingOverlays()
+    emojiTrigger = match
+    emojiBlockIndex = blockIndex
+    emojiItems = list
+    emojiActiveIndex = 0
+
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper mu-emoji-popover'
+    wrapper.setAttribute('aria-label', 'Emoji 选择器')
+    markUiChrome(wrapper)
+
+    const recents = loadRecentEmojis()
+    if (recents.length > 0 && !match.query) {
+      const head = doc.createElement('div')
+      head.className = 'mu-emoji-recent-head'
+      head.textContent = '最近使用'
+      const row = doc.createElement('div')
+      row.className = 'mu-emoji-recent-row'
+      for (const ch of recents) {
+        const chip = doc.createElement('button')
+        chip.type = 'button'
+        chip.className = 'mu-emoji-chip-btn'
+        chip.textContent = ch
+        chip.setAttribute('aria-label', ch)
+        chip.addEventListener('mousedown', (ev) => ev.preventDefault())
+        chip.addEventListener('click', (ev) => {
+          ev.stopPropagation()
+          applyEmojiChoice(ch)
+        })
+        row.appendChild(chip)
+      }
+      wrapper.append(head, row)
+    }
+
+    const listEl = doc.createElement('div')
+    listEl.className = 'mu-emoji-list'
+    listEl.setAttribute('role', 'listbox')
+
+    list.forEach((item, idx) => {
+      const row = doc.createElement('button')
+      row.type = 'button'
+      row.className = 'mu-emoji-row' + (idx === emojiActiveIndex ? ' is-active' : '')
+      row.setAttribute('role', 'option')
+      row.setAttribute('aria-selected', String(idx === emojiActiveIndex))
+
+      const left = doc.createElement('span')
+      left.className = 'mu-emoji-row-left'
+      const glyph = doc.createElement('span')
+      glyph.textContent = item.char
+      glyph.style.fontSize = '15px'
+      const code = doc.createElement('span')
+      code.className = 'mu-emoji-row-code'
+      code.textContent = `:${item.code}:`
+      left.append(glyph, code)
+
+      const desc = doc.createElement('span')
+      desc.className = 'mu-emoji-row-desc'
+      desc.textContent = item.desc
+
+      row.append(left, desc)
+      row.addEventListener('mousedown', (ev) => ev.preventDefault())
+      row.addEventListener('mouseenter', () => {
+        emojiActiveIndex = idx
+        syncEmojiHighlight(false)
+      })
+      row.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        applyEmojiChoice(item.char)
+      })
+      listEl.appendChild(row)
+    })
+
+    wrapper.appendChild(listEl)
+    doc.body.appendChild(wrapper)
+    emojiWrapper = wrapper
+    recordScrollAnchor()
+    positionPopover(wrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 304, fallbackH: 240 })
+  }
+
+  const syncEmojiHighlight = (scrollIntoView: boolean): void => {
+    if (!emojiWrapper) return
+    const rows = emojiWrapper.querySelectorAll('.mu-emoji-row')
+    rows.forEach((row, idx) => {
+      const on = idx === emojiActiveIndex
+      row.classList.toggle('is-active', on)
+      row.setAttribute('aria-selected', String(on))
+      if (on && scrollIntoView) row.scrollIntoView?.({ block: 'nearest' })
+    })
+  }
+
+  /* ── Group C.1: Upgraded / Quick Insert Menu (P0) ───────────────────────── */
+  const applyQuickInsertItem = (item: QuickInsertItem): void => {
+    const targetBlock = quickInsertBlock
+    const targetBlockIndex = quickInsertBlockIndex
+    hideQuickInsert()
+    if (isReadOnly()) return
+
+    if (item.insertMode === 'frontmatter-top') {
+      const md = readMarkdownSnapshot(host)
+      const eol = md.includes('\r\n') ? '\r\n' : '\n'
+      const lines = md.replace(/\r\n/g, '\n').split('\n')
+      const blockIdx =
+        targetBlockIndex !== null && targetBlockIndex >= 0 ? targetBlockIndex : -1
+      // Remove the /trigger line first
+      const removeIdx =
+        blockIdx >= 0 && blockIdx < lines.length && lines[blockIdx].trim().startsWith('/')
+          ? blockIdx
+          : lines.findIndex((line) => line.trim().startsWith('/'))
+      if (removeIdx >= 0) {
+        lines[removeIdx] = ''
+      }
+      const cleanedMd = lines.join(eol)
+      if (!hasDocumentFrontMatter(cleanedMd)) {
+        const fm = item.prefix.replace(/\n/g, eol)
+        const nextMd = `${fm}${eol}${eol}${cleanedMd.replace(/^\r?\n+/, '')}`
+        applyGlobalEdit(0, md.length, nextMd, 0)
+      }
+      return
+    }
+
+    const rawIdx = targetBlock?.getAttribute('data-block-index')
+    const parsedIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
+    const blockIdx =
+      targetBlockIndex !== null && targetBlockIndex >= 0
+        ? targetBlockIndex
+        : (Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : -1)
+
+    if (blockIdx >= 0 && typeof host.replaceBlockText === 'function') {
+      const caretOffset = item.caretOffset ?? item.prefix.length
+      if (host.replaceBlockText(blockIdx, item.prefix, caretOffset)) return
+    }
+
+    const md = readMarkdownSnapshot(host)
+    const lines = md.replace(/\r\n/g, '\n').split('\n')
+    const eol = md.includes('\r\n') ? '\r\n' : '\n'
+    let replaced = false
+    if (blockIdx >= 0 && blockIdx < lines.length && lines[blockIdx].trim().startsWith('/')) {
+      lines[blockIdx] = item.prefix
+      replaced = true
+    } else {
+      const slashIdx = lines.findIndex((line) => line.trim().startsWith('/'))
+      if (slashIdx >= 0) {
+        lines[slashIdx] = item.prefix
+        replaced = true
+      }
+    }
+    if (replaced) {
+      host.replaceContent(lines.join(eol))
+    }
+  }
+
+  const syncQuickInsertHighlight = (scrollIntoView: boolean): void => {
+    if (!quickInsertWrapper) return
+    const rows = quickInsertWrapper.querySelectorAll('.mu-slash-item')
+    rows.forEach((row, idx) => {
+      const on = idx === quickInsertActiveIndex
+      row.classList.toggle('is-active', on)
+      row.setAttribute('aria-selected', String(on))
+      if (on && scrollIntoView) row.scrollIntoView?.({ block: 'nearest' })
+    })
+  }
+
+  const showQuickInsert = (anchor: HTMLElement, query: string, blockIndex: number | null = null): void => {
+    if (disposed || isReadOnly() || isComposing) return
+    const allItems = getBuiltInQuickInsertItems(getExtraDiagramLanguages?.() ?? [])
+    const filtered = filterQuickInsertItems(allItems, query)
+    closeActiveEditingOverlays()
+
+    quickInsertQuery = query
+    quickInsertItems = filtered
+    quickInsertActiveIndex = 0
+    quickInsertBlock = anchor
+    const attrIdx = anchor.getAttribute('data-block-index')
+    const parsedAttrIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
+    quickInsertBlockIndex =
+      blockIndex !== null && Number.isInteger(blockIndex) && blockIndex >= 0
+        ? blockIndex
+        : (Number.isInteger(parsedAttrIdx) && parsedAttrIdx >= 0 ? parsedAttrIdx : null)
+
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper mu-quick-insert-popover'
+    markUiChrome(wrapper)
+
+    const header = doc.createElement('div')
+    header.className = 'mu-slash-header'
+    const headerTitle = doc.createElement('span')
+    headerTitle.textContent = query ? `快捷插入 · /${query}` : '快捷插入 · Quick Insert'
+    const headerCount = doc.createElement('span')
+    headerCount.textContent = `${filtered.length} 项`
+    header.append(headerTitle, headerCount)
+
+    const menu = doc.createElement('div')
+    menu.className = 'mu-quick-insert'
+    menu.setAttribute('role', 'listbox')
+    menu.setAttribute('aria-label', '快捷插入菜单')
+
+    if (filtered.length === 0) {
+      const empty = doc.createElement('div')
+      empty.className = 'mu-slash-empty'
+      empty.textContent = '未找到匹配的块类型'
+      menu.appendChild(empty)
+    } else {
+      let lastGroup = ''
+      filtered.forEach((item, idx) => {
+        if (item.group !== lastGroup) {
+          lastGroup = item.group
+          const g = doc.createElement('div')
+          g.className = 'mu-slash-group-label'
+          g.textContent = item.group
+          menu.appendChild(g)
+        }
+        const btn = doc.createElement('button')
+        btn.type = 'button'
+        btn.className = 'mu-slash-item' + (idx === quickInsertActiveIndex ? ' is-active' : '')
+        btn.setAttribute('role', 'option')
+        btn.setAttribute('aria-selected', String(idx === quickInsertActiveIndex))
+        btn.setAttribute('data-label', item.label)
+
+        const iconEl = doc.createElement('span')
+        iconEl.className = 'mu-slash-icon' + (item.tone ? ` tone-${item.tone}` : '')
+        iconEl.textContent = item.icon
+
+        const labelEl = doc.createElement('span')
+        labelEl.className = 'mu-slash-label'
+        labelEl.textContent = item.title
+
+        const kbdEl = doc.createElement('span')
+        kbdEl.className = 'mu-slash-kbd'
+        kbdEl.textContent = item.kbd
+
+        btn.append(iconEl, labelEl, kbdEl)
+        btn.addEventListener('mousedown', (ev) => ev.preventDefault())
+        btn.addEventListener('mouseenter', () => {
+          quickInsertActiveIndex = idx
+          syncQuickInsertHighlight(false)
+        })
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation()
+          applyQuickInsertItem(item)
+        })
+        menu.appendChild(btn)
+      })
+
+      if (filtered.some((it) => it.group.startsWith('图表'))) {
+        const slot = doc.createElement('div')
+        slot.className = 'mu-slash-plugin-slot'
+        slot.textContent = '+ 插件扩展位：安装图表插件后自动挂载'
+        menu.appendChild(slot)
+      }
+    }
+
+    const footer = doc.createElement('div')
+    footer.className = 'mu-slash-footer'
+    const f1 = doc.createElement('span')
+    f1.textContent = '↑↓ 移动'
+    const f2 = doc.createElement('span')
+    f2.textContent = '↵ 插入'
+    const f3 = doc.createElement('span')
+    f3.textContent = 'Esc 关闭'
+    footer.append(f1, f2, f3)
+
+    wrapper.append(header, menu, footer)
+    doc.body.appendChild(wrapper)
+    quickInsertWrapper = wrapper
+    recordScrollAnchor()
+    positionPopover(wrapper, getAnchorRect(anchor), { preferAbove: false, fallbackW: 312, fallbackH: 340 })
+  }
+
+  /* ── Group C.2: Paragraph Front Button & Block Menu (P1) ────────────────── */
+  const resolveLineIndexForBlockEl = (blockEl: HTMLElement, md: string): number => {
+    const rawIdx = blockEl.getAttribute('data-block-index')
+    const blockIdx = rawIdx !== null ? Number.parseInt(rawIdx, 10) : -1
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (engine && mapper && Number.isInteger(blockIdx) && blockIdx >= 0) {
+      const globalOffset = mapper.docPositionToGlobal({ blockIndex: blockIdx, utf16Offset: 0 })
+      return utf16OffsetToLineIndex(md, globalOffset)
+    }
+    return Number.isInteger(blockIdx) && blockIdx >= 0 ? blockIdx : 0
+  }
+
+  const runBlockFrontAction = (action: BlockFrontAction): void => {
+    const blockEl = frontHoveredBlock
+    hideFrontMenu()
+    if (!blockEl || isReadOnly()) return
+    const md = readMarkdownSnapshot(host)
+    const lineIndex = resolveLineIndexForBlockEl(blockEl, md)
+    const result = applyBlockFrontActionToMarkdown(md, lineIndex, action)
+    applyGlobalEdit(0, md.length, result.markdown, result.caretGlobal)
+  }
+
+  const toggleFrontMenu = (): void => {
+    if (disposed || isReadOnly() || !frontBtn || !frontHoveredBlock) return
+    if (frontMenu) {
+      hideFrontMenu()
+      return
+    }
+    closeActiveEditingOverlays('frontMenu')
+    const menu = doc.createElement('div')
+    menu.className = 'mu-float-wrapper mu-paragraph-front-menu'
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-label', '块级操作菜单')
+    markUiChrome(menu)
+
+    const items: Array<{ action: BlockFrontAction; label: string; tag: string; icon: string; danger?: boolean; dividerBefore?: boolean }> = [
+      { action: 'new-paragraph', label: '新建下方段落', tag: 'New', icon: ICON_PLUS },
+      { action: 'duplicate', label: '复制当前块', tag: 'Dup', icon: ICON_COPY },
+      { action: 'divider', label: '插入分割线', tag: '---', icon: ICON_DIVIDER },
+      { action: 'delete', label: '删除当前块', tag: 'Del', icon: ICON_TRASH, danger: true, dividerBefore: true }
+    ]
+
+    for (const item of items) {
+      if (item.dividerBefore) {
+        const div = doc.createElement('div')
+        div.className = 'mu-front-menu-divider'
+        menu.appendChild(div)
+      }
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mu-front-menu-item' + (item.danger ? ' is-danger' : '')
+      btn.setAttribute('role', 'menuitem')
+      btn.setAttribute('data-action', item.action)
+      const left = doc.createElement('span')
+      left.className = 'mu-front-menu-item-left'
+      left.appendChild(item.action === 'duplicate' ? createSvgFillIcon(item.icon, 14) : createSvgStrokeIcon(item.icon, 14))
+      const text = doc.createElement('span')
+      text.textContent = item.label
+      left.appendChild(text)
+      const tag = doc.createElement('span')
+      tag.className = 'mu-front-menu-tag'
+      tag.textContent = item.tag
+      btn.append(left, tag)
+      btn.addEventListener('mousedown', (ev) => ev.preventDefault())
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        runBlockFrontAction(item.action)
+      })
+      menu.appendChild(btn)
+    }
+
+    doc.body.appendChild(menu)
+    frontMenu = menu
+    frontBtn.classList.add('is-open')
+    frontBtn.setAttribute('aria-expanded', 'true')
+    recordScrollAnchor()
+    positionPopover(menu, getAnchorRect(frontBtn), { preferAbove: false, fallbackW: 196, fallbackH: 140 })
+  }
+
+  const updateFrontButtonForBlock = (blockEl: HTMLElement): void => {
+    if (disposed || isReadOnly() || isComposing) {
+      hideFrontBtn()
+      return
+    }
+    frontHoveredBlock = blockEl
+    if (!frontBtn) {
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mu-paragraph-front-btn'
+      btn.setAttribute('aria-label', '块级操作菜单')
+      btn.setAttribute('aria-expanded', 'false')
+      btn.setAttribute('title', '块级操作')
+      markUiChrome(btn)
+      btn.appendChild(createSixDotHandleIcon())
+      btn.addEventListener('mousedown', (ev) => ev.preventDefault())
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        toggleFrontMenu()
+      })
+      doc.body.appendChild(btn)
+      frontBtn = btn
+    }
+
+    const blockRect = blockEl.getBoundingClientRect()
+    const collapseToggle = blockEl.querySelector?.('[data-testid="heading-collapse-toggle"]') as HTMLElement | null
+    const handleWidth = 20
+    const handleHeight = 22
+    const left = collapseToggle
+      ? collapseToggle.getBoundingClientRect().left - 6 - handleWidth
+      : blockRect.left - 8 - handleWidth
+    const isHeading = /^H[1-6]$/.test(blockEl.tagName)
+    const top = isHeading
+      ? blockRect.top + (blockRect.height - handleHeight) / 2
+      : blockRect.top + 4
+    frontBtn.style.left = `${Math.round(Math.max(4, left))}px`
+    frontBtn.style.top = `${Math.round(Math.max(4, top))}px`
+  }
+
+  /* ── Active Paragraph / Trigger Resolution ──────────────────────────────── */
+  const resolveActiveParagraph = (): {
+    block: HTMLElement
+    blockIndex: number | null
+    text: string
+    caretOffset: number
+  } | null => {
+    const engine = getEngine()
+    const sel = engine?.getSelection?.() ?? null
+    const kernelBlockIdx = sel?.focus.blockIndex ?? host.getSelectionBlockRange?.()?.[0] ?? null
+    if (engine && kernelBlockIdx !== null && kernelBlockIdx >= 0) {
+      const kind = engine.getBlockKind?.(kernelBlockIdx)
+      if (isExcludedFormatBlockKind(kind)) return null
+      const kernelText = engine.getBlockText?.(kernelBlockIdx)?.text ?? null
+      const kernelEl = container.querySelector(`[data-block-index="${kernelBlockIdx}"]`) as HTMLElement | null
+      const isParagraphEl =
+        kernelEl !== null &&
+        (kernelEl.matches?.('p.mu-paragraph, [data-block-kind="paragraph"]') || kernelEl.tagName === 'P')
+      if (kernelText !== null && (isParagraphEl || !kernelEl)) {
+        return {
+          block: kernelEl ?? container,
+          blockIndex: kernelBlockIdx,
+          text: kernelText,
+          caretOffset: sel?.focus.utf16Offset ?? kernelText.length
+        }
+      }
+      if (kernelEl && !isParagraphEl) return null
+    }
+
+    const domSel = doc.getSelection?.()
+    const anchorNode = domSel?.anchorNode ?? null
+    const el = anchorNode
+      ? ((anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement) as HTMLElement | null)
+      : null
+    const block = el?.closest?.('p.mu-paragraph, [data-block-kind="paragraph"]') as HTMLElement | null
+    if (!block || !container.contains(block)) return null
+    const attrIdx = block.getAttribute('data-block-index')
+    const parsedIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
+    const text = block.textContent ?? ''
+    return {
+      block,
+      blockIndex: Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : null,
+      text,
+      caretOffset: domSel?.anchorOffset ?? text.length
+    }
+  }
+
+  /* ── DOM Event Handlers ─────────────────────────────────────────────────── */
+  const onCompositionStart = (): void => {
+    isComposing = true
+    closeActiveEditingOverlays()
+  }
+
+  const onCompositionEnd = (): void => {
+    isComposing = false
   }
 
   const onTargetInteract = (event: Event): void => {
@@ -528,95 +1539,171 @@ export function attachInkivayaFloatTools(
     if (!target || typeof target.closest !== 'function') return
     if (target.closest('sup.mu-inline-footnote-identifier')) {
       scheduleHide('footnote', 600)
-    } else if (target.closest('a.mu-link')) {
+    } else if (target.closest('a.mu-link') && !linkEditMode) {
       scheduleHide('link', 500)
     }
   }
 
-  const onScroll = (): void => {
-    hideFootnote()
-    hideLink()
-    hideQuickInsert()
+  const onMouseMove = (event: MouseEvent): void => {
+    if (disposed || isReadOnly() || isComposing) {
+      hideFrontBtn()
+      return
+    }
+    if (frontMenu) return
+    const hovered = resolveHoveredBlock(event.target, container)
+    if (hovered) {
+      updateFrontButtonForBlock(hovered)
+    }
   }
 
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      hideFootnote()
+  const onMouseLeave = (): void => {
+    if (!frontMenu) hideFrontBtn()
+  }
+
+  const onMouseUp = (): void => {
+    if (disposed || isReadOnly() || isComposing) {
+      hideInlineFormat()
+      return
+    }
+    scheduleInlineFormatToolbar()
+  }
+
+  const onMouseDown = (event: MouseEvent): void => {
+    const target = event.target as Node | null
+    if (inlineFormatWrapper && !inlineFormatWrapper.contains(target)) hideInlineFormat()
+    if (frontMenu && !frontMenu.contains(target) && !frontBtn?.contains(target)) hideFrontMenu()
+    if (linkWrapper && !linkWrapper.contains(target) && !(target instanceof Element && target.closest('a.mu-link'))) {
       hideLink()
-      hideQuickInsert()
+    }
+    if (quickInsertWrapper && !quickInsertWrapper.contains(target)) hideQuickInsert()
+    if (emojiWrapper && !emojiWrapper.contains(target)) hideEmoji()
+  }
+
+  const onScroll = (): void => {
+    const cur = container.scrollTop || 0
+    if (anchorScrollTop === null || cur === anchorScrollTop || Math.abs(cur - anchorScrollTop) > SCROLL_CLOSE_DELTA_PX) {
+      hideFootnote()
+      closeActiveEditingOverlays()
+      hideFrontBtn()
+      anchorScrollTop = null
     }
   }
 
-  const resolveActiveParagraphForQuickInsert = (): {
-    block: HTMLElement
-    blockIndex: number | null
-    text: string
-  } | null => {
-    // 1. Prefer kernel selection so EditContext mode works even when DOM Selection is stale/empty
-    const hostWithEngine = host as {
-      getInkivayaEditor?: () => {
-        getSelection?: () => { focus: { blockIndex: number } } | null
-        getBlockText?: (idx: number) => { text: string } | null
-      } | null
-      getSelectionBlockRange?: () => readonly [number, number] | null
-    }
-    const engine = hostWithEngine.getInkivayaEditor?.() ?? null
-    const kernelBlockIdx =
-      engine?.getSelection?.()?.focus.blockIndex ??
-      hostWithEngine.getSelectionBlockRange?.()?.[0] ??
-      null
-    if (engine && kernelBlockIdx !== null && kernelBlockIdx >= 0) {
-      const kernelText = engine.getBlockText?.(kernelBlockIdx)?.text ?? null
-      const kernelEl = container.querySelector(`[data-block-index="${kernelBlockIdx}"]`) as HTMLElement | null
-      const isParagraphEl =
-        kernelEl !== null &&
-        (kernelEl.matches?.('p.mu-paragraph, [data-block-kind="paragraph"]') ||
-          kernelEl.tagName === 'P')
-      if (kernelText !== null && (isParagraphEl || !kernelEl)) {
-        return {
-          block: kernelEl ?? container,
-          blockIndex: kernelBlockIdx,
-          text: kernelText
-        }
+  const onKeyDownCapture = (event: KeyboardEvent): void => {
+    if (disposed) return
+    if (event.key === 'Escape') {
+      if (emojiWrapper || quickInsertWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
+        hideFootnote()
+        closeActiveEditingOverlays()
+        event.preventDefault()
+        event.stopPropagation()
       }
-      if (kernelEl && !isParagraphEl) {
-        return null
+      return
+    }
+
+    if (emojiWrapper && emojiItems.length > 0) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        event.stopPropagation()
+        emojiActiveIndex = (emojiActiveIndex + 1) % emojiItems.length
+        syncEmojiHighlight(true)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        event.stopPropagation()
+        emojiActiveIndex = (emojiActiveIndex - 1 + emojiItems.length) % emojiItems.length
+        syncEmojiHighlight(true)
+        return
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault()
+        event.stopPropagation()
+        applyEmojiChoice(emojiItems[emojiActiveIndex].char)
+        return
+      }
+      if (event.key === ' ') {
+        hideEmoji()
       }
     }
 
-    // 2. Fallback to DOM selection for mock hosts or non-EditContext environments
-    const sel = doc.getSelection?.()
-    const anchorNode = sel?.anchorNode ?? null
-    const el = anchorNode
-      ? ((anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement) as HTMLElement | null)
-      : null
-    const block = el?.closest?.('p.mu-paragraph, [data-block-kind="paragraph"]') as HTMLElement | null
-    if (!block || !container.contains(block)) return null
-    const attrIdx = block.getAttribute('data-block-index')
-    const parsedIdx = attrIdx !== null ? Number.parseInt(attrIdx, 10) : Number.NaN
-    return {
-      block,
-      blockIndex: Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : null,
-      text: block.textContent ?? ''
+    if (quickInsertWrapper) {
+      if (event.key === 'ArrowDown' && quickInsertItems.length > 0) {
+        event.preventDefault()
+        event.stopPropagation()
+        quickInsertActiveIndex = (quickInsertActiveIndex + 1) % quickInsertItems.length
+        syncQuickInsertHighlight(true)
+        return
+      }
+      if (event.key === 'ArrowUp' && quickInsertItems.length > 0) {
+        event.preventDefault()
+        event.stopPropagation()
+        quickInsertActiveIndex = (quickInsertActiveIndex - 1 + quickInsertItems.length) % quickInsertItems.length
+        syncQuickInsertHighlight(true)
+        return
+      }
+      if (event.key === 'Enter' && quickInsertItems.length > 0) {
+        event.preventDefault()
+        event.stopPropagation()
+        applyQuickInsertItem(quickInsertItems[quickInsertActiveIndex])
+      }
     }
   }
 
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (disposed || isReadOnly()) return
-    if (event.key === 'Escape') {
-      hideQuickInsert()
+    if (disposed || isReadOnly() || isComposing) return
+    if (event.key === 'Escape' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (event.shiftKey && event.key.startsWith('Arrow')) {
+        scheduleInlineFormatToolbar()
+      }
       return
     }
-    const active = resolveActiveParagraphForQuickInsert()
+    if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End')) {
+      scheduleInlineFormatToolbar()
+      return
+    }
+
+    const active = resolveActiveParagraph()
     if (!active) {
       hideQuickInsert()
+      hideEmoji()
       return
     }
-    if (active.text.replace(/\u200b/g, '') === '/') {
-      showQuickInsert(active.block, active.blockIndex)
-    } else if (quickInsertWrapper) {
-      hideQuickInsert()
+
+    // 1. Slash Quick Insert check
+    const slashQuery = detectSlashQuery(active.text, active.caretOffset)
+    if (slashQuery !== null) {
+      if (!quickInsertWrapper || slashQuery !== quickInsertQuery) {
+        showQuickInsert(active.block, slashQuery, active.blockIndex)
+      }
+      return
     }
+    if (quickInsertWrapper) hideQuickInsert()
+
+    // 2. Emoji trigger check
+    if (active.blockIndex !== null) {
+      const match = detectEmojiTrigger(active.text, active.caretOffset)
+      if (match) {
+        const engine = getEngine()
+        const mapper = engine?.getSelectionMapper?.() ?? null
+        const caretGlobal = mapper?.docPositionToGlobal({ blockIndex: active.blockIndex, utf16Offset: active.caretOffset })
+        if (caretGlobal !== undefined && isOffsetInsideExcludedBlock(readMarkdownSnapshot(host), caretGlobal)) {
+          hideEmoji()
+          return
+        }
+        clearTimer('emoji')
+        if (match.immediate) {
+          renderEmojiPopover(active.block, match, active.blockIndex)
+        } else {
+          emojiTimer = setTimeout(() => {
+            emojiTimer = null
+            renderEmojiPopover(active.block, match, active.blockIndex!)
+          }, EMOJI_EMPTY_DELAY_MS)
+        }
+        return
+      }
+    }
+    if (emojiWrapper) hideEmoji()
   }
 
   const onLinkClick = (event: MouseEvent): void => {
@@ -624,7 +1711,6 @@ export function attachInkivayaFloatTools(
     if (!target || typeof target.closest !== 'function') return
     const linkEl = target.closest('a.mu-link') as HTMLAnchorElement | null
     if (!linkEl || !container.contains(linkEl)) return
-    // Always suppress native Electron/Chromium navigation on WYSIWYG links.
     event.preventDefault()
     if (event.metaKey || event.ctrlKey) {
       const href = linkEl.getAttribute('href')
@@ -635,28 +1721,41 @@ export function attachInkivayaFloatTools(
     }
   }
 
+  container.addEventListener('compositionstart', onCompositionStart)
+  container.addEventListener('compositionend', onCompositionEnd)
   container.addEventListener('mouseover', onTargetInteract)
   container.addEventListener('focusin', onTargetInteract)
   container.addEventListener('mouseout', onMouseOut)
+  container.addEventListener('mousemove', onMouseMove, { passive: true })
+  container.addEventListener('mouseleave', onMouseLeave)
+  container.addEventListener('mouseup', onMouseUp)
   container.addEventListener('click', onLinkClick)
   container.addEventListener('keyup', onKeyUp)
   container.addEventListener('scroll', onScroll, { passive: true })
-  doc.addEventListener('keydown', onKeyDown)
+  doc.addEventListener('mousedown', onMouseDown)
+  doc.addEventListener('keydown', onKeyDownCapture, true)
 
   return {
+    openLinkEditorAtSelection,
     dispose: () => {
       if (disposed) return
       disposed = true
+      container.removeEventListener('compositionstart', onCompositionStart)
+      container.removeEventListener('compositionend', onCompositionEnd)
       container.removeEventListener('mouseover', onTargetInteract)
       container.removeEventListener('focusin', onTargetInteract)
       container.removeEventListener('mouseout', onMouseOut)
+      container.removeEventListener('mousemove', onMouseMove)
+      container.removeEventListener('mouseleave', onMouseLeave)
+      container.removeEventListener('mouseup', onMouseUp)
       container.removeEventListener('click', onLinkClick)
       container.removeEventListener('keyup', onKeyUp)
       container.removeEventListener('scroll', onScroll)
-      doc.removeEventListener('keydown', onKeyDown)
+      doc.removeEventListener('mousedown', onMouseDown)
+      doc.removeEventListener('keydown', onKeyDownCapture, true)
       hideFootnote()
-      hideLink()
-      hideQuickInsert()
+      closeActiveEditingOverlays()
+      hideFrontBtn()
     }
   }
 }

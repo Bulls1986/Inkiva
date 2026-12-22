@@ -1,0 +1,404 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { attachInkivayaFloatTools, type InkivayaFloatToolsHandle } from '@/editor/inkivayaFloatTools'
+import { InkivayaHostAdapter } from '@/editor/InkivayaHostAdapter'
+import {
+  clearInlineFormatting,
+  detectEmojiTrigger,
+  detectSlashQuery,
+  filterEmojiItems,
+  filterQuickInsertItems,
+  getBuiltInQuickInsertItems,
+  isDangerousHref,
+  resolveBlockRangeFromLine,
+  toggleInlineFormat
+} from '@/editor/inkivayaFloatToolsData'
+
+const readMarkdown = (adapter: InkivayaHostAdapter): string => {
+  const snap = adapter.captureSnapshot()
+  try {
+    return snap.toMarkdownString()
+  } finally {
+    snap.release()
+  }
+}
+
+describe('inkivayaFloatToolsData (pure helpers)', () => {
+  it('blocks dangerous URL schemes and allows safe URLs', () => {
+    expect(isDangerousHref('javascript:alert(1)')).toBe(true)
+    expect(isDangerousHref('  JAVASCRIPT:void(0)')).toBe(true)
+    expect(isDangerousHref('vbscript:msgbox(1)')).toBe(true)
+    expect(isDangerousHref('data:text/html,<script>x</script>')).toBe(true)
+    expect(isDangerousHref('https://inkiva.dev')).toBe(false)
+    expect(isDangerousHref('#section-1')).toBe(false)
+    expect(isDangerousHref('./docs/readme.md')).toBe(false)
+  })
+
+  it('toggles and clears inline formatting markers including underline, highlight, and inline math', () => {
+    const md = 'Hello world today'
+    const start = 6
+    const end = 11
+
+    const u = toggleInlineFormat(md, start, end, 'u')
+    expect(u.markdown).toBe('Hello <u>world</u> today')
+    const uOff = toggleInlineFormat(u.markdown, u.selStart, u.selEnd, 'u')
+    expect(uOff.markdown).toBe('Hello world today')
+
+    const mark = toggleInlineFormat(md, start, end, 'mark')
+    expect(mark.markdown).toBe('Hello ==world== today')
+
+    const math = toggleInlineFormat(md, start, end, 'inline_math')
+    expect(math.markdown).toBe('Hello $world$ today')
+
+    const mixed = 'Hello **<u>==`world`==</u>** [link](https://a.com)'
+    expect(clearInlineFormatting(mixed)).toBe('Hello world link')
+  })
+
+  it('detects emoji triggers accurately and avoids URLs, numeric times, inline code, and math', () => {
+    expect(detectEmojiTrigger('Hello :roc', 10)).toEqual({ query: 'roc', start: 6, end: 10, immediate: true })
+    expect(detectEmojiTrigger(':', 1)).toEqual({ query: '', start: 0, end: 1, immediate: false })
+    expect(detectEmojiTrigger('10:30 meeting', 5)).toBeNull()
+    expect(detectEmojiTrigger('visit https://inkiva.dev:8080/a', 26)).toBeNull()
+    expect(detectEmojiTrigger('inline `:roc', 12)).toBeNull()
+    expect(detectEmojiTrigger('math $a:b', 9)).toBeNull()
+    expect(filterEmojiItems('rocket')[0]?.char).toBe('🚀')
+  })
+
+  it('exposes full 25+ quick insert catalog across 4 groups with dynamic diagram plugins', () => {
+    const items = getBuiltInQuickInsertItems([
+      { id: 'd2', label: 'D2 图表', aliases: ['d2', 'diagram'] }
+    ])
+    const labels = items.map((it) => it.label)
+    expect(labels).toContain('atx-heading 5')
+    expect(labels).toContain('atx-heading 6')
+    expect(labels).toContain('table')
+    expect(labels).toContain('math-block')
+    expect(labels).toContain('html-block')
+    expect(labels).toContain('frontmatter')
+    expect(labels).toContain('callout-note')
+    expect(labels).toContain('callout-tip')
+    expect(labels).toContain('callout-important')
+    expect(labels).toContain('callout-warning')
+    expect(labels).toContain('callout-caution')
+    expect(labels).toContain('callout-abstract')
+    expect(labels).toContain('diagram-mermaid')
+    expect(labels).toContain('diagram-plantuml')
+    expect(labels).toContain('diagram-d2')
+    expect(filterQuickInsertItems(items, 'warn').some((it) => it.label === 'callout-warning')).toBe(true)
+    expect(filterQuickInsertItems(items, '公式').some((it) => it.label === 'math-block')).toBe(true)
+    expect(detectSlashQuery('/warn', 5)).toBe('warn')
+    expect(detectSlashQuery('hello /warn', 11)).toBeNull()
+    expect(detectSlashQuery('/hello world', 12)).toBeNull()
+  })
+
+  it('resolves multi-line block ranges accurately for fenced code, tables, and callouts', () => {
+    const lines = [
+      '# Title',
+      '',
+      '```ts',
+      'const a = 1',
+      'const b = 2',
+      '```',
+      '',
+      '| A | B |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      '> [!NOTE]',
+      '> Line 1',
+      '> Line 2'
+    ]
+    expect(resolveBlockRangeFromLine(lines, 2)).toEqual({ start: 2, end: 5 })
+    expect(resolveBlockRangeFromLine(lines, 7)).toEqual({ start: 7, end: 9 })
+    expect(resolveBlockRangeFromLine(lines, 11)).toEqual({ start: 11, end: 13 })
+  })
+})
+
+describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)', () => {
+  let container: HTMLDivElement
+  let adapter: InkivayaHostAdapter | null = null
+  let handle: InkivayaFloatToolsHandle | null = null
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    localStorage.clear()
+    document.body.replaceChildren()
+    container = document.createElement('div')
+    container.className = 'editor-component'
+    document.body.appendChild(container)
+  })
+
+  afterEach(() => {
+    handle?.dispose()
+    handle = null
+    adapter?.destroy()
+    adapter = null
+    container.remove()
+    document.body.replaceChildren()
+    vi.useRealTimers()
+  })
+
+  it('inlineFormatToolbar: appears after 120ms for prose selection, toggles 10 formats, honors IME/readOnly/code exclusions', () => {
+    adapter = new InkivayaHostAdapter()
+    const md = 'Focus on Inkiva performance.\n\n```js\nconst code = 1\n```\n'
+    adapter.mount(container, md, { readOnly: false })
+    const onInsertImage = vi.fn(() => true)
+    let readOnly = false
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => readOnly,
+      onInsertImage
+    })
+
+    const editor = adapter.getInkivayaEditor()!
+    const mapper = editor.getSelectionMapper()!
+    // Select "Inkiva"
+    const start = md.indexOf('Inkiva')
+    const end = start + 6
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(start),
+      focus: mapper.globalToDocPosition(end),
+      isCollapsed: false,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    expect(document.querySelector('.mu-inline-format-bar')).toBeNull()
+    vi.advanceTimersByTime(125)
+
+    const bar = document.querySelector('.mu-inline-format-bar')
+    expect(bar).not.toBeNull()
+    expect(bar?.querySelectorAll('button.mu-tb-btn').length).toBe(10)
+
+    // Toggle underline & undo in 1 step (and never leak duplicate toolbar DOM)
+    ;(bar?.querySelector('[data-format="u"]') as HTMLButtonElement).click()
+    expect(document.querySelectorAll('.mu-inline-format-bar').length).toBe(1)
+    expect(readMarkdown(adapter)).toContain('<u>Inkiva</u>')
+    adapter.undo()
+    expect(readMarkdown(adapter)).toBe(md)
+
+    // Trigger image button
+    ;(document.querySelector('.mu-inline-format-bar [data-format="image"]') as HTMLButtonElement).click()
+    expect(onInsertImage).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.mu-inline-format-bar')).toBeNull()
+
+    // Suppressed in readOnly
+    readOnly = true
+    container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    vi.advanceTimersByTime(200)
+    expect(document.querySelector('.mu-inline-format-bar')).toBeNull()
+
+    // Suppressed during IME composition
+    readOnly = false
+    container.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    vi.advanceTimersByTime(200)
+    expect(document.querySelector('.mu-inline-format-bar')).toBeNull()
+    container.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+
+    // Suppressed inside code block
+    const codeStart = md.indexOf('const code')
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(codeStart),
+      focus: mapper.globalToDocPosition(codeStart + 5),
+      isCollapsed: false,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    vi.advanceTimersByTime(200)
+    expect(document.querySelector('.mu-inline-format-bar')).toBeNull()
+  })
+
+  it('emojiSelector: opens on :roc, filters, selects with Enter, persists recent, and supports 1-step undo', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, 'Ship :roc', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false
+    })
+
+    const editor = adapter.getInkivayaEditor()!
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 9 },
+      focus: { blockIndex: 0, utf16Offset: 9 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new KeyboardEvent('keyup', { key: 'c', bubbles: true }))
+
+    const popover = document.querySelector('.mu-emoji-popover')
+    expect(popover).not.toBeNull()
+    const firstOption = popover?.querySelector('.mu-emoji-row') as HTMLElement | null
+    expect(firstOption?.textContent).toContain('🚀')
+
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(readMarkdown(adapter)).toBe('Ship 🚀')
+    expect(document.querySelector('.mu-emoji-popover')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('inkiva:recent-emojis:v1') || '[]')).toContain('🚀')
+
+    adapter.undo()
+    expect(readMarkdown(adapter)).toBe('Ship :roc')
+  })
+
+  it('linkTools: supports preview -> inline edit -> XSS guard -> apply -> empty URL unlink -> readOnly', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, 'Read [Docs](https://inkiva.dev) now.', { readOnly: false })
+    let readOnly = false
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => readOnly
+    })
+
+    const link = container.querySelector('a.mu-link') as HTMLAnchorElement
+    expect(link).not.toBeNull()
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+
+    const editBtn = document.querySelector('.mu-link-tools-container li.item.edit') as HTMLElement | null
+    expect(editBtn).not.toBeNull()
+    editBtn!.click()
+
+    const textInput = document.querySelector('.mu-link-edit-panel input[data-field="text"]') as HTMLInputElement
+    const urlInput = document.querySelector('.mu-link-edit-panel input[data-field="url"]') as HTMLInputElement
+    const applyBtn = document.querySelector('.mu-link-edit-panel button[data-action="apply"]') as HTMLButtonElement
+    const errEl = document.querySelector('.mu-link-inline-err') as HTMLElement
+
+    // Dangerous protocol blocked inline
+    urlInput.value = 'javascript:alert(1)'
+    urlInput.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(applyBtn.disabled).toBe(true)
+    expect(errEl.classList.contains('is-visible')).toBe(true)
+
+    // Valid edit applies in 1 undoable step
+    textInput.value = 'Guide'
+    urlInput.value = 'https://docs.inkiva.dev'
+    urlInput.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(applyBtn.disabled).toBe(false)
+    applyBtn.click()
+    expect(readMarkdown(adapter)).toBe('Read [Guide](https://docs.inkiva.dev) now.')
+
+    adapter.undo()
+    expect(readMarkdown(adapter)).toBe('Read [Docs](https://inkiva.dev) now.')
+
+    // Empty URL unlinks while preserving text
+    const link2 = container.querySelector('a.mu-link') as HTMLAnchorElement
+    link2.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    ;(document.querySelector('.mu-link-tools-container li.item.edit') as HTMLElement).click()
+    const urlInput2 = document.querySelector('.mu-link-edit-panel input[data-field="url"]') as HTMLInputElement
+    urlInput2.value = '   '
+    urlInput2.dispatchEvent(new Event('input', { bubbles: true }))
+    ;(document.querySelector('.mu-link-edit-panel button[data-action="apply"]') as HTMLButtonElement).click()
+    expect(readMarkdown(adapter)).toBe('Read Docs now.')
+
+    // Read-only hides edit & unlink
+    adapter.undo()
+    readOnly = true
+    const link3 = container.querySelector('a.mu-link') as HTMLAnchorElement
+    link3.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    expect(document.querySelector('.mu-link-tools-container li.item.edit')).toBeNull()
+    expect(document.querySelector('.mu-link-tools-container li.item.unlink')).toBeNull()
+    expect(document.querySelector('.mu-link-tools-container li.item.jump')).not.toBeNull()
+    expect(document.querySelector('.mu-link-tools-container li.item.copy')).not.toBeNull()
+  })
+
+  it('paragraphQuickInsertMenu: filters /warn via keyboard Enter and inserts frontmatter at document top', () => {
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, '# Doc\n\n/warn', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false,
+      getExtraDiagramLanguages: () => [{ id: 'd2', label: 'D2 图表', aliases: ['d2'] }]
+    })
+
+    const editor = adapter.getInkivayaEditor()!
+    editor.setSelection({
+      anchor: { blockIndex: 2, utf16Offset: 5 },
+      focus: { blockIndex: 2, utf16Offset: 5 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new KeyboardEvent('keyup', { key: 'n', bubbles: true }))
+
+    const menu = document.querySelector('.mu-quick-insert')
+    expect(menu).not.toBeNull()
+    expect(menu?.querySelector('[data-label="callout-warning"]')).not.toBeNull()
+
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(readMarkdown(adapter)).toContain('> [!WARNING]')
+
+    // Front matter inserts at document top even when triggered on a later block
+    adapter.setContent('# Existing\n\n/')
+    const count = editor.getBlockCount()
+    editor.setSelection({
+      anchor: { blockIndex: count - 1, utf16Offset: 1 },
+      focus: { blockIndex: count - 1, utf16Offset: 1 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    container.dispatchEvent(new KeyboardEvent('keyup', { key: '/', bubbles: true }))
+    const fmBtn = document.querySelector('.mu-quick-insert [data-label="frontmatter"]') as HTMLElement | null
+    expect(fmBtn).not.toBeNull()
+    fmBtn!.click()
+    expect(readMarkdown(adapter).startsWith('---\n')).toBe(true)
+  })
+
+  it('paragraphFrontButton & Menu: avoids heading collapse toggle, duplicates and deletes multi-line blocks with 1-step undo', () => {
+    adapter = new InkivayaHostAdapter()
+    const md = '# Heading\n\n```ts\nconst x = 1\n```\n\nTail'
+    adapter.mount(container, md, { readOnly: false })
+    let readOnly = false
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => readOnly
+    })
+
+    // Hover heading with collapse toggle
+    const heading = container.querySelector('h1') as HTMLElement
+    const toggle = heading.querySelector('[data-testid="heading-collapse-toggle"]') as HTMLElement | null
+    if (toggle) {
+      vi.spyOn(toggle, 'getBoundingClientRect').mockReturnValue({
+        left: 80, right: 98, top: 40, bottom: 58, width: 18, height: 18, x: 80, y: 40, toJSON: () => {}
+      })
+    }
+    vi.spyOn(heading, 'getBoundingClientRect').mockReturnValue({
+      left: 100, right: 500, top: 36, bottom: 64, width: 400, height: 28, x: 100, y: 36, toJSON: () => {}
+    })
+
+    heading.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    const frontBtn = document.querySelector('.mu-paragraph-front-btn') as HTMLButtonElement | null
+    expect(frontBtn).not.toBeNull()
+    if (toggle) {
+      const btnLeft = Number.parseFloat(frontBtn!.style.left)
+      expect(80 - (btnLeft + 20)).toBeGreaterThanOrEqual(6)
+    }
+
+    // Hover fenced code block -> open menu -> duplicate -> undo
+    const codeBlock = container.querySelector('pre.mu-code-block') as HTMLElement
+    expect(codeBlock).not.toBeNull()
+    codeBlock.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    frontBtn!.click()
+    const menu = document.querySelector('.mu-paragraph-front-menu')
+    expect(menu).not.toBeNull()
+    ;(menu!.querySelector('[data-action="duplicate"]') as HTMLButtonElement).click()
+    expect(readMarkdown(adapter).match(/const x = 1/g)?.length).toBe(2)
+
+    adapter.undo()
+    expect(readMarkdown(adapter)).toBe(md)
+
+    // Delete multi-line code block -> undo
+    codeBlock.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    frontBtn!.click()
+    ;(document.querySelector('.mu-paragraph-front-menu [data-action="delete"]') as HTMLButtonElement).click()
+    expect(readMarkdown(adapter)).not.toContain('const x = 1')
+
+    adapter.undo()
+    expect(readMarkdown(adapter)).toBe(md)
+
+    // Read-only hides handle
+    readOnly = true
+    heading.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    expect(document.querySelector('.mu-paragraph-front-btn')).toBeNull()
+  })
+})

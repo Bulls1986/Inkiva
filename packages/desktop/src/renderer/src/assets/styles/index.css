@@ -1,5 +1,6 @@
 @import './editorBase.css';
 @import './inkivayaSurface.css';
+@import './inkivayaFloatTools.css';
 
 /* Common CSS used by all three application appearances. */
 :root {

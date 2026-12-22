@@ -268,6 +268,9 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     output +=
       '.markdown-body .mu-overlay,.markdown-body .mu-fold-btn,.markdown-body .mu-section-fold-toggle,' +
       '.markdown-body .mu-code-copy,.markdown-body .mu-diagram-toolbar,.markdown-body .mu-diagram-zoom,' +
+      '.markdown-body .mu-inline-format-bar,.markdown-body .mu-emoji-popover,' +
+      '.markdown-body .mu-quick-insert-popover,.markdown-body .mu-paragraph-front-btn,' +
+      '.markdown-body .mu-paragraph-front-menu,.markdown-body .mu-link-tools-container,' +
       '.markdown-body .mu-remote-image-banner,.markdown-body .inkiva-remote-image-bar,' +
       '.markdown-body [data-inkiva-print-hide="true"],.markdown-body [data-inkiva-ui-chrome="true"]{display:none!important;}'
     // Keep short code blocks, diagrams, math blocks, figures & short tables together
