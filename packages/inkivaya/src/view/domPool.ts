@@ -81,6 +81,32 @@ function tagForKind(kind: PoolableBlockKind): string {
   }
 }
 
+const TRANSIENT_DIAGRAM_CLASSES = new Set([
+  'mu-diagram-block',
+  'mu-diagram-editing',
+  'mu-diagram-preview-only',
+  'mu-diagram-error-state'
+])
+
+function resetPooledSlot(slot: DomBlockSlot): void {
+  slot.boundBlockId = -1
+  slot.spanPool.length = 0
+  slot.rootEl.removeAttribute('style')
+  slot.rootEl.removeAttribute('hidden')
+  if (slot.rootEl.getAttribute('data-diagram-pending') !== null) {
+    slot.rootEl.removeAttribute('data-diagram-pending')
+  }
+  const rawClass = slot.rootEl.getAttribute('class')
+  if (rawClass && rawClass.includes('mu-diagram-')) {
+    const tokens = rawClass.split(/\s+/).filter((token) => token && !TRANSIENT_DIAGRAM_CLASSES.has(token))
+    if (tokens.length === 0) {
+      slot.rootEl.removeAttribute('class')
+    } else if (tokens.length !== rawClass.split(/\s+/).filter(Boolean).length) {
+      slot.rootEl.setAttribute('class', tokens.join(' '))
+    }
+  }
+}
+
 export function createViewportDomPool(factory: DomFactoryLike): ViewportDomPool {
   const buckets = new Map<PoolableBlockKind, DomBlockSlot[]>()
   const activeSet = new Set<DomBlockSlot>()
@@ -123,19 +149,13 @@ export function createViewportDomPool(factory: DomFactoryLike): ViewportDomPool 
 
     release(slot: DomBlockSlot): void {
       if (!activeSet.delete(slot)) return
-      slot.boundBlockId = -1
-      slot.spanPool.length = 0
-      slot.rootEl.removeAttribute('style')
-      slot.rootEl.removeAttribute('hidden')
+      resetPooledSlot(slot)
       getBucket(slot.kind).push(slot)
     },
 
     releaseAll(): void {
       for (const slot of activeSet) {
-        slot.boundBlockId = -1
-        slot.spanPool.length = 0
-        slot.rootEl.removeAttribute('style')
-        slot.rootEl.removeAttribute('hidden')
+        resetPooledSlot(slot)
         getBucket(slot.kind).push(slot)
       }
       activeSet.clear()
