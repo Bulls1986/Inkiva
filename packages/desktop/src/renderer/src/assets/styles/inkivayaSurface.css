@@ -140,6 +140,10 @@
   color: var(--list-marker-color, var(--editor-color-30));
 }
 
+.editor-component[data-inkiva-kernel='inkivaya'] ul.mu-task-list {
+  padding-inline-start: 0;
+}
+
 .editor-component[data-inkiva-kernel='inkivaya'] li.mu-task-list-item {
   list-style: none;
 }

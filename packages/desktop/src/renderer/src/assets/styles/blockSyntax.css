@@ -21,7 +21,8 @@
     max-width: var(--editor-area-width, var(--markdown-content-width, 780px));
     min-height: 100%;
     margin: 0 auto;
-    padding: 0 var(--markdown-content-side-padding, 50px) 100px;
+    padding: 0 0 100px;
+    padding-inline: max(32px, var(--markdown-content-side-padding, clamp(32px, 5vw, 56px)));
 
     color: var(--markdown-text-primary, var(--editor-color));
 }
@@ -1106,115 +1107,146 @@ ol.mu-order-list ol.mu-order-list ul.mu-bullet-list {
 
 /* task list */
 ul.mu-task-list {
-    padding-inline-start: 30px;
+    padding-inline-start: 0;
 }
 
 li.mu-task-list-item {
+    --task-checkbox-border: #8C959F;
+    --task-checkbox-hover-border: #0B63E5;
+    --task-checkbox-hover-bg: rgb(11 99 229 / 8%);
+    --task-checkbox-checked-bg: #0B63E5;
+
     position: relative;
+    padding-inline-start: 26px;
+    margin-inline-start: calc(var(--task-indent, 0) * 24px);
 
     list-style-type: none;
+}
+
+li.mu-task-list-item[data-task-indent='1'] {
+    --task-indent: 1;
+}
+
+li.mu-task-list-item[data-task-indent='2'] {
+    --task-indent: 2;
+}
+
+li.mu-task-list-item[data-task-indent='3'] {
+    --task-indent: 3;
+}
+
+li.mu-task-list-item[data-task-indent='4'] {
+    --task-indent: 4;
+}
+
+li.mu-task-list-item[data-task-indent='5'] {
+    --task-indent: 5;
+}
+
+li.mu-task-list-item[data-task-indent='6'] {
+    --task-indent: 6;
+}
+
+:root[data-inkiva-appearance='dark'] li.mu-task-list-item {
+    --task-checkbox-border: #6E7784;
+    --task-checkbox-hover-border: #4C9AFF;
+    --task-checkbox-hover-bg: rgb(76 154 255 / 14%);
+    --task-checkbox-checked-bg: var(--color-accent-solid, #2563EB);
+}
+
+:root[data-inkiva-appearance='paper'] li.mu-task-list-item {
+    --task-checkbox-border: #7A8187;
+    --task-checkbox-hover-border: var(--color-accent);
+    --task-checkbox-hover-bg: var(--color-accent-soft);
+    --task-checkbox-checked-bg: var(--color-accent-solid);
 }
 
 li.mu-task-list-item > input[type='checkbox'],
 li.mu-task-list-item > span.mu-task-list-checkbox {
     position: absolute;
 
-    /* Center the 18px circle (drawn by ::before at top:-2px, so its center sits
-       7px below this box's top) on the first text line, whose vertical midpoint
-       is `0.5 * line-height * font-size`. The editor font is read from
-       `--mu-font-size` rather than `em` on purpose: on Chromium the checkbox is
-       a real <input>, which keeps the UA form-control font size and ignores
-       `font-size: inherit`, so `em` here would be frozen and the marker would
-       stop tracking the editor font. Custom properties still inherit into the
-       input, so this stays aligned at every font size. */
-    top: calc(var(--mu-line-height, 1.7) * 0.5 * var(--mu-font-size, 16px) - 7px);
+    /* Center the 16px rounded-square box (half-height 8px) on the first text
+       line, whose vertical midpoint is `0.5 * line-height * font-size`. Read
+       `--mu-font-size` instead of `em` so Chromium's native `<input>` font size
+       never freezes alignment when the editor font size changes. */
+    top: calc(var(--mu-line-height, 1.7) * 0.5 * var(--mu-font-size, 16px) - 8px);
 
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
 
     /* Drop the UA <input> margin (3px top), which otherwise pushes the
        absolutely-positioned marker below the computed `top`. */
     margin: 0;
 
+    background-color: transparent;
+    border: 1.5px solid var(--task-checkbox-border);
+    border-radius: 4.5px;
     transform-origin: center;
     cursor: pointer;
-
-    transition: transform var(--motion-fast, 120ms) ease;
-
-    appearance: none;
-    inset-inline-start: -23px;
-}
-
-li.mu-task-list-item > input.mu-checkbox-checked ~ *,
-li.mu-task-list-item > span.mu-checkbox-checked ~ * {
-    color: var(--editor-color-50);
-}
-
-li.mu-task-list-item > input[type='checkbox']::before,
-li.mu-task-list-item > span.mu-task-list-checkbox::before {
-    position: absolute;
-    top: -2px;
-    left: -2px;
-
-    display: inline-block;
-    box-sizing: border-box;
-    width: 18px;
-    height: 18px;
-
-    background-color: var(--checkbox-bg, transparent);
-    border: 1.5px solid var(--checkbox-border, var(--icon-secondary));
-    border-radius: 50%;
 
     transition:
         background-color var(--motion-fast, 120ms) ease,
         border-color var(--motion-fast, 120ms) ease;
 
-    content: '';
+    appearance: none;
+    inset-inline-start: 1px;
 }
 
-li.mu-task-list-item > input[type='checkbox']:not(.mu-checkbox-checked):hover::before,
-li.mu-task-list-item > span.mu-task-list-checkbox:not(.mu-checkbox-checked):hover::before {
-    background-color: var(--color-accent-soft, rgb(11 99 229 / 8%));
-    border-color: var(--color-accent, var(--theme-color));
+li.mu-task-list-item > input.mu-checkbox-checked ~ *,
+li.mu-task-list-item > span.mu-checkbox-checked ~ * {
+    color: var(--text-tertiary);
 }
 
-li.mu-task-list-item > input::after,
+li.mu-task-list-item > input[type='checkbox']:not(.mu-checkbox-checked):hover,
+li.mu-task-list-item > span.mu-task-list-checkbox:not(.mu-checkbox-checked):hover {
+    background-color: var(--task-checkbox-hover-bg);
+    border-color: var(--task-checkbox-hover-border);
+}
+
+li.mu-task-list-item > input.mu-checkbox-checked,
+li.mu-task-list-item > span.mu-checkbox-checked {
+    background-color: var(--task-checkbox-checked-bg);
+    border-color: var(--task-checkbox-checked-bg);
+}
+
+li.mu-task-list-item > input[type='checkbox']::after,
 li.mu-task-list-item > span.mu-task-list-checkbox::after {
     position: absolute;
-    top: 1px;
-    left: 4px;
+    inset: 0;
 
-    display: inline-block;
-    box-sizing: content-box;
-    width: 8px;
-    height: 4px;
+    background: #fff;
+    opacity: 0;
+    transform: scale(0.7);
+    transform-origin: center;
 
-    border: 2px solid var(--editor-bg-color);
-    border-top: none;
-    border-right: none;
-    transform: rotate(-45deg) scale(0);
-    transform-origin: bottom;
+    transition:
+        opacity var(--motion-fast, 120ms) ease,
+        transform var(--motion-fast, 120ms) ease;
 
-    transition: transform var(--motion-fast, 120ms) ease;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.2 4.9 8.7 9.7 3.5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.2 4.9 8.7 9.7 3.5' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
 
     content: '';
+}
+
+@media (forced-colors: active) {
+    li.mu-task-list-item > input[type='checkbox']::after,
+    li.mu-task-list-item > span.mu-task-list-checkbox::after {
+        background-color: CanvasText;
+    }
 }
 
 li.mu-task-list-item > input.mu-checkbox-checked::after,
 li.mu-task-list-item > span.mu-checkbox-checked::after {
-    transform: rotate(-45deg) scale(1);
-}
-
-li.mu-task-list-item > input.mu-checkbox-checked::before,
-li.mu-task-list-item > span.mu-checkbox-checked::before {
-    background: var(--color-accent, var(--theme-color));
-    border-color: var(--color-accent, var(--theme-color));
+    opacity: 1;
+    transform: scale(1);
 }
 
 li.mu-task-list-item > input[type='checkbox']:focus-visible,
 li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     outline: none;
-    box-shadow: var(--interaction-focus-ring);
+    box-shadow: var(--focus-ring);
 }
 
 /* table */
