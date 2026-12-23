@@ -2,7 +2,7 @@
 
 Inkiva renders Markdown as you work while keeping the saved document as a normal text file. The preview editor supports direct typing, Markdown shortcuts, block transformations, inline formatting, tables, images, diagrams, and other extensions. The raw source editor is available whenever you need exact syntax.
 
-![Inkiva formatted Markdown editor showing headings, a quote, a task list, and a table](../assets/inkiva-interface.png)
+![Inkiva v0.16.0 formatted Markdown editor showing headings, a quote, a task list, a table, a highlighted code block, and a Mermaid flowchart](../assets/inkiva-interface.png)
 
 ## Collapsing sections by heading
 
