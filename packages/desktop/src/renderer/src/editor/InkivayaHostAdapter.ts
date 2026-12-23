@@ -2775,7 +2775,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   private clearFocusModeBlocks(): void {
     for (const el of this.activeFocusEls) {
-      el.classList.remove('mu-active', 'mu-focus-selection')
+      el.classList.remove('mu-focus-selection')
     }
     this.activeFocusEls.length = 0
   }
@@ -2793,12 +2793,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
   ): void {
     this.clearFocusModeBlocks()
     const container = this.container
-    if (!container || !range) return
+    if (!container || !range || !isRangeSelection) return
     const [startBlock, endBlock] = range
     const els = findTopLevelBlockElementsForRange(container, startBlock, endBlock)
-    const cls = isRangeSelection ? 'mu-focus-selection' : 'mu-active'
     for (const el of els) {
-      el.classList.add(cls)
+      el.classList.add('mu-focus-selection')
       this.activeFocusEls.push(el)
     }
   }
