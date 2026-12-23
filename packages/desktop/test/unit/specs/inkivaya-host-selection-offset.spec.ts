@@ -113,4 +113,59 @@ describe('InkivayaHostAdapter selection mapping for grouped blocks and content o
     expect(anchorEl?.closest('[contenteditable="false"]')).toBeNull()
     expect(mathSel.anchorNode?.textContent).toBe(' after')
   })
+
+  it('derives math and html menu selection state when caret lands on a non-start line inside [data-math-group-end] / [data-html-group-end]', async() => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+    })
+
+    const markdown = [
+      '# Heading',
+      '',
+      '$$',
+      'a = b',
+      '$$',
+      '',
+      '<div>',
+      'hi',
+      '</div>',
+      ''
+    ].join('\n')
+    await adapter.mount(container, markdown, {})
+
+    // Simulate parity-pg1-menu-state.spec.ts placeCaretIn on figure.mu-math-block
+    const mathFigure = container.querySelector('figure.mu-math-block') as HTMLElement
+    expect(mathFigure).not.toBeNull()
+    const range = document.createRange()
+    range.selectNodeContents(mathFigure)
+    range.collapse(false)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    mathFigure.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+
+    const mathMenuState = adapter.getMenuSelectionState()
+    expect(mathMenuState?.affiliation).toEqual([{ type: 'pre', functionType: 'multiplemath' }])
+    expect(mathMenuState?.start.block.functionType).toBe('codeContent')
+
+    // Verify multi-line HTML block non-start line resolves via [data-html-group-end]
+    const internalEditor = (adapter as unknown as {
+      editor: { setSelection(range: unknown): void }
+    }).editor
+    internalEditor.setSelection({
+      anchor: { blockIndex: 8, utf16Offset: 2 },
+      focus: { blockIndex: 8, utf16Offset: 2 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    const htmlMenuState = adapter.getMenuSelectionState()
+    expect(htmlMenuState?.affiliation).toEqual([{ type: 'pre', functionType: 'html' }])
+    expect(htmlMenuState?.start.block.functionType).toBe('codeContent')
+  })
 })

@@ -165,6 +165,25 @@ function transformBlockLines(lines: readonly string[], type: string): string | n
   }
 }
 
+const GROUP_END_ATTRIBUTES = [
+  'data-fenced-end',
+  'data-list-group-end',
+  'data-table-group-end',
+  'data-math-group-end',
+  'data-html-group-end',
+  'data-callout-group-end'
+] as const
+
+const GROUP_END_SELECTOR = GROUP_END_ATTRIBUTES.map((attr) => `[${attr}]`).join(', ')
+
+function getGroupEndAttr(el: Element): string | null {
+  for (const attr of GROUP_END_ATTRIBUTES) {
+    const val = el.getAttribute(attr)
+    if (val !== null) return val
+  }
+  return null
+}
+
 function collectMountedTopLevelBlocks(container: HTMLElement): {
   blocks: Array<{ el: Element; start: number; end: number }>
   minBlock: number
@@ -183,13 +202,7 @@ function collectMountedTopLevelBlocks(container: HTMLElement): {
     if (startAttr === null) continue
     const childStart = Number(startAttr)
     if (!Number.isInteger(childStart)) continue
-    const endAttr =
-      child.getAttribute('data-fenced-end') ??
-      child.getAttribute('data-list-group-end') ??
-      child.getAttribute('data-table-group-end') ??
-      child.getAttribute('data-math-group-end') ??
-      child.getAttribute('data-html-group-end') ??
-      child.getAttribute('data-callout-group-end')
+    const endAttr = getGroupEndAttr(child)
     const childEnd = endAttr !== null ? Number(endAttr) : childStart
     const safeEnd = Number.isInteger(childEnd) ? childEnd : childStart
     blocks.push({ el: child, start: childStart, end: safeEnd })
@@ -1173,22 +1186,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
     let blockEl = container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${blockIndex}"]`)
     if (!blockEl) {
-      for (const candidate of Array.from(container.querySelectorAll('[data-fenced-end]'))) {
-        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
-        const end = Number(candidate.getAttribute('data-fenced-end'))
+      let bestSpan = Number.POSITIVE_INFINITY
+      const candidates = container.querySelectorAll(GROUP_END_SELECTOR)
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i]
+        const startAttr = candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const endAttr = getGroupEndAttr(candidate)
+        if (startAttr === null || endAttr === null) continue
+        const start = Number(startAttr)
+        const end = Number(endAttr)
         if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
-          blockEl = candidate
-          break
-        }
-      }
-    }
-    if (!blockEl) {
-      for (const candidate of Array.from(container.querySelectorAll('[data-table-group-end]'))) {
-        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
-        const end = Number(candidate.getAttribute('data-table-group-end'))
-        if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
-          blockEl = candidate
-          break
+          const span = end - start
+          if (span < bestSpan) {
+            bestSpan = span
+            blockEl = candidate
+          }
         }
       }
     }
