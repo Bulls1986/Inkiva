@@ -1765,6 +1765,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
+  private _onExpandCollapsedBlock: ((blockIndex: number) => void) | null = null
   private _deferredReflowPending = false
   private _lastUserInputAt = 0
   private _containerResizeObserver: ResizeObserverLike | null = null
@@ -1894,6 +1895,74 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     this.renderViewport()
+
+    // Keep the active caret out of blocks hidden by collapsed heading ranges.
+    const sel = tab.selection
+    if (sel && nextRanges.length > 0 && isIndexInCollapsedRanges(nextRanges, sel.focus.blockIndex)) {
+      const focusIdx = sel.focus.blockIndex
+      const covering = nextRanges.find((r) => focusIdx >= r.start && focusIdx < r.end)
+      if (covering) {
+        let headerIdx = Math.max(0, covering.start - 1)
+        while (headerIdx > 0 && isIndexInCollapsedRanges(nextRanges, headerIdx)) {
+          const outer = nextRanges.find((r) => headerIdx >= r.start && headerIdx < r.end)
+          headerIdx = outer ? Math.max(0, outer.start - 1) : headerIdx - 1
+        }
+        this.setSelection(makeCollapsedSelection({ blockIndex: headerIdx, utf16Offset: 0 }, 'leading'))
+      }
+    }
+  }
+
+  setOnExpandCollapsedBlock(handler: ((blockIndex: number) => void) | null): void {
+    this._onExpandCollapsedBlock = handler
+  }
+
+  private expandCollapsedTarget(tab: InternalTabState, blockIndex: number): void {
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return
+    if (idx.getBlockKind(blockIndex) === BlockKind.BlockQuote) {
+      const calloutStart = this.findOwningCalloutGroupStart(tab, blockIndex)
+      if (calloutStart >= 0) {
+        const headerBlk = idx.getBlock(calloutStart)
+        const header = parseCalloutHeaderLine(
+          this.readBlockDisplayText(tab, headerBlk.byteStart, headerBlk.byteEnd)
+        )
+        const isCollapsed =
+          header && header.foldable
+            ? (tab.calloutFoldOverrides.get(headerBlk.id) ?? header.defaultCollapsed)
+            : false
+        if (isCollapsed) {
+          tab.calloutFoldOverrides.set(headerBlk.id, false)
+          const entry = this._mountedByIndex.get(calloutStart)
+          if (entry?.groupEl) {
+            updateClassToken(entry.groupEl, 'mu-callout-collapsed', false)
+            for (let i = 0; i < entry.groupEl.childNodes.length; i++) {
+              const ch = entry.groupEl.childNodes[i]
+              if ('replaceData' in ch) continue
+              const cls = ch.getAttribute('class')?.split(/\s+/) ?? []
+              if (cls.includes('mu-alert-header')) {
+                const q = (ch as DomElementLike & { querySelector?: (s: string) => DomElementLike | null }).querySelector
+                const btn = typeof q === 'function' ? q.call(ch, '.mu-callout-toggle') : null
+                btn?.setAttribute('aria-expanded', 'true')
+                continue
+              }
+              const styled = ch as DomElementLike & { style?: { display?: string } }
+              if (styled.style && styled.style.display === 'none') {
+                styled.style.display = ''
+              }
+            }
+          }
+          this.syncMountedBlockHeights(tab)
+          this.refreshVirtualSpacersFromIndex(tab)
+        }
+      }
+    }
+    if (tab.collapsedRanges.length > 0 && isIndexInCollapsedRanges(tab.collapsedRanges, blockIndex)) {
+      this._onExpandCollapsedBlock?.(blockIndex)
+      if (tab.collapsedRanges.length > 0 && isIndexInCollapsedRanges(tab.collapsedRanges, blockIndex)) {
+        const remaining = tab.collapsedRanges.filter((r) => !(blockIndex >= r.start && blockIndex < r.end))
+        this.setCollapsedRanges(remaining)
+      }
+    }
   }
 
   get isTailScanComplete(): boolean {
@@ -2727,6 +2796,54 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       startPos.blockIndex < idx.count &&
       idx.getBlockKind(startPos.blockIndex) === BlockKind.Table
     ) {
+      // EditContext owns table input without mutating DOM Selection; in
+      // plaintext-only mode keep the DOM caret aligned with the active cell.
+      if (this._ownedEditContext || this._imeBridge?.editContext) {
+        return
+      }
+      const span = this.resolveTableSpanContaining(tab, startPos.blockIndex)
+      if (!span || startPos.blockIndex === span.startIndex + 1) return
+      const tableEntry = this._mountedByIndex.get(span.startIndex)
+      const tableEl = tableEntry?.groupEl ?? tableEntry?.slot.rootEl
+      const q = (tableEl as (DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }) | undefined)?.querySelector
+      if (!tableEl || typeof q !== 'function') return
+      const resolveCell = (pos: DocPosition): { node: DomTextLike | DomElementLike; offset: number } | null => {
+        if (pos.blockIndex < span.startIndex || pos.blockIndex > span.endIndex || pos.blockIndex === span.startIndex + 1) {
+          return null
+        }
+        const row = pos.blockIndex === span.startIndex ? 0 : pos.blockIndex - span.startIndex - 1
+        const blk = idx.getBlock(pos.blockIndex)
+        const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        const ranges = parseTableCellRanges(lineText)
+        if (ranges.length === 0) return null
+        const col = Math.max(0, Math.min(locateTableCellAtOffset(lineText, pos.utf16Offset), ranges.length - 1))
+        const cellContent = q.call(
+          tableEl,
+          `.mu-table-cell-content[data-table-row="${row}"][data-table-col="${col}"]`
+        )
+        if (!cellContent) return null
+        const localOffset = Math.max(0, pos.utf16Offset - ranges[col].innerStart)
+        return findDomBoundaryInElement(cellContent, localOffset)
+      }
+      const startBound = resolveCell(startPos)
+      const endBound = range.isCollapsed ? startBound : resolveCell(endPos)
+      if (!startBound || !endBound) return
+      this._syncingDomSelection = true
+      try {
+        const domRange = doc.createRange()
+        domRange.setStart(startBound.node, startBound.offset)
+        if (range.isCollapsed) {
+          domRange.collapse(true)
+        } else {
+          domRange.setEnd(endBound.node, endBound.offset)
+        }
+        domSel.removeAllRanges()
+        domSel.addRange(domRange)
+      } catch {
+        // Ignore incomplete Range/Selection implementations
+      } finally {
+        this._syncingDomSelection = false
+      }
       return
     }
 
@@ -5041,6 +5158,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     toggleBtn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true')
+    if (nextCollapsed && tab.selection) {
+      const span = this.resolveCalloutGroupSpan(tab, blockIndex)
+      if (span && tab.selection.focus.blockIndex > span.startIndex && tab.selection.focus.blockIndex <= span.endIndex) {
+        this.setSelection(makeCollapsedSelection({ blockIndex: span.startIndex, utf16Offset: 0 }, 'leading'))
+      }
+    }
+    this.syncMountedBlockHeights(tab)
+    this.refreshVirtualSpacersFromIndex(tab)
+    if (!this._isBackfillingViewport && this.needsViewportBackfill(tab)) {
+      this.backfillViewport()
+    }
   }
 
   private jumpToFootnoteReference(footnoteId: string): void {
@@ -5065,6 +5193,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (lineText.indexOf('[^') === -1) continue
       const hitOffset = findFirstFootnoteRefInText(lineText, targetLower)
       if (hitOffset >= 0) {
+        this.expandCollapsedTarget(tab, i)
         this.revealBlock(i, { viewportOffset: 120 })
         this.setSelection(makeCollapsedSelection({ blockIndex: i, utf16Offset: hitOffset }, 'trailing'))
         return
@@ -5819,9 +5948,33 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (index < 0 || index >= this._activeSearchHits.length) return false
         const hit = this._activeSearchHits[index]
         tab.activeSearchHitIndex = index
-        this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
-        const blkIdx = tab.scanner.index.findBlockAtByte(hit.byteStart)
+        const idx = this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
+        const blkIdx = idx.findBlockAtByte(hit.byteStart)
+        this.expandCollapsedTarget(tab, blkIdx)
         const ok = this.revealBlock(blkIdx, { viewportOffset: 24 })
+        if (ok && blkIdx >= 0 && blkIdx < idx.count) {
+          const blk = idx.getBlock(blkIdx)
+          const localOffset = sharedTextDecoder.decode(
+            tab.tree.readSlice(blk.byteStart, Math.min(Math.max(hit.byteStart, blk.byteStart), blk.byteEnd))
+          ).length
+          const nextRange = makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: localOffset }, 'trailing')
+          const activeEl = (globalThis as { document?: { activeElement?: unknown } }).document?.activeElement
+          const focusOutsideEditor = Boolean(
+            this._container &&
+            activeEl &&
+            activeEl !== this._container &&
+            !isNodeInsideContainer(this._container, activeEl)
+          )
+          if (focusOutsideEditor) {
+            // Preserve DOM focus/selection when jumpTo() runs from the Find bar or another external input.
+            tab.selection = nextRange
+            this.syncActiveBlockClasses()
+            this.emitSelectionChange(tab, nextRange)
+            this.syncEditContextFromSelection(tab, nextRange)
+          } else {
+            this.setSelection(nextRange)
+          }
+        }
         this.syncHighlightLayer()
         return ok
       },

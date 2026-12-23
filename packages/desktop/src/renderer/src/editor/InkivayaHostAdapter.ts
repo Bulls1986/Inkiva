@@ -748,6 +748,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
       })
     )
 
+    editor.setOnExpandCollapsedBlock((blockIndex) => {
+      this.expandCollapsedHeadingsContaining(blockIndex)
+    })
+
     editor.mount(asDomElementLike(container), initialMarkdown, {
       factory: createBrowserDomFactory(doc),
       viewportHeight,
@@ -2969,6 +2973,31 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.selectionChangeDoc = doc
     this.selectionChangeHandler = onSelectionChange
     doc.addEventListener('selectionchange', onSelectionChange)
+  }
+
+  private expandCollapsedHeadingsContaining(blockIndex: number): void {
+    if (this.collapsedHeadingSlugs.size === 0) return
+    const entries = this.getOutlineSnapshot()
+    const totalBlocks = this.editor?.getBlockCount() ?? 0
+    let changed = false
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i]
+      if (!this.collapsedHeadingSlugs.has(entry.slug)) continue
+      let end = totalBlocks
+      for (let j = i + 1; j < entries.length; j += 1) {
+        if (entries[j].lvl <= entry.lvl) {
+          end = entries[j].blockIndex
+          break
+        }
+      }
+      if (blockIndex > entry.blockIndex && blockIndex < end) {
+        this.collapsedHeadingSlugs.delete(entry.slug)
+        changed = true
+      }
+    }
+    if (changed) {
+      this.syncHeadingDomAndCollapse(true)
+    }
   }
 
   private computeHiddenRanges(
