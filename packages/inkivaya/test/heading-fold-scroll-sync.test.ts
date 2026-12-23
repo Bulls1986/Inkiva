@@ -297,6 +297,69 @@ describe('PR-F1: InkivayaEditor collapsed ranges, CJK estimate & diagram-pending
     editor.destroy()
   })
 
+  it('does not skip height writeback for empty or whitespace-only mermaid blocks when data-diagram-renderer="active"', () => {
+    const md = [
+      'Block 0',
+      '```mermaid',
+      '```',
+      '```mermaid',
+      '   ',
+      '```',
+      'Block 6',
+      ''
+    ].join('\n')
+
+    const heightsByBlock = new Map<number, number>([
+      [0, 900],
+      [1, 180],
+      [2, 0],
+      [3, 210],
+      [4, 0],
+      [5, 0],
+      [6, 900]
+    ])
+    const rectFn = (el: MockEl) => {
+      const idx = Number(el.getAttribute('data-block-index') ?? -1)
+      let top = 0
+      for (let k = 0; k < idx; k++) top += heightsByBlock.get(k) ?? 0
+      const h = heightsByBlock.get(idx) ?? 0
+      return { top, bottom: top + h, left: 0, width: 720, height: h }
+    }
+    const factory = createMockFactory(rectFn)
+    const container = new MockEl('DIV', () => ({ top: 0, bottom: 1800, left: 0, width: 720, height: 1800 }))
+    container.setAttribute('data-diagram-renderer', 'active')
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory, viewportHeight: 1800 })
+
+    const internal = editor as unknown as {
+      _activeTab: {
+        scanner: {
+          index: {
+            getBlockHeight: (i: number) => number
+            setBlockHeight: (i: number, h: number) => void
+          }
+        }
+      }
+      syncMountedBlockHeights: (tab: unknown, anchorIndex?: number) => { changed: boolean; deltaAbove: number }
+    }
+
+    const idx = internal._activeTab.scanner.index
+    idx.setBlockHeight(0, 900)
+    idx.setBlockHeight(1, 60)
+    idx.setBlockHeight(2, 0)
+    idx.setBlockHeight(3, 72)
+    idx.setBlockHeight(4, 0)
+    idx.setBlockHeight(5, 0)
+    idx.setBlockHeight(6, 900)
+
+    const result = internal.syncMountedBlockHeights(internal._activeTab, 6)
+    expect(idx.getBlockHeight(1)).toBe(180)
+    expect(idx.getBlockHeight(3)).toBe(210)
+    expect(result.changed).toBe(true)
+
+    editor.destroy()
+  })
+
   it('uses live captureViewportAnchor() in flushPendingBlockResizes() rather than stale _lastViewportAnchorIndex', () => {
     const md = Array.from({ length: 6 }, (_, i) => `Large block ${i}`).join('\n') + '\n'
     const rectFn = (el: MockEl) => {

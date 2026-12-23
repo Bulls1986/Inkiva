@@ -7391,23 +7391,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
         getBoundingClientRect?: () => { top: number; height: number; width: number; bottom: number }
       }
-      const rootEl = entry.slot.rootEl
-      const codeLang = hasDiagramRenderer
-        ? (rootEl.getAttribute?.('data-code-lang') ?? '').trim().toLowerCase()
-        : ''
-      const awaitingDiagramDecoration =
-        hasDiagramRenderer &&
-        BUILTIN_DIAGRAM_LANGS.has(codeLang) &&
-        !hasDiagramPreviewChild(rootEl)
-      const skipWrite =
-        el.getAttribute?.('data-diagram-pending') === 'true' ||
-        rootEl.getAttribute?.('data-diagram-pending') === 'true' ||
-        awaitingDiagramDecoration
       if (typeof el.getBoundingClientRect !== 'function') {
         return { changed: false, deltaAbove: 0, anchorIndex: -1 }
       }
       const blk = idx.getBlock(blockIndex)
       let endIndex = blockIndex
+      let fencedSpan: FencedCodeSpan | null = null
       if (entry.groupEl) {
         if (blk.kind === BlockKind.Table) {
           endIndex = this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
@@ -7426,8 +7415,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         (blk.flags & BlockFlag.IndentedCode) === 0 &&
         (blk.flags & BlockFlag.ClosedFence) === 0
       ) {
-        endIndex = this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
+        fencedSpan = this.resolveFencedCodeSpan(tab, blockIndex)
+        endIndex = fencedSpan?.spanEnd ?? blockIndex
       }
+      const rootEl = entry.slot.rootEl
+      const codeLang = hasDiagramRenderer
+        ? (rootEl.getAttribute?.('data-code-lang') ?? '').trim().toLowerCase()
+        : ''
+      const awaitingDiagramDecoration =
+        hasDiagramRenderer &&
+        BUILTIN_DIAGRAM_LANGS.has(codeLang) &&
+        !hasDiagramPreviewChild(rootEl) &&
+        Boolean(fencedSpan && fencedSpan.bodyText.trim().length > 0)
+      const skipWrite =
+        el.getAttribute?.('data-diagram-pending') === 'true' ||
+        rootEl.getAttribute?.('data-diagram-pending') === 'true' ||
+        awaitingDiagramDecoration
       const rect = el.getBoundingClientRect()
       if (!skipWrite) {
         this._lastMeasuredBoxByEl.set(el, { width: rect.width, height: rect.height })
