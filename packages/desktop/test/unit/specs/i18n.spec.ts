@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
 
 interface MockI18nUtils {
@@ -171,5 +172,130 @@ describe('locale key and placeholder alignment', () => {
       expect(locale.recent?.quickOpen, file).toContain('{shortcut}')
       expect(locale.recent?.missingAction, file).toBeTruthy()
     }
+  })
+})
+
+describe('common i18n unpackaged locale fallback', () => {
+  const originalCwd = process.cwd()
+  const originalNodeEnv = process.env.NODE_ENV
+  const originalPerfTesting = process.env.PERF_TESTING
+  const originalResourcesPathDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+  const tempDirs: string[] = []
+
+  const makeTempDir = (prefix: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), prefix))
+    tempDirs.push(dir)
+    return dir
+  }
+
+  const setResourcesPath = (value: string | undefined): void => {
+    Object.defineProperty(process, 'resourcesPath', {
+      value,
+      configurable: true,
+      writable: true
+    })
+  }
+
+  const loadCommonI18n = async() => {
+    const mod = await import('../../../src/common/i18n')
+    mod.clearCache()
+    return mod
+  }
+
+  beforeEach(() => {
+    vi.resetModules()
+    delete process.env.NODE_ENV
+    delete process.env.PERF_TESTING
+    process.chdir(originalCwd)
+    setResourcesPath(undefined)
+  })
+
+  afterEach(() => {
+    process.chdir(originalCwd)
+    if (originalNodeEnv === undefined) {
+      delete process.env.NODE_ENV
+    } else {
+      process.env.NODE_ENV = originalNodeEnv
+    }
+    if (originalPerfTesting === undefined) {
+      delete process.env.PERF_TESTING
+    } else {
+      process.env.PERF_TESTING = originalPerfTesting
+    }
+    if (originalResourcesPathDescriptor) {
+      Object.defineProperty(process, 'resourcesPath', originalResourcesPathDescriptor)
+    } else {
+      delete (process as { resourcesPath?: string }).resourcesPath
+    }
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('falls back to local static/locales when NODE_ENV is not development and resourcesPath lacks locales', async() => {
+    const emptyResources = makeTempDir('inkiva-empty-resources-')
+    setResourcesPath(emptyResources)
+    const { getTranslation } = await loadCommonI18n()
+
+    expect(getTranslation('menu.file.file', 'zh-CN')).toBe('文件')
+  })
+
+  it('prefers packaged process.resourcesPath/static/locales/<lang>.min.json when present', async() => {
+    const packagedResources = makeTempDir('inkiva-packaged-resources-')
+    const localesDir = join(packagedResources, 'static', 'locales')
+    mkdirSync(localesDir, { recursive: true })
+    writeFileSync(
+      join(localesDir, 'zh-CN.min.json'),
+      JSON.stringify({ menu: { file: { file: '打包文件' } } }),
+      'utf8'
+    )
+    setResourcesPath(packagedResources)
+    const { getTranslation } = await loadCommonI18n()
+
+    expect(getTranslation('menu.file.file', 'zh-CN')).toBe('打包文件')
+  })
+
+  it('resolves local static/locales when launched from repository root or an unrelated cwd', async() => {
+    const emptyResources = makeTempDir('inkiva-empty-resources-')
+    const repoRoot = resolve(originalCwd, '../..')
+    const unrelatedCwd = makeTempDir('inkiva-unrelated-cwd-')
+    setResourcesPath(emptyResources)
+
+    process.chdir(repoRoot)
+    const fromRoot = await loadCommonI18n()
+    expect(fromRoot.getTranslation('menu.file.file', 'zh-CN')).toBe('文件')
+
+    process.chdir(unrelatedCwd)
+    const fromUnrelated = await loadCommonI18n()
+    expect(fromUnrelated.getTranslation('menu.file.file', 'zh-CN')).toBe('文件')
+  })
+
+  it('prefers <lang>.min.json over <lang>.json in local fallback directories', async() => {
+    const emptyResources = makeTempDir('inkiva-empty-resources-')
+    const localCwd = makeTempDir('inkiva-local-cwd-')
+    const localesDir = join(localCwd, 'static', 'locales')
+    mkdirSync(localesDir, { recursive: true })
+    writeFileSync(
+      join(localesDir, 'zh-CN.min.json'),
+      JSON.stringify({ menu: { file: { file: '压缩文件' } } }),
+      'utf8'
+    )
+    writeFileSync(
+      join(localesDir, 'zh-CN.json'),
+      JSON.stringify({ menu: { file: { file: '原始文件' } } }),
+      'utf8'
+    )
+    setResourcesPath(emptyResources)
+    process.chdir(localCwd)
+
+    const { getTranslation } = await loadCommonI18n()
+    expect(getTranslation('menu.file.file', 'zh-CN')).toBe('压缩文件')
+  })
+
+  it('handles undefined process.resourcesPath without throwing TypeError', async() => {
+    setResourcesPath(undefined)
+    const { getTranslation } = await loadCommonI18n()
+
+    expect(getTranslation('menu.file.file', 'zh-CN')).toBe('文件')
   })
 })
