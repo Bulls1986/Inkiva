@@ -707,7 +707,7 @@ export function createCodeLanguagePicker(
     const popover = doc.createElement('div')
     popover.className = 'mu-lang-popover is-open'
     popover.setAttribute('role', 'dialog')
-    popover.setAttribute('aria-label', '选择代码或图表语言')
+    popover.setAttribute('aria-label', isZh() ? '选择代码或图表语言' : 'Select code or diagram language')
     popover.setAttribute('data-inkiva-ui-chrome', 'true')
 
     const searchWrap = doc.createElement('div')
@@ -717,8 +717,8 @@ export function createCodeLanguagePicker(
     const input = doc.createElement('input')
     input.type = 'text'
     input.className = 'mu-lang-search'
-    input.placeholder = '搜索图表或编程语言…'
-    input.setAttribute('aria-label', '过滤语言')
+    input.placeholder = isZh() ? '搜索图表或编程语言…' : 'Search diagrams or languages…'
+    input.setAttribute('aria-label', isZh() ? '过滤语言' : 'Filter languages')
     input.value = initialQuery
     searchWrap.appendChild(input)
 
@@ -941,7 +941,7 @@ export function createCodeLanguagePicker(
     }
 
     const labelSpan = triggerEl.querySelector('.mu-lang-text')
-    const nextText = isEmpty ? '选择语言' : clean
+    const nextText = isEmpty ? (isZh() ? '选择语言' : 'Select language') : clean
     if (labelSpan && labelSpan.textContent !== nextText) {
       labelSpan.textContent = nextText
     }

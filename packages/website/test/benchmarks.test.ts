@@ -81,8 +81,8 @@ test('benchmarks data keeps System A (21/21 real-device, PR #559) and System B (
   assert.equal(bHeapGrowth?.observed, '0.059')
   assert.equal(bColdTab?.observed, '38,048')
 
-  // v0.16.1 performance upgrades independent data block (exact 3-col grid multiple, zero orphan cards).
-  assert.equal(V0161_SPEED_META.version, '0.16.1')
+  // v0.16.0 performance upgrades independent data block (exact 3-col grid multiple, zero orphan cards).
+  assert.equal(V0161_SPEED_META.version, '0.16.0')
   assert.equal(V0161_SPEED_META.mergeCommit, 'cc8ff6c0')
   assert.equal(V0161_SPEED_META.l0Passed, 13)
   assert.equal(V0161_SPEED_META.l0Total, 13)
@@ -151,7 +151,7 @@ test('postprocessStaticHtml rewrites /zh-CN/benchmarks/index.html to lang="zh-CN
   }
 })
 
-test('homepage, compare pages, benchmarks page, seo, llms.txt, and bilingual READMEs reflect v0.16.1 27/27 gates without stale 24/24 or prohibited claims', async () => {
+test('homepage, compare pages, benchmarks page, seo, llms.txt, and bilingual READMEs reflect v0.16.0 27/27 gates without stale 24/24 or prohibited claims', async () => {
   const [homeSrc, perfSrc, benchSrc, cmpSrc, seoSrc, llmsTxt, readmeEn, readmeZh] = await Promise.all([
     readFile(path.join(WEBSITE_ROOT, 'src/components/QuietHomePage.tsx'), 'utf8'),
     readFile(path.join(WEBSITE_ROOT, 'src/components/PerformanceSection.tsx'), 'utf8'),
@@ -168,7 +168,7 @@ test('homepage, compare pages, benchmarks page, seo, llms.txt, and bilingual REA
   assert.match(perfSrc, /id="performance"/)
   assert.match(perfSrc, /role="tablist"/)
   assert.match(perfSrc, /27\/27/)
-  assert.match(perfSrc, /v0\.16\.1/)
+  assert.match(perfSrc, /v0\.16\.0/)
   assert.match(benchSrc, /27\/27/)
   assert.match(benchSrc, /V0161_SPEED_HIGHLIGHTS/)
   assert.match(benchSrc, /V0161_L0_KERNEL_GATES/)
@@ -176,20 +176,20 @@ test('homepage, compare pages, benchmarks page, seo, llms.txt, and bilingual REA
   assert.match(cmpSrc, /\/zh-CN\/benchmarks\//)
   assert.match(seoSrc, /27\/27/)
   assert.match(llmsTxt, /27\/27/)
-  assert.match(llmsTxt, /v0\.16\.1/)
+  assert.match(llmsTxt, /v0\.16\.0/)
 
   assert.match(readmeEn, /Inkivaya/i)
   assert.match(readmeEn, /https:\/\/www\.inkiva\.net\/benchmarks\//)
   assert.match(readmeEn, /99\.23%/)
   assert.match(readmeEn, /96\.43%/)
   assert.match(readmeEn, /27\/27/)
-  assert.match(readmeEn, /v0\.16\.1/)
+  assert.match(readmeEn, /v0\.16\.0/)
   assert.match(readmeZh, /Inkivaya/)
   assert.match(readmeZh, /https:\/\/www\.inkiva\.net\/zh-CN\/benchmarks\//)
   assert.match(readmeZh, /99\.23%/)
   assert.match(readmeZh, /96\.43%/)
   assert.match(readmeZh, /27\/27/)
-  assert.match(readmeZh, /v0\.16\.1/)
+  assert.match(readmeZh, /v0\.16\.0/)
 
   for (const text of [perfSrc, benchSrc, seoSrc, llmsTxt, readmeEn, readmeZh]) {
     assert.doesNotMatch(text, /24\/24|50741228417/)

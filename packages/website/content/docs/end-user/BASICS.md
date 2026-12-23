@@ -22,7 +22,7 @@ Use `file.local-history` in the command palette to open **Local History** (**Nam
 
 Use the sidebar controls or **View → Toggle Sidebar**. The default Typora shortcut is <kbd>CmdOrCtrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>; custom keybinding styles can change it. The `openedFilesInSidebar` preference controls the Opened Files subsection.
 
-![Actual Windows v0.8.0 Inkiva editor with the Outline sidebar, document tab, and Markdown writing surface](../assets/inkiva-interface.png)
+![Inkiva v0.16.0 editor (Inkivaya kernel) with the Files sidebar, document tab, table, highlighted code block, and Mermaid flowchart](../assets/inkiva-interface.png)
 
 The Files, Search, and Document Info panels are shown below.
 
@@ -100,9 +100,9 @@ Open the **History** tab inside the **Links** (Document Info) sidebar to create 
 
 Inkiva includes **Inkiva Light**, **Inkiva Dark**, and **Inkiva Paper**. Choose an appearance from the **Theme** menu or from **Preferences → Theme**. Light and Dark can follow the operating system; Paper remains a manual choice. See [Appearances](THEMES.md).
 
-![Inkiva editor in the Dark appearance](../assets/inkiva-dark.png)
+![Inkiva v0.16.0 editor in the Dark appearance](../assets/inkiva-dark.png)
 
-![Inkiva editor in the Paper appearance](../assets/inkiva-paper.png)
+![Inkiva v0.16.0 editor in the Paper appearance](../assets/inkiva-paper.png)
 
 ## Preferences
 

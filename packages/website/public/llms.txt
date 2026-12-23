@@ -39,8 +39,8 @@ For authoritative license terms, use the [LICENSE file](https://github.com/Bulls
 
 ## Product comparisons & benchmarks
 
-- [Inkivaya Engine Benchmarks (English)](https://www.inkiva.net/benchmarks/): Measured self-built Inkivaya vs legacy Muya benchmarks across System A (real-device Electron 21/21 PASS, PR #559), System B (remote Linux SwiftShader CI 27/27 PASS, Run 50824065422), headless L0 kernel gate (13/13 PASS, 490.6 ms), and v0.16.1 performance upgrades (146×–283× hot-path microbench, -61.2% CSS, 62×–109× B-Tree indexing, 1.0886 MB 1M cold tab, zero-jank media/diagrams, 0-load plugins / 15,849 B kernel).
-- [Inkivaya 自研引擎性能基准（简体中文）](https://www.inkiva.net/zh-CN/benchmarks/): 本机真机 21/21、远端 Linux CI 27/27、无头 L0 内核 13/13 与 v0.16.1 性能实测全表及透明口径。
+- [Inkivaya Engine Benchmarks (English)](https://www.inkiva.net/benchmarks/): Measured self-built Inkivaya vs legacy Muya benchmarks across System A (real-device Electron 21/21 PASS, PR #559), System B (remote Linux SwiftShader CI 27/27 PASS, Run 50824065422), headless L0 kernel gate (13/13 PASS, 490.6 ms), and v0.16.0 performance upgrades (146×–283× hot-path microbench, -61.2% CSS, 62×–109× B-Tree indexing, 1.0886 MB 1M cold tab, zero-jank media/diagrams, 0-load plugins / 15,849 B kernel).
+- [Inkivaya 自研引擎性能基准（简体中文）](https://www.inkiva.net/zh-CN/benchmarks/): 本机真机 21/21、远端 Linux CI 27/27、无头 L0 内核 13/13 与 v0.16.0 性能实测全表及透明口径。
 - [Inkiva vs Typora vs MarkText (English)](https://www.inkiva.net/compare/typora/): A factual comparison of editing experience, price, license, platforms, file model, navigation, recovery, PDF/HTML export and GFM workflows.
 - [Inkiva、Typora 与 MarkText 对比（简体中文）](https://www.inkiva.net/zh-CN/compare/typora/): 中文三方对比与选型说明。
 - [Inkiva vs MarkText (English)](https://www.inkiva.net/compare/marktext/): Focused comparison of GPL-3.0 vs MIT licensing, Windows/macOS workflow depth, and actively maintained MarkText (v0.24.0+) upstream differences.

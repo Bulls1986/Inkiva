@@ -8,7 +8,7 @@
 
 标签页支持拖拽排序、拖拽至编辑区边缘分屏、通过 `Ctrl/Cmd+Shift+T` / 标签右键 / 文件菜单恢复最近关闭的标签页，并在[偏好设置](./preferences.md)中配置 `sidebarOpenMode`、`externalOpenMode` 与 `newTabPosition`。
 
-![Windows v0.8.0 英文界面的文档、标签页与大纲侧栏实机截图](../assets/inkiva-interface.png)
+![Inkiva v0.16.0（Inkivaya 内核）实机截图：展示文件树、任务列表、表格、语法高亮代码块与 Mermaid 流程图](../assets/inkiva-interface-zh.png)
 
 命令搜索请使用 **View → Command Palette**；不要寻找旧版顶部搜索框。
 

@@ -159,4 +159,39 @@ describe('M4-Wave 12B: inkivayaCodeHighlight', () => {
     expect(mermaid.querySelector('.mu-code-toolbar')).toBeNull()
     expect(mermaid.getAttribute('data-code-highlighted')).toBeNull()
   })
+
+  it('localizes code block header controls and copy feedback based on getLocale', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const tsBlock = makeCodeBlock('ts', 'export const x = 1', 0)
+    const emptyBlock = makeCodeBlock('', 'plain', 1)
+    container.append(tsBlock, emptyBlock)
+    document.body.appendChild(container)
+
+    let currentLocale = 'en'
+    handle = attachInkivayaCodeHighlight({
+      container,
+      getLocale: () => currentLocale
+    })
+
+    const copyBtn = tsBlock.querySelector('.mu-code-copy') as HTMLButtonElement | null
+    const copyLabel = tsBlock.querySelector('.mu-code-copy-label')
+    const emptyTrigger = emptyBlock.querySelector('.mu-lang-trigger')
+    expect(copyBtn?.getAttribute('aria-label')).toBe('Copy code')
+    expect(copyLabel?.textContent).toBe('Copy')
+    expect(emptyTrigger?.getAttribute('aria-label')).toBe('Select code or diagram language')
+    expect(emptyTrigger?.textContent).toContain('Select language')
+
+    copyBtn?.click()
+    expect(copyLabel?.textContent).toBe('Copied')
+
+    // Switching locale to zh-CN updates non-copied headers on refresh
+    copyBtn?.classList.remove('is-copied')
+    currentLocale = 'zh-CN'
+    handle.refresh()
+    expect(copyLabel?.textContent).toBe('复制')
+    expect(copyBtn?.getAttribute('aria-label')).toBe('复制代码')
+    expect(emptyTrigger?.getAttribute('aria-label')).toBe('选择代码或图表语言')
+  })
 })

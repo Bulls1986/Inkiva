@@ -334,11 +334,26 @@ export function attachInkivayaCodeHighlight(
     }
   }
 
+  const isZhLocale = (): boolean =>
+    (getLocale?.() || doc.documentElement?.lang || 'zh-CN').trim().toLowerCase().startsWith('zh')
+
   const ensureHeader = (blockEl: HTMLElement, rawLang: string): void => {
     const readOnly = isReadOnly()
+    const isZh = isZhLocale()
     const isDiagram = isRegisteredDiagramLanguage(rawLang)
     const isDiagramEditing = isDiagram && blockEl.classList.contains('mu-diagram-editing')
-    const defaultCopyText = isDiagramEditing ? '复制源码' : '复制'
+    const defaultCopyText = isDiagramEditing
+      ? (isZh ? '复制源码' : 'Copy source')
+      : (isZh ? '复制' : 'Copy')
+    const copyAriaLabel = isZh ? '复制代码' : 'Copy code'
+    const copiedText = isZh ? '已复制' : 'Copied'
+    const triggerAriaLabel = isZh ? '选择代码或图表语言' : 'Select code or diagram language'
+    const emptyLangLabel = isZh ? '选择语言' : 'Select language'
+    const diagramPillText = isBuiltinDiagramRenderer(rawLang)
+      ? (isZh ? '图表源码' : 'Diagram source')
+      : (isZh ? '图表' : 'Diagram')
+    const doneBtnText = isZh ? '完成预览' : 'Done'
+    const doneBtnTitle = isZh ? '完成预览 (Esc)' : 'Done (Esc)'
 
     isMutating = true
     try {
@@ -357,13 +372,13 @@ export function attachInkivayaCodeHighlight(
         trigger.className = TRIGGER_CLASS
         trigger.setAttribute('aria-haspopup', 'listbox')
         trigger.setAttribute('aria-expanded', 'false')
-        trigger.setAttribute('aria-label', '选择代码或图表语言')
+        trigger.setAttribute('aria-label', triggerAriaLabel)
 
         const kindIcon = picker.createCodeKindIcon(isDiagram)
         trigger.setAttribute('data-kind-icon', isDiagram ? 'diagram' : 'code')
         const labelSpan = doc.createElement('span')
         labelSpan.className = 'mu-lang-text'
-        labelSpan.textContent = rawLang || '选择语言'
+        labelSpan.textContent = rawLang || emptyLangLabel
         const chevron = picker.createChevronIcon()
         trigger.append(kindIcon, labelSpan, chevron)
 
@@ -390,7 +405,7 @@ export function attachInkivayaCodeHighlight(
         const copyBtn = doc.createElement('button')
         copyBtn.type = 'button'
         copyBtn.className = COPY_BTN_CLASS
-        copyBtn.setAttribute('aria-label', 'Copy code')
+        copyBtn.setAttribute('aria-label', copyAriaLabel)
 
         const copyIcon = picker.createCopyIcon()
         const copyLabel = doc.createElement('span')
@@ -417,15 +432,19 @@ export function attachInkivayaCodeHighlight(
           if (clipboard && typeof clipboard.writeText === 'function') {
             void clipboard.writeText(text).catch(() => {})
           }
+          const zhNow = isZhLocale()
           copyBtn.classList.add('is-copied')
-          copyLabel.textContent = '已复制'
+          copyLabel.textContent = zhNow ? '已复制' : 'Copied'
           const timer = setTimeout(() => {
             copiedTimers.delete(timer)
             if (disposed) return
             copyBtn.classList.remove('is-copied')
             const curLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
             const curEditing = isRegisteredDiagramLanguage(curLang) && blockEl.classList.contains('mu-diagram-editing')
-            copyLabel.textContent = curEditing ? '复制源码' : '复制'
+            const zhAfter = isZhLocale()
+            copyLabel.textContent = curEditing
+              ? (zhAfter ? '复制源码' : 'Copy source')
+              : (zhAfter ? '复制' : 'Copy')
           }, COPIED_FEEDBACK_MS)
           copiedTimers.add(timer)
         })
@@ -439,6 +458,7 @@ export function attachInkivayaCodeHighlight(
 
       const trigger = header.querySelector(`.${TRIGGER_CLASS}`) as HTMLButtonElement | null
       if (trigger) {
+        trigger.setAttribute('aria-label', triggerAriaLabel)
         picker.updateTriggerAppearance(trigger, rawLang, readOnly)
       }
 
@@ -451,7 +471,7 @@ export function attachInkivayaCodeHighlight(
             pill.className = DIAGRAM_PILL_CLASS
             left.appendChild(pill)
           }
-          pill.textContent = isBuiltinDiagramRenderer(rawLang) ? '图表源码' : '图表'
+          pill.textContent = diagramPillText
         } else if (pill) {
           pill.remove()
         }
@@ -461,8 +481,15 @@ export function attachInkivayaCodeHighlight(
       if (right) {
         const copyBtn = right.querySelector(`.${COPY_BTN_CLASS}`) as HTMLButtonElement | null
         const copyLabel = copyBtn?.querySelector(`.${COPY_LABEL_CLASS}`) as HTMLElement | null
-        if (copyBtn && copyLabel && !copyBtn.classList.contains('is-copied') && copyLabel.textContent !== defaultCopyText) {
-          copyLabel.textContent = defaultCopyText
+        if (copyBtn) {
+          copyBtn.setAttribute('aria-label', copyAriaLabel)
+        }
+        if (copyBtn && copyLabel) {
+          if (copyBtn.classList.contains('is-copied')) {
+            if (copyLabel.textContent !== copiedText) copyLabel.textContent = copiedText
+          } else if (copyLabel.textContent !== defaultCopyText) {
+            copyLabel.textContent = defaultCopyText
+          }
         }
 
         let doneBtn = right.querySelector(`.${DONE_BTN_CLASS}`) as HTMLButtonElement | null
@@ -471,8 +498,6 @@ export function attachInkivayaCodeHighlight(
             doneBtn = doc.createElement('button')
             doneBtn.type = 'button'
             doneBtn.className = DONE_BTN_CLASS
-            doneBtn.textContent = '完成预览'
-            doneBtn.title = '完成预览 (Esc)'
             doneBtn.addEventListener('pointerdown', (ev) => {
               ev.preventDefault()
               ev.stopPropagation()
@@ -489,6 +514,8 @@ export function attachInkivayaCodeHighlight(
             })
             right.appendChild(doneBtn)
           }
+          doneBtn.textContent = doneBtnText
+          doneBtn.title = doneBtnTitle
         } else if (doneBtn) {
           doneBtn.remove()
         }

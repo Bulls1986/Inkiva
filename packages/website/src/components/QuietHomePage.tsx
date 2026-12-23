@@ -15,9 +15,7 @@ import {
   GitHubIcon,
   GridSmallIcon,
   MacIcon,
-  MenuIcon,
   SearchIcon,
-  SettingsIcon,
   TargetIcon,
   WindowsIcon
 } from './Icons'
@@ -293,107 +291,24 @@ function FileGlyph() {
   return <ExportIcon className="quiet-file-glyph" aria-hidden="true" />
 }
 
-function QuietEditor({ copy }: { copy: Copy }) {
+function QuietEditor({ locale }: { locale: Locale }) {
+  const isChinese = locale === 'zh-CN'
+  const src = isChinese ? '/assets/inkiva-hero-zh.png' : '/assets/inkiva-hero-en.png'
+  const alt = isChinese
+    ? 'Inkiva v0.16.0（Inkivaya 内核）实机界面截图：展示文件树、任务列表、表格、语法高亮代码块与 Mermaid 流程图'
+    : 'Inkiva v0.16.0 desktop screenshot powered by the Inkivaya kernel, showing the Files tree, task list, table, highlighted code block, and Mermaid flowchart'
   return (
-    <div className="quiet-editor" aria-label="Inkiva editor concept preview" data-preview="writing-surface">
-      <div className="quiet-editor-bar">
-        <div className="quiet-editor-product">
-          <img src="/assets/inkiva-logo.svg" alt="" width={20} height={20} />
-          <span>Inkiva</span>
-        </div>
-        <div className="quiet-editor-menu" aria-hidden="true">
-          <span>{localeText(copy, 'File', '文件')}</span>
-          <span>{localeText(copy, 'Edit', '编辑')}</span>
-          <span>{localeText(copy, 'View', '视图')}</span>
-          <span>{localeText(copy, 'Format', '格式')}</span>
-        </div>
-        <div className="quiet-editor-search" aria-hidden="true">
-          <SearchIcon />
-          <span>{copy.editorSearch}</span>
-          <kbd>⌘ K</kbd>
-        </div>
-        <div className="quiet-editor-actions">
-          <span className="quiet-editor-saved">
-            <CheckIcon aria-hidden="true" />
-            {copy.editorSaved}
-          </span>
-          <span className="quiet-editor-words">{copy.editorWords}</span>
-          <MenuIcon />
-        </div>
-      </div>
-      <div className="quiet-editor-tabs" aria-hidden="true">
-        <div className="quiet-editor-tab is-active">
-          <FileGlyph />
-          <span>{copy.editorTitle}</span>
-          <i>×</i>
-        </div>
-        <span className="quiet-editor-new-tab">+</span>
-      </div>
-      <div className="quiet-editor-body">
-        <aside className="quiet-editor-sidebar">
-          <nav className="quiet-editor-sidebar-nav" aria-label={copy.editorDocuments}>
-            <button type="button" className="is-active" aria-pressed="true">
-              <FileGlyph aria-hidden="true" />
-              <span>{copy.editorDocuments}</span>
-            </button>
-            <button type="button" aria-pressed="false">
-              <SearchIcon aria-hidden="true" />
-              <span>{localeText(copy, 'Search', '搜索')}</span>
-            </button>
-            <button type="button" aria-pressed="false">
-              <GridSmallIcon aria-hidden="true" />
-              <span>{copy.editorOutline}</span>
-            </button>
-            <button type="button" className="quiet-editor-more" aria-label={localeText(copy, 'More', '更多')}>
-              <MenuIcon aria-hidden="true" />
-            </button>
-          </nav>
-          <div className="quiet-editor-sidebar-content">
-            <div className="quiet-editor-sidebar-title">{copy.editorDocuments}</div>
-            <div className="quiet-folder">
-              <span className="quiet-folder-mark">▾</span>
-              <FolderGlyph />
-              <span>{copy.editorFolder}</span>
-            </div>
-            <div className="quiet-file">
-              <FileGlyph />
-              <span>Ideas.md</span>
-            </div>
-            <div className="quiet-file is-selected">
-              <FileGlyph />
-              <span>{copy.editorTitle}</span>
-            </div>
-            <div className="quiet-file">
-              <FileGlyph />
-              <span>Roadmap.md</span>
-            </div>
-            <div className="quiet-folder quiet-folder--muted">
-              <span className="quiet-folder-mark">▸</span>
-              <FolderGlyph />
-              <span>{copy.editorFolder === 'Writing' ? 'Personal' : '个人'}</span>
-            </div>
-            <div className="quiet-folder quiet-folder--muted">
-              <span className="quiet-folder-mark">▸</span>
-              <FolderGlyph />
-              <span>{copy.editorFolder === 'Writing' ? 'Archive' : '归档'}</span>
-            </div>
-          </div>
-          <div className="quiet-editor-sidebar-settings">
-            <SettingsIcon aria-hidden="true" />
-            <span>{copy.editorSettings}</span>
-          </div>
-        </aside>
-        <article className="quiet-editor-rendered">
-          <h1>{copy.editorArticleTitle}</h1>
-          <p className="quiet-rendered-intro">{copy.editorArticleLead}</p>
-          <blockquote>{copy.editorArticleQuote}</blockquote>
-          <h2>{copy.editorArticleSection}</h2>
-          <p>{copy.editorArticleBody}</p>
-          <h2>{copy.editorNext}</h2>
-          <p>{copy.editorIntro}</p>
-        </article>
-      </div>
-    </div>
+    <figure className="quiet-hero-shot" data-preview="writing-surface">
+      <img
+        className="quiet-hero-shot-img"
+        src={src}
+        alt={alt}
+        width={1440}
+        height={900}
+        decoding="async"
+        fetchPriority="high"
+      />
+    </figure>
   )
 }
 
@@ -507,18 +422,28 @@ function localeText(copy: Copy, en: string, zh: string) {
   return copy === COPY['zh-CN'] ? zh : en
 }
 
-function AppearanceVisual({ name }: { name: string }) {
+function AppearanceVisual({ name, locale }: { name: string; locale: Locale }) {
   const isDark = name === 'Inkiva Dark'
   const isPaper = name === 'Inkiva Paper'
+  const isChinese = locale === 'zh-CN'
+  const src = isDark
+    ? isChinese
+      ? '/docs/assets/inkiva-dark-zh.png'
+      : '/docs/assets/inkiva-dark.png'
+    : isPaper
+      ? isChinese
+        ? '/docs/assets/inkiva-paper-zh.png'
+        : '/docs/assets/inkiva-paper.png'
+      : isChinese
+        ? '/docs/assets/inkiva-interface-zh.png'
+        : '/docs/assets/inkiva-interface.png'
+  const alt = isChinese
+    ? `${name} 主题 ${INKIVA_VERSION_LABEL} 中文实机界面截图`
+    : `${name} appearance in Inkiva ${INKIVA_VERSION_LABEL}`
   return (
     <div className={`quiet-appearance-card${isDark ? ' is-dark' : ''}${isPaper ? ' is-paper' : ''}`}>
-      <div className="quiet-appearance-window">
-        <span className="quiet-appearance-title">{name.split(' ')[1]}</span>
-        <span># Heading</span>
-        <span>
-          <strong>**bold**</strong> <em>_italic_</em>
-        </span>
-        <span>&gt; quote</span>
+      <div className="quiet-appearance-window quiet-appearance-window--shot">
+        <img src={src} alt={alt} width={1200} height={800} loading="lazy" decoding="async" />
       </div>
       <div className="quiet-appearance-meta">
         <strong>{name}</strong>
@@ -603,7 +528,7 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </div>
           </div>
           <div className="quiet-editor-wrap quiet-reveal quiet-reveal--delay reveal d2">
-            <QuietEditor copy={copy} />
+            <QuietEditor locale={locale} />
           </div>
         </div>
         <div className="quiet-stamp">{copy.quietStamp}</div>
@@ -653,7 +578,7 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
           </div>
           <div className="quiet-appearance-grid">
             {copy.appearances.map((appearance) => (
-              <AppearanceVisual key={appearance} name={appearance} />
+              <AppearanceVisual key={appearance} name={appearance} locale={locale} />
             ))}
           </div>
         </div>
