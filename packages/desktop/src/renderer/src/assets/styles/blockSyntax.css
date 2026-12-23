@@ -1568,8 +1568,11 @@ figure.mu-html-block .mu-html-preview > pre {
     border-radius: 0.3em;
 }
 
-figure.mu-html-block.mu-active .mu-html-preview,
-figure.mu-html-block.mu-disable-html-render .mu-html-preview {
+/* Only swap out .mu-html-preview when a sibling .mu-html-container editor exists;
+   Inkivaya renders HTML block source (e.g. standalone empty <a> tags) directly
+   inside .mu-html-preview, so hiding it unconditionally collapses the block to 0px. */
+figure.mu-html-block.mu-active:has(> .mu-html-container) .mu-html-preview,
+figure.mu-html-block.mu-disable-html-render:has(> .mu-html-container) .mu-html-preview {
     display: none;
 }
 
