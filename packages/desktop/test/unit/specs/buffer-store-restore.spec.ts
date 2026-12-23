@@ -208,4 +208,58 @@ describe('mergeBufferStoreContents', () => {
 
     expect(writeSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('removes an empty buffer store file when closing the last window with no retained drafts', () => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-close-empty-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const filePath = path.join(editorBufferStorePath, 'window_editor_buffer_store.json')
+    writeFileSync(
+      filePath,
+      JSON.stringify({ version: 1, tabs: [], currentFileId: null, restoreWarnings: [] }),
+      'utf8'
+    )
+
+    const store = createStoreWithoutElectron(editorBufferStorePath)
+    store.handleClose('window', [{ id: 1, win: {} as never }])
+
+    expect(readdirSync(editorBufferStorePath)).toEqual([])
+  })
+
+  it('keeps an empty buffer store file when retainedRecoveryTabs are present', () => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-close-retained-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const filePath = path.join(editorBufferStorePath, 'window_editor_buffer_store.json')
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        tabs: [],
+        retainedRecoveryTabs: [{ id: 'ret-1', pathname: '', markdown: 'draft', isSaved: false }],
+        currentFileId: null,
+        restoreWarnings: []
+      }),
+      'utf8'
+    )
+
+    const store = createStoreWithoutElectron(editorBufferStorePath)
+    store.handleClose('window', [{ id: 1, win: {} as never }])
+
+    expect(readdirSync(editorBufferStorePath)).toEqual(['window_editor_buffer_store.json'])
+  })
+
+  it('keeps a non-empty saved buffer store file when closing the last window', () => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-close-saved-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const filePath = path.join(editorBufferStorePath, 'window_editor_buffer_store.json')
+    writeFileSync(
+      filePath,
+      JSON.stringify(makeState([makeTab('tab-1', '/tmp/a.md', '# A')], 'tab-1')),
+      'utf8'
+    )
+
+    const store = createStoreWithoutElectron(editorBufferStorePath)
+    store.handleClose('window', [{ id: 1, win: {} as never }])
+
+    expect(readdirSync(editorBufferStorePath)).toEqual(['window_editor_buffer_store.json'])
+  })
 })

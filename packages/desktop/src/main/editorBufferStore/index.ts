@@ -228,20 +228,24 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       return
     }
 
-    if (editorWindows.length > 1) {
-      if (!fs.existsSync(this.bufferStores[restoreBufferId].filePath)) {
-        return
+    const filePath = this.bufferStores[restoreBufferId].filePath
+    if (!fs.existsSync(filePath)) {
+      return
+    }
+    try {
+      const buffer = this.readBufferStoreFile(filePath)
+      const allSaved = buffer.tabs.every((file) => file.isSaved)
+      const hasRetainedRecoveryTabs =
+        Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
+      const shouldRemoveEmpty = buffer.tabs.length === 0 && !hasRetainedRecoveryTabs
+      const shouldRemoveSecondarySaved = editorWindows.length > 1 && allSaved
+      if (shouldRemoveEmpty || shouldRemoveSecondarySaved) {
+        fs.unlinkSync(filePath)
+        delete this.bufferStores[restoreBufferId]
+        this._getLastWrittenStateFingerprints().delete(filePath)
       }
-      try {
-        const buffer = this.readBufferStoreFile(this.bufferStores[restoreBufferId].filePath)
-        const allSaved = buffer.tabs.every((file) => file.isSaved)
-        if (buffer.tabs.length === 0 || allSaved) {
-          fs.unlinkSync(this.bufferStores[restoreBufferId].filePath)
-          delete this.bufferStores[restoreBufferId]
-        }
-      } catch (e) {
-        console.error('Failed to read or parse buffer store file during cleanup', e)
-      }
+    } catch (e) {
+      console.error('Failed to read or parse buffer store file during cleanup', e)
     }
   }
 
