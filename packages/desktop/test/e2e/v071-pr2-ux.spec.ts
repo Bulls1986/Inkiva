@@ -45,32 +45,33 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
 
       const darkTokens = await page.evaluate(() => {
         const s = getComputedStyle(document.documentElement)
-        const checkbox = document.querySelector('li.mu-task-list-item > input[type="checkbox"], li.mu-task-list-item > span.mu-task-list-checkbox')
-        const cbBefore = checkbox ? getComputedStyle(checkbox, '::before') : null
+        const checkbox = document.querySelector(
+          'li.mu-task-list-item > input[type="checkbox"]:not(.mu-checkbox-checked), li.mu-task-list-item > span.mu-task-list-checkbox:not(.mu-checkbox-checked)'
+        )
+        const cbStyle = checkbox ? getComputedStyle(checkbox) : null
         return {
           accent: s.getPropertyValue('--color-accent').trim().toLowerCase(),
           accentSolid: s.getPropertyValue('--color-accent-solid').trim().toLowerCase(),
           checkboxBorderToken: s.getPropertyValue('--checkbox-border').trim().toLowerCase(),
-          checkboxBorderWidth: cbBefore?.borderTopWidth ?? '',
-          checkboxBorderColor: cbBefore?.borderTopColor ?? ''
+          checkboxBorderWidth: cbStyle?.borderTopWidth ?? '',
+          checkboxBorderColor: cbStyle?.borderTopColor ?? ''
         }
       })
+
+      const readTaskCheckboxBorderColor = () =>
+        page.evaluate(() => {
+          const checkbox = document.querySelector(
+            'li.mu-task-list-item > input[type="checkbox"]:not(.mu-checkbox-checked), li.mu-task-list-item > span.mu-task-list-checkbox:not(.mu-checkbox-checked)'
+          )
+          return checkbox ? getComputedStyle(checkbox).borderTopColor : ''
+        })
 
       expect(darkTokens.accent).toBe('#4c9aff')
       expect(darkTokens.accentSolid).toBe('#2563eb')
       expect(darkTokens.checkboxBorderToken).toBe('#7f8996')
       expect(Number.parseFloat(darkTokens.checkboxBorderWidth)).toBeGreaterThanOrEqual(1)
       // Allow the checkbox border-color transition (--motion-fast, 120ms) to settle on slower CI runners.
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const checkbox = document.querySelector(
-              'li.mu-task-list-item > input[type="checkbox"], li.mu-task-list-item > span.mu-task-list-checkbox'
-            )
-            return checkbox ? getComputedStyle(checkbox, '::before').borderTopColor : ''
-          })
-        )
-        .toBe('rgb(127, 137, 150)')
+      await expect.poll(readTaskCheckboxBorderColor).toBe('rgb(110, 119, 132)')
 
       await setUserPreferences(page, { theme: 'paper' })
       await expect
@@ -78,6 +79,7 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
           page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--checkbox-border').trim().toLowerCase())
         )
         .toBe('#7a8187')
+      await expect.poll(readTaskCheckboxBorderColor).toBe('rgb(122, 129, 135)')
 
       await setUserPreferences(page, { theme: 'light' })
       await expect
@@ -85,6 +87,7 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
           page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--checkbox-border').trim().toLowerCase())
         )
         .toBe('#7b8794')
+      await expect.poll(readTaskCheckboxBorderColor).toBe('rgb(140, 149, 159)')
 
       await expectNoRendererErrors(app)
     } finally {

@@ -263,7 +263,15 @@ const handleBottomClick = (name: string): void => {
   color: var(--text-secondary);
   user-select: none;
   background: var(--surface-chrome);
-  border-right: 1px solid var(--border-subtle);
+  border-right: 1px solid rgb(15 23 42 / 7%);
+}
+
+:root[data-inkiva-appearance='paper'] .side-bar:not(.side-bar--overlay) {
+  border-right-color: rgb(32 34 38 / 8%);
+}
+
+:root[data-inkiva-appearance='dark'] .side-bar:not(.side-bar--overlay) {
+  border-right-color: rgb(255 255 255 / 7%);
 }
 
 .sidebar-overlay-backdrop {
