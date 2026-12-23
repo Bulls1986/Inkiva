@@ -2241,8 +2241,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
       bindContainer('keydown', (raw) => {
         this.clearResizeAnchorGuard()
-        const ev = raw as EditorKeyDownEventLike & { preventDefault?(): void }
+        const ev = raw as EditorKeyDownEventLike & { preventDefault?(): void; target?: unknown }
         if (!ev || typeof ev.key !== 'string') return
+        const targetEl = ev.target as { closest?: (sel: string) => unknown } | null | undefined
+        if (
+          typeof targetEl?.closest === 'function' &&
+          targetEl.closest('.mu-diagram-toolbar, [data-inkiva-ui-chrome="true"]')
+        ) {
+          return
+        }
         if (this.handleKeyDown(ev)) {
           ev.preventDefault?.()
         }

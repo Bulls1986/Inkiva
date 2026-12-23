@@ -626,4 +626,65 @@ describe('Group B: imageToolbar, imageEditTool, imagePicker & imageResizeBar', (
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth })
     }
   })
+
+  it('P2-2 & P3-1: exposes dialog ARIA, traps Tab/Shift+Tab focus, labels inputs, restores focus on Escape, and defines input focus ring CSS', () => {
+    mountDoc('![Hero](./hero.png "Title")\n')
+    const triggerBtn = document.createElement('button')
+    triggerBtn.type = 'button'
+    triggerBtn.textContent = 'Trigger'
+    document.body.appendChild(triggerBtn)
+    triggerBtn.focus()
+
+    expect(
+      handle!.openImageEditTool({
+        src: './hero.png',
+        alt: 'Hero',
+        title: 'Title',
+        rawMatch: '![Hero](./hero.png "Title")',
+        anchorEl: triggerBtn
+      })
+    ).toBe(true)
+
+    const dialog = document.querySelector('.mu-float-wrapper') as HTMLElement
+    expect(dialog).not.toBeNull()
+    expect(dialog.getAttribute('role')).toBe('dialog')
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(dialog.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+
+    // Inputs must have associated <label for="..."> and aria-label
+    const srcInput = dialog.querySelector('input.src') as HTMLInputElement
+    const altInput = dialog.querySelector('input.alt') as HTMLInputElement
+    const titleInput = dialog.querySelector('input.title') as HTMLInputElement
+    for (const input of [srcInput, altInput, titleInput]) {
+      expect(input.id).toBeTruthy()
+      const label = dialog.querySelector(`label[for="${input.id}"]`)
+      expect(label?.textContent?.trim().length).toBeGreaterThan(0)
+      expect(input.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+    }
+
+    // Focus trap cycles Tab forward from last focusable to first and Shift+Tab backward from first to last
+    const confirmBtn = dialog.querySelector('button.role-button.primary') as HTMLButtonElement
+    confirmBtn.focus()
+    const tabForward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    confirmBtn.dispatchEvent(tabForward)
+    expect(tabForward.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(srcInput)
+
+    const tabBackward = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+    srcInput.dispatchEvent(tabBackward)
+    expect(tabBackward.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(confirmBtn)
+
+    // Escape closes dialog and restores focus to trigger
+    srcInput.focus()
+    const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    srcInput.dispatchEvent(escEv)
+    expect(document.querySelector('.mu-float-wrapper')).toBeNull()
+    expect(document.activeElement).toBe(triggerBtn)
+
+    // Input focus ring styles must be present
+    const styleText = document.head.querySelector('#inkivaya-image-tools-style')?.textContent ?? ''
+    expect(styleText).toMatch(/\.mu-image-selector\s+input\[type="text"\]:focus[\s\S]*?--focus-ring/)
+    triggerBtn.remove()
+  })
 })

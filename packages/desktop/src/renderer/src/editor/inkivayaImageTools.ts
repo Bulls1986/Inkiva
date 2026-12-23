@@ -492,6 +492,8 @@ export function attachInkivayaImageTools(
   let selectedImageUrl: string | null = null
   let selectedImageAlt: string | null = null
   let floatWrapper: HTMLDivElement | null = null
+  let imageEditPreviousFocus: HTMLElement | null = null
+  let imageFieldSeq = 0
   let toolbarEl: HTMLDivElement | null = null
   let toolbarOwnerEl: HTMLElement | null = null
   let toolbarIsHover = false
@@ -582,13 +584,56 @@ export function attachInkivayaImageTools(
     selectedImageAlt = null
   }
 
-  const closeImageEditTool = (): void => {
+  const getDialogFocusableElements = (root: HTMLElement): HTMLElement[] => {
+    const selector =
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((el) => {
+      if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false
+      if (el.hasAttribute('disabled')) return false
+      if (el.style.display === 'none' || el.style.visibility === 'hidden') return false
+      if (typeof el.closest === 'function' && el.closest('[hidden], [style*="display: none"], [style*="display:none"]')) {
+        return false
+      }
+      return true
+    })
+  }
+
+  const trapDialogTabKey = (root: HTMLElement, event: KeyboardEvent): void => {
+    const focusables = getDialogFocusableElements(root)
+    if (focusables.length === 0) {
+      event.preventDefault()
+      return
+    }
+    const active = doc.activeElement as HTMLElement | null
+    const idx = active ? focusables.indexOf(active) : -1
+    if (event.shiftKey) {
+      if (idx <= 0) {
+        event.preventDefault()
+        focusables[focusables.length - 1].focus()
+      }
+    } else if (idx === -1 || idx >= focusables.length - 1) {
+      event.preventDefault()
+      focusables[0].focus()
+    }
+  }
+
+  const closeImageEditTool = (restoreFocus = false): void => {
+    const prevFocus = imageEditPreviousFocus
+    imageEditPreviousFocus = null
     if (floatWrapper) {
       floatWrapper.style.opacity = '0'
       floatWrapper.remove()
       floatWrapper = null
     }
     activeEditContext = null
+    if (
+      restoreFocus &&
+      prevFocus &&
+      prevFocus.isConnected &&
+      !(typeof prevFocus.closest === 'function' && prevFocus.closest('.mu-float-wrapper'))
+    ) {
+      prevFocus.focus?.()
+    }
   }
 
   const replaceImageRaw = (rawMatch: string, replacement: string): boolean => {
@@ -938,7 +983,14 @@ export function attachInkivayaImageTools(
 
   const openImageEditTool = (openOpts: OpenImageEditToolOptions = {}): boolean => {
     if (disposed || isReadOnly()) return false
+    const activeBeforeOpen = doc.activeElement as HTMLElement | null
+    const savedFocus =
+      activeBeforeOpen &&
+      !(typeof activeBeforeOpen.closest === 'function' && activeBeforeOpen.closest('.mu-float-wrapper'))
+        ? activeBeforeOpen
+        : null
     closeImageEditTool()
+    imageEditPreviousFocus = savedFocus
     removeToolbar()
 
     let initialSrc = openOpts.src ?? ''
@@ -961,6 +1013,9 @@ export function attachInkivayaImageTools(
 
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper'
+    wrapper.setAttribute('role', 'dialog')
+    wrapper.setAttribute('aria-modal', 'true')
+    wrapper.setAttribute('aria-label', '编辑图片')
     wrapper.setAttribute('data-inkiva-ui-chrome', 'true')
     wrapper.setAttribute('data-inkiva-print-hide', 'true')
     wrapper.style.position = 'fixed'
@@ -987,10 +1042,12 @@ export function attachInkivayaImageTools(
     fields.style.flexDirection = 'column'
     fields.style.gap = '6px'
 
-    const makeInput = (className: string, placeholder: string, value: string): HTMLInputElement => {
+    const makeInput = (className: string, id: string, ariaLabel: string, placeholder: string, value: string): HTMLInputElement => {
       const input = doc.createElement('input')
       input.type = 'text'
+      input.id = id
       input.className = className
+      input.setAttribute('aria-label', ariaLabel)
       input.placeholder = placeholder
       input.value = value
       input.style.height = '30px'
@@ -1002,16 +1059,30 @@ export function attachInkivayaImageTools(
       return input
     }
 
+    imageFieldSeq += 1
+    const srcInputId = `mu-image-field-src-${imageFieldSeq}`
+    const altInputId = `mu-image-field-alt-${imageFieldSeq}`
+    const titleInputId = `mu-image-field-title-${imageFieldSeq}`
+
     const srcLabel = doc.createElement('label')
     srcLabel.className = 'mu-image-field-label'
+    srcLabel.htmlFor = srcInputId
     srcLabel.textContent = '图片路径 / URL (src)'
 
     const srcRow = doc.createElement('div')
     srcRow.className = 'mu-image-src-row'
 
-    const srcInput = makeInput('src', 'Image URL or path', initialSrc)
-    const altInput = makeInput('alt', 'Alt text', initialAlt)
-    const titleInput = makeInput('title', 'Title / caption', initialTitle)
+    const srcInput = makeInput('src', srcInputId, '图片路径 / URL (src)', 'Image URL or path', initialSrc)
+    const altLabel = doc.createElement('label')
+    altLabel.className = 'mu-image-field-label'
+    altLabel.htmlFor = altInputId
+    altLabel.textContent = '替代文本 (Alt)'
+    const altInput = makeInput('alt', altInputId, '替代文本 (Alt)', 'Alt text', initialAlt)
+    const titleLabel = doc.createElement('label')
+    titleLabel.className = 'mu-image-field-label'
+    titleLabel.htmlFor = titleInputId
+    titleLabel.textContent = '标题 / 说明 (Title)'
+    const titleInput = makeInput('title', titleInputId, '标题 / 说明 (Title)', 'Title / caption', initialTitle)
 
     // Preview box
     const previewBox = doc.createElement('div')
@@ -1169,7 +1240,7 @@ export function attachInkivayaImageTools(
       } else if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        closeImageEditTool()
+        closeImageEditTool(true)
       }
     }
     srcInput.addEventListener('keydown', onInputKeyDown)
@@ -1189,7 +1260,7 @@ export function attachInkivayaImageTools(
     cancelBtn.textContent = 'Cancel'
     cancelBtn.addEventListener('click', (ev) => {
       ev.stopPropagation()
-      closeImageEditTool()
+      closeImageEditTool(true)
     })
 
     const confirmBtn = doc.createElement('button')
@@ -1219,7 +1290,7 @@ export function attachInkivayaImageTools(
       })
       fields.appendChild(hint)
     }
-    fields.append(errorEl, previewBox, altInput, titleInput)
+    fields.append(errorEl, previewBox, altLabel, altInput, titleLabel, titleInput)
     selector.append(fields, actions)
     wrapper.appendChild(selector)
     wrapper.addEventListener('click', (ev) => {
@@ -1922,9 +1993,15 @@ export function attachInkivayaImageTools(
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (disposed) return
+    if (event.key === 'Tab' && floatWrapper) {
+      trapDialogTabKey(floatWrapper, event)
+      return
+    }
     if (event.key === 'Escape') {
       if (floatWrapper) {
-        closeImageEditTool()
+        event.preventDefault()
+        event.stopPropagation()
+        closeImageEditTool(true)
         return
       }
       if (toolbarEl || selectedImageEl) {
