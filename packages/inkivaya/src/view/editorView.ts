@@ -5725,8 +5725,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this.syncHighlightLayer()
     if (tab.selection) {
+      this.syncActiveBlockClasses()
       this.emitSelectionChange(tab, tab.selection)
       this.syncEditContextFromSelection(tab, tab.selection)
+      if (!this._imeBridge?.isComposing) {
+        this.syncDomSelection(tab, tab.selection)
+      }
     }
     this.emitContentChange(tab.tree.version, [
       res.affectedRange.byteOffset,
@@ -5760,8 +5764,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this.syncHighlightLayer()
     if (tab.selection) {
+      this.syncActiveBlockClasses()
       this.emitSelectionChange(tab, tab.selection)
       this.syncEditContextFromSelection(tab, tab.selection)
+      if (!this._imeBridge?.isComposing) {
+        this.syncDomSelection(tab, tab.selection)
+      }
     }
     this.emitContentChange(tab.tree.version, [
       res.affectedRange.byteOffset,
@@ -7606,7 +7614,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   private getLockedComposingIndex(): number {
     const tab = this._activeTab
-    return this._imeBridge?.isComposing && tab?.selection ? tab.selection.focus.blockIndex : -1
+    if (!this._imeBridge?.isComposing || !tab?.selection) return -1
+    const blockIndex = tab.selection.focus.blockIndex
+    if (this._mountedByIndex.has(blockIndex)) return blockIndex
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return blockIndex
+    const blk = idx.getBlock(blockIndex)
+    let ownerIdx = -1
+    if (blk.kind === BlockKind.Table) {
+      ownerIdx = this.findOwningTableGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.Code) {
+      ownerIdx = this.findOwningFencedCodeOpen(tab, blockIndex)
+    } else if (blk.kind === BlockKind.ListItem) {
+      ownerIdx = this.findOwningListGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.MathBlock) {
+      ownerIdx = this.findOwningMathGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.HtmlBlock || blk.kind === BlockKind.Blank) {
+      ownerIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.BlockQuote) {
+      ownerIdx = this.findOwningCalloutGroupStart(tab, blockIndex)
+    }
+    return ownerIdx >= 0 ? ownerIdx : blockIndex
   }
 
   private clearElementChildren(el: DomElementLike): void {

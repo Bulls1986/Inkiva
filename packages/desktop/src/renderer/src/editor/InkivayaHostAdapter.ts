@@ -376,10 +376,27 @@ function findDomPositionInContainer(
   utf16Offset: number
 ): { node: Node; offset: number } | null {
   const doc = container.ownerDocument
-  const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  // Prefer the innermost matching node so grouped wrappers (e.g. <ul data-block-index="0">
+  // wrapping <li data-block-index="0" data-content-offset="2">) resolve to the actual line element.
+  const matches = container.querySelectorAll(`[data-block-index="${blockIndex}"]`)
+  const blockEl = matches.length > 0 ? matches[matches.length - 1] : null
   if (!doc || !blockEl) return null
-  const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT)
-  let remaining = Math.max(0, utf16Offset)
+  const rawBase = blockEl.getAttribute('data-content-offset')
+  const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
+  const localOffset = Number.isInteger(baseOff) && baseOff > 0 ? utf16Offset - baseOff : utf16Offset
+  const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      let cur = node.parentElement
+      while (cur && cur !== blockEl) {
+        if (cur.getAttribute('contenteditable') === 'false') {
+          return NodeFilter.FILTER_REJECT
+        }
+        cur = cur.parentElement
+      }
+      return NodeFilter.FILTER_ACCEPT
+    }
+  })
+  let remaining = Math.max(0, localOffset)
   let lastText: Text | null = null
   let current = walker.nextNode()
   while (current) {
@@ -2873,15 +2890,16 @@ export class InkivayaHostAdapter implements EditorHostPort {
       const focusEl = focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement
       // Table cell clicks are routed explicitly through editorView.focusTableCell;
       // avoid mapping a cell selection against the outer <table> data-block-index.
-      // Fenced code blocks manage selection via EditContext/editorView; ignore
-      // Chromium async selectionchange inside .mu-language-input or [data-fenced-end]
-      // (mirrors editorView.handleDomSelectionChange).
+      // Fenced code, math, and HTML blocks manage multi-line selection via
+      // EditContext/editorView; ignore Chromium async selectionchange inside
+      // .mu-language-input, [data-fenced-end], [data-math-group-end], or
+      // [data-html-group-end] (mirrors editorView.handleDomSelectionChange).
       if (
         anchorEl?.closest(
-          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end], [data-math-group-end], [data-html-group-end]'
         ) ||
         focusEl?.closest(
-          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end], [data-math-group-end], [data-html-group-end]'
         )
       ) {
         return
