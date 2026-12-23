@@ -5218,7 +5218,18 @@ const handleExport = async (options: unknown) => {
     case 'pdf': {
       // PDF never renders in the editor window and never writes directly: it
       // goes through the preview artifact pipeline (P1-P4, P7).
-      await handleExportPreview(opts)
+      try {
+        await handleExportPreview(opts)
+      } catch (err) {
+        log.error('Failed to build the PDF preview:', err)
+        notice.notify({
+          title: t('editor.export.failed', { type: 'PDF' }),
+          type: 'error',
+          message:
+            (err as { message?: string } | null | undefined)?.message ??
+            t('editor.export.errorExporting', { type: 'PDF' })
+        })
+      }
       break
     }
     case 'longPng': {

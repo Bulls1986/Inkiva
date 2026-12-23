@@ -1,4 +1,5 @@
 import type { EditorHostPort } from './EditorHostPort'
+import { formatMarkdownImageDestination } from './inkivayaEditorCommands'
 import type {
   ExtractBase64ImageRequest,
   ExtractBase64ImageResult,
@@ -2055,8 +2056,7 @@ export function attachInkivayaImageTools(
     const inserted = imageFiles
       .map((file) => {
         const rawPath = (file as { path?: string }).path || file.name
-        const encoded = rawPath.includes(' ') ? `<${rawPath}>` : rawPath
-        return `![](${encoded})`
+        return `![](${formatMarkdownImageDestination(rawPath)})`
       })
       .join('\n\n')
     const current = readHostMarkdown(host)

@@ -196,4 +196,40 @@ describe('BL-016a self-contained HTML main-process asset inspection and streamin
     expect(combined).toBe(payload.toString('base64'))
     expect(Buffer.from(combined, 'base64').equals(payload)).toBe(true)
   })
+
+  it('decodes percent-encoded file:// URLs containing #, %, and spaces consistently during inspect and embed', async() => {
+    const dir = await createTempDir()
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0x01, 0x02, 0x03, 0x04
+    ])
+    const fileName = 'my #1 100% chart.png'
+    const pngPath = path.join(dir, fileName)
+    await fs.writeFile(pngPath, pngBytes)
+    const encodedUrl = `file://${pngPath.split(path.sep).map((s, i) => (i === 0 && /^[a-zA-Z]:$/.test(s) ? s : encodeURIComponent(s))).join(path.sep)}`
+    const html = `<!DOCTYPE html><html><body><article class="markdown-body"><img src="${encodedUrl}" alt="Chart"></article></body></html>`
+
+    const inspectResult = await inspectHtmlExportAssets({
+      baseDir: dir,
+      imageSources: [encodedUrl],
+      mermaidCount: 0,
+      plantumlCount: 0,
+      hasMath: false,
+      baseHtmlBytes: Buffer.byteLength(html, 'utf8')
+    })
+    expect(inspectResult.localImageCount).toBe(1)
+    expect(inspectResult.anomalies).toEqual([])
+
+    const outPath = path.join(dir, 'encoded.html')
+    const writeResult = await writeSelfContainedHtmlFile({
+      filePath: outPath,
+      html,
+      selfContained: true,
+      baseDir: dir
+    })
+    expect(writeResult.embeddedLocalCount).toBe(1)
+    expect(writeResult.missingCount).toBe(0)
+    const written = await fs.readFile(outPath, 'utf8')
+    expect(written).toContain(`src="data:image/png;base64,${pngBytes.toString('base64')}"`)
+  })
 })
