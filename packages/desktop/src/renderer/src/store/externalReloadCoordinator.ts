@@ -60,6 +60,7 @@ export class ExternalReloadCoordinator<T extends ExternalReloadChangePayload = E
       typeof incomingMarkdown === 'string' &&
       normalizeLineEndingsToLf(incomingMarkdown) === normalizeLineEndingsToLf(currentMarkdown)
     ) {
+      this.cancel(tabId)
       return false
     }
 
@@ -92,6 +93,10 @@ export class ExternalReloadCoordinator<T extends ExternalReloadChangePayload = E
 
   clearUnlinked(tabId: string): void {
     this.unlinkedTabIds.delete(tabId)
+  }
+
+  isUnlinked(tabId: string): boolean {
+    return this.unlinkedTabIds.has(tabId)
   }
 
   cancel(tabId: string): void {

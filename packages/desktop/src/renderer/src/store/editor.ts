@@ -3905,6 +3905,101 @@ export const useEditorStore = defineStore('editor', {
           ) {
             return
           }
+          const pushDirtyConflictPrompt = (conflictTab: IFileState) => {
+            conflictTab.isSaved = false
+            const dismissConflictNotification = () => {
+              const idx = conflictTab.notifications.findIndex(
+                (n) => n.exclusiveType === 'file_changed'
+              )
+              if (idx >= 0) conflictTab.notifications.splice(idx, 1)
+            }
+            const adoptDiskVersion = async() => {
+              if (conflictTab.isEncrypted) {
+                dismissConflictNotification()
+                this.loadChange(change)
+                return
+              }
+              const snapshotApi = window.documentIntelligence
+              if (!snapshotApi?.createSnapshot) {
+                notice.notify({
+                  title: conflictTab.filename,
+                  message: 'Local History snapshot API unavailable for dirty reload protection',
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
+              }
+              try {
+                await snapshotApi.createSnapshot({
+                  filePath: conflictTab.pathname,
+                  content: conflictTab.markdown,
+                  reason: 'before-external-change',
+                  encoding: conflictTab.encoding?.encoding,
+                  isBom: conflictTab.encoding?.isBom,
+                  lineEnding: conflictTab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+                  durableFsync: true
+                })
+              } catch (err) {
+                notice.notify({
+                  title: conflictTab.filename,
+                  message: err instanceof Error ? err.message : String(err),
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
+              }
+              dismissConflictNotification()
+              this.loadChange(change)
+            }
+            const keepLocalVersion = () => {
+              dismissConflictNotification()
+              conflictTab.isSaved = false
+              debouncedSendBufferedState()
+            }
+            this.pushTabNotification({
+              tabId: conflictTab.id,
+              msg: t('store.editor.fileChangedOnDisk', { name: conflictTab.filename }),
+              showConfirm: true,
+              exclusiveType: 'file_changed',
+              action: async(status) => {
+                if (status) {
+                  await adoptDiskVersion()
+                }
+              },
+              actions: [
+                {
+                  id: 'compare-diff',
+                  label: t('store.editor.compareDiff'),
+                  onClick: () => {
+                    useDocumentIntelligenceStore().OPEN_DIRTY_CONFLICT_DIFF({
+                      tabId: conflictTab.id,
+                      filePath: conflictTab.pathname,
+                      documentTitle: conflictTab.filename,
+                      localMarkdown: conflictTab.markdown,
+                      diskMarkdown: change.data?.markdown ?? '',
+                      onAdoptDisk: adoptDiskVersion,
+                      onKeepLocal: keepLocalVersion
+                    })
+                  }
+                },
+                {
+                  id: 'load-disk',
+                  label: t('store.editor.loadDiskVersion'),
+                  primary: true,
+                  style: 'primary',
+                  onClick: adoptDiskVersion
+                },
+                {
+                  id: 'keep-local',
+                  label: t('store.editor.keepLocalVersion'),
+                  onClick: keepLocalVersion
+                }
+              ]
+            })
+            debouncedSendBufferedState()
+          }
           const autoReload = preferencesStore.autoReloadOnExternalChange !== false
           if (tab.isSaved) {
             if (autoReload) {
@@ -3924,6 +4019,16 @@ export const useEditorStore = defineStore('editor', {
                 } catch (err) {
                   console.warn('Failed to create external-sync snapshot:', err)
                 }
+              }
+              if (!this.tabs.includes(tab) || reloadCoordinator.isUnlinked(tab.id)) {
+                return
+              }
+              if (
+                tab.isSaved !== true ||
+                normalizeLineEndingsToLf(tab.markdown) !== normalizeLineEndingsToLf(baselineMarkdown)
+              ) {
+                pushDirtyConflictPrompt(tab)
+                return
               }
               this.loadChange(change)
               this.SHOW_EXTERNAL_SYNC_NOTICE({
@@ -3949,97 +4054,7 @@ export const useEditorStore = defineStore('editor', {
             return
           }
 
-          tab.isSaved = false
-          const dismissConflictNotification = () => {
-            const idx = tab.notifications.findIndex((n) => n.exclusiveType === 'file_changed')
-            if (idx >= 0) tab.notifications.splice(idx, 1)
-          }
-          const adoptDiskVersion = async() => {
-            if (tab.isEncrypted) {
-              dismissConflictNotification()
-              this.loadChange(change)
-              return
-            }
-            const snapshotApi = window.documentIntelligence
-            if (!snapshotApi?.createSnapshot) {
-              notice.notify({
-                title: tab.filename,
-                message: 'Local History snapshot API unavailable for dirty reload protection',
-                type: 'error',
-                time: 5000,
-                showConfirm: false
-              })
-              return
-            }
-            try {
-              await snapshotApi.createSnapshot({
-                filePath: tab.pathname,
-                content: tab.markdown,
-                reason: 'before-external-change',
-                encoding: tab.encoding?.encoding,
-                isBom: tab.encoding?.isBom,
-                lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
-                durableFsync: true
-              })
-            } catch (err) {
-              notice.notify({
-                title: tab.filename,
-                message: err instanceof Error ? err.message : String(err),
-                type: 'error',
-                time: 5000,
-                showConfirm: false
-              })
-              return
-            }
-            dismissConflictNotification()
-            this.loadChange(change)
-          }
-          const keepLocalVersion = () => {
-            dismissConflictNotification()
-            tab.isSaved = false
-            debouncedSendBufferedState()
-          }
-          this.pushTabNotification({
-            tabId: tab.id,
-            msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
-            showConfirm: true,
-            exclusiveType: 'file_changed',
-            action: async(status) => {
-              if (status) {
-                await adoptDiskVersion()
-              }
-            },
-            actions: [
-              {
-                id: 'compare-diff',
-                label: t('store.editor.compareDiff'),
-                onClick: () => {
-                  useDocumentIntelligenceStore().OPEN_DIRTY_CONFLICT_DIFF({
-                    tabId: tab.id,
-                    filePath: tab.pathname,
-                    documentTitle: tab.filename,
-                    localMarkdown: tab.markdown,
-                    diskMarkdown: change.data?.markdown ?? '',
-                    onAdoptDisk: adoptDiskVersion,
-                    onKeepLocal: keepLocalVersion
-                  })
-                }
-              },
-              {
-                id: 'load-disk',
-                label: t('store.editor.loadDiskVersion'),
-                primary: true,
-                style: 'primary',
-                onClick: adoptDiskVersion
-              },
-              {
-                id: 'keep-local',
-                label: t('store.editor.keepLocalVersion'),
-                onClick: keepLocalVersion
-              }
-            ]
-          })
-          debouncedSendBufferedState()
+          pushDirtyConflictPrompt(tab)
         }
       })
       activeReloadCoordinator = reloadCoordinator
@@ -4108,6 +4123,48 @@ export const useEditorStore = defineStore('editor', {
                 typeof newMarkdown === 'string' &&
                 normalizeLineEndingsToLf(newMarkdown) === normalizeLineEndingsToLf(tab.markdown)
               ) {
+                reloadCoordinator.cancel(id)
+                if (type === 'add') {
+                  const idx = tab.notifications.findIndex(
+                    (n) => n.exclusiveType === 'file_changed'
+                  )
+                  if (idx >= 0) tab.notifications.splice(idx, 1)
+                }
+                const data = fileChange.data
+                if (data) {
+                  const wasSaved = tab.isSaved
+                  if (data.encoding) {
+                    tab.encoding = { ...data.encoding }
+                  }
+                  if (data.lineEnding === 'lf' || data.lineEnding === 'crlf') {
+                    tab.lineEnding = data.lineEnding
+                  }
+                  if (typeof data.isMixedLineEndings === 'boolean') {
+                    tab.isMixedLineEndings = data.isMixedLineEndings
+                  }
+                  if (typeof data.adjustLineEndingOnSave === 'boolean') {
+                    tab.adjustLineEndingOnSave = data.adjustLineEndingOnSave
+                  }
+                  if (typeof data.trimTrailingNewline === 'number') {
+                    tab.trimTrailingNewline = data.trimTrailingNewline
+                  }
+                  if (
+                    typeof data.isFileReadOnly === 'boolean' ||
+                    data.readOnlySource !== undefined ||
+                    data.readOnlyReason !== undefined
+                  ) {
+                    this._applyReloadedReadOnly(
+                      tab,
+                      {
+                        isReadOnly: Boolean(tab.isReadOnly),
+                        readOnlySource: tab.readOnlySource,
+                        readOnlyReason: tab.readOnlyReason
+                      },
+                      data
+                    )
+                  }
+                  tab.isSaved = wasSaved
+                }
                 break
               }
 
