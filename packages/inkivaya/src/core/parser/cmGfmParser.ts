@@ -1,6 +1,7 @@
 import { BlockFlag, BlockKind } from '../index/blockTree'
 import { DELIM_CAN_CLOSE, DELIM_CAN_OPEN } from './delimiterStack'
 import { LinkRefRegistry, normalizeLinkLabel } from './registries'
+import { splitTableRowCells } from './tableCellSyntax'
 
 export interface ParseOptions {
   readonly gfm?: boolean
@@ -1322,29 +1323,7 @@ function isCompleteSingleHtmlTagLine(rest: string): boolean {
 }
 
 function splitGfmTableCells(line: string): string[] {
-  let s = line.trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|') && !(s.length >= 2 && s.charCodeAt(s.length - 2) === 0x5c)) {
-    s = s.slice(0, -1)
-  }
-  const cells: string[] = []
-  let cur = ''
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charCodeAt(i)
-    if (ch === 0x5c && i + 1 < s.length && s.charCodeAt(i + 1) === 0x7c) {
-      cur += '|'
-      i++
-      continue
-    }
-    if (ch === 0x7c) {
-      cells.push(cur.trim())
-      cur = ''
-      continue
-    }
-    cur += s[i]
-  }
-  cells.push(cur.trim())
-  return cells
+  return splitTableRowCells(line)
 }
 
 function parseTableDelimiterRow(line: string): Array<'left' | 'center' | 'right' | null> | null {
