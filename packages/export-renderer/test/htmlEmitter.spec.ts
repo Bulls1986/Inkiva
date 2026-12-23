@@ -181,4 +181,39 @@ describe('@inkiva/export-renderer — htmlEmitter (GFM, headings, math, diagrams
     expect(html).toContain('&lt;data:text/html,xss&gt;')
     expect(html).toContain('<a href="mailto:ok@example.com">mailto:ok@example.com</a>')
   })
+
+  it('strips CommonMark angle-bracket link/image destinations, unescapes delimiters, and keeps titles (P1-2)', async() => {
+    const md = [
+      '![](<image(1).png>)',
+      '[q](<./what?.md>)',
+      '[doc](<./my doc.pdf> "Title")',
+      "[esc](<./a\\<b\\>c\\\\d.md> 'Single')",
+      '[evil](<javascript:alert(1)>)'
+    ].join('\n\n')
+
+    const html = await renderMarkdownFragment(md)
+    expect(html).toContain('<img src="image(1).png" alt="" />')
+    expect(html).toContain('<a href="./what?.md">q</a>')
+    expect(html).toContain('<a href="./my doc.pdf" title="Title">doc</a>')
+    expect(html).toContain('<a href="./a&lt;b&gt;c\\d.md" title="Single">esc</a>')
+    expect(html).not.toMatch(/href="javascript:/i)
+  })
+
+  it('excludes backticks from backtick fence info strings per CommonMark §4.5 (P2-7)', async() => {
+    const md = [
+      '```inline```',
+      '',
+      '# Heading After',
+      '',
+      '~~~foo`bar',
+      '# Hidden Inside Tilde Fence',
+      '~~~'
+    ].join('\n')
+
+    const html = await renderMarkdownFragment(md)
+    expect(html).toContain('<code>inline</code>')
+    expect(html).toContain('<h1 id="heading-after">Heading After</h1>')
+    expect(html).toContain('<pre><code class="language-foo`bar"># Hidden Inside Tilde Fence</code></pre>')
+    expect(html).not.toContain('id="hidden-inside-tilde-fence"')
+  })
 })

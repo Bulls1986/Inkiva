@@ -60,4 +60,18 @@ describe('@inkiva/export-renderer — documentShell & TOC', () => {
     expect(tocHtml).toContain('href="#api"')
     expect(tocHtml).toContain('href="#api-1"')
   })
+
+  it('does not let inline triple-backtick spans swallow subsequent TOC headings (P2-7)', () => {
+    const md = [
+      '```inline```',
+      '',
+      '# Visible Heading',
+      '',
+      '~~~foo`bar',
+      '# Hidden Heading',
+      '~~~'
+    ].join('\n')
+
+    expect(extractTocEntries(md)).toEqual([{ lvl: 1, content: 'Visible Heading' }])
+  })
 })

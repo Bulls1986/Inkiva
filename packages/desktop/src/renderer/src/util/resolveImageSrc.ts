@@ -6,7 +6,7 @@
 // the source folder.
 import { encodeFilePathSegments } from '@shared/pdf/authorImageHtml'
 
-const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=\?|$)/i
+const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp|avif|bmp|tiff|tif|ico)(?=\?|$)/i
 
 const toEncodedImageFileUrl = (localPath: string): string => {
   const match = IMAGE_EXT_REG.exec(localPath)

@@ -143,11 +143,25 @@ const parseLinkOrImageTarget = (
     return { url: '', title: '' }
   }
   const inner = rawTail.slice(openParen + 1, closeParen).trim()
+  const angleMatch = /^<((?:\\.|[^<>])*)>(?:\s+(?:"([^"]*)"|'([^']*)'))?$/.exec(inner)
+  if (angleMatch) {
+    return {
+      url: angleMatch[1].replace(/\\([<>\\])/g, '$1'),
+      title: angleMatch[2] ?? angleMatch[3] ?? ''
+    }
+  }
   const titledMatch = /^(\S+)\s+(?:"([^"]*)"|'([^']*)')$/.exec(inner)
   if (titledMatch) {
     return { url: titledMatch[1], title: titledMatch[2] ?? titledMatch[3] ?? '' }
   }
   return { url: inner, title: '' }
+}
+
+const matchFenceOpen = (trimmedLine: string): RegExpExecArray | null => {
+  const match = /^(`{3,}|~{3,})(.*)$/.exec(trimmedLine)
+  if (!match) return null
+  if (match[1][0] === '`' && match[2].includes('`')) return null
+  return match
 }
 
 const SAFE_INLINE_TAG_RE = /^<\/?(?:br|kbd|mark|sub|sup|code|strong|em|del)\s*\/?>$/i
@@ -234,6 +248,26 @@ const renderInline = (text: string, options: HtmlEmitOptions): string => {
     const slice = text.slice(start, end)
 
     if (kind === TokenKind.SyntaxMark) {
+      // `inlineScanner` omits TokenKind.Image when alt text is empty (`![](url)`),
+      // leaving adjacent `![` and `](...)` SyntaxMark tokens.
+      if (slice === '![' && t + 1 < buf.count) {
+        const nextOff = (t + 1) * TOKEN_STRIDE
+        const nextKind = (buf.data[nextOff] & 0xff) as TokenKind
+        const tail = nextKind === TokenKind.SyntaxMark
+          ? text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+          : ''
+        if (tail.startsWith('](')) {
+          const { url, title } = parseLinkOrImageTarget(tail)
+          const safeUrl = sanitizeUrl(url, 'image')
+          const titleAttr = title ? ` title="${escapeAttr(title)}"` : ''
+          if (safeUrl) {
+            parts.push(`<img src="${escapeAttr(safeUrl)}" alt=""${titleAttr} />`)
+          } else {
+            parts.push('<span class="inkiva-blocked-image" data-blocked-alt=""></span>')
+          }
+          t++
+        }
+      }
       continue
     }
     if (kind === TokenKind.Text || kind === TokenKind.Autolink) {
@@ -449,7 +483,7 @@ const emitBlocks = (
     }
 
     // Fenced code block (``` or ~~~)
-    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed)
+    const fenceMatch = matchFenceOpen(trimmed)
     if (fenceMatch) {
       const fence = fenceMatch[1]
       const fenceChar = fence[0]
@@ -603,7 +637,7 @@ const emitBlocks = (
         PAGE_BREAK_RE.test(next) ||
         DETAILS_OPEN_RE.test(next) ||
         RAW_DANGEROUS_BLOCK_OPEN_RE.test(next) ||
-        /^(`{3,}|~{3,})/.test(nextTrimmed) ||
+        matchFenceOpen(nextTrimmed) !== null ||
         /^\$\$[ \t]*$/.test(nextTrimmed) ||
         /^#{1,6}(?:[ \t]+|$)/.test(nextTrimmed) ||
         /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(nextTrimmed) ||

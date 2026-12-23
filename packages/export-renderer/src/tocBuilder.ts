@@ -79,8 +79,8 @@ export function extractTocEntries(markdown: string): TocEntry[] {
       continue
     }
 
-    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed)
-    if (fenceMatch) {
+    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed)
+    if (fenceMatch && !(fenceMatch[1][0] === '`' && fenceMatch[2].includes('`'))) {
       inFence = true
       fenceChar = fenceMatch[1][0]
       fenceLen = fenceMatch[1].length
