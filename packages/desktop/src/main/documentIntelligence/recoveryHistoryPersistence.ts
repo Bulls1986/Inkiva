@@ -21,12 +21,34 @@ export class RecoveryHistorySnapshotUnavailableError extends Error {
   }
 }
 
+export interface SharedRecoveryHistoryServiceProvider {
+  getUserDataPath(): string
+  getService(): DocumentIntelligenceService
+}
+
+let sharedServiceProvider: SharedRecoveryHistoryServiceProvider | null = null
+
+export const setSharedRecoveryHistoryServiceProvider = (
+  provider: SharedRecoveryHistoryServiceProvider | null
+): void => {
+  sharedServiceProvider = provider
+}
+
 export const createRecoveryHistoryPersistence: RecoveryHistoryPersistenceFactory = (
-  userDataPath
+  userDataPath,
+  injectedService?: DocumentIntelligenceService
 ) => {
-  const service = new DocumentIntelligenceService({
-    historyRootPath: path.join(userDataPath, 'local-history')
-  })
+  const sharedService =
+    sharedServiceProvider &&
+    path.resolve(sharedServiceProvider.getUserDataPath()) === path.resolve(userDataPath)
+      ? sharedServiceProvider.getService()
+      : null
+  const service =
+    injectedService ??
+    sharedService ??
+    new DocumentIntelligenceService({
+      historyRootPath: path.join(userDataPath, 'local-history')
+    })
 
   return {
     async createSnapshot(input): Promise<void> {

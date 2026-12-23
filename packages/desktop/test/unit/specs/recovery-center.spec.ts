@@ -228,4 +228,52 @@ describe('recovery center', () => {
       ])
     )
   })
+
+  it('unlinks the primary recovery file instead of persisting empty tabs when discarding the last item (P1-3)', async() => {
+    const dir = await createTempDir()
+    const filePath = path.join(dir, 'note.md')
+    const recoverySource = path.join(dir, 'buffer.json')
+    await writeFile(filePath, '# V1', 'utf8')
+    await writeFile(recoverySource, JSON.stringify({ version: 1, tabs: [{ id: 'tab-1' }] }), 'utf8')
+
+    const writeBufferStoreFile = vi.fn(async() => undefined)
+    const session = new RecoveryCenterSession()
+    session.setRestorePlan(createPlan(filePath, recoverySource), {
+      safeMode: true,
+      bufferStore: { writeBufferStoreFile } as never,
+      userDataPath: dir
+    })
+
+    const item = (await session.getState()).items[0]!
+    await expect(session.discard(item.id)).resolves.toBe(true)
+
+    expect(writeBufferStoreFile).not.toHaveBeenCalled()
+    await expect(readFile(recoverySource, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await session.getState()).items).toEqual([])
+  })
+
+  it('keeps persisting the primary recovery file when retainedRecoveryTabs remain (P1-3)', async() => {
+    const dir = await createTempDir()
+    const filePath = path.join(dir, 'note.md')
+    const recoverySource = path.join(dir, 'buffer.json')
+    await writeFile(filePath, '# V1', 'utf8')
+    await writeFile(recoverySource, '{}', 'utf8')
+
+    const plan = createPlan(filePath, recoverySource)
+    plan.state!.retainedRecoveryTabs = [
+      { id: 'ret-1', pathname: '', markdown: 'retained draft', isSaved: false }
+    ]
+    const writeBufferStoreFile = vi.fn(async() => undefined)
+    const session = new RecoveryCenterSession()
+    session.setRestorePlan(plan, {
+      safeMode: true,
+      bufferStore: { writeBufferStoreFile } as never,
+      userDataPath: dir
+    })
+
+    const item = (await session.getState()).items[0]!
+    await expect(session.discard(item.id)).resolves.toBe(true)
+
+    expect(writeBufferStoreFile).toHaveBeenCalledTimes(1)
+  })
 })

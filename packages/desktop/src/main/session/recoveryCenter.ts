@@ -309,6 +309,19 @@ export class RecoveryCenterSession {
 
   private async _persistState(): Promise<void> {
     if (!this._bufferStore || !this._primarySource || !this._state) return
+    const hasRetained =
+      Array.isArray(this._state.retainedRecoveryTabs) &&
+      this._state.retainedRecoveryTabs.length > 0
+    if (this._state.tabs.length === 0 && !hasRetained) {
+      try {
+        await unlink(this._primarySource.filePath)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      this._primarySource = null
+      this._state = null
+      return
+    }
     await this._bufferStore.writeBufferStoreFile(this._primarySource.filePath, this._state)
   }
 }
