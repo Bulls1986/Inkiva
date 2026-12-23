@@ -1,6 +1,9 @@
 export {
+  INKIVA_ENCRYPTION_BEGIN,
+  INKIVA_ENCRYPTION_VERSION,
   MAX_DOC_BYTES,
   SKIP_DIRS,
+  isEncryptedDocumentContent,
   isMarkdownFile,
   listSafeMarkdownFiles,
   readSafeDocText,

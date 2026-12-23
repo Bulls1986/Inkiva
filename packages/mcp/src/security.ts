@@ -10,11 +10,26 @@ import {
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024
 export const SKIP_DIRS = HARD_IGNORED_DIRS
+export const INKIVA_ENCRYPTION_BEGIN = '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----'
+export const INKIVA_ENCRYPTION_VERSION = 'INKIVA-ENC-v1'
 
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdown', '.mkd'])
 
 export const isMarkdownFile = (filePath: string): boolean =>
   MARKDOWN_EXTS.has(path.extname(filePath).toLowerCase())
+
+/**
+ * Fast prefix check aligned with Inkiva's desktop encrypted envelope format
+ * (`INKIVA-ENC-v1`), keeping `@inkiva/mcp` and `@inkiva/cli` zero-dependency.
+ */
+export const isEncryptedDocumentContent = (content: string | null | undefined): boolean => {
+  if (typeof content !== 'string' || !content) return false
+  const trimmed = content.trimStart()
+  return (
+    trimmed.startsWith(INKIVA_ENCRYPTION_BEGIN) &&
+    trimmed.includes(`Version: ${INKIVA_ENCRYPTION_VERSION}`)
+  )
+}
 
 const isInsideRoot = (rootReal: string, candidateReal: string): boolean => {
   const rel = path.relative(rootReal, candidateReal)
@@ -97,6 +112,9 @@ export const readSafeDocText = async(
     scopeOrOptions
   )
   const content = await readFile(fileReal, 'utf8')
+  if (isEncryptedDocumentContent(content)) {
+    throw new Error(`Encrypted document cannot be read in plaintext: ${relativePath}`)
+  }
   return { relativePath, content, size }
 }
 
