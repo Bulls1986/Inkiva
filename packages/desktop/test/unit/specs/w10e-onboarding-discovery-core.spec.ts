@@ -224,7 +224,7 @@ describe('Wave 10E BL-132 Onboarding & Discovery Core', () => {
       path.resolve(__dirname, '../../../src/renderer/src/components/onboarding/WhatsNewModal.vue'),
       'utf8'
     )
-    expect(whatsNewModal).toContain("'0.16.1'")
+    expect(whatsNewModal).toContain("'0.16.0'")
     expect(whatsNewModal).toContain('WHATS_NEW_RELEASE_HIGHLIGHTS')
     expect(whatsNewModal.indexOf('WHATS_NEW_RELEASE_HIGHLIGHTS')).toBeLessThan(
       whatsNewModal.indexOf('WHATS_NEW_ENGINE_HIGHLIGHTS')

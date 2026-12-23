@@ -36,7 +36,7 @@ Measured on macOS Apple M5 Pro (`Electron 45.6.1`, 500K / 1M rich CJK Markdown f
 
 Prior M4 record & updates: CommonMark 0.31.2 **99.23%**, GFM 0.29 **96.43%**, 5.24 MB large-doc E2E **1.72× faster**, 30-min soak **0 crashes**, and macOS delta v2 updates **~92% smaller** after `v0.16.0`.
 
-**`v0.16.1` performance upgrades** (scoped separately from System A M5 Pro A/B baseline `2b54f8ef`):
+**`v0.16.0` performance upgrades** (scoped separately from System A M5 Pro A/B baseline `2b54f8ef`):
 - **Hot-path algorithms (`#566`, microbench median)**: 50k viewport highlight pruning **146× / 223×**, 10k GFM emphasis parse **283×**, 50k priority-range sort **7.4×**.
 - **Startup & CSS (`#567`, build artifact)**: entry CSS raw `236.12 → 91.68 KB` (**-61.2%**), gzip `32.65 → 14.42 KB` (**-55.8%**), plus 42/43 deferred IPC lazy proxies.
 - **B-Tree index & cold tab (`#569`, microbench & snapshot)**: 20k-block head insert/delete **62×–109×**; 1M-char (15,374-block) cold tab **`1.0886 MB < 1.2 MB`**.

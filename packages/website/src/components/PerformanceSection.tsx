@@ -23,7 +23,7 @@ const SECTION_COPY = {
     kicker: 'INKIVAYA ENGINE · MEASURED BENCHMARKS',
     title: 'Built in-house. Proven on real workloads.',
     subtitle:
-      'v0.16.1 performance upgrades: faster cold start, smoother million-character editing, zero-jank media scrolling, and zero-load plugins—guarded by L0/L1/L2 performance gates. Bars below compare Inkivaya vs. legacy Muya on System A.',
+      'v0.16.0 performance upgrades: faster cold start, smoother million-character editing, zero-jank media scrolling, and zero-load plugins—guarded by L0/L1/L2 performance gates. Bars below compare Inkivaya vs. legacy Muya on System A.',
     legacyLabel: 'Legacy Muya',
     chartTitle: 'Inkivaya vs. Legacy Engine (Muya) Core Benchmarks',
     chartSub:
@@ -55,7 +55,7 @@ const SECTION_COPY = {
     c1Kicker: 'KERNEL SPEED & GIT-SAFE SAVING',
     c1Title: 'Edit one line. Diff one line.',
     c1Desc:
-      'v0.16.1 hot-path reductions (146×–283× microbench) and B-Tree block/outline indexing (62×–109×) keep 0 untouched-paragraph byte drift on save (0.1 ms, 15× faster than Muya). Diagram is illustrative.',
+      'v0.16.0 hot-path reductions (146×–283× microbench) and B-Tree block/outline indexing (62×–109×) keep 0 untouched-paragraph byte drift on save (0.1 ms, 15× faster than Muya). Diagram is illustrative.',
     c1Zero: '0 drift',
     c1Unit: 'count',
     c1SampleNote: 'Illustrative diff example',
@@ -75,14 +75,14 @@ const SECTION_COPY = {
       'All plugins start at 0 load—auto-waking on use and releasing when idle—backed by L0 kernel (13/13), L1 PR (27/27), and L2 release gates plus CommonMark/GFM compliance.',
     c3m3: 'Plugins / macOS delta',
     methodNote:
-      'Methodology: System A bars compare Inkivaya vs. legacy Muya on identical fixtures (no unmeasured third-party scores); v0.16.1 microbench, build, and L0/L1 scopes are isolated on /benchmarks.',
+      'Methodology: System A bars compare Inkivaya vs. legacy Muya on identical fixtures (no unmeasured third-party scores); v0.16.0 microbench, build, and L0/L1 scopes are isolated on /benchmarks.',
     methodLink: 'See full 21/21, 27/27 & L0 13/13 benchmarks →'
   },
   'zh-CN': {
     kicker: 'INKIVAYA 自研内核 · 实测基准',
     title: '自研引擎，实测见真章。',
     subtitle:
-      'v0.16.1 性能实测升级：冷启动首屏、百万字编辑、图文滚读与插件按需加载全面提速，由 L0/L1/L2 三层性能门禁持续守护。以下柱状图保持体系 A（Inkivaya vs 旧核 Muya）同口径实测。',
+      'v0.16.0 性能实测升级：冷启动首屏、百万字编辑、图文滚读与插件按需加载全面提速，由 L0/L1/L2 三层性能门禁持续守护。以下柱状图保持体系 A（Inkivaya vs 旧核 Muya）同口径实测。',
     legacyLabel: '旧核 Muya',
     chartTitle: 'Inkivaya vs 旧核（Muya）核心指标实测对比',
     chartSub: '所有条形图均从 0 起步（越短越快 / 越省），可切换至数据表核对 Run 1 / Run 2 原始值。',
@@ -113,7 +113,7 @@ const SECTION_COPY = {
     c1Kicker: '极速内核与零漂移',
     c1Title: '未编辑段落，0 处字节漂移。',
     c1Desc:
-      'v0.16.1 热点算法降阶（微基准提速 146×–283×）与 B-Tree 块索引/大纲局部更新（62×–109×）；保存主线程仅 0.1 ms（15×）且保持 0 处字节漂移。下方为视觉示意。',
+      'v0.16.0 热点算法降阶（微基准提速 146×–283×）与 B-Tree 块索引/大纲局部更新（62×–109×）；保存主线程仅 0.1 ms（15×）且保持 0 处字节漂移。下方为视觉示意。',
     c1Zero: '0 处漂移',
     c1Unit: '处',
     c1SampleNote: '示意对比窗口',
@@ -132,7 +132,7 @@ const SECTION_COPY = {
       '全品类插件默认 0 加载、用时自动唤醒、闲置自动释放；配合 L0（13/13）、L1（27/27）、L2 三层硬门禁及 CommonMark/GFM 标准合规。',
     c3m3: '插件冷启 / 增量省流',
     methodNote:
-      '数据口径：柱状图保持体系 A（Inkivaya vs 旧核 Muya）同机实测；v0.16.1 微基准、构建产物与 L0/L1 数据已在基准页分口径独立展示，不混入竞品跑分。',
+      '数据口径：柱状图保持体系 A（Inkivaya vs 旧核 Muya）同机实测；v0.16.0 微基准、构建产物与 L0/L1 数据已在基准页分口径独立展示，不混入竞品跑分。',
     methodLink: '查看完整 21/21、27/27 与 L0 13/13 基准 →'
   }
 } as const

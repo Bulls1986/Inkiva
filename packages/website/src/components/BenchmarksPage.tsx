@@ -19,7 +19,7 @@ const PAGE_COPY = {
   en: {
     kicker: 'INKIVAYA ENGINE BENCHMARKS',
     h1: 'Measured performance, self vs. legacy.',
-    lead: 'Every number below compares Inkiva’s self-built Inkivaya engine against Inkiva’s legacy Muya engine on identical fixtures. Local real-device Electron A/B gates (21/21), remote Linux SwiftShader CI gates (27/27), headless L0 kernel gates (13/13), and v0.16.1 microbench/artifact numbers are presented separately with zero extrapolation.',
+    lead: 'Every number below compares Inkiva’s self-built Inkivaya engine against Inkiva’s legacy Muya engine on identical fixtures. Local real-device Electron A/B gates (21/21), remote Linux SwiftShader CI gates (27/27), headless L0 kernel gates (13/13), and v0.16.0 microbench/artifact numbers are presented separately with zero extrapolation.',
     pillA: `System A · Real-Device Electron: ${SYSTEM_A_META.passed}/${SYSTEM_A_META.passed} PASS`,
     pillB: `System B · Linux CI SwiftShader: ${SYSTEM_B_META.passed}/${SYSTEM_B_META.total} PASS`,
     pillL0: `L0 · Headless Kernel: ${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS`,
@@ -95,7 +95,7 @@ const PAGE_COPY = {
   'zh-CN': {
     kicker: 'INKIVAYA 性能基准全表',
     h1: '真实实测，自己跟自己比。',
-    lead: '全部数据均为 Inkiva 自研 Inkivaya 内核与旧核（Muya）在同口径夹具下的实测对比。本机 Electron 真机 A/B（21/21）、远端 Linux SwiftShader CI（27/27）、无头 L0 内核门禁（13/13）与 v0.16.1 微基准/构建产物分体系独立展示，绝不混拼或编造外部竞品跑分。',
+    lead: '全部数据均为 Inkiva 自研 Inkivaya 内核与旧核（Muya）在同口径夹具下的实测对比。本机 Electron 真机 A/B（21/21）、远端 Linux SwiftShader CI（27/27）、无头 L0 内核门禁（13/13）与 v0.16.0 微基准/构建产物分体系独立展示，绝不混拼或编造外部竞品跑分。',
     pillA: `体系 A · 本机 Electron 真机：${SYSTEM_A_META.passed}/${SYSTEM_A_META.passed} PASS`,
     pillB: `体系 B · 远端 Linux CI SwiftShader：${SYSTEM_B_META.passed}/${SYSTEM_B_META.total} PASS`,
     pillL0: `L0 · 无头内核门禁：${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS`,
