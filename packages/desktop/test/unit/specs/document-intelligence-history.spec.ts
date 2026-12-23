@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -179,6 +179,27 @@ describe('LocalHistoryStore', () => {
     expect(await store.delete(filePath, 'snapshot-3')).toBe(true)
     expect(await store.delete(filePath, 'snapshot-3')).toBe(false)
   })
+
+  it('prunes unparseable corrupt json snapshot files while preserving valid snapshots (P2-5)', async() => {
+    const root = createTemporaryDirectory()
+    const historyRoot = path.join(root, 'history')
+    const filePath = path.join(root, 'note.md')
+    const store = new LocalHistoryStore({
+      rootPath: historyRoot,
+      createId: () => 'valid-1'
+    })
+
+    await store.save({ filePath, content: '# Valid' })
+    const subDirs = readdirSync(historyRoot)
+    const corruptPath = path.join(historyRoot, subDirs[0]!, 'corrupt.json')
+    writeFileSync(corruptPath, '{not-json', 'utf8')
+
+    const result = await store.prune()
+    expect(result.deleted).toBe(1)
+    expect(result.reclaimedBytes).toBeGreaterThan(0)
+    expect(existsSync(corruptPath)).toBe(false)
+    expect((await store.list(filePath)).map((entry) => entry.id)).toEqual(['valid-1'])
+  })
 })
 
 describe('LocalHistoryService', () => {
@@ -324,6 +345,46 @@ describe('LocalHistoryService', () => {
     expect(writeFile).toHaveBeenCalledTimes(1)
     await expect(service.restoreSnapshot({ filePath, id: 'missing' })).rejects.toBeInstanceOf(
       LocalHistorySnapshotNotFoundError
+    )
+  })
+
+  it('preserves UTF-8 BOM and CRLF metadata on before-restore rollback snapshots without duplicating BOM (P1-5)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'bom-crlf.md')
+    let current = '\uFEFFline 1\r\nline 2\r\n'
+    let written: string | Buffer | null = null
+    const ids = ['snapshot-target', 'snapshot-rollback']
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => ids.shift() ?? 'snapshot-extra',
+      files: {
+        readFile: async() => current,
+        writeFile: async(_filePath, content) => {
+          written = content
+          current = typeof content === 'string' ? content : content.toString('utf8')
+        }
+      }
+    })
+    const target = await service.createSnapshot({ filePath, content: 'target\n', lineEnding: 'lf' })
+
+    await service.restoreSnapshot({
+      filePath,
+      id: target.id,
+      expectedCurrentContent: current
+    })
+
+    const rollback = await service.getSnapshot(filePath, 'snapshot-rollback')
+    expect(rollback).toMatchObject({
+      encoding: 'utf8',
+      isBom: true,
+      lineEnding: 'crlf',
+      content: 'line 1\r\nline 2\r\n'
+    })
+
+    await service.restoreSnapshot({ filePath, id: 'snapshot-rollback' })
+    expect(Buffer.isBuffer(written)).toBe(true)
+    expect(written).toEqual(
+      Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('line 1\r\nline 2\r\n', 'utf8')])
     )
   })
 })

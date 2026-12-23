@@ -65,6 +65,22 @@ const normalizeLineEndings = (
   return content
 }
 
+const detectTextFormatMetadata = (raw: string): {
+  content: string
+  encoding: string
+  isBom: boolean
+  lineEnding?: LocalHistorySnapshot['lineEnding']
+} => {
+  const isBom = raw.startsWith('\uFEFF')
+  const content = isBom ? raw.slice(1) : raw
+  const lineEnding: LocalHistorySnapshot['lineEnding'] = /\r\n/.test(content)
+    ? 'crlf'
+    : /\n/.test(content)
+      ? 'lf'
+      : undefined
+  return { content, encoding: 'utf8', isBom, lineEnding }
+}
+
 const encodeSnapshotForRestore = (snapshot: LocalHistorySnapshot): Buffer => {
   const normalized = normalizeLineEndings(snapshot.content, snapshot.lineEnding)
   const body = Buffer.from(normalized, 'utf8')
@@ -163,10 +179,14 @@ export class LocalHistoryService {
     }
 
     if (current !== snapshot.content) {
+      const detected = detectTextFormatMetadata(current)
       const rollback = await this.store.save({
         filePath: request.filePath,
-        content: current,
-        reason: 'before-restore'
+        content: detected.content,
+        reason: 'before-restore',
+        encoding: detected.encoding,
+        isBom: detected.isBom,
+        ...(detected.lineEnding ? { lineEnding: detected.lineEnding } : {})
       })
       const retainedRollback = await this.store.read(request.filePath, rollback.id)
       if (!retainedRollback) {

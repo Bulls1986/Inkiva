@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
 import { canonicalizeFsPath } from '../filesystem/pathCaseSensitivity'
@@ -517,7 +517,13 @@ export class LocalHistoryStore {
     for (const directory of directories) {
       if (!directory.isDirectory()) continue
       const directoryPath = path.join(this.rootPath, directory.name)
-      const files = await readdir(directoryPath, { withFileTypes: true })
+      let files
+      try {
+        files = await readdir(directoryPath, { withFileTypes: true })
+      } catch (error) {
+        if (isNotFound(error)) continue
+        throw error
+      }
       for (const file of files) {
         if (!file.isFile() || !file.name.endsWith('.json')) continue
         const snapshotPath = path.join(directoryPath, file.name)
@@ -526,6 +532,48 @@ export class LocalHistoryStore {
       }
     }
     return snapshots
+  }
+
+  private async pruneCorruptSnapshots(
+    index: Map<string, IndexedSnapshotMetadata>
+  ): Promise<LocalHistoryPruneResult> {
+    let directories
+    try {
+      directories = await readdir(this.rootPath, { withFileTypes: true })
+    } catch (error) {
+      if (isNotFound(error)) return { deleted: 0, reclaimedBytes: 0 }
+      throw error
+    }
+
+    let deleted = 0
+    let reclaimedBytes = 0
+    for (const directory of directories) {
+      if (!directory.isDirectory()) continue
+      const directoryPath = path.join(this.rootPath, directory.name)
+      let files
+      try {
+        files = await readdir(directoryPath, { withFileTypes: true })
+      } catch (error) {
+        if (isNotFound(error)) continue
+        throw error
+      }
+      for (const file of files) {
+        if (!file.isFile() || !file.name.endsWith('.json')) continue
+        const snapshotPath = path.join(directoryPath, file.name)
+        if (index.has(snapshotPath)) continue
+        const snapshot = await this.readStoredSnapshot(snapshotPath)
+        if (snapshot !== null) continue
+        try {
+          const info = await stat(snapshotPath)
+          await unlink(snapshotPath)
+          deleted += 1
+          reclaimedBytes += info.size
+        } catch (error) {
+          if (!isNotFound(error)) throw error
+        }
+      }
+    }
+    return { deleted, reclaimedBytes }
   }
 
   private async ensureMetadataIndex(): Promise<Map<string, IndexedSnapshotMetadata>> {
@@ -598,7 +646,11 @@ export class LocalHistoryStore {
       }
     }
 
-    return { deleted: deletedCount, reclaimedBytes }
+    const corruptPruned = await this.pruneCorruptSnapshots(index)
+    return {
+      deleted: deletedCount + corruptPruned.deleted,
+      reclaimedBytes: reclaimedBytes + corruptPruned.reclaimedBytes
+    }
   }
 
   private withMutation<T>(operation: () => Promise<T>): Promise<T> {

@@ -7,6 +7,7 @@ import {
   createDocumentIntelligenceHandlers,
   type DocumentIntelligenceHandlers
 } from '../documentIntelligence/ipcHandlers'
+import { setSharedRecoveryHistoryServiceProvider } from '../documentIntelligence/recoveryHistoryPersistence'
 
 let service: DocumentIntelligenceService | null = null
 const handlersBySender = new Map<number, DocumentIntelligenceHandlers>()
@@ -36,6 +37,10 @@ const getHandlers = (event: IpcMainInvokeEvent): DocumentIntelligenceHandlers =>
 }
 
 export const registerDocumentIntelligenceHandlers = (): void => {
+  setSharedRecoveryHistoryServiceProvider({
+    getUserDataPath: () => app.getPath('userData'),
+    getService: getDocumentIntelligenceService
+  })
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.indexWorkspace, (event, rootPath) =>
     getHandlers(event).indexWorkspace(rootPath)
   )
