@@ -1020,4 +1020,37 @@ describe('Visual audit regressions (P0-1, P0-2, P1-2, P1-3)', () => {
     )
     expect(editorSrc).toMatch(/inkivayaDiagramTools\?\.syncReadOnly\?\.\(\)/)
   })
+
+  it('stops Enter/Space/Tab/Backspace/Delete from bubbling out of .mu-diagram-toolbar without preventing native button activation', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('flowchart LR\n  A --> B', 2)
+    container.appendChild(block)
+
+    const containerKeydown = vi.fn()
+    container.addEventListener('keydown', containerKeydown)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://example.invalid/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 90" width="180" height="90"><rect width="180" height="90"/></svg>'
+    })
+    await flushMicrotasks()
+
+    const fullscreenBtn = block.querySelector('.mu-diagram-toolbar button[data-action="fullscreen"]') as HTMLButtonElement
+    expect(fullscreenBtn).not.toBeNull()
+    fullscreenBtn.focus()
+
+    for (const key of ['Enter', ' ', 'Tab', 'Backspace', 'Delete']) {
+      const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      fullscreenBtn.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+    }
+    expect(containerKeydown).not.toHaveBeenCalled()
+
+    // Escape should still bubble normally
+    const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    fullscreenBtn.dispatchEvent(escEv)
+    expect(containerKeydown).toHaveBeenCalledTimes(1)
+  })
 })

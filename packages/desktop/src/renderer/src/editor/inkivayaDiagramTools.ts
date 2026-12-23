@@ -1042,6 +1042,13 @@ export function attachInkivayaDiagramTools(
     toolbar.setAttribute('aria-label', 'Diagram preview actions')
     toolbar.setAttribute('contenteditable', 'false')
     markUiChrome(toolbar)
+    toolbar.addEventListener('keydown', (ev) => {
+      const key = (ev as KeyboardEvent).key
+      if (key === 'Enter' || key === ' ' || key === 'Backspace' || key === 'Delete' || key === 'Tab') {
+        // Keep native button activation (do not preventDefault) while blocking editor keydown capture
+        ev.stopPropagation()
+      }
+    })
 
     const makeBtn = (
       action: string,

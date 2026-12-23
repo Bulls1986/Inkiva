@@ -594,4 +594,82 @@ describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)',
     expect(match).not.toBeNull()
     expect(match?.[1]).toContain('quickInsertAnchorRect = null')
   })
+
+  it('P2-2, P3-1 & P3-2: link hover toolbar uses toolbar semantics and keyboard-focusable items; dual-input editor uses dialog ARIA, focus trap, and labeled inputs', () => {
+    const onJumpClick = vi.fn()
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(container, 'Read [Docs](https://inkiva.dev) now.', { readOnly: false })
+    handle = attachInkivayaFloatTools({
+      container,
+      host: adapter,
+      isReadOnly: () => false,
+      onJumpClick
+    })
+
+    const link = container.querySelector('a.mu-link') as HTMLAnchorElement
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    const hoverWrapper = document.querySelector('.mu-float-wrapper.mu-link-tools-container') as HTMLElement
+    expect(hoverWrapper).not.toBeNull()
+    expect(hoverWrapper.getAttribute('role')).toBe('toolbar')
+    expect(hoverWrapper.getAttribute('aria-modal')).toBeNull()
+
+    // All 4 hover action items must be keyboard focusable
+    for (const cls of ['jump', 'edit', 'copy', 'unlink']) {
+      const item = hoverWrapper.querySelector(`li.item.${cls}`) as HTMLElement
+      expect(item).not.toBeNull()
+      expect(item.getAttribute('tabindex')).toBe('0')
+    }
+
+    // Pressing Enter on edit opens dual-input dialog
+    const editItem = hoverWrapper.querySelector('li.item.edit') as HTMLElement
+    editItem.focus()
+    editItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+
+    const dialog = document.querySelector('.mu-float-wrapper.mu-link-tools-container') as HTMLElement
+    expect(dialog.getAttribute('role')).toBe('dialog')
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(dialog.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+
+    const textInput = dialog.querySelector('input[data-field="text"]') as HTMLInputElement
+    const urlInput = dialog.querySelector('input[data-field="url"]') as HTMLInputElement
+    const applyBtn = dialog.querySelector('button[data-action="apply"]') as HTMLButtonElement
+    for (const input of [textInput, urlInput]) {
+      expect(input.id).toBeTruthy()
+      const label = dialog.querySelector(`label[for="${input.id}"]`)
+      expect(label?.textContent?.trim().length).toBeGreaterThan(0)
+      expect(input.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+    }
+
+    // Focus trap cycles Tab forward from Apply to Text and Shift+Tab backward from Text to Apply
+    applyBtn.focus()
+    const tabFwd = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    applyBtn.dispatchEvent(tabFwd)
+    expect(tabFwd.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(textInput)
+
+    const tabBack = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+    textInput.dispatchEvent(tabBack)
+    expect(tabBack.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(applyBtn)
+
+    // Escape closes dialog
+    urlInput.focus()
+    urlInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(document.querySelector('.mu-float-wrapper.mu-link-tools-container')).toBeNull()
+
+    // Re-open hover toolbar and verify Space activates jump action
+    link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    const jumpItem = document.querySelector('.mu-link-tools-container li.item.jump') as HTMLElement
+    jumpItem.focus()
+    jumpItem.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))
+    expect(onJumpClick).toHaveBeenCalledWith({ href: 'https://inkiva.dev' })
+
+    // Verify CSS defines focus-visible ring and Paper theme darker icon color (>= 4.5:1)
+    const css = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/assets/styles/inkivayaFloatTools.css'),
+      'utf8'
+    )
+    expect(css).toMatch(/\.mu-link-tools\s+li\.item:focus-visible[\s\S]*?--focus-ring/)
+    expect(css).toMatch(/data-inkiva-appearance=['"]paper['"][\s\S]*?\.mu-link-tools/)
+  })
 })

@@ -237,6 +237,10 @@
   padding: 0 6px 0 4px;
 }
 
+:root[data-inkiva-appearance='paper'] .mu-link-tools {
+  --mu-link-tool-icon-color: var(--text-secondary, #666a70);
+}
+
 .mu-link-tools li.item {
   display: inline-flex;
   align-items: center;
@@ -244,13 +248,20 @@
   width: 26px;
   height: 26px;
   border-radius: var(--radius-sm, 4px);
-  color: var(--icon-secondary, var(--text-secondary));
+  color: var(--mu-link-tool-icon-color, var(--icon-secondary, var(--text-secondary)));
   cursor: pointer;
   list-style: none;
   transition: background var(--motion-fast, 120ms) ease, color var(--motion-fast, 120ms) ease;
 }
 
 .mu-link-tools li.item:hover {
+  background: var(--surface-hover, #f0f2f5);
+  color: var(--text-primary);
+}
+
+.mu-link-tools li.item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px rgb(11 99 229 / 22%));
   background: var(--surface-hover, #f0f2f5);
   color: var(--text-primary);
 }

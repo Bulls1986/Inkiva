@@ -254,4 +254,41 @@ describe('InkivayaEditor click caret placement and desktop keyboard editing', ()
       editor.destroy()
     }
   })
+
+  it('ignores keydown events targeting .mu-diagram-toolbar or [data-inkiva-ui-chrome="true"] so Enter does not split prose', () => {
+    const dom = createInteractiveMockDom()
+    const container = dom.createEl('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, 'hello world', { factory: dom.factory })
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 5 },
+      focus: { blockIndex: 0, utf16Offset: 5 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+
+    const mockToolbarBtn = {
+      closest: (sel: string) =>
+        sel.includes('.mu-diagram-toolbar') || sel.includes('data-inkiva-ui-chrome') ? {} : null
+    }
+    let contentChanged = false
+    const offChange = editor.onContentChange(() => {
+      contentChanged = true
+    })
+    let prevented = false
+    container.dispatch('keydown', {
+      key: 'Enter',
+      target: mockToolbarBtn,
+      preventDefault: () => {
+        prevented = true
+      }
+    })
+    offChange()
+
+    expect(prevented).toBe(false)
+    expect(contentChanged).toBe(false)
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('hello world')
+    expect(editor.getSelection()?.focus).toEqual({ blockIndex: 0, utf16Offset: 5 })
+    editor.destroy()
+  })
 })

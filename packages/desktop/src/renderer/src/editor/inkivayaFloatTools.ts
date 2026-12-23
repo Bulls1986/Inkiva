@@ -373,7 +373,42 @@ export function attachInkivayaFloatTools(
   let linkWrapper: HTMLDivElement | null = null
   let linkHideTimer: ReturnType<typeof setTimeout> | null = null
   let linkEditMode = false
+  let linkPreviousFocus: HTMLElement | null = null
+  let linkFieldSeq = 0
   let activeLinkInfo: { href: string | null; rawHref: string | null; label: string; anchor: HTMLElement | null } | null = null
+
+  const getDialogFocusableElements = (root: HTMLElement): HTMLElement[] => {
+    const selector =
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((el) => {
+      if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false
+      if (el.hasAttribute('disabled')) return false
+      if (el.style.display === 'none' || el.style.visibility === 'hidden') return false
+      if (typeof el.closest === 'function' && el.closest('[hidden], [style*="display: none"], [style*="display:none"]')) {
+        return false
+      }
+      return true
+    })
+  }
+
+  const trapDialogTabKey = (root: HTMLElement, event: KeyboardEvent): void => {
+    const focusables = getDialogFocusableElements(root)
+    if (focusables.length === 0) {
+      event.preventDefault()
+      return
+    }
+    const active = doc.activeElement as HTMLElement | null
+    const idx = active ? focusables.indexOf(active) : -1
+    if (event.shiftKey) {
+      if (idx <= 0) {
+        event.preventDefault()
+        focusables[focusables.length - 1].focus()
+      }
+    } else if (idx === -1 || idx >= focusables.length - 1) {
+      event.preventDefault()
+      focusables[0].focus()
+    }
+  }
 
   let quickInsertWrapper: HTMLDivElement | null = null
   let quickInsertBlock: HTMLElement | null = null
@@ -484,12 +519,22 @@ export function attachInkivayaFloatTools(
     footnoteWrapper = null
   }
 
-  const hideLink = (): void => {
+  const hideLink = (restoreFocus = false): void => {
     clearTimer('link')
+    const prevFocus = linkPreviousFocus
+    linkPreviousFocus = null
     linkWrapper?.remove()
     linkWrapper = null
     linkEditMode = false
     activeLinkInfo = null
+    if (
+      restoreFocus &&
+      prevFocus &&
+      prevFocus.isConnected &&
+      !(typeof prevFocus.closest === 'function' && prevFocus.closest('.mu-float-wrapper'))
+    ) {
+      prevFocus.focus?.()
+    }
   }
 
   const hideQuickInsert = (): void => {
@@ -682,6 +727,7 @@ export function attachInkivayaFloatTools(
     const li = doc.createElement('li')
     li.className = `item ${itemClass}`
     li.setAttribute('role', 'button')
+    li.setAttribute('tabindex', '0')
     li.setAttribute('aria-label', titleText)
     li.setAttribute('title', titleText)
     const iconWrapper = doc.createElement('div')
@@ -693,6 +739,13 @@ export function attachInkivayaFloatTools(
       event.preventDefault()
       event.stopPropagation()
       onClick(li)
+    })
+    li.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        onClick(li)
+      }
     })
     return li
   }
@@ -723,34 +776,54 @@ export function attachInkivayaFloatTools(
     originalRawHref?: string | null
   }): boolean => {
     if (disposed || isReadOnly()) return false
+    const activeBeforeOpen = doc.activeElement as HTMLElement | null
+    const savedFocus =
+      activeBeforeOpen &&
+      !(typeof activeBeforeOpen.closest === 'function' && activeBeforeOpen.closest('.mu-float-wrapper'))
+        ? activeBeforeOpen
+        : null
     closeActiveEditingOverlays('link')
     clearTimer('link')
     linkEditMode = true
+    linkPreviousFocus = savedFocus
     const wrapper = ensureLinkWrapper()
+    wrapper.setAttribute('role', 'dialog')
+    wrapper.setAttribute('aria-modal', 'true')
+    wrapper.setAttribute('aria-label', isZh() ? '编辑链接' : 'Edit link')
     wrapper.replaceChildren()
 
     const panel = doc.createElement('div')
     panel.className = 'mu-link-edit-panel'
 
+    linkFieldSeq += 1
+    const textInputId = `mu-link-field-text-${linkFieldSeq}`
+    const urlInputId = `mu-link-field-url-${linkFieldSeq}`
+
     const textRow = doc.createElement('div')
     textRow.className = 'mu-link-edit-row'
     const textLabel = doc.createElement('label')
+    textLabel.htmlFor = textInputId
     textLabel.textContent = '显示文本 (Text)'
     const textInput = doc.createElement('input')
     textInput.type = 'text'
+    textInput.id = textInputId
     textInput.className = 'mu-link-field-input'
     textInput.setAttribute('data-field', 'text')
+    textInput.setAttribute('aria-label', '显示文本 (Text)')
     textInput.value = spec.initialText
     textRow.append(textLabel, textInput)
 
     const urlRow = doc.createElement('div')
     urlRow.className = 'mu-link-edit-row'
     const urlLabel = doc.createElement('label')
+    urlLabel.htmlFor = urlInputId
     urlLabel.textContent = '链接地址 (URL)'
     const urlInput = doc.createElement('input')
     urlInput.type = 'text'
+    urlInput.id = urlInputId
     urlInput.className = 'mu-link-field-input is-mono'
     urlInput.setAttribute('data-field', 'url')
+    urlInput.setAttribute('aria-label', '链接地址 (URL)')
     urlInput.placeholder = 'https://...'
     urlInput.value = spec.initialUrl
     const errEl = doc.createElement('div')
@@ -820,14 +893,14 @@ export function attachInkivayaFloatTools(
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
         ev.stopPropagation()
-        hideLink()
+        hideLink(true)
       }
     }
     textInput.addEventListener('keydown', onInputKey)
     urlInput.addEventListener('keydown', onInputKey)
     cancelBtn.addEventListener('click', (ev) => {
       ev.stopPropagation()
-      hideLink()
+      hideLink(true)
     })
     applyBtn.addEventListener('click', (ev) => {
       ev.stopPropagation()
@@ -854,6 +927,9 @@ export function attachInkivayaFloatTools(
     activeLinkInfo = { href: safe, rawHref, label, anchor }
 
     const wrapper = ensureLinkWrapper()
+    wrapper.setAttribute('role', 'toolbar')
+    wrapper.setAttribute('aria-label', isZh() ? '链接操作' : 'Link actions')
+    wrapper.removeAttribute('aria-modal')
     wrapper.replaceChildren()
     const tool = doc.createElement('div')
     tool.className = 'mu-link-tools'
@@ -1847,9 +1923,15 @@ export function attachInkivayaFloatTools(
     if (isFocusInsideExternalDialog(event.target)) {
       return
     }
+    if (event.key === 'Tab' && linkEditMode && linkWrapper) {
+      trapDialogTabKey(linkWrapper, event)
+      return
+    }
     if (event.key === 'Escape') {
       if (emojiWrapper || quickInsertWrapper || chessboardWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
+        const shouldRestoreLinkFocus = linkEditMode
         hideFootnote()
+        if (shouldRestoreLinkFocus) hideLink(true)
         closeActiveEditingOverlays()
         event.preventDefault()
         event.stopPropagation()
