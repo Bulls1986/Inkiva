@@ -358,17 +358,53 @@ function renumberNumericFootnotesInMarkdown(markdown: string): string | null {
   return changed ? outLines.join(eol) : null
 }
 
+function hasInternalSymmetricRun(inner: string, marker: string): boolean {
+  if (marker.length === 0) return false
+  if (marker === '*') {
+    let i = 0
+    while (i < inner.length) {
+      if (inner[i] === '*') {
+        let len = 1
+        while (i + len < inner.length && inner[i + len] === '*') len += 1
+        if (len === 1) return true
+        i += len
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+  if (marker === '**') {
+    let i = 0
+    while (i < inner.length) {
+      if (inner[i] === '*') {
+        let len = 1
+        while (i + len < inner.length && inner[i + len] === '*') len += 1
+        if (len >= 2) return true
+        i += len
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+  return inner.includes(marker)
+}
+
 function isWrappedWithMarker(text: string, marker: string): boolean {
   if (text.length < marker.length * 2) return false
   if (!text.startsWith(marker) || !text.endsWith(marker)) return false
+  const inner = text.slice(marker.length, text.length - marker.length)
   if (marker === '*') {
     let lead = 0
     while (lead < text.length && text[lead] === '*') lead += 1
     let trail = 0
     while (trail < text.length && text[text.length - 1 - trail] === '*') trail += 1
-    return lead % 2 === 1 && trail % 2 === 1
+    if (lead % 2 !== 1 || trail % 2 !== 1) return false
+    const core = text.slice(lead, text.length - trail)
+    return !hasInternalSymmetricRun(core, marker)
   }
-  return true
+  return !hasInternalSymmetricRun(inner, marker)
 }
 
 function hasSurroundingMarker(before: string, after: string, marker: string): boolean {
@@ -2502,7 +2538,36 @@ export class InkivayaHostAdapter implements EditorHostPort {
     let nextSelStart = clampedStart + marker.length
     let nextSelEnd = clampedEnd + marker.length
 
-    if (isWrappedWithMarker(selected, marker)) {
+    if (selected.includes('\n')) {
+      const parts = selected.split(/(\r?\n)/)
+      const contentEntries: Array<{ idx: number; prefix: string; lead: string; core: string; trail: string }> = []
+      for (let i = 0; i < parts.length; i += 2) {
+        const line = parts[i]
+        if (line.trim().length === 0) continue
+        const wsMatch = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(line)
+        const lead = wsMatch?.[1] ?? ''
+        let body = wsMatch?.[2] ?? line
+        const trail = wsMatch?.[3] ?? ''
+        const prefixMatch = /^(?:#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/.exec(body)
+        const prefix = prefixMatch ? prefixMatch[0] : ''
+        if (prefix) body = body.slice(prefix.length)
+        if (body.length === 0) continue
+        contentEntries.push({ idx: i, prefix, lead, core: body, trail })
+      }
+      if (contentEntries.length === 0) return false
+      const allWrapped = contentEntries.every((entry) => isWrappedWithMarker(entry.core, marker))
+      for (const entry of contentEntries) {
+        const nextCore = allWrapped
+          ? entry.core.slice(marker.length, entry.core.length - marker.length)
+          : isWrappedWithMarker(entry.core, marker)
+            ? entry.core
+            : `${marker}${entry.core}${marker}`
+        parts[entry.idx] = `${entry.lead}${entry.prefix}${nextCore}${entry.trail}`
+      }
+      replacement = parts.join('')
+      nextSelStart = clampedStart
+      nextSelEnd = clampedStart + replacement.length
+    } else if (isWrappedWithMarker(selected, marker)) {
       replacement = selected.slice(marker.length, selected.length - marker.length)
       nextSelStart = clampedStart
       nextSelEnd = clampedStart + replacement.length
@@ -2618,8 +2683,24 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     const [startBlock] = this.resolveSelectionBlockRange(editor)
     const slice = this.getBlockLineSlice(editor, startBlock, startBlock)
-    if (!slice) return false
     const tableMd = buildGfmTableMarkdown(spec.rows, spec.columns)
+    if (!slice) {
+      if (editor.getBlockText(0)) return false
+      return this.applyIsolatedGlobalReplacement(editor, 0, 0, tableMd, 2)
+    }
+    const currentLine = slice.lines[0] ?? ''
+    if (currentLine.trim().length > 0) {
+      const insertion = `\n\n${tableMd}`
+      // Place caret inside the first table cell (`| ` -> offset 2 after `\n\n`).
+      const firstCellOffset = slice.editEnd + 4
+      return this.applyIsolatedGlobalReplacement(
+        editor,
+        slice.editEnd,
+        slice.editEnd,
+        insertion,
+        firstCellOffset
+      )
+    }
     // Place caret inside the first table cell (`| ` -> offset 2).
     const firstCellOffset = slice.editStart + 2
     return this.applyIsolatedGlobalReplacement(
@@ -2694,8 +2775,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return this.applyIsolatedGlobalReplacement(editor, editStart, editEnd, '', editStart)
   }
 
-  unlinkAtText(label: string, href: string): boolean {
-    if (this.delegated?.unlinkAtText) return this.delegated.unlinkAtText(label, href)
+  unlinkAtText(label: string, href: string, range?: { start: number; end: number }): boolean {
+    if (this.delegated?.unlinkAtText) {
+      return range
+        ? this.delegated.unlinkAtText(label, href, range)
+        : this.delegated.unlinkAtText(label, href)
+    }
     const editor = this.editor
     if (!editor || !label) return false
     if (this.options.readOnly) {
@@ -2710,7 +2795,38 @@ export class InkivayaHostAdapter implements EditorHostPort {
       snap.release()
     }
     const needle = `[${label}](${href})`
-    const idx = markdown.indexOf(needle)
+    let idx = -1
+    if (range) {
+      const safeStart = Math.max(0, Math.min(range.start, markdown.length))
+      const safeEnd = Math.max(safeStart, Math.min(range.end, markdown.length))
+      if (markdown.slice(safeStart, safeEnd) === needle) {
+        idx = safeStart
+      } else {
+        const hit = markdown.indexOf(needle, safeStart)
+        if (hit !== -1 && hit + needle.length <= safeEnd) {
+          idx = hit
+        }
+      }
+    } else {
+      const sel = editor.getSelection()
+      const mapper = editor.getSelectionMapper()
+      if (sel && mapper) {
+        const caret = mapper.docPositionToGlobal(sel.focus)
+        let from = 0
+        while (from <= markdown.length) {
+          const hit = markdown.indexOf(needle, from)
+          if (hit === -1) break
+          if (caret >= hit && caret <= hit + needle.length) {
+            idx = hit
+            break
+          }
+          from = hit + 1
+        }
+      }
+      if (idx === -1) {
+        idx = markdown.indexOf(needle)
+      }
+    }
     if (idx === -1) return false
     return this.applyIsolatedGlobalReplacement(
       editor,
