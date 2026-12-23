@@ -187,7 +187,123 @@ describe('Group D: Inkivaya diagram preview toolbar (previewToolBar)', () => {
 
     const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
     expect(styleText).toMatch(/\.mu-diagram-toolbar[\s\S]*?opacity:\s*0;/)
-    expect(styleText).toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?top:\s*42px;/)
+    expect(styleText).toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?display:\s*none;/)
+    expect(styleText).not.toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?top:\s*42px;/)
+    expect(container.getAttribute('data-diagram-renderer')).toBe('active')
+    diagramHandle.dispose()
+    diagramHandle = null
+    expect(container.getAttribute('data-diagram-renderer')).toBeNull()
+  })
+
+  it('preserves mu-diagram-editing across virtual detach and remount for the same data-block-id', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    block.setAttribute('data-block-id', '42')
+    container.appendChild(block)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    diagramHandle.enterEditMode?.(block)
+    expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+
+    // Simulate virtual scroll eviction + remount with a fresh <pre data-block-id="42">
+    block.remove()
+    const remounted = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    remounted.setAttribute('data-block-id', '42')
+    container.appendChild(remounted)
+    await flushMicrotasks()
+
+    expect(remounted.classList.contains('mu-diagram-editing')).toBe(true)
+    expect(remounted.classList.contains('mu-diagram-preview-only')).toBe(false)
+
+    // Explicit exit clears persisted edit state so a subsequent remount stays preview-only
+    diagramHandle.exitEditMode?.(remounted)
+    expect(remounted.classList.contains('mu-diagram-editing')).toBe(false)
+    remounted.remove()
+    const remountedAfterExit = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    remountedAfterExit.setAttribute('data-block-id', '42')
+    container.appendChild(remountedAfterExit)
+    await flushMicrotasks()
+
+    expect(remountedAfterExit.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(remountedAfterExit.classList.contains('mu-diagram-preview-only')).toBe(true)
+  })
+
+  it('clears editingBlockId and pending click timer on resetEditState() so a new tab with the same data-block-id does not inherit edit mode', async() => {
+    const container = createEditorContainer()
+    const blockA = createMermaidBlock('flowchart LR\n  A --> B', 2)
+    blockA.setAttribute('data-block-id', '3')
+    container.appendChild(blockA)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    diagramHandle.enterEditMode?.(blockA)
+    expect(blockA.classList.contains('mu-diagram-editing')).toBe(true)
+
+    // Plain refresh() (e.g. theme / PlantUML server change) preserves editing state
+    diagramHandle.refresh()
+    await flushMicrotasks()
+    expect(blockA.classList.contains('mu-diagram-editing')).toBe(true)
+
+    // Simulate switching to Tab B whose document also assigns data-block-id="3"
+    expect(typeof diagramHandle.resetEditState).toBe('function')
+    blockA.remove()
+    diagramHandle.resetEditState?.()
+    const blockB = createMermaidBlock('sequenceDiagram\n  X->>Y: tab b', 2)
+    blockB.setAttribute('data-block-id', '3')
+    container.appendChild(blockB)
+    diagramHandle.refresh()
+    await flushMicrotasks()
+
+    expect(blockB.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(blockB.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+    // Verify an attached editing block also drops mu-diagram-editing on resetEditState()
+    diagramHandle.enterEditMode?.(blockB)
+    expect(blockB.classList.contains('mu-diagram-editing')).toBe(true)
+    diagramHandle.resetEditState?.()
+    expect(blockB.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(blockB.classList.contains('mu-diagram-preview-only')).toBe(true)
+
+    // Verify pending click-to-edit timer is cancelled by resetEditState()
+    vi.useFakeTimers()
+    try {
+      const previewB = blockB.querySelector('.mu-diagram-preview') as HTMLElement | null
+      expect(previewB).not.toBeNull()
+      previewB?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      diagramHandle.resetEditState?.()
+      vi.advanceTimersByTime(500)
+      expect(blockB.classList.contains('mu-diagram-editing')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    // Verify editor.vue resets diagram edit state on both handleFileChange refresh paths,
+    // while keeping theme / PlantUML server watchers untouched.
+    const editorSrc = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue'),
+      'utf8'
+    )
+    const resetBeforeRefresh = editorSrc.match(/inkivayaDiagramTools\?\.resetEditState\?\.\(\)\r?\n\s*inkivayaDiagramTools\?\.refresh\(\)/g) ?? []
+    expect(resetBeforeRefresh).toHaveLength(2)
+    const themeWatch = editorSrc.match(/watch\(theme,[\s\S]*?\r?\n\}\)/)?.[0] ?? ''
+    expect(themeWatch).toContain('inkivayaDiagramTools?.refresh()')
+    expect(themeWatch).not.toContain('resetEditState')
+    const plantumlWatch = editorSrc.match(/preferencesStore\.plantumlServer,[\s\S]*?\r?\n\)/)?.[0] ?? ''
+    expect(plantumlWatch).toContain('inkivayaDiagramTools?.refresh()')
+    expect(plantumlWatch).not.toContain('resetEditState')
   })
 
   it('mounts toolbar on dynamically registered extension diagram blocks without fake renderers', async() => {

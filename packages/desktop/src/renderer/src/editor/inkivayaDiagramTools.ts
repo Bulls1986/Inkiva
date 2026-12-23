@@ -96,6 +96,7 @@ export interface InkivayaDiagramToolsOptions {
 
 export interface InkivayaDiagramToolsHandle {
   readonly refresh: () => void
+  readonly resetEditState?: () => void
   readonly syncReadOnly?: () => void
   readonly enterEditMode?: (blockEl: HTMLElement) => void
   readonly exitEditMode?: (blockEl: HTMLElement) => void
@@ -207,7 +208,8 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  border-color: var(--border-default);',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-toolbar {',
-    '  top: 42px;',
+    '  display: none;',
+    '  pointer-events: none;',
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block:hover > .mu-diagram-toolbar,',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block:focus-within > .mu-diagram-toolbar,',
@@ -769,6 +771,7 @@ export function attachInkivayaDiagramTools(
 
   const doc = container.ownerDocument ?? document
   ensureDiagramStyles(doc)
+  container.setAttribute('data-diagram-renderer', 'active')
 
   const CLICK_EDIT_DELAY_MS = 220
   const ZOOM_STEP = 0.25
@@ -779,6 +782,7 @@ export function attachInkivayaDiagramTools(
   let isMutating = false
   let generation = 0
   let editingBlock: HTMLElement | null = null
+  let editingBlockId: string | null = null
   let pendingEditTimer: ReturnType<typeof setTimeout> | null = null
   let pendingEditBlock: HTMLElement | null = null
   let toastEl: HTMLDivElement | null = null
@@ -1255,8 +1259,15 @@ export function attachInkivayaDiagramTools(
     pendingEditBlock = null
   }
 
-  const isEditingDiagramBlock = (blockEl: HTMLElement): boolean =>
-    blockEl === editingBlock || blockEl.classList.contains('mu-diagram-editing')
+  const isEditingDiagramBlock = (blockEl: HTMLElement): boolean => {
+    if (blockEl === editingBlock || blockEl.classList.contains('mu-diagram-editing')) {
+      return true
+    }
+    if (editingBlockId !== null) {
+      return blockEl.getAttribute('data-block-id') === editingBlockId
+    }
+    return false
+  }
 
   const hasSettledDiagram = (blockEl: HTMLElement): boolean =>
     Boolean(blockEl.querySelector('.mu-diagram-preview svg, .mu-diagram-preview img')) &&
@@ -1265,6 +1276,9 @@ export function attachInkivayaDiagramTools(
 
   const syncDiagramBlockStateClasses = (blockEl: HTMLElement): void => {
     if (isEditingDiagramBlock(blockEl)) {
+      editingBlock = blockEl
+      const bid = blockEl.getAttribute('data-block-id')
+      if (bid !== null) editingBlockId = bid
       blockEl.classList.add('mu-diagram-editing')
       blockEl.classList.remove('mu-diagram-preview-only')
     } else {
@@ -1551,9 +1565,18 @@ export function attachInkivayaDiagramTools(
   }
 
   const pruneStaleEditingBlock = (): void => {
-    if (editingBlock && (!editingBlock.isConnected || !isDiagramLang(editingBlock))) {
+    if (!editingBlock) return
+    if (!editingBlock.isConnected) {
+      // Keep editingBlockId when a diagram is merely evicted by virtual scrolling
+      // so remounting the same block preserves edit mode and height.
       editingBlock.classList.remove('mu-diagram-editing')
       editingBlock = null
+      return
+    }
+    if (!isDiagramLang(editingBlock)) {
+      editingBlock.classList.remove('mu-diagram-editing')
+      editingBlock = null
+      editingBlockId = null
     }
   }
 
@@ -1562,8 +1585,10 @@ export function attachInkivayaDiagramTools(
       clearPendingEditTimer()
     }
     blockEl.classList.remove('mu-diagram-editing')
-    if (editingBlock === blockEl) {
+    const bid = blockEl.getAttribute('data-block-id')
+    if (editingBlock === blockEl || (editingBlockId !== null && bid === editingBlockId)) {
       editingBlock = null
+      editingBlockId = null
     }
     if (blockEl.isConnected && isDiagramLang(blockEl) && hasSettledDiagram(blockEl)) {
       blockEl.classList.add('mu-diagram-preview-only')
@@ -1575,10 +1600,13 @@ export function attachInkivayaDiagramTools(
     pruneStaleEditingBlock()
     if (editingBlock && editingBlock !== blockEl) {
       exitEditMode(editingBlock)
+    } else if (!editingBlock && editingBlockId !== null && blockEl.getAttribute('data-block-id') !== editingBlockId) {
+      editingBlockId = null
     }
     isMutating = true
     try {
       editingBlock = blockEl
+      editingBlockId = blockEl.getAttribute('data-block-id')
       blockEl.classList.add('mu-diagram-editing')
       blockEl.classList.remove('mu-diagram-preview-only')
     } finally {
@@ -1599,8 +1627,10 @@ export function attachInkivayaDiagramTools(
     if (pendingEditBlock === blockEl) {
       clearPendingEditTimer()
     }
-    if (editingBlock === blockEl) {
+    const bid = blockEl.getAttribute('data-block-id')
+    if (editingBlock === blockEl || (editingBlockId !== null && bid === editingBlockId)) {
       editingBlock = null
+      editingBlockId = null
     }
     renderedSignatureByBlock.delete(blockEl)
     inFlightByBlock.delete(blockEl)
@@ -1641,6 +1671,7 @@ export function attachInkivayaDiagramTools(
     isMutating = true
     try {
       editingBlock = blockEl
+      editingBlockId = blockEl.getAttribute('data-block-id')
       blockEl.classList.add('mu-diagram-block', 'mu-diagram-editing')
       blockEl.classList.remove('mu-diagram-preview-only')
     } finally {
@@ -1744,7 +1775,10 @@ export function attachInkivayaDiagramTools(
       isMutating = true
       try {
         if (needsClass) blockEl.classList.add('mu-diagram-block')
-        if (blockEl === editingBlock) {
+        if (isEditingDiagramBlock(blockEl)) {
+          editingBlock = blockEl
+          const bid = blockEl.getAttribute('data-block-id')
+          if (bid !== null) editingBlockId = bid
           blockEl.classList.add('mu-diagram-editing')
           blockEl.classList.remove('mu-diagram-preview-only')
         }
@@ -1822,12 +1856,37 @@ export function attachInkivayaDiagramTools(
       if (editingBlock) {
         exitEditMode(editingBlock)
       }
+      editingBlockId = null
     }
     for (const tb of mountedToolbars) {
       if (tb.isConnected) {
         syncToolbarReadOnly(tb)
       } else {
         mountedToolbars.delete(tb)
+      }
+    }
+  }
+
+  const resetEditState = (): void => {
+    clearPendingEditTimer()
+    if (editingBlock) {
+      const prev = editingBlock
+      editingBlock = null
+      editingBlockId = null
+      prev.classList.remove('mu-diagram-editing')
+      if (prev.isConnected && isDiagramLang(prev) && hasSettledDiagram(prev)) {
+        prev.classList.add('mu-diagram-preview-only')
+      }
+    }
+    editingBlockId = null
+    if (!disposed) {
+      const stale = container.querySelectorAll('.mu-diagram-editing')
+      for (let i = 0; i < stale.length; i++) {
+        const el = stale[i] as HTMLElement
+        el.classList.remove('mu-diagram-editing')
+        if (isDiagramLang(el) && hasSettledDiagram(el)) {
+          el.classList.add('mu-diagram-preview-only')
+        }
       }
     }
   }
@@ -1966,9 +2025,17 @@ export function attachInkivayaDiagramTools(
   }
 
   const onOutsidePointerDown = (event: Event): void => {
-    if (disposed || !editingBlock) return
+    if (disposed || (!editingBlock && editingBlockId === null)) return
     pruneStaleEditingBlock()
-    if (!editingBlock) return
+    if (!editingBlock) {
+      const targetEl = (event.target as Node | null)?.nodeType === 1
+        ? (event.target as Element)
+        : (event.target as Node | null)?.parentElement
+      if (!targetEl?.closest?.('.mu-lang-popover')) {
+        editingBlockId = null
+      }
+      return
+    }
     const target = event.target as Node | null
     if (target && editingBlock.contains(target)) return
     const targetEl = target?.nodeType === 1 ? (target as Element) : target?.parentElement
@@ -1987,10 +2054,13 @@ export function attachInkivayaDiagramTools(
       return
     }
     if (ke.defaultPrevented) return
-    if (!editingBlock) return
+    if (!editingBlock && editingBlockId === null) return
     if (doc.querySelector('.mu-lang-popover.is-open')) return
     pruneStaleEditingBlock()
-    if (!editingBlock) return
+    if (!editingBlock) {
+      editingBlockId = null
+      return
+    }
     const target = event.target as Node | null
     if (
       target === null ||
@@ -2019,6 +2089,7 @@ export function attachInkivayaDiagramTools(
 
   return {
     refresh,
+    resetEditState,
     syncReadOnly,
     enterEditMode,
     exitEditMode,
@@ -2044,6 +2115,8 @@ export function attachInkivayaDiagramTools(
         editingBlock.classList.remove('mu-diagram-editing')
         editingBlock = null
       }
+      editingBlockId = null
+      container.removeAttribute('data-diagram-renderer')
       container.removeEventListener('click', onPreviewClick)
       container.removeEventListener('dblclick', onPreviewDoubleClick)
       doc.removeEventListener('pointerdown', onOutsidePointerDown, true)

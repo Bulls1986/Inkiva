@@ -6392,6 +6392,7 @@ const handleFileChange = (payload: unknown) => {
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       inkivayaImageTools?.refresh()
+      inkivayaDiagramTools?.resetEditState?.()
       inkivayaDiagramTools?.refresh()
       inkivayaCodeHighlight?.refresh()
       inkivayaMathTools?.refresh()
@@ -6495,6 +6496,7 @@ const handleFileChange = (payload: unknown) => {
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(newMarkdown)
       inkivayaImageTools?.refresh()
+      inkivayaDiagramTools?.resetEditState?.()
       inkivayaDiagramTools?.refresh()
       inkivayaMathTools?.refresh()
     }

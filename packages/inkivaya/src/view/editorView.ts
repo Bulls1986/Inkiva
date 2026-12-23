@@ -1289,7 +1289,7 @@ function parseFencedCodeOpening(text: string): ParsedFencedOpening | null {
   }
 }
 
-function clearFencedCodeAttributes(el: DomElementLike): void {
+function clearFencedCodeAttributes(el: DomElementLike, preserveEditing = false): void {
   if (el.getAttribute('data-fenced-end') !== null) {
     el.removeAttribute('data-fenced-end')
   }
@@ -1308,7 +1308,25 @@ function clearFencedCodeAttributes(el: DomElementLike): void {
   updateClassToken(el, 'mu-line-numbers', false)
   updateClassToken(el, 'mu-diagram-block', false)
   updateClassToken(el, 'mu-diagram-preview-only', false)
+  if (!preserveEditing) {
+    updateClassToken(el, 'mu-diagram-editing', false)
+  }
   updateClassToken(el, 'mu-diagram-error-state', false)
+}
+
+const BUILTIN_DIAGRAM_LANGS = new Set(['mermaid', 'plantuml'])
+
+function hasDiagramPreviewChild(el: DomElementLike): boolean {
+  const children = el.childNodes
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i] as DomElementLike | null
+    if (!child || typeof child.getAttribute !== 'function') continue
+    const cls = child.getAttribute('class') ?? ''
+    if (cls && cls.split(/\s+/).includes('mu-diagram-preview')) {
+      return true
+    }
+  }
+  return false
 }
 
 function clearCodeDomChildren(el: DomElementLike): void {
@@ -4348,7 +4366,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   ): void {
     const root = slot.rootEl
     clearCodeDomChildren(root)
-    clearFencedCodeAttributes(root)
+    clearFencedCodeAttributes(root, true)
     slot.textNodes.length = 0
 
     updateClassToken(root, 'mu-code-block', true)
@@ -7372,20 +7390,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       skipWrite: boolean
     }> = []
     const collapsedRanges = tab.collapsedRanges
+    const hasDiagramRenderer =
+      this._container?.getAttribute?.('data-diagram-renderer') === 'active'
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
       if (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, blockIndex)) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
         getBoundingClientRect?: () => { top: number; height: number; width: number; bottom: number }
       }
-      const skipWrite =
-        el.getAttribute?.('data-diagram-pending') === 'true' ||
-        entry.slot.rootEl.getAttribute?.('data-diagram-pending') === 'true'
       if (typeof el.getBoundingClientRect !== 'function') {
         return { changed: false, deltaAbove: 0, anchorIndex: -1 }
       }
       const blk = idx.getBlock(blockIndex)
       let endIndex = blockIndex
+      let fencedSpan: FencedCodeSpan | null = null
       if (entry.groupEl) {
         if (blk.kind === BlockKind.Table) {
           endIndex = this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
@@ -7404,8 +7422,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         (blk.flags & BlockFlag.IndentedCode) === 0 &&
         (blk.flags & BlockFlag.ClosedFence) === 0
       ) {
-        endIndex = this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
+        fencedSpan = this.resolveFencedCodeSpan(tab, blockIndex)
+        endIndex = fencedSpan?.spanEnd ?? blockIndex
       }
+      const rootEl = entry.slot.rootEl
+      const codeLang = hasDiagramRenderer
+        ? (rootEl.getAttribute?.('data-code-lang') ?? '').trim().toLowerCase()
+        : ''
+      const awaitingDiagramDecoration =
+        hasDiagramRenderer &&
+        BUILTIN_DIAGRAM_LANGS.has(codeLang) &&
+        !hasDiagramPreviewChild(rootEl) &&
+        Boolean(fencedSpan && fencedSpan.bodyText.trim().length > 0)
+      const skipWrite =
+        el.getAttribute?.('data-diagram-pending') === 'true' ||
+        rootEl.getAttribute?.('data-diagram-pending') === 'true' ||
+        awaitingDiagramDecoration
       const rect = el.getBoundingClientRect()
       if (!skipWrite) {
         this._lastMeasuredBoxByEl.set(el, { width: rect.width, height: rect.height })
@@ -8640,6 +8672,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
         container.removeChild(evictedEl)
         entry.groupEl = undefined
+        updateClassToken(entry.slot.rootEl, 'mu-diagram-editing', false)
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
         domChanged = true
@@ -8819,6 +8852,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         container.insertBefore(replacement.groupEl ?? replacement.slot.rootEl, prevDom)
         container.removeChild(prevDom)
         existing.groupEl = undefined
+        updateClassToken(existing.slot.rootEl, 'mu-diagram-editing', false)
         pool.release(existing.slot)
         this._mountedByIndex.set(i, replacement)
         domChanged = true

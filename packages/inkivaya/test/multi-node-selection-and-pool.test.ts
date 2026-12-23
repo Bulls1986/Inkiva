@@ -201,7 +201,7 @@ describe('B-3e: multi-node selection/highlight mapping and spanPool tag isolatio
     // Simulate desktop host decorators marking this <pre> as preview-only diagram & highlighted
     pre0.setAttribute(
       'class',
-      'mu-code-block mu-fenced-code mu-diagram-block mu-diagram-preview-only mu-diagram-error-state'
+      'mu-code-block mu-fenced-code mu-diagram-block mu-diagram-preview-only mu-diagram-editing mu-diagram-error-state'
     )
     pre0.setAttribute('data-diagram-pending', 'true')
     pre0.setAttribute('data-code-highlighted', 'true')
@@ -213,6 +213,7 @@ describe('B-3e: multi-node selection/highlight mapping and spanPool tag isolatio
     expect(pre0.getAttribute('data-code-lang')).toBe('js')
     expect(cls).not.toContain('mu-diagram-block')
     expect(cls).not.toContain('mu-diagram-preview-only')
+    expect(cls).not.toContain('mu-diagram-editing')
     expect(cls).not.toContain('mu-diagram-error-state')
     expect(pre0.getAttribute('data-diagram-pending')).toBeNull()
     expect(pre0.getAttribute('data-code-highlighted')).toBeNull()
