@@ -192,13 +192,70 @@ const FORMAT_WRAPPERS: Readonly<Record<string, readonly [string, string]>> = {
   inline_math: ['$', '$']
 }
 
+const hasInternalSymmetricDelimiter = (inner: string, marker: string): boolean => {
+  if (marker.length === 0) return false
+  if (marker === '*') {
+    let i = 0
+    while (i < inner.length) {
+      if (inner[i] === '*') {
+        let len = 1
+        while (i + len < inner.length && inner[i + len] === '*') len += 1
+        if (len === 1) return true
+        i += len
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+  if (marker === '**') {
+    let i = 0
+    while (i < inner.length) {
+      if (inner[i] === '*') {
+        let len = 1
+        while (i + len < inner.length && inner[i + len] === '*') len += 1
+        if (len >= 2) return true
+        i += len
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+  return inner.includes(marker)
+}
+
+const isBalancedAsymmetricInner = (inner: string, open: string, close: string): boolean => {
+  const lowerInner = inner.toLowerCase()
+  const lowerOpen = open.toLowerCase()
+  const lowerClose = close.toLowerCase()
+  let depth = 0
+  let i = 0
+  while (i < lowerInner.length) {
+    if (lowerInner.startsWith(lowerClose, i)) {
+      if (depth === 0) return false
+      depth -= 1
+      i += lowerClose.length
+      continue
+    }
+    if (lowerInner.startsWith(lowerOpen, i)) {
+      depth += 1
+      i += lowerOpen.length
+      continue
+    }
+    i += 1
+  }
+  return depth === 0
+}
+
 const isSingleStarWrapped = (selected: string, before: string, after: string): boolean => {
   const innerMatch =
     selected.length >= 2 &&
     selected.startsWith('*') &&
     selected.endsWith('*') &&
     !selected.startsWith('**') &&
-    !selected.endsWith('**')
+    !selected.endsWith('**') &&
+    !hasInternalSymmetricDelimiter(selected.slice(1, -1), '*')
   if (innerMatch) return true
   return (
     before.endsWith('*') &&
@@ -221,7 +278,8 @@ export const isWrappedWithPair = (
       selected.startsWith('*') &&
       selected.endsWith('*') &&
       !selected.startsWith('**') &&
-      !selected.endsWith('**')
+      !selected.endsWith('**') &&
+      !hasInternalSymmetricDelimiter(selected.slice(1, -1), '*')
     ) {
       return 'inner'
     }
@@ -236,7 +294,14 @@ export const isWrappedWithPair = (
     return null
   }
   if (selected.length >= open.length + close.length && selected.startsWith(open) && selected.endsWith(close)) {
-    return 'inner'
+    const inner = selected.slice(open.length, selected.length - close.length)
+    const isSingleSpan =
+      open === close
+        ? !hasInternalSymmetricDelimiter(inner, open)
+        : isBalancedAsymmetricInner(inner, open, close)
+    if (isSingleSpan) {
+      return 'inner'
+    }
   }
   if (before.endsWith(open) && after.startsWith(close)) {
     return 'outer'
@@ -320,7 +385,53 @@ export const toggleInlineFormat = (
 }
 
 export const clearInlineFormatting = (selectedText: string): string => {
-  let out = selectedText
+  // Protect inline code spans before stripping other formatting markers so raw syntax inside backticks survives.
+  const codeSpans: string[] = []
+  let sentinelBase = '__INKIVA_CODESPAN__'
+  while (selectedText.includes(sentinelBase)) {
+    sentinelBase += '_'
+  }
+  let out = ''
+  let i = 0
+  while (i < selectedText.length) {
+    if (selectedText[i] === '`') {
+      let tickLen = 1
+      while (i + tickLen < selectedText.length && selectedText[i + tickLen] === '`') tickLen += 1
+      const delim = '`'.repeat(tickLen)
+      let closer = -1
+      let scan = i + tickLen
+      while (scan < selectedText.length) {
+        if (selectedText[scan] === '`') {
+          let run = 1
+          while (scan + run < selectedText.length && selectedText[scan + run] === '`') run += 1
+          if (run === tickLen) {
+            closer = scan
+            break
+          }
+          scan += run
+          continue
+        }
+        scan += 1
+      }
+      if (closer !== -1) {
+        let inner = selectedText.slice(i + tickLen, closer)
+        if (inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ') && /[^ ]/.test(inner)) {
+          inner = inner.slice(1, -1)
+        }
+        const token = `${sentinelBase}${codeSpans.length}__`
+        codeSpans.push(inner)
+        out += token
+        i = closer + tickLen
+        continue
+      }
+      out += delim
+      i += tickLen
+      continue
+    }
+    out += selectedText[i]
+    i += 1
+  }
+
   for (let pass = 0; pass < 4; pass++) {
     const prev = out
     out = out
@@ -329,10 +440,14 @@ export const clearInlineFormatting = (selectedText: string): string => {
       .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
       .replace(/~~([\s\S]*?)~~/g, '$1')
       .replace(/==([\s\S]*?)==/g, '$1')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/\$([^$]+)\$/g, '$1')
+      // Match Pandoc-style inline math ($...$): non-whitespace edges, not adjacent to $/digit after closer.
+      .replace(/(^|[^$\\])\$([^\s$\n](?:[^\n$]*[^\s$\n])?)\$(?![$\d])/g, '$1$2')
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1$2')
     if (out === prev) break
+  }
+
+  if (codeSpans.length > 0) {
+    out = out.replace(new RegExp(`${sentinelBase}(\\d+)__`, 'g'), (_m, idx) => codeSpans[Number(idx)] ?? '')
   }
   return out
 }

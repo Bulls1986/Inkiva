@@ -3681,7 +3681,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             return true
           }
         }
-        if (blk.kind === BlockKind.ListItem) {
+        const isIndentedCodeListCandidate =
+          Boolean(ev.shiftKey) &&
+          blk.kind === BlockKind.Code &&
+          (blk.flags & BlockFlag.IndentedCode) !== 0
+        if (blk.kind === BlockKind.ListItem || isIndentedCodeListCandidate) {
           if (this._readOnly) return false
           const idx = tab.scanner.index
           const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
@@ -3731,20 +3735,38 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               return true
             }
             let targetIndent = 0
+            let foundListContext = !isIndentedCodeListCandidate
             for (let j = blkIdx - 1; j >= 0; j--) {
               const prevBlk = idx.getBlock(j)
               if (prevBlk.kind === BlockKind.Blank) continue
-              if (prevBlk.kind !== BlockKind.ListItem) break
+              const prevIsIndentedList =
+                prevBlk.kind === BlockKind.Code &&
+                (prevBlk.flags & BlockFlag.IndentedCode) !== 0
+              if (prevBlk.kind !== BlockKind.ListItem && !prevIsIndentedList) break
               const prevParsed = parseListItemLine(
                 this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
               )
               if (!prevParsed) break
+              foundListContext = true
               if (prevParsed.indentCols < parsed.indentCols) {
                 targetIndent = prevParsed.indentCols
                 break
               }
             }
-            const removeLen = Math.min(parsed.indentEnd, Math.max(1, parsed.indentCols - targetIndent))
+            if (!foundListContext) {
+              return false
+            }
+            const neededCols = Math.max(1, parsed.indentCols - targetIndent)
+            let removeLen = 0
+            let removedCols = 0
+            let col = 0
+            while (removeLen < parsed.indentEnd && removedCols < neededCols) {
+              const code = lineText.charCodeAt(removeLen)
+              const width = code === 0x09 ? 4 - (col % 4) : 1
+              col += width
+              removedCols += width
+              removeLen += 1
+            }
             const nextCaret = Math.max(0, sel.focus.utf16Offset - removeLen)
             this.applyGlobalTextEdit(tab, blk.utf16Start, removeLen, '', {
               isolate: true,
@@ -3820,11 +3842,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (blk.kind === BlockKind.ListItem) {
             const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
             const parsed = parseListItemLine(lineText)
-            if (parsed && parsed.contentText.length > 0 && sel.focus.utf16Offset >= parsed.contentStart) {
+            if (parsed && sel.focus.utf16Offset >= parsed.contentStart) {
+              const effectiveContent = parsed.isTask
+                ? parsed.contentText.replace(/^\[[ xX]\](?:[ \t]+|$)/, '')
+                : parsed.contentText
+              if (effectiveContent.trim().length === 0) {
+                this.applyGlobalTextEdit(tab, blk.utf16Start, lineText.length, '', {
+                  isolate: true,
+                  nextCaretGlobalUtf16: blk.utf16Start
+                })
+                return true
+              }
               const indentStr = lineText.slice(0, parsed.indentEnd)
               let nextMarker = parsed.markerRaw
               if (parsed.isTask) {
-                nextMarker = '- [ ] '
+                nextMarker = `${parsed.markerRaw[0]} [ ] `
               } else if (parsed.ordered) {
                 const num = Number.parseInt(parsed.markerRaw, 10)
                 nextMarker = `${Number.isFinite(num) ? num + 1 : 1}${parsed.orderedDelim} `

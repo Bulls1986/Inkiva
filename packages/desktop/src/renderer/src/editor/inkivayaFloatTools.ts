@@ -879,7 +879,14 @@ export function attachInkivayaFloatTools(
           applyGlobalEdit(start, end, replacement, start + replacement.length)
         }
       } else if (!nextUrl && spec.originalLabel && spec.originalRawHref !== undefined && spec.originalRawHref !== null) {
-        host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref)
+        if (spec.spanStart !== undefined && spec.spanEnd !== undefined) {
+          host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref, {
+            start: spec.spanStart,
+            end: spec.spanEnd
+          })
+        } else {
+          host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref)
+        }
       }
       hideLink()
     }
@@ -915,6 +922,39 @@ export function attachInkivayaFloatTools(
     urlInput.focus()
     urlInput.select?.()
     return true
+  }
+
+  const resolveAnchorLinkRange = (
+    anchor: Element | null,
+    label: string,
+    rawHref: string | null
+  ): { start: number; end: number } | undefined => {
+    if (!anchor || !label || rawHref === null) return undefined
+    const blockEl = anchor.closest?.('[data-block-index]') ?? null
+    if (!blockEl || !container.contains(blockEl)) return undefined
+    const rawBlockIdx = Number.parseInt(blockEl.getAttribute('data-block-index') ?? '', 10)
+    if (!Number.isInteger(rawBlockIdx) || rawBlockIdx < 0) return undefined
+    const engine = getEngine()
+    const mapper = engine?.getSelectionMapper?.() ?? null
+    if (!mapper) return undefined
+    const blockStart = mapper.docPositionToGlobal({ blockIndex: rawBlockIdx, utf16Offset: 0 })
+    const rawContentOffset = Number.parseInt(blockEl.getAttribute('data-content-offset') ?? '', 10)
+    const contentOffset = Number.isInteger(rawContentOffset) && rawContentOffset > 0 ? rawContentOffset : 0
+    const needle = anchor.getAttribute('data-raw') ?? `[${label}](${rawHref})`
+    const rawLogicalStart = Number.parseInt(anchor.getAttribute('data-logical-start') ?? '', 10)
+    const md = readMarkdownSnapshot(host)
+    if (Number.isInteger(rawLogicalStart) && rawLogicalStart > 0) {
+      const exactStart = blockStart + contentOffset + (rawLogicalStart - 1)
+      const exactEnd = exactStart + needle.length
+      if (md.slice(exactStart, exactEnd) === needle) {
+        return { start: exactStart, end: exactEnd }
+      }
+    }
+    const blockText = engine?.getBlockText?.(rawBlockIdx)?.text ?? ''
+    if (blockText.length > 0) {
+      return { start: blockStart, end: blockStart + blockText.length }
+    }
+    return undefined
   }
 
   const showLinkPopover = (anchor: HTMLAnchorElement): void => {
@@ -958,12 +998,16 @@ export function attachInkivayaFloatTools(
     if (!isReadOnly() && (safe || Boolean(rawHrefAttr))) {
       list.appendChild(
         createLinkToolButton('edit', 'Edit link', createSvgStrokeIcon(ICON_EDIT, 14), () => {
+          const linkRange = resolveAnchorLinkRange(anchor, label, rawHref)
           openLinkInlineEditor({
             anchorRect: getAnchorRect(anchor),
             initialText: label,
             initialUrl: rawHref ?? '',
             originalLabel: label,
-            originalRawHref: rawHref
+            originalRawHref: rawHref,
+            ...(linkRange && linkRange.end - linkRange.start === (anchor.getAttribute('data-raw') ?? `[${label}](${rawHref ?? ''})`).length
+              ? { spanStart: linkRange.start, spanEnd: linkRange.end }
+              : {})
           })
         })
       )
@@ -987,7 +1031,12 @@ export function attachInkivayaFloatTools(
         createLinkToolButton('unlink', 'Remove link', createSvgFillIcon(ICON_UNLINK), () => {
           const info = activeLinkInfo
           if (info && info.rawHref !== null) {
-            host.unlinkAtText?.(info.label, info.rawHref)
+            const linkRange = resolveAnchorLinkRange(info.anchor, info.label, info.rawHref)
+            if (linkRange) {
+              host.unlinkAtText?.(info.label, info.rawHref, linkRange)
+            } else {
+              host.unlinkAtText?.(info.label, info.rawHref)
+            }
           }
           hideLink()
         })
