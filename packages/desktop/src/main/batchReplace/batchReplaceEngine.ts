@@ -17,7 +17,9 @@ import type {
   BatchReplacePreviewResult,
   BatchReplaceSearchOptions
 } from '@shared/types/batchReplace'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import type { LocalHistoryService } from '../documentIntelligence/localHistoryService'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { canonicalDocumentPath } from '../documentIntelligence/markdownLinkIndex'
 import { isMarkdownPath } from '../documentIntelligence/markdownLinks'
 import { inspectPhysicalFile, type PhysicalFileIdentity } from '../filesystem/atomicSaveReceipt'
@@ -543,6 +545,15 @@ export class BatchReplaceEngine {
           continue
         }
 
+        if (
+          documentEncryptionSessions.isEncryptedPath(entryPath) ||
+          documentEncryptionSessions.isEncryptedPath(candidateReal)
+        ) {
+          skippedScanFiles += 1
+          warnings.push(`Skipped encrypted document: ${rel}`)
+          continue
+        }
+
         candidates.push(candidateReal)
         if (candidates.length >= MAX_SCAN_FILES) {
           warnings.push(`Reached scan limit (${MAX_SCAN_FILES} files)`)
@@ -559,6 +570,11 @@ export class BatchReplaceEngine {
     for (const filePath of candidates) {
       totalFilesScanned += 1
       const relativePath = toPosixRelative(rootReal, filePath)
+      if (documentEncryptionSessions.isEncryptedPath(filePath)) {
+        skippedScanFiles += 1
+        warnings.push(`Skipped encrypted document: ${relativePath}`)
+        continue
+      }
       const identity = await this._inspectFile(filePath)
       const canonical = canonicalDocumentPath(filePath)
       const currentTab = this._findMatchingTab(currentTabIndex, canonical, identity?.key ?? null)
@@ -596,6 +612,15 @@ export class BatchReplaceEngine {
             stat(filePath)
           ])
           beforeMarkdown = loaded.markdown
+          if (
+            loaded.isEncrypted ||
+            isEncryptedDocumentContent(rawBuffer.toString('utf8')) ||
+            isEncryptedDocumentContent(beforeMarkdown)
+          ) {
+            skippedScanFiles += 1
+            warnings.push(`Skipped encrypted document: ${relativePath}`)
+            continue
+          }
           baseline = {
             identityKey: identity?.key ?? null,
             realpath: identity?.realpath ?? filePath,
@@ -610,6 +635,12 @@ export class BatchReplaceEngine {
           warnings.push(`Unable to load ${relativePath}: ${String(error)}`)
           continue
         }
+      }
+
+      if (isEncryptedDocumentContent(beforeMarkdown)) {
+        skippedScanFiles += 1
+        warnings.push(`Skipped encrypted document: ${relativePath}`)
+        continue
       }
 
       const matches = collectMatches(beforeMarkdown, compiled)
@@ -972,6 +1003,20 @@ export class BatchReplaceEngine {
           status: 'skipped',
           appliedMatches: 0,
           reason: 'concurrent-modification'
+        }
+      }
+
+      if (
+        documentEncryptionSessions.isEncryptedPath(filePlan.filePath) ||
+        documentEncryptionSessions.isEncryptedPath(currentReal) ||
+        isEncryptedDocumentContent(currentBuffer.toString('utf8'))
+      ) {
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'skipped',
+          appliedMatches: 0,
+          reason: 'encrypted-document'
         }
       }
 

@@ -31,6 +31,8 @@ import type {
   LinkRefactorOpenTabInput,
   LinkRefactorUpdatedFile
 } from '@shared/types/linkRefactor'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { guessEncoding } from '../filesystem/encoding'
 import { writeFile } from '../filesystem'
 import { isIgnoredByInkivaIgnore, loadInkivaIgnoreRules } from '../tagsTasks/tagsTasksService'
@@ -232,6 +234,12 @@ export class LinkRefactorService {
           continue
         }
         if (!isPathWithinRealRoot(realRoot, realFile)) continue
+        if (
+          documentEncryptionSessions.isEncryptedPath(fullPath) ||
+          documentEncryptionSessions.isEncryptedPath(realFile)
+        ) {
+          continue
+        }
 
         // Only inspect inbound references outside the moved/renamed target itself
         if (
@@ -258,6 +266,7 @@ export class LinkRefactorService {
             continue
           }
         }
+        if (isEncryptedDocumentContent(content)) continue
 
         const plan = planMarkdownLinkRefactorForContent({
           docPath: realFile,
@@ -337,7 +346,12 @@ export class LinkRefactorService {
         continue
       }
 
-      if (!isPathWithinRealRoot(realRoot, realFile) || !isMarkdownDocumentName(realFile)) {
+      if (
+        !isPathWithinRealRoot(realRoot, realFile) ||
+        !isMarkdownDocumentName(realFile) ||
+        documentEncryptionSessions.isEncryptedPath(rawSelected) ||
+        documentEncryptionSessions.isEncryptedPath(realFile)
+      ) {
         skippedFiles.push(rawSelected)
         continue
       }
@@ -376,6 +390,10 @@ export class LinkRefactorService {
           skippedFiles.push(realFile)
           continue
         }
+      }
+      if (isEncryptedDocumentContent(originalContent)) {
+        skippedFiles.push(realFile)
+        continue
       }
 
       const applied = applyMarkdownLinkRefactorEdits({

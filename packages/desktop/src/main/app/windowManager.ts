@@ -2,6 +2,7 @@ import fsPromises from 'node:fs/promises'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { BrowserWindow as IBrowserWindow } from 'electron'
 import log from 'electron-log'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { TypedEmitter } from '@shared/types/typedEmitter'
 import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
@@ -435,6 +436,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       (e, payload: { src?: string; dest?: string; pathKind?: 'file' | 'directory' }) => {
         const win = BrowserWindow.fromWebContents(e.sender)
         if (!win || !payload?.src || !payload?.dest) return
+        documentEncryptionSessions.movePath(payload.src, payload.dest, payload.pathKind === 'directory')
         const editor = this.get(win.id) as EditorWindow | undefined
         if (editor) {
           editor.changeOpenedFilePaths(payload.src, payload.dest, payload.pathKind ?? 'file')

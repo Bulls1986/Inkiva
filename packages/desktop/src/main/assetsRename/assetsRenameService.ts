@@ -2,6 +2,8 @@ import type fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
   canonicalizeFsPath,
   isCaseOnlyRenameOnVolume,
@@ -784,21 +786,31 @@ export class AssetsRenameService {
     let rewrittenMarkdown: string | undefined
     let rewrittenCount = 0
 
-    if (inspection.hasAssetsDir && oldAssetsDir) {
+    if (
+      inspection.hasAssetsDir &&
+      oldAssetsDir &&
+      !documentEncryptionSessions.isEncryptedPath(fromPath) &&
+      !documentEncryptionSessions.isEncryptedPath(toPath)
+    ) {
       const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
       try {
         const diskRewrite = this._rewriteDiskFile
           ? await this._rewriteDiskFile(toPath, (diskContent) =>
-            rewriteDocumentAssetLinks({
-              markdown: diskContent,
-              fromDocPath: fromPath,
-              toDocPath: toPath,
-              oldAssetsDir,
-              targetAssetsDir
-            })
+            isEncryptedDocumentContent(diskContent)
+              ? { markdown: diskContent, rewrittenCount: 0 }
+              : rewriteDocumentAssetLinks({
+                markdown: diskContent,
+                fromDocPath: fromPath,
+                toDocPath: toPath,
+                oldAssetsDir,
+                targetAssetsDir
+              })
           )
           : await (async() => {
             const diskContent = await this._readTextFile(toPath)
+            if (isEncryptedDocumentContent(diskContent)) {
+              return { markdown: diskContent, rewrittenCount: 0 }
+            }
             const rewritten = rewriteDocumentAssetLinks({
               markdown: diskContent,
               fromDocPath: fromPath,
@@ -816,7 +828,7 @@ export class AssetsRenameService {
         const activeTab = request.openTabs?.find(
           (tab) => tab.pathname && normalizeComparePath(tab.pathname) === fromKey
         )
-        if (activeTab && !activeTab.isSaved) {
+        if (activeTab && !activeTab.isSaved && !isEncryptedDocumentContent(activeTab.markdown)) {
           const bufferRewrite = rewriteDocumentAssetLinks({
             markdown: activeTab.markdown,
             fromDocPath: fromPath,
