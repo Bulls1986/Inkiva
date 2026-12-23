@@ -1,3 +1,9 @@
+import {
+  escapeTableCellPipes,
+  splitTableRowCells,
+  stripOuterTablePipes
+} from '../core/parser/tableCellSyntax'
+
 export type TableColumnAlign = 'left' | 'center' | 'right' | null
 
 export interface TableCellPosition {
@@ -28,44 +34,11 @@ export interface TableInfo {
  * without double-escaping existing `\|` sequences.
  */
 export function escapeTableCellText(text: string): string {
-  let out = ''
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (ch === '\\' && i + 1 < text.length && text[i + 1] === '|') {
-      out += '\\|'
-      i++
-      continue
-    }
-    if (ch === '|') {
-      out += '\\|'
-      continue
-    }
-    out += ch
-  }
-  return out
+  return escapeTableCellPipes(text)
 }
 
 export function parseTableCells(line: string): string[] {
-  let s = line.trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
-  const cells: string[] = []
-  let cur = ''
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && i + 1 < s.length && s[i + 1] === '|') {
-      cur += '|'
-      i++
-      continue
-    }
-    if (s[i] === '|') {
-      cells.push(cur.trim())
-      cur = ''
-      continue
-    }
-    cur += s[i]
-  }
-  cells.push(cur.trim())
-  return cells
+  return splitTableRowCells(line)
 }
 
 /**
@@ -74,16 +47,7 @@ export function parseTableCells(line: string): string[] {
  * `innerStart`/`innerEnd` cover the trimmed content (or midpoint when empty).
  */
 export function parseTableCellRanges(line: string): TableCellRange[] {
-  let start = 0
-  let end = line.length
-  while (start < end && (line.charCodeAt(start) === 0x20 || line.charCodeAt(start) === 0x09)) start++
-  while (end > start && (line.charCodeAt(end - 1) === 0x20 || line.charCodeAt(end - 1) === 0x09)) end--
-  if (start < end && line.charCodeAt(start) === 0x7c) start++
-  if (end > start && line.charCodeAt(end - 1) === 0x7c) {
-    let bs = 0
-    for (let k = end - 2; k >= start && line.charCodeAt(k) === 0x5c; k--) bs++
-    if ((bs & 1) === 0) end--
-  }
+  const { start, end } = stripOuterTablePipes(line)
 
   const ranges: TableCellRange[] = []
   let segStart = start
@@ -112,10 +76,18 @@ export function parseTableCellRanges(line: string): TableCellRange[] {
   }
 
   for (let i = start; i < end; i++) {
-    if (line[i] === '\\' && i + 1 < end && line[i + 1] === '|') {
-      cur += '|'
-      i++
-      continue
+    if (line[i] === '\\' && i + 1 < end) {
+      const next = line[i + 1]
+      if (next === '|') {
+        cur += '|'
+        i++
+        continue
+      }
+      if (next === '\\') {
+        cur += '\\\\'
+        i++
+        continue
+      }
     }
     if (line[i] === '|') {
       pushSegment(i)

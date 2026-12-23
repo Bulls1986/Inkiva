@@ -1,4 +1,5 @@
 import { BlockKind } from '../index/blockTree'
+import { escapeTableCellPipes } from '../parser/tableCellSyntax'
 
 export interface PasteInput {
   readonly plainText: string
@@ -33,6 +34,24 @@ const UNSAFE_CONTAINER_TAGS = new Set([
 function normalizeLineEndings(text: string, lineEnding: '\n' | '\r\n'): string {
   const lf = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
   return lineEnding === '\r\n' ? lf.replaceAll('\n', '\r\n') : lf
+}
+
+function formatMarkdownDestination(raw: string): string {
+  const safe = raw.trim()
+  if (!safe) return ''
+  if (safe.startsWith('<') && safe.endsWith('>') && !/(?<!\\)[<>]/.test(safe.slice(1, -1))) {
+    return safe
+  }
+  if (/[\s()<>]/.test(safe)) {
+    return `<${safe.replace(/(?<!\\)[<>]/g, '\\$&')}>`
+  }
+  return safe
+}
+
+function sanitizeTableCellValue(text: string, collapseBlankLines = false): string {
+  const lf = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  const flattened = collapseBlankLines ? lf.replace(/\n+/g, '<br>') : lf.replaceAll('\n', '<br>')
+  return escapeTableCellPipes(flattened)
 }
 
 function decodeBasicEntities(s: string): string {
@@ -185,6 +204,7 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
   let blockquoteDepth = 0
   let inTableRow = false
   let tableHeaderRow = false
+  let pendingCellBreak = false
   let tableCells: string[] = []
   let tableRows: string[][] = []
 
@@ -199,14 +219,28 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     else out += '\n\n'
   }
 
+  const markCellBreak = (): void => {
+    if (tableCells.length > 0 && tableCells[tableCells.length - 1].trim().length > 0) {
+      pendingCellBreak = true
+    }
+  }
+
   const flushTable = (): void => {
     if (tableRows.length === 0) return
-    const header = tableRows[0]
+    const colCount = Math.max(1, ...tableRows.map((row) => row.length))
+    const normalizeRow = (row: string[]): string[] => {
+      const normalized = new Array<string>(colCount)
+      for (let c = 0; c < colCount; c++) {
+        normalized[c] = c < row.length ? sanitizeTableCellValue(row[c].trim()) : ''
+      }
+      return normalized
+    }
+    const header = normalizeRow(tableRows[0])
     ensureBlankLine()
     out += '| ' + header.join(' | ') + ' |\n'
     out += '| ' + header.map(() => '---').join(' | ') + ' |\n'
     for (let r = 1; r < tableRows.length; r++) {
-      out += '| ' + tableRows[r].join(' | ') + ' |\n'
+      out += '| ' + normalizeRow(tableRows[r]).join(' | ') + ' |\n'
     }
     out += '\n'
     tableRows = []
@@ -216,6 +250,14 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
   const appendText = (chunk: string): void => {
     if (!chunk) return
     if (inTableRow && tableCells.length > 0) {
+      if (pendingCellBreak) {
+        if (chunk.trim().length === 0) return
+        const cur = tableCells[tableCells.length - 1]
+        if (cur.trim().length > 0 && !cur.endsWith('<br>')) {
+          tableCells[tableCells.length - 1] = cur + '<br>'
+        }
+        pendingCellBreak = false
+      }
       tableCells[tableCells.length - 1] += chunk
       return
     }
@@ -281,6 +323,11 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     strippedUnsafeNodes += stripped
 
     if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
+      if (inTableRow) {
+        markCellBreak()
+        continue
+      }
+      if (inPre) continue
       const level = parseInt(tag[1], 10)
       if (!isClosing) {
         ensureBlankLine()
@@ -293,6 +340,14 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     }
 
     if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article') {
+      if (inTableRow) {
+        markCellBreak()
+        continue
+      }
+      if (inPre) {
+        if (isClosing) ensureNewline()
+        continue
+      }
       if (!isClosing) {
         if (listDepth === 0 && blockquoteDepth === 0 && out.length > 0) {
           ensureBlankLine()
@@ -305,32 +360,47 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     }
 
     if (tag === 'br') {
-      appendText('\n')
+      if (inTableRow && tableCells.length > 0) {
+        pendingCellBreak = false
+        tableCells[tableCells.length - 1] += '<br>'
+      } else {
+        appendText('\n')
+      }
       continue
     }
 
     if (tag === 'hr') {
+      if (inTableRow) {
+        markCellBreak()
+        continue
+      }
+      if (inPre) continue
       ensureBlankLine()
       out += '---\n\n'
       continue
     }
 
     if (tag === 'strong' || tag === 'b') {
-      appendText('**')
+      if (!inPre && !inCode) appendText('**')
       continue
     }
 
     if (tag === 'em' || tag === 'i') {
-      appendText('*')
+      if (!inPre && !inCode) appendText('*')
       continue
     }
 
     if (tag === 'del' || tag === 's' || tag === 'strike') {
-      appendText('~~')
+      if (!inPre && !inCode) appendText('~~')
       continue
     }
 
     if (tag === 'pre') {
+      if (inTableRow) {
+        inPre = !isClosing
+        markCellBreak()
+        continue
+      }
       if (!isClosing) {
         ensureBlankLine()
         out += '```\n'
@@ -357,26 +427,32 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
 
     if (tag === 'a') {
       if (!isClosing) {
-        const href = attrs.get('href') ?? null
+        const href = inPre || inCode ? null : (attrs.get('href') ?? null)
         linkHrefStack.push(href)
         if (href) appendText('[')
       } else {
         const href = linkHrefStack.pop() ?? null
-        if (href) appendText(`](${href})`)
+        if (href) appendText(`](${formatMarkdownDestination(href)})`)
       }
       continue
     }
 
     if (tag === 'img' && !isClosing) {
+      if (inPre || inCode) continue
       const src = attrs.get('src')
       if (src) {
         const alt = attrs.get('alt') ?? ''
-        appendText(`![${alt}](${src})`)
+        appendText(`![${alt}](${formatMarkdownDestination(src)})`)
       }
       continue
     }
 
     if (tag === 'blockquote') {
+      if (inTableRow) {
+        markCellBreak()
+        continue
+      }
+      if (inPre) continue
       if (!isClosing) {
         blockquoteDepth++
         ensureBlankLine()
@@ -390,6 +466,11 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     }
 
     if (tag === 'ul' || tag === 'ol') {
+      if (inTableRow) {
+        markCellBreak()
+        continue
+      }
+      if (inPre) continue
       if (!isClosing) {
         if (listDepth === 0) ensureBlankLine()
         listDepth++
@@ -408,6 +489,16 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     }
 
     if (tag === 'li') {
+      if (inTableRow) {
+        if (!isClosing) {
+          markCellBreak()
+          appendText('- ')
+        } else {
+          markCellBreak()
+        }
+        continue
+      }
+      if (inPre) continue
       if (!isClosing) {
         ensureNewline()
         const indent = '  '.repeat(Math.max(0, listDepth - 1))
@@ -435,6 +526,7 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     if (tag === 'tr') {
       if (!isClosing) {
         inTableRow = true
+        pendingCellBreak = false
         tableCells = []
       } else {
         if (tableCells.length > 0) {
@@ -442,6 +534,8 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
         }
         inTableRow = false
         tableHeaderRow = false
+        pendingCellBreak = false
+        inCode = false
         tableCells = []
       }
       continue
@@ -450,17 +544,19 @@ function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafe
     if (tag === 'th' || tag === 'td') {
       if (!isClosing) {
         if (tag === 'th') tableHeaderRow = true
+        pendingCellBreak = false
+        inCode = false
         tableCells.push('')
+      } else {
+        pendingCellBreak = false
+        inCode = false
       }
       continue
     }
-
-    // Preserve safe void line breaks inside code blocks
-    void inCode
   }
 
   flushTable()
-  const cleaned = out.replaceAll('\n\n\n', '\n\n').trim()
+  const cleaned = out.replace(/\n{3,}/g, '\n\n').trim()
   return { markdown: cleaned, strippedUnsafeNodes }
 }
 
@@ -486,16 +582,23 @@ export function createPastePreprocessor(): PastePreprocessor {
       if (input.html && hasMeaningfulHtmlMarkup(input.html)) {
         const converted = convertHtmlToMarkdown(input.html)
         const text = converted.markdown || input.plainText
+        const markdown =
+          input.targetBlockKind === BlockKind.Table
+            ? sanitizeTableCellValue(text, Boolean(converted.markdown))
+            : normalizeLineEndings(text, input.lineEnding)
         return {
-          markdown: normalizeLineEndings(text, input.lineEnding),
+          markdown,
           sourceKind: 'html-converted',
           strippedUnsafeNodes: converted.strippedUnsafeNodes
         }
       }
 
-      // Rule 3: normalized plain text
+      // Rule 3: normalized plain text (table cells flatten newlines to <br> and escape pipes)
       return {
-        markdown: normalizeLineEndings(input.plainText, input.lineEnding),
+        markdown:
+          input.targetBlockKind === BlockKind.Table
+            ? sanitizeTableCellValue(input.plainText)
+            : normalizeLineEndings(input.plainText, input.lineEnding),
         sourceKind: 'plain',
         strippedUnsafeNodes: 0
       }
