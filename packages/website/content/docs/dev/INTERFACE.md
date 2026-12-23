@@ -4,7 +4,7 @@ Inkiva's supported desktop release platforms are Windows x64 and macOS on Intel 
 
 ## Main interface
 
-![Inkiva v0.16.0 desktop shell with titlebar, Files sidebar, pinned Outline sidebar, tabs, and Inkivaya editor](../assets/inkiva-interface.png)
+![Inkiva v0.16.0 desktop shell with titlebar, Files sidebar, tabs, and Inkivaya editor](../assets/inkiva-interface.png)
 
 The desktop shell is organized around the current Markdown document:
 

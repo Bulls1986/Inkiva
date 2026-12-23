@@ -6931,6 +6931,7 @@ const focusFreshEditor = (expectedDocumentId?: string) => {
 const handleLanguageChanged = (newLocale?: unknown) => {
   const locale = typeof newLocale === 'string' ? newLocale : language.value
   ;(editorHostPort.value as { setLocale?: (loc: string) => void } | null)?.setLocale?.(locale)
+  inkivayaCodeHighlight?.refresh()
   refreshEditorToc()
 }
 

@@ -6,7 +6,7 @@ Inkiva works with ordinary CommonMark/GFM files and folders. Navigation, backlin
 
 The current desktop interface keeps the document at the center: a compact titlebar, optional navigation sidebar, tabs, and a focused writing surface. The main editor (`inkiva-interface.png`) and appearance (`inkiva-dark.png`, `inkiva-paper.png`) screenshots are captured from Inkiva v0.16.0 (Inkivaya kernel); secondary workflow screenshots (command palette, PDF export, preferences, tables, and image relinking) retain genuine Windows Inkiva v0.8.0 captures under [Issue #276](https://github.com/Bulls1986/Inkiva/issues/276). Legacy decorative images may remain; labels vary with the selected UI language and operating system.
 
-![Inkiva v0.16.0 desktop interface with the Files sidebar, pinned Outline sidebar, and Inkivaya Markdown editor](assets/inkiva-interface.png)
+![Inkiva v0.16.0 desktop interface with the Files sidebar and Inkivaya Markdown editor](assets/inkiva-interface.png)
 
 [简体中文使用手册](zh-CN/introduction.md) · [English documentation](README.md)
 

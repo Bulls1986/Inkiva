@@ -18,4 +18,4 @@ Inkiva（墨映）是免费开源的所见即所得 Markdown 桌面编辑器，�
 - 支持的正式安装平台仅为 Windows x64 和 macOS（Intel / Apple Silicon），不把 Linux 当作正式发布目标。
 - 这里是中文操作指南；较长的技术参数表仍可查看[英文完整文档](https://www.inkiva.net/docs/introduction/)。
 
-![Inkiva v0.16.0 编辑器界面、文件树与固定大纲侧栏](../assets/inkiva-interface.png)
+![Inkiva v0.16.0 编辑器界面与文件树侧栏](../assets/inkiva-interface-zh.png)

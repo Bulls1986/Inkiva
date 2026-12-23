@@ -22,7 +22,7 @@ Use `file.local-history` in the command palette to open **Local History** (**Nam
 
 Use the sidebar controls or **View → Toggle Sidebar**. The default Typora shortcut is <kbd>CmdOrCtrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>; custom keybinding styles can change it. The `openedFilesInSidebar` preference controls the Opened Files subsection.
 
-![Inkiva v0.16.0 editor (Inkivaya kernel) with the Files sidebar, pinned Outline sidebar, document tab, table, highlighted code block, and Mermaid flowchart](../assets/inkiva-interface.png)
+![Inkiva v0.16.0 editor (Inkivaya kernel) with the Files sidebar, document tab, table, highlighted code block, and Mermaid flowchart](../assets/inkiva-interface.png)
 
 The Files, Search, and Document Info panels are shown below.
 

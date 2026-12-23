@@ -291,25 +291,14 @@ function FileGlyph() {
   return <ExportIcon className="quiet-file-glyph" aria-hidden="true" />
 }
 
-function QuietEditor({ locale, copy }: { locale: Locale; copy: Copy }) {
+function QuietEditor({ locale }: { locale: Locale }) {
   const isChinese = locale === 'zh-CN'
   const src = isChinese ? '/assets/inkiva-hero-zh.png' : '/assets/inkiva-hero-en.png'
   const alt = isChinese
-    ? 'Inkiva v0.16.0（Inkivaya 内核）实机界面截图：展示文件树、固定大纲、任务列表、表格、语法高亮代码块与 Mermaid 流程图'
-    : 'Inkiva v0.16.0 desktop screenshot powered by the Inkivaya kernel, showing the Files tree, pinned Outline, task list, table, highlighted code block, and Mermaid flowchart'
+    ? 'Inkiva v0.16.0（Inkivaya 内核）实机界面截图：展示文件树、任务列表、表格、语法高亮代码块与 Mermaid 流程图'
+    : 'Inkiva v0.16.0 desktop screenshot powered by the Inkivaya kernel, showing the Files tree, task list, table, highlighted code block, and Mermaid flowchart'
   return (
     <figure className="quiet-hero-shot" data-preview="writing-surface">
-      <div className="quiet-hero-shot-bar" aria-hidden="true">
-        <span className="quiet-hero-shot-dots">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="quiet-hero-shot-title">
-          {copy.editorTitle} — Inkiva {INKIVA_VERSION_LABEL}
-        </span>
-        <span className="quiet-hero-shot-spacer" />
-      </div>
       <img
         className="quiet-hero-shot-img"
         src={src}
@@ -436,15 +425,21 @@ function localeText(copy: Copy, en: string, zh: string) {
 function AppearanceVisual({ name, locale }: { name: string; locale: Locale }) {
   const isDark = name === 'Inkiva Dark'
   const isPaper = name === 'Inkiva Paper'
+  const isChinese = locale === 'zh-CN'
   const src = isDark
-    ? '/docs/assets/inkiva-dark.png'
+    ? isChinese
+      ? '/docs/assets/inkiva-dark-zh.png'
+      : '/docs/assets/inkiva-dark.png'
     : isPaper
-      ? '/docs/assets/inkiva-paper.png'
-      : '/docs/assets/inkiva-interface.png'
-  const alt =
-    locale === 'zh-CN'
-      ? `${name} 主题 ${INKIVA_VERSION_LABEL} 实机界面截图`
-      : `${name} appearance in Inkiva ${INKIVA_VERSION_LABEL}`
+      ? isChinese
+        ? '/docs/assets/inkiva-paper-zh.png'
+        : '/docs/assets/inkiva-paper.png'
+      : isChinese
+        ? '/docs/assets/inkiva-interface-zh.png'
+        : '/docs/assets/inkiva-interface.png'
+  const alt = isChinese
+    ? `${name} 主题 ${INKIVA_VERSION_LABEL} 中文实机界面截图`
+    : `${name} appearance in Inkiva ${INKIVA_VERSION_LABEL}`
   return (
     <div className={`quiet-appearance-card${isDark ? ' is-dark' : ''}${isPaper ? ' is-paper' : ''}`}>
       <div className="quiet-appearance-window quiet-appearance-window--shot">
@@ -533,7 +528,7 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </div>
           </div>
           <div className="quiet-editor-wrap quiet-reveal quiet-reveal--delay reveal d2">
-            <QuietEditor locale={locale} copy={copy} />
+            <QuietEditor locale={locale} />
           </div>
         </div>
         <div className="quiet-stamp">{copy.quietStamp}</div>
