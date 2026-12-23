@@ -256,6 +256,7 @@ export const useProjectStore = defineStore('project', () => {
         break
       case 'unlinkDir':
         unlinkDirectory(projectTree.value!, change)
+        editorStore.SET_SAVE_STATUS_WHEN_REMOVE({ pathname: change.pathname, isDirectory: true })
         useSidebarStateStore().handlePathRemoved(change.pathname, true)
         break
       case 'change':
@@ -340,6 +341,7 @@ export const useProjectStore = defineStore('project', () => {
               const dest = cb.dest
 
               editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
+              window.electron.ipcRenderer.send('mt::window-change-file-path', { src, dest, pathKind })
               recentStore.MOVE_PATH({ src, dest, pathKind })
               useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
               void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
@@ -456,6 +458,7 @@ export const useProjectStore = defineStore('project', () => {
 
     const finalizePostRename = (rewritten?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[0]): void => {
       editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
+      window.electron.ipcRenderer.send('mt::window-change-file-path', { src, dest, pathKind })
       if (rewritten) {
         editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten)
       }

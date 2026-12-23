@@ -75,10 +75,40 @@ type SourceSearchOptions = {
 
 type SourceSearchMatch = { start: number; end: number; match: string }
 let sourceSearchValue = ''
+let sourceSearchOptions: SourceSearchOptions = {}
 let sourceSearchMatches: SourceSearchMatch[] = []
 let sourceSearchIndex = -1
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const buildSourceSearchRegExp = (value: string, options: SourceSearchOptions): RegExp | null => {
+  if (!value) return null
+  const pattern = options.isRegexp ? value : escapeRegExp(value)
+  const boundedPattern = options.isWholeWord ? `\\b(?:${pattern})\\b` : pattern
+  const flags = options.isCaseSensitive ? 'g' : 'gi'
+  try {
+    return new RegExp(boundedPattern, flags)
+  } catch {
+    return null
+  }
+}
+
+const collectSourceSearchMatches = (markdown: string, regex: RegExp): SourceSearchMatch[] => {
+  const matches: SourceSearchMatch[] = []
+  regex.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(markdown)) !== null) {
+    matches.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      match: match[0]
+    })
+    if (match[0].length === 0) {
+      regex.lastIndex += 1
+    }
+  }
+  return matches
+}
 
 const revealSourceSearchMatch = (index: number): void => {
   const cm = editor.value
@@ -102,6 +132,7 @@ const handleSourceSearch = (payload: unknown): void => {
   if (!isSourceSurface() || !editor.value) return
   const { value, opt } = payload as { value: string; opt?: SourceSearchOptions }
   sourceSearchValue = value ?? ''
+  sourceSearchOptions = opt ? { ...opt } : {}
   sourceSearchMatches = []
   sourceSearchIndex = -1
   if (!sourceSearchValue) {
@@ -109,22 +140,83 @@ const handleSourceSearch = (payload: unknown): void => {
     return
   }
 
-  const options = opt ?? {}
-  const pattern = options.isRegexp ? sourceSearchValue : escapeRegExp(sourceSearchValue)
-  const boundedPattern = options.isWholeWord ? `\\b(?:${pattern})\\b` : pattern
-  const flags = options.isCaseSensitive ? 'g' : 'gi'
-  const regex = new RegExp(boundedPattern, flags)
-  const markdown = editor.value.getValue() as string
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(markdown)) !== null) {
-    if (match[0].length === 0) break
-    sourceSearchMatches.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      match: match[0]
-    })
+  const regex = buildSourceSearchRegExp(sourceSearchValue, sourceSearchOptions)
+  if (!regex) {
+    publishSourceSearch()
+    return
   }
+  const markdown = editor.value.getValue() as string
+  sourceSearchMatches = collectSourceSearchMatches(markdown, regex)
   sourceSearchIndex = sourceSearchMatches.length ? 0 : -1
+  publishSourceSearch()
+  if (sourceSearchIndex >= 0) revealSourceSearchMatch(sourceSearchIndex)
+}
+
+const handleSourceReplace = (payload: unknown): void => {
+  if (!isSourceSurface() || !editor.value) return
+  if (currentTab.value?.isReadOnly) {
+    editorStore.NOTIFY_READ_ONLY_BLOCKED()
+    return
+  }
+  if (!sourceSearchValue || sourceSearchMatches.length === 0) return
+
+  const { value, opt } = payload as {
+    value: string
+    opt?: SourceSearchOptions & { isSingle?: boolean }
+  }
+  const replacement = value ?? ''
+  const mergedOpt: SourceSearchOptions & { isSingle?: boolean } = {
+    ...sourceSearchOptions,
+    ...(opt ?? {})
+  }
+  const cm = editor.value
+  let afterPos: number | null = null
+
+  if (mergedOpt.isSingle) {
+    const targetIdx =
+      sourceSearchIndex >= 0 && sourceSearchIndex < sourceSearchMatches.length
+        ? sourceSearchIndex
+        : 0
+    const target = sourceSearchMatches[targetIdx]
+    if (!target) return
+    afterPos = target.start + replacement.length
+    const from = cm.posFromIndex(target.start)
+    const to = cm.posFromIndex(target.end)
+    cm.operation(() => {
+      cm.replaceRange(replacement, from, to, 'replace')
+    })
+  } else {
+    const regex = buildSourceSearchRegExp(sourceSearchValue, mergedOpt)
+    if (!regex) return
+    const markdown = cm.getValue() as string
+    const nextMarkdown = markdown.replace(regex, () => replacement)
+    if (nextMarkdown !== markdown) {
+      cm.operation(() => {
+        const lastLine = Math.max(0, cm.lineCount() - 1)
+        const lastCh = cm.getLine(lastLine)?.length ?? 0
+        cm.replaceRange(nextMarkdown, { line: 0, ch: 0 }, { line: lastLine, ch: lastCh }, 'replace')
+      })
+    }
+  }
+
+  sourceSearchOptions = {
+    isCaseSensitive: mergedOpt.isCaseSensitive,
+    isWholeWord: mergedOpt.isWholeWord,
+    isRegexp: mergedOpt.isRegexp
+  }
+  const nextRegex = buildSourceSearchRegExp(sourceSearchValue, sourceSearchOptions)
+  sourceSearchMatches = nextRegex
+    ? collectSourceSearchMatches(cm.getValue() as string, nextRegex)
+    : []
+  if (sourceSearchMatches.length === 0) {
+    sourceSearchIndex = -1
+  } else if (afterPos !== null) {
+    const threshold = afterPos
+    const nextIdx = sourceSearchMatches.findIndex((m) => m.start >= threshold)
+    sourceSearchIndex = nextIdx >= 0 ? nextIdx : 0
+  } else {
+    sourceSearchIndex = 0
+  }
   publishSourceSearch()
   if (sourceSearchIndex >= 0) revealSourceSearchMatch(sourceSearchIndex)
 }
@@ -743,6 +835,7 @@ onMounted(() => {
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
+  bus.on('replaceValue', handleSourceReplace)
   bus.on('find-action', handleSourceFindAction)
   bus.on('locate-export-image-in-editor', handleLocateExportImage)
   bus.on('flush-active-editor', flushSourceSnapshot)
@@ -834,6 +927,7 @@ onBeforeUnmount(() => {
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)
+  bus.off('replaceValue', handleSourceReplace)
   bus.off('find-action', handleSourceFindAction)
   bus.off('locate-export-image-in-editor', handleLocateExportImage)
   bus.off('flush-active-editor', flushSourceSnapshot)

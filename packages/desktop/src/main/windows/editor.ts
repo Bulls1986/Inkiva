@@ -557,6 +557,29 @@ class EditorWindow extends BaseWindow {
     ipcMain.emit('watcher-watch-file', browserWindow, pathname)
   }
 
+  /**
+   * Remap already-opened file entries (and descendant entries for directory
+   * moves) after a sidebar rename or cut/paste without adding unopened paths.
+   */
+  changeOpenedFilePaths(src: string, dest: string, pathKind: 'file' | 'directory' = 'file'): void {
+    const { _openedFiles, browserWindow } = this
+    if (!_openedFiles || !src || !dest) return
+    const srcKey = this._getOpeningPathKey(src)
+    for (let i = 0; i < _openedFiles.length; i += 1) {
+      const current = _openedFiles[i]
+      let nextPath: string | null = null
+      if (this._getOpeningPathKey(current) === srcKey) {
+        nextPath = dest
+      } else if (pathKind === 'directory' && isChildOfDirectory(src, current)) {
+        nextPath = path.join(dest, path.relative(src, current))
+      }
+      if (!nextPath || nextPath === current) continue
+      _openedFiles[i] = nextPath
+      ipcMain.emit('watcher-unwatch-file', browserWindow, current)
+      ipcMain.emit('watcher-watch-file', browserWindow, nextPath)
+    }
+  }
+
   removeFromOpenedFiles(pathname: string): void {
     const { _openedFiles, browserWindow } = this
     const pathKey = this._getOpeningPathKey(pathname)

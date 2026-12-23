@@ -430,6 +430,18 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       }
     })
 
+    ipcMain.on(
+      'mt::window-change-file-path',
+      (e, payload: { src?: string; dest?: string; pathKind?: 'file' | 'directory' }) => {
+        const win = BrowserWindow.fromWebContents(e.sender)
+        if (!win || !payload?.src || !payload?.dest) return
+        const editor = this.get(win.id) as EditorWindow | undefined
+        if (editor) {
+          editor.changeOpenedFilePaths(payload.src, payload.dest, payload.pathKind ?? 'file')
+        }
+      }
+    )
+
     ipcMain.on('mt::window-closed-tabs-state', (e, hasClosedTabs: boolean) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return

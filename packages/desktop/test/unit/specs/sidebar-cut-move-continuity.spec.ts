@@ -110,6 +110,11 @@ describe('sidebar cut/paste move continuity', () => {
       dest: '/archive/notes',
       pathKind: 'directory'
     })
+    expect(window.electron.ipcRenderer.send).toHaveBeenCalledWith('mt::window-change-file-path', {
+      src: '/workspace/notes',
+      dest: '/archive/notes',
+      pathKind: 'directory'
+    })
     expect(mocks.recentMove).toHaveBeenCalledWith({
       src: '/workspace/notes',
       dest: '/archive/notes',
