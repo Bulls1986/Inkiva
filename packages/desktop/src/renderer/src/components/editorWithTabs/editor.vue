@@ -746,7 +746,12 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { getApplicationAppearance } from 'common/theme'
 import { SyntheticHistory, type IFileHistoryLike } from './syntheticHistory'
-import { isStaleEditorEvent, pruneKeyedDocumentCollections } from './editorEventGuard'
+import {
+  capturePreSourceModeHeadingCollapse,
+  consumePreSourceModeHeadingCollapse,
+  isStaleEditorEvent,
+  pruneKeyedDocumentCollections
+} from './editorEventGuard'
 import {
   EditorSnapshotScheduler,
 } from './editorHotPath'
@@ -2690,7 +2695,7 @@ const restoreCollapseFromDisk = async (
   )
   window.collapseState?.save(pathname, pruned).catch(() => {})
 }
-let preSourceModeHeadingCollapse: IHeadingCollapseState[] | null = null
+let preSourceModeHeadingCollapse: { tabId: string; state: IHeadingCollapseState[] } | null = null
 let documentContentSwitching = false
 function withDocumentContentSwitch<T> (callback: () => T): T {
   const previous = documentContentSwitching
@@ -4049,8 +4054,10 @@ watch(
             (editorHostPort.value as { getCursorOffset?: () => { anchor: { line: number; ch: number }; focus: { line: number; ch: number } } | null })
               .getCursorOffset?.() ?? null
         }
-        preSourceModeHeadingCollapse =
+        preSourceModeHeadingCollapse = capturePreSourceModeHeadingCollapse(
+          currentFile.value?.id,
           getInkivayaCollapseHost()?.getHeadingCollapseState?.() ?? null
+        )
       }
       if (editor.value) {
         // Flush the WYSIWYG operation batch and its deferred snapshot before
@@ -4076,7 +4083,10 @@ watch(
         // Source mode shows the complete Markdown. Remember the valid
         // WYSIWYG collapse state so returning can restore it if the headings
         // still match after a source edit.
-        preSourceModeHeadingCollapse = editor.value.getHeadingCollapseState()
+        preSourceModeHeadingCollapse = capturePreSourceModeHeadingCollapse(
+          currentFile.value?.id,
+          editor.value.getHeadingCollapseState()
+        )
       }
     }
   },
@@ -6310,11 +6320,15 @@ const handleFileChange = (payload: unknown) => {
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (isStaleEditorEvent(id, currentFile.value?.id)) return
+  if (preSourceModeHeadingCollapse && id && preSourceModeHeadingCollapse.tabId !== id) {
+    preSourceModeHeadingCollapse = null
+  }
   if (!editor.value) {
     const host = editorHostPort.value
     if (!host) return
     const isHostSourceModeHandoff =
-      (isIndexCursor(muyaIndexCursor) || preSourceModeHeadingCollapse !== null) &&
+      (isIndexCursor(muyaIndexCursor) ||
+        consumePreSourceModeHeadingCollapse(preSourceModeHeadingCollapse, id) !== null) &&
       !newCursor &&
       payloadHistory == null &&
       !isReload &&
@@ -6501,7 +6515,7 @@ const handleFileChange = (payload: unknown) => {
       inkivayaMathTools?.refresh()
     }
     if (isHostSourceModeHandoff) {
-      const collapseToRestore = preSourceModeHeadingCollapse
+      const collapseToRestore = consumePreSourceModeHeadingCollapse(preSourceModeHeadingCollapse, id)
       preSourceModeHeadingCollapse = null
       if (collapseToRestore) {
         const collapseHost = getInkivayaCollapseHost()
@@ -6546,7 +6560,7 @@ const handleFileChange = (payload: unknown) => {
     // internal sentinel setContent passes that would drop keys for headings
     // carrying the source caret.
     preSourceModeSelection = null
-    const collapseToRestore = preSourceModeHeadingCollapse
+    const collapseToRestore = consumePreSourceModeHeadingCollapse(preSourceModeHeadingCollapse, id)
     preSourceModeHeadingCollapse = null
     if (collapseToRestore) {
       editorStore.SET_HEADING_COLLAPSE_STATE(collapseToRestore)
@@ -6619,7 +6633,7 @@ const handleFileChange = (payload: unknown) => {
         })
       }
       refreshEditorTocWhenReady(id)
-      const collapseToRestore = preSourceModeHeadingCollapse
+      const collapseToRestore = consumePreSourceModeHeadingCollapse(preSourceModeHeadingCollapse, id)
       preSourceModeHeadingCollapse = null
       const interactionRevision = getExplicitEditorInteractionRevision()
       // Run setCursorByOffset before restoring collapse state so internal

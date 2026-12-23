@@ -609,8 +609,13 @@ class Watcher {
             autoNormalizeLineEndings
           )
           const normalizeLineEndings = (text: string): string => text.replace(/\r\n?/g, '\n')
+          // loadMarkdownFile intentionally returns an empty placeholder for encrypted
+          // files so ciphertext never enters the renderer; compare the raw disk envelope.
+          const diskContent = data.isEncrypted
+            ? await fsPromises.readFile(pathname, 'utf8')
+            : data.markdown
           const matches =
-            normalizeLineEndings(data.markdown) === normalizeLineEndings(entry.expectedContent)
+            normalizeLineEndings(diskContent) === normalizeLineEndings(entry.expectedContent)
           if (matches) {
             void this.refreshFileBaseline(pathname)
           }

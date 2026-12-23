@@ -40,6 +40,7 @@ import Watcher, {
   WATCHER_STABILITY_POLL_INTERVAL,
   shouldLoadWatcherFileContent
 } from 'main_renderer/filesystem/watcher'
+import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
 
 function optionsForLastWatch(): Record<string, unknown> {
   const calls = watchMock.mock.calls
@@ -92,5 +93,21 @@ describe('watcher awaitWriteFinish (#3955)', () => {
     watcher.ignoreChangedEvent(win.id, target, 'self write', 60_000)
     await expect(watcher._shouldIgnoreEvent(win.id, target, 'file', false)).resolves.toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('external change')
+  })
+
+  it('compares raw ciphertext envelope for encrypted self-writes instead of empty placeholder markdown (P1-5)', async() => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'inkiva-watcher-enc-'))
+    directories.push(directory)
+    const target = path.join(directory, 'secret.md')
+    const { envelope } = await encryptDocumentEnvelope('# Secret A', 'pw-watch')
+    const { envelope: otherEnvelope } = await encryptDocumentEnvelope('# Secret B', 'pw-watch')
+
+    writeFileSync(target, envelope, 'utf8')
+    watcher.ignoreChangedEvent(win.id, target, envelope, 60_000)
+    await expect(watcher._shouldIgnoreEvent(win.id, target, 'file', false)).resolves.toBe(true)
+
+    writeFileSync(target, otherEnvelope, 'utf8')
+    watcher.ignoreChangedEvent(win.id, target, envelope, 60_000)
+    await expect(watcher._shouldIgnoreEvent(win.id, target, 'file', false)).resolves.toBe(false)
   })
 })

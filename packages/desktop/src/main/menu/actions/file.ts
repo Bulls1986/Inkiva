@@ -27,6 +27,7 @@ import { normalizeAndResolvePath, writeFile } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
+import { documentEncryptionSessions } from '../../encryption/encryptionSessionStore'
 import type { MarkdownDocumentOptions } from '../../filesystem/markdown'
 import { classifySaveError } from '../../filesystem/saveError'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
@@ -734,6 +735,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
   const isCaseOnly = isCaseOnlyRenameOnVolume(pathname, newPathname)
 
   const finishRenameSuccess = (): void => {
+    documentEncryptionSessions.movePath(pathname, newPathname)
     ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
     e.sender.send('mt::set-pathname', {
       id,
@@ -823,6 +825,7 @@ ipcMain.on(
           return
         }
 
+        documentEncryptionSessions.movePath(pathname, filePath)
         ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
         e.sender.send('mt::set-pathname', {
           id,

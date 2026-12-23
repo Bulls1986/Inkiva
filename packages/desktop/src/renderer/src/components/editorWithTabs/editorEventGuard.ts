@@ -18,6 +18,27 @@ export interface KeyedDocumentCollection {
  * from per-document bookkeeping Maps and Sets so repeated tab open/close cycles
  * never retain stale heading-collapse or history state.
  */
+export interface PreSourceModeHeadingCollapse<T> {
+  tabId: string
+  state: T[]
+}
+
+export const capturePreSourceModeHeadingCollapse = <T>(
+  tabId: string | null | undefined,
+  state: T[] | null | undefined
+): PreSourceModeHeadingCollapse<T> | null => {
+  if (!tabId || !state) return null
+  return { tabId, state }
+}
+
+export const consumePreSourceModeHeadingCollapse = <T>(
+  entry: PreSourceModeHeadingCollapse<T> | null,
+  tabId: string | null | undefined
+): T[] | null => {
+  if (!entry || !tabId || entry.tabId !== tabId) return null
+  return entry.state
+}
+
 export const pruneKeyedDocumentCollections = (
   collections: ReadonlyArray<KeyedDocumentCollection>,
   liveIds: ReadonlySet<string> | null

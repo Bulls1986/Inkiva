@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isStaleEditorEvent, pruneKeyedDocumentCollections } from '@/components/editorWithTabs/editorEventGuard'
+import {
+  capturePreSourceModeHeadingCollapse,
+  consumePreSourceModeHeadingCollapse,
+  isStaleEditorEvent,
+  pruneKeyedDocumentCollections
+} from '@/components/editorWithTabs/editorEventGuard'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const editorPath = resolve(here, '../../../src/renderer/src/components/editorWithTabs/editor.vue')
@@ -126,5 +131,22 @@ describe('editor tab switch protection', () => {
     const guardedCalls = source.match(/withDocumentContentSwitch\(\(\)\s*=>\s*instance\.setCursorByOffset\(/g) ?? []
     expect(setCursorCalls.length).toBeGreaterThan(0)
     expect(guardedCalls).toHaveLength(setCursorCalls.length)
+  })
+
+  it('scopes preSourceModeHeadingCollapse to the capturing tabId and clears it on cross-tab switch (P2-8)', () => {
+    const saved = capturePreSourceModeHeadingCollapse('tab-a', [{ text: 'Intro', collapsed: true }])
+    expect(consumePreSourceModeHeadingCollapse(saved, 'tab-b')).toBeNull()
+    expect(consumePreSourceModeHeadingCollapse(saved, undefined)).toBeNull()
+    expect(consumePreSourceModeHeadingCollapse(saved, 'tab-a')).toEqual([
+      { text: 'Intro', collapsed: true }
+    ])
+    expect(capturePreSourceModeHeadingCollapse(null, [{ text: 'Intro', collapsed: true }])).toBeNull()
+
+    const source = readEditor()
+
+    expect(source).toContain('preSourceModeHeadingCollapse: { tabId: string; state: IHeadingCollapseState[] } | null')
+    expect(source).toContain('capturePreSourceModeHeadingCollapse(')
+    expect(source).toContain('consumePreSourceModeHeadingCollapse(preSourceModeHeadingCollapse, id)')
+    expect(source).toMatch(/preSourceModeHeadingCollapse\s*&&\s*id\s*&&\s*preSourceModeHeadingCollapse\.tabId\s*!==\s*id/)
   })
 })

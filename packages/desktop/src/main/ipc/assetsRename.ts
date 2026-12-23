@@ -10,6 +10,7 @@ import {
   AssetsRenameService,
   type OpenTabsProbeResult
 } from '../assetsRename/assetsRenameService'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { loadMarkdownFile, writeMarkdownFile } from '../filesystem/markdown'
 
 const TABS_PROBE_TIMEOUT_MS = 1500
@@ -145,6 +146,7 @@ export const registerAssetsRenameHandlers = (
     async(event, request: AssetsRenameExecuteRequest & { tabId?: string }) => {
       const result = await service.execute(request)
       if (result.ok) {
+        documentEncryptionSessions.movePath(result.fromPath, result.toPath)
         const win = BrowserWindow.fromWebContents(event.sender)
         if (win && !win.isDestroyed()) {
           ipcMain.emit('window-change-file-path', win.id, result.toPath, result.fromPath)
