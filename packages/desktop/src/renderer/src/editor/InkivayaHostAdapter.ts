@@ -165,6 +165,25 @@ function transformBlockLines(lines: readonly string[], type: string): string | n
   }
 }
 
+const GROUP_END_ATTRIBUTES = [
+  'data-fenced-end',
+  'data-list-group-end',
+  'data-table-group-end',
+  'data-math-group-end',
+  'data-html-group-end',
+  'data-callout-group-end'
+] as const
+
+const GROUP_END_SELECTOR = GROUP_END_ATTRIBUTES.map((attr) => `[${attr}]`).join(', ')
+
+function getGroupEndAttr(el: Element): string | null {
+  for (const attr of GROUP_END_ATTRIBUTES) {
+    const val = el.getAttribute(attr)
+    if (val !== null) return val
+  }
+  return null
+}
+
 function collectMountedTopLevelBlocks(container: HTMLElement): {
   blocks: Array<{ el: Element; start: number; end: number }>
   minBlock: number
@@ -183,13 +202,7 @@ function collectMountedTopLevelBlocks(container: HTMLElement): {
     if (startAttr === null) continue
     const childStart = Number(startAttr)
     if (!Number.isInteger(childStart)) continue
-    const endAttr =
-      child.getAttribute('data-fenced-end') ??
-      child.getAttribute('data-list-group-end') ??
-      child.getAttribute('data-table-group-end') ??
-      child.getAttribute('data-math-group-end') ??
-      child.getAttribute('data-html-group-end') ??
-      child.getAttribute('data-callout-group-end')
+    const endAttr = getGroupEndAttr(child)
     const childEnd = endAttr !== null ? Number(endAttr) : childStart
     const safeEnd = Number.isInteger(childEnd) ? childEnd : childStart
     blocks.push({ el: child, start: childStart, end: safeEnd })
@@ -376,10 +389,27 @@ function findDomPositionInContainer(
   utf16Offset: number
 ): { node: Node; offset: number } | null {
   const doc = container.ownerDocument
-  const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  // Prefer the innermost matching node so grouped wrappers (e.g. <ul data-block-index="0">
+  // wrapping <li data-block-index="0" data-content-offset="2">) resolve to the actual line element.
+  const matches = container.querySelectorAll(`[data-block-index="${blockIndex}"]`)
+  const blockEl = matches.length > 0 ? matches[matches.length - 1] : null
   if (!doc || !blockEl) return null
-  const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT)
-  let remaining = Math.max(0, utf16Offset)
+  const rawBase = blockEl.getAttribute('data-content-offset')
+  const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
+  const localOffset = Number.isInteger(baseOff) && baseOff > 0 ? utf16Offset - baseOff : utf16Offset
+  const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      let cur = node.parentElement
+      while (cur && cur !== blockEl) {
+        if (cur.getAttribute('contenteditable') === 'false') {
+          return NodeFilter.FILTER_REJECT
+        }
+        cur = cur.parentElement
+      }
+      return NodeFilter.FILTER_ACCEPT
+    }
+  })
+  let remaining = Math.max(0, localOffset)
   let lastText: Text | null = null
   let current = walker.nextNode()
   while (current) {
@@ -1156,22 +1186,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
     let blockEl = container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${blockIndex}"]`)
     if (!blockEl) {
-      for (const candidate of Array.from(container.querySelectorAll('[data-fenced-end]'))) {
-        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
-        const end = Number(candidate.getAttribute('data-fenced-end'))
+      let bestSpan = Number.POSITIVE_INFINITY
+      const candidates = container.querySelectorAll(GROUP_END_SELECTOR)
+      for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i]
+        const startAttr = candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const endAttr = getGroupEndAttr(candidate)
+        if (startAttr === null || endAttr === null) continue
+        const start = Number(startAttr)
+        const end = Number(endAttr)
         if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
-          blockEl = candidate
-          break
-        }
-      }
-    }
-    if (!blockEl) {
-      for (const candidate of Array.from(container.querySelectorAll('[data-table-group-end]'))) {
-        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
-        const end = Number(candidate.getAttribute('data-table-group-end'))
-        if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
-          blockEl = candidate
-          break
+          const span = end - start
+          if (span < bestSpan) {
+            bestSpan = span
+            blockEl = candidate
+          }
         }
       }
     }
@@ -2873,15 +2902,16 @@ export class InkivayaHostAdapter implements EditorHostPort {
       const focusEl = focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement
       // Table cell clicks are routed explicitly through editorView.focusTableCell;
       // avoid mapping a cell selection against the outer <table> data-block-index.
-      // Fenced code blocks manage selection via EditContext/editorView; ignore
-      // Chromium async selectionchange inside .mu-language-input or [data-fenced-end]
-      // (mirrors editorView.handleDomSelectionChange).
+      // Fenced code, math, and HTML blocks manage multi-line selection via
+      // EditContext/editorView; ignore Chromium async selectionchange inside
+      // .mu-language-input, [data-fenced-end], [data-math-group-end], or
+      // [data-html-group-end] (mirrors editorView.handleDomSelectionChange).
       if (
         anchorEl?.closest(
-          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end], [data-math-group-end], [data-html-group-end]'
         ) ||
         focusEl?.closest(
-          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end]'
+          '.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content, .mu-language-input, [data-fenced-end], [data-math-group-end], [data-html-group-end]'
         )
       ) {
         return
