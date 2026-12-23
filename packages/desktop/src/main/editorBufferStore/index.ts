@@ -187,12 +187,17 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     this.bufferStores = this.getAllBufferStores()
 
     for (const id in this.bufferStores) {
+      const filePath = this.bufferStores[id].filePath
       try {
-        const buffer = this.readBufferStoreFile(this.bufferStores[id].filePath)
+        const buffer = this.readBufferStoreFile(filePath)
         const allSaved = buffer.tabs.every((file) => file.isSaved)
-        if (buffer.tabs.length === 0 || allSaved) {
+        const hasRetainedRecoveryTabs =
+          Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
+        if ((buffer.tabs.length === 0 || allSaved) && !hasRetainedRecoveryTabs) {
           try {
-            fs.unlinkSync(this.bufferStores[id].filePath)
+            fs.unlinkSync(filePath)
+            delete this.bufferStores[id]
+            this._getLastWrittenStateFingerprints().delete(filePath)
           } catch (e) {
             console.error('Failed to delete buffer store file during clear', e)
           }
@@ -413,10 +418,13 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       if (filePath === primaryFilePath) continue
       try {
         await fsPromises.unlink(filePath)
+        this._getLastWrittenStateFingerprints().delete(filePath)
       } catch (error) {
         // The file may have disappeared between the directory scan and the
         // migration. Keep startup successful in either case.
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          this._getLastWrittenStateFingerprints().delete(filePath)
+        } else {
           console.error(`Failed to remove stale editor buffer store ${filePath}`, error)
         }
       }

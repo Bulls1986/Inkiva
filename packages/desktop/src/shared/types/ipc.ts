@@ -1359,6 +1359,15 @@ export interface IpcMainEventChannels {
   [GIT_CHANNELS.headChanged]: [event: GitHeadChangedEvent]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[]]
   'mt::retain-and-close-window': []
+  'mt::discard-and-close-window': [tabIds: string[]]
+  'mt::flush-saved-and-close-window': [
+    savedTabs: Array<{
+      id: string
+      revision?: number
+      pathname?: string
+      filename?: string
+    }>
+  ]
   'mt::invalidate-image-cache': []
   'mt::keybindings-response': [bindings: unknown]
   'mt::load-state': [state: BufferedStateType]

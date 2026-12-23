@@ -193,12 +193,32 @@ export const mergeBufferStoreContents = (
     }
   }
 
+  const retainedRecoveryTabs: BufferStoreTab[] = []
+  const retainedIds = new Set<string>()
+  let hasRetainedRecoveryTabs = false
+  for (const state of states) {
+    if (!Array.isArray(state.retainedRecoveryTabs)) continue
+    hasRetainedRecoveryTabs = true
+
+    for (const rawRetained of state.retainedRecoveryTabs) {
+      if (!rawRetained || typeof rawRetained !== 'object' || Array.isArray(rawRetained)) continue
+      const retained = rawRetained as BufferStoreTab
+      const retainedId = getTabId(retained)
+      if (retainedId) {
+        if (retainedIds.has(retainedId)) continue
+        retainedIds.add(retainedId)
+      }
+      retainedRecoveryTabs.push(retained)
+    }
+  }
+
   const merged: BufferStoreState = {
     ...states[0],
     version: BUFFER_STORE_VERSION,
     tabs,
     currentFileId: mergedCurrentFileId,
-    restoreWarnings
+    restoreWarnings,
+    ...(hasRetainedRecoveryTabs ? { retainedRecoveryTabs } : {})
   }
 
   // Keep the first window's project/layout as the deterministic primary

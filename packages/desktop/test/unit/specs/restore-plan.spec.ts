@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRestorePlan,
   migrateRestoreState,
+  validateRestoreState,
   type RecoverySource
 } from 'main_renderer/session/restorePlan'
 
@@ -102,5 +103,41 @@ describe('restore plan', () => {
     expect(
       migrateRestoreState({ editor: { tabs: [], currentFileId: null }, project: null })
     ).toEqual({ tabs: [], currentFileId: null, project: null })
+  })
+
+  it('keeps recovery states that only contain valid retainedRecoveryTabs', async() => {
+    const validated = validateRestoreState({
+      version: 1,
+      tabs: [],
+      retainedRecoveryTabs: [
+        { id: 'ret-1', pathname: '', markdown: '# Retained draft', isSaved: false },
+        { id: 123, pathname: '', markdown: 'invalid' }
+      ],
+      currentFileId: null
+    })
+
+    expect(validated).toMatchObject({
+      tabs: [],
+      retainedRecoveryTabs: [
+        { id: 'ret-1', pathname: '', markdown: '# Retained draft', isSaved: false }
+      ]
+    })
+    expect(validateRestoreState({ version: 1, tabs: [], retainedRecoveryTabs: [] })).toBeNull()
+
+    const plan = await buildRestorePlan([source('retained-only')], async() => ({
+      version: 1,
+      tabs: [],
+      retainedRecoveryTabs: [
+        { id: 'ret-1', pathname: '', markdown: '# Retained draft', isSaved: false }
+      ],
+      currentFileId: null
+    }))
+
+    expect(plan.kind).toBe('restore')
+    expect(plan.state?.tabs).toEqual([])
+    expect(plan.state?.retainedRecoveryTabs).toEqual([
+      { id: 'ret-1', pathname: '', markdown: '# Retained draft', isSaved: false }
+    ])
+    expect(plan.skippedSources).toEqual([])
   })
 })
