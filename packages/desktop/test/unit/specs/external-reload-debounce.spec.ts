@@ -98,4 +98,38 @@ describe('ExternalReloadCoordinator (M1 BL-029 debounce, baseline lock & unlink)
     await vi.advanceTimersByTimeAsync(500)
     expect(onReload).not.toHaveBeenCalled()
   })
+
+  it('cancels a pending reload when external content reverts to baseline (A -> B -> A, P1-2)', async() => {
+    const onReload = vi.fn()
+    const coordinator = new ExternalReloadCoordinator({
+      debounceMs: 350,
+      onReload
+    })
+
+    const scheduledB = coordinator.scheduleChange({
+      tabId: 'tab-1',
+      pathname: '/repo/plan.md',
+      currentMarkdown: 'Version A\n',
+      change: {
+        pathname: '/repo/plan.md',
+        data: { markdown: 'Version B\n' }
+      }
+    })
+    expect(scheduledB).toBe(true)
+
+    vi.advanceTimersByTime(100)
+    const scheduledRevert = coordinator.scheduleChange({
+      tabId: 'tab-1',
+      pathname: '/repo/plan.md',
+      currentMarkdown: 'Version A\n',
+      change: {
+        pathname: '/repo/plan.md',
+        data: { markdown: 'Version A\r\n' }
+      }
+    })
+    expect(scheduledRevert).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(500)
+    expect(onReload).not.toHaveBeenCalled()
+  })
 })

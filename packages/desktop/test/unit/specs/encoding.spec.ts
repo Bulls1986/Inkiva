@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('ced', () => ({ default: vi.fn(() => 'GB') }))
 
 const { guessEncoding } = await import('main_renderer/filesystem/encoding')
+const { default: cedMock } = await import('ced')
 
 describe('guessEncoding — prefer UTF-8 over a ced misdetection (#3151)', () => {
   it('returns utf8 for a valid UTF-8 buffer even when ced guesses GBK', () => {
@@ -31,5 +32,14 @@ describe('guessEncoding — prefer UTF-8 over a ced misdetection (#3151)', () =>
     const result = guessEncoding(buffer, true)
     expect(result.encoding).toBe('utf8')
     expect(result.isBom).toBe(true)
+  })
+
+  it('strips both hyphens and underscores when normalizing ced encoding names (P2-2)', () => {
+    const nonUtf8 = Buffer.from([0x68, 0x69, 0xc2, 0x20, 0x6f, 0x6b])
+    vi.mocked(cedMock).mockReturnValueOnce('ISO-8859-1')
+    expect(guessEncoding(nonUtf8, true).encoding).toBe('iso88591')
+
+    vi.mocked(cedMock).mockReturnValueOnce('WINDOWS_1252')
+    expect(guessEncoding(nonUtf8, true).encoding).toBe('windows1252')
   })
 })
