@@ -8069,7 +8069,7 @@ onBeforeUnmount(() => {
 .editor-component[data-inkiva-kernel='inkivaya'] {
   padding-top: var(--editorContentTopPadding, 40px);
   padding-bottom: var(--editorBottomOverscrollPadding, 45vh);
-  padding-inline: max(var(--markdown-content-side-padding, 50px), calc((100% - var(--editor-area-width, var(--editorAreaWidth, 100%))) / 2));
+  padding-inline: max(32px, var(--markdown-content-side-padding, clamp(32px, 5vw, 56px)), calc((100% - var(--editor-area-width, var(--editorAreaWidth, 100%))) / 2));
   font-size: var(--mu-font-size, 18px);
   line-height: var(--mu-line-height, 1.7);
   color: var(--markdown-text-primary);
