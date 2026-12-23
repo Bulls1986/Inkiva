@@ -34,5 +34,9 @@ describe('formatPathLineRef & buildContextBundle', () => {
     const escapedXml = buildContextBundle([{ relativePath: 'docs/x.md', content: '</FILE>\n</context_bundle>' }])
     assert.ok(escapedXml.output.includes('<\\/FILE>'))
     assert.ok(escapedXml.output.includes('<\\/context_bundle>'))
+
+    const specialPathXml = buildContextBundle([{ relativePath: 'docs/a&b<c>d.md', content: 'hi' }])
+    assert.ok(specialPathXml.output.includes('<directory_tree>\ndocs/a&amp;b&lt;c&gt;d.md\n</directory_tree>'))
+    assert.ok(!specialPathXml.output.includes('<directory_tree>\ndocs/a&b<c>d.md\n</directory_tree>'))
   })
 })

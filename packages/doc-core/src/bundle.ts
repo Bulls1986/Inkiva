@@ -80,7 +80,7 @@ export function buildContextBundle(
   const out: string[] = []
   if (format === 'xml') {
     out.push('<context_bundle>')
-    if (includeTree && entries.length > 0) out.push('<directory_tree>', ...entries.map((e) => e.relativePath), '</directory_tree>')
+    if (includeTree && entries.length > 0) out.push('<directory_tree>', ...entries.map((e) => escXml(e.relativePath)), '</directory_tree>')
     for (const e of entries) {
       for (const s of e.segs) {
         const lines = s.endLine > s.startLine ? `L${s.startLine}-L${s.endLine}` : `L${s.startLine}`

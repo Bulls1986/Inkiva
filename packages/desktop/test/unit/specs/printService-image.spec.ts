@@ -94,6 +94,15 @@ describe('resolveLocalImageSrc — branch coverage', () => {
     expect(fileUrlToLocalPath(resolveLocalImageSrc('/tmp/a?1.png?v=2'))).toBe('/tmp/a?1.png')
     expect(fileUrlToLocalPath(resolveLocalImageSrc('C:\\pics\\my img#1.png'))).toBe('C:\\pics\\my img#1.png')
   })
+
+  it('recognises avif, bmp, tiff, tif, and ico local image extensions (P2-6)', () => {
+    expect(resolveLocalImageSrc('/tmp/hero.avif')).toBe('file:///tmp/hero.avif')
+    expect(resolveLocalImageSrc('/tmp/hero.AVIF?v=1')).toBe('file:///tmp/hero.AVIF?v=1')
+    expect(resolveLocalImageSrc('./logo.bmp')).toBe('file:///docs/logo.bmp')
+    expect(resolveLocalImageSrc('/tmp/scan.tiff')).toBe('file:///tmp/scan.tiff')
+    expect(resolveLocalImageSrc('/tmp/scan.tif')).toBe('file:///tmp/scan.tif')
+    expect(resolveLocalImageSrc('./favicon.ico')).toBe('file:///docs/favicon.ico')
+  })
 })
 
 describe('resolveLocalLinkHref — URL encoding', () => {
