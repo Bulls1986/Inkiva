@@ -204,4 +204,55 @@ describe('editor store — unsaved close confirmation', () => {
       expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
     })
   })
+
+  it('sends mt::close-window after timeout when sendBufferedState hangs on a clean close', async() => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.sendBufferedState.mockReturnValue(new Promise<boolean>(() => {}))
+
+    const editorStore = useEditorStore()
+    editorStore.tabs = []
+
+    editorStore.LISTEN_FOR_CLOSE()
+    const closeListener = mocks.on.mock.calls.find(
+      ([channel]) => channel === 'mt::ask-for-close'
+    )?.[1] as (() => void) | undefined
+
+    closeListener?.()
+
+    expect(mocks.sendBufferedState).toHaveBeenCalledTimes(1)
+    expect(mocks.send).not.toHaveBeenCalledWith('mt::close-window')
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+    expect(errorSpy).toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+    errorSpy.mockRestore()
+  })
+
+  it('clears the flush timeout timer when sendBufferedState resolves before the timeout', async() => {
+    let resolveBufferedState: ((value: boolean) => void) | undefined
+    mocks.sendBufferedState.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveBufferedState = resolve
+      })
+    )
+
+    const editorStore = useEditorStore()
+    editorStore.tabs = []
+
+    editorStore.LISTEN_FOR_CLOSE()
+    const closeListener = mocks.on.mock.calls.find(
+      ([channel]) => channel === 'mt::ask-for-close'
+    )?.[1] as (() => void) | undefined
+
+    closeListener?.()
+    resolveBufferedState?.(true)
+
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

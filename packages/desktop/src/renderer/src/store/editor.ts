@@ -1608,12 +1608,27 @@ export const useEditorStore = defineStore('editor', {
         // when main synchronously destroys the window.
         if (closingWithoutConfirm) return
         closingWithoutConfirm = true
+        const CLEAN_CLOSE_FLUSH_TIMEOUT_MS = 2000
         void (async() => {
+          let timeoutId: ReturnType<typeof setTimeout> | undefined
           try {
-            await sendBufferedState()
+            const flushPromise = sendBufferedState()
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timeoutId = setTimeout(() => {
+                reject(
+                  new Error(
+                    `Timed out flushing buffered state after ${CLEAN_CLOSE_FLUSH_TIMEOUT_MS}ms`
+                  )
+                )
+              }, CLEAN_CLOSE_FLUSH_TIMEOUT_MS)
+            })
+            await Promise.race([flushPromise, timeoutPromise])
           } catch (err) {
             console.error('Failed to update buffered state before closing', err)
           } finally {
+            if (timeoutId !== undefined) {
+              clearTimeout(timeoutId)
+            }
             closingWithoutConfirm = false
             window.electron.ipcRenderer.send('mt::close-window')
           }
