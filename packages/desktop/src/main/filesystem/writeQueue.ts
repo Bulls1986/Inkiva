@@ -3,6 +3,12 @@ import { canonicalizeFsPath } from './pathCaseSensitivity'
 export interface DocumentWriteRequest {
   pathname: string
   revision?: number
+  /**
+   * Optional session/tab scope for `revision`. Two writes with the same
+   * pathname only compare/coalesce revisions when their scopes match, so a
+   * reopened tab or Save As overwrite from another tab never skips writing.
+   */
+  revisionScope?: string
   write: () => Promise<void>
 }
 
@@ -10,6 +16,7 @@ export interface DocumentWriteResult {
   written: boolean
   skipped: boolean
   revision?: number
+  superseded?: boolean
 }
 
 interface WriteWaiter {
@@ -19,33 +26,41 @@ interface WriteWaiter {
 
 interface WriteTask {
   revision?: number
+  revisionScope?: string
   write: () => Promise<void>
   waiters: WriteWaiter[]
+}
+
+interface LastWrittenRevision {
+  revision: number
+  scope?: string
 }
 
 interface WriteEntry {
   running: WriteTask | null
   pending: WriteTask[]
-  lastWrittenRevision?: number
+  lastWritten?: LastWrittenRevision
 }
 
 const getPathKey = (pathname: string): string =>
   canonicalizeFsPath(pathname)
 
-const skippedResult = (revision?: number): DocumentWriteResult => ({
+const skippedResult = (revision?: number, superseded = false): DocumentWriteResult => ({
   written: false,
   skipped: true,
-  revision
+  revision,
+  ...(superseded ? { superseded: true } : {})
 })
 
 /**
  * Serializes writes per document while allowing different documents to write
  * concurrently. A revision identifies the dirty snapshot that a write came
- * from; an already-written or superseded revision is not written again.
+ * from within a given `revisionScope`; an already-written or superseded
+ * revision in the same scope is not written again.
  */
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
-  private readonly _lastWrittenRevisions = new Map<string, number>()
+  private readonly _lastWrittenRevisions = new Map<string, LastWrittenRevision>()
 
   enqueue(request: DocumentWriteRequest): Promise<DocumentWriteResult> {
     const key = getPathKey(request.pathname)
@@ -54,28 +69,36 @@ export class DocumentWriteQueue {
       entry = {
         running: null,
         pending: [],
-        lastWrittenRevision: this._lastWrittenRevisions.get(key)
+        lastWritten: this._lastWrittenRevisions.get(key)
       }
       this._entries.set(key, entry)
     }
 
-    const revision = request.revision
+    const { revision, revisionScope } = request
     if (revision !== undefined) {
-      if (entry.lastWrittenRevision !== undefined && revision <= entry.lastWrittenRevision) {
-        return Promise.resolve(skippedResult(revision))
+      if (
+        entry.lastWritten !== undefined &&
+        entry.lastWritten.scope === revisionScope &&
+        revision <= entry.lastWritten.revision
+      ) {
+        return Promise.resolve(
+          skippedResult(revision, revision < entry.lastWritten.revision)
+        )
       }
 
       const running = entry.running
-      if (running && running.revision !== undefined) {
+      if (running && running.revision !== undefined && running.revisionScope === revisionScope) {
         if (revision === running.revision) {
           return this._join(running)
         }
         if (revision < running.revision) {
-          return Promise.resolve(skippedResult(revision))
+          return Promise.resolve(skippedResult(revision, true))
         }
       }
 
-      const pendingRevisionIndex = entry.pending.findIndex((task) => task.revision !== undefined)
+      const pendingRevisionIndex = entry.pending.findIndex(
+        (task) => task.revision !== undefined && task.revisionScope === revisionScope
+      )
       if (pendingRevisionIndex !== -1) {
         const pendingTask = entry.pending[pendingRevisionIndex]
         const pendingRevision = pendingTask.revision
@@ -83,13 +106,14 @@ export class DocumentWriteQueue {
           return this._join(pendingTask)
         }
         if (pendingRevision !== undefined && pendingRevision > revision) {
-          return Promise.resolve(skippedResult(revision))
+          return Promise.resolve(skippedResult(revision, true))
         }
 
         // A newer snapshot supersedes a queued older snapshot. Keep callers
         // waiting on the replaced task attached to the newer write.
         const task: WriteTask = {
           revision,
+          revisionScope,
           write: request.write,
           waiters: pendingTask.waiters
         }
@@ -102,6 +126,7 @@ export class DocumentWriteQueue {
 
     const task: WriteTask = {
       revision,
+      revisionScope,
       write: request.write,
       waiters: []
     }
@@ -141,11 +166,12 @@ export class DocumentWriteQueue {
       try {
         await task.write()
         if (task.revision === undefined) {
-          entry.lastWrittenRevision = undefined
+          entry.lastWritten = undefined
           this._lastWrittenRevisions.delete(key)
         } else {
-          entry.lastWrittenRevision = task.revision
-          this._lastWrittenRevisions.set(key, task.revision)
+          const next: LastWrittenRevision = { revision: task.revision, scope: task.revisionScope }
+          entry.lastWritten = next
+          this._lastWrittenRevisions.set(key, next)
         }
         const result: DocumentWriteResult = {
           written: true,

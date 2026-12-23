@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { writeFile } from '../filesystem'
+import type { DocumentWriteResult } from '../filesystem/writeQueue'
 import {
   encodeMarkdownBuffer,
   writeMarkdownFile,
@@ -11,6 +12,7 @@ import { documentEncryptionSessions } from './encryptionSessionStore'
 export interface EncryptedAwareSaveResult {
   isEncrypted: boolean
   expectedWatcherContent: string
+  writeResult?: DocumentWriteResult
 }
 
 /**
@@ -39,11 +41,21 @@ export const writeTabMarkdownToDisk = async(input: {
     if (!envelope) {
       throw new Error('Encrypted document session disappeared before save.')
     }
-    await writeFile(filePath, Buffer.from(envelope, 'utf8'), extension, undefined, revision)
-    documentEncryptionSessions.updatePathname(tabId, filePath)
+    const writeResult = await writeFile(
+      filePath,
+      Buffer.from(envelope, 'utf8'),
+      extension,
+      undefined,
+      revision,
+      tabId
+    )
+    if (!writeResult?.superseded) {
+      documentEncryptionSessions.updatePathname(tabId, filePath)
+    }
     return {
       isEncrypted: true,
-      expectedWatcherContent: envelope
+      expectedWatcherContent: envelope,
+      writeResult
     }
   }
 
@@ -51,9 +63,10 @@ export const writeTabMarkdownToDisk = async(input: {
     throw new Error('Encrypted document is locked; unlock before saving.')
   }
 
-  await writeMarkdownFile(filePath, markdown, options, revision)
+  const writeResult = await writeMarkdownFile(filePath, markdown, options, revision, tabId)
   return {
     isEncrypted: false,
-    expectedWatcherContent: markdown
+    expectedWatcherContent: markdown,
+    writeResult
   }
 }

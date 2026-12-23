@@ -226,7 +226,14 @@ const handleResponseForSave = async(
     options: options as MarkdownDocumentOptions,
     revision
   })
-    .then(({ expectedWatcherContent }) => {
+    .then(({ expectedWatcherContent, writeResult }) => {
+      if (writeResult?.superseded) {
+        // A newer revision in this same tab already superseded this write.
+        // Acknowledge so autosaveQueue clears the stale in-flight request
+        // without updating watcher expectations or marking newer edits saved.
+        win.webContents.send('mt::tab-saved', id, revision)
+        return undefined
+      }
       if (!alreadyExistOnDisk) {
         ipcMain.emit('window-add-file-path', win.id, filePath)
         ipcMain.emit('menu-add-recently-used', filePath)
@@ -283,13 +290,18 @@ export const saveUnsavedFilesForUpdate = async(
     if (!filePath.endsWith(extension)) filePath += extension
 
     try {
-      const { expectedWatcherContent } = await writeTabMarkdownToDisk({
+      const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
         tabId: file.id,
         filePath,
         markdown: file.markdown,
         options: file.options as MarkdownDocumentOptions,
         revision: file.revision
       })
+
+      if (writeResult?.superseded) {
+        win.webContents.send('mt::tab-saved', file.id, file.revision)
+        return false
+      }
 
       if (!alreadyExistOnDisk) {
         ipcMain.emit('window-add-file-path', win.id, filePath)
@@ -493,7 +505,11 @@ ipcMain.on(
         options: options as MarkdownDocumentOptions,
         revision
       })
-        .then(({ expectedWatcherContent }) => {
+        .then(({ expectedWatcherContent, writeResult }) => {
+          if (writeResult?.superseded) {
+            win.webContents.send('mt::tab-saved', id, revision)
+            return
+          }
           if (!alreadyExistOnDisk) {
             ipcMain.emit('window-add-file-path', win.id, filePath)
             ipcMain.emit('menu-add-recently-used', filePath)

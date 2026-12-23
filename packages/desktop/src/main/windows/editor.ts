@@ -547,14 +547,26 @@ class EditorWindow extends BaseWindow {
   changeOpenedFilePath(pathname: string, oldPathname: string): void {
     const { _openedFiles, browserWindow } = this
     const oldPathKey = this._getOpeningPathKey(oldPathname)
-    const index = _openedFiles!.findIndex((p) => this._getOpeningPathKey(p) === oldPathKey)
-    if (index === -1) {
+    const nextPathKey = this._getOpeningPathKey(pathname)
+    const oldIndex = _openedFiles!.findIndex((p) => this._getOpeningPathKey(p) === oldPathKey)
+    const nextAlreadyOpen = _openedFiles!.some(
+      (p, i) => i !== oldIndex && this._getOpeningPathKey(p) === nextPathKey
+    )
+    if (oldIndex !== -1) {
+      if (nextAlreadyOpen) {
+        _openedFiles!.splice(oldIndex, 1)
+      } else {
+        _openedFiles![oldIndex] = pathname
+      }
+    } else if (!nextAlreadyOpen) {
       _openedFiles!.push(pathname)
-    } else {
-      _openedFiles![index] = pathname
     }
-    ipcMain.emit('watcher-unwatch-file', browserWindow, oldPathname)
-    ipcMain.emit('watcher-watch-file', browserWindow, pathname)
+    if (oldPathKey !== nextPathKey) {
+      ipcMain.emit('watcher-unwatch-file', browserWindow, oldPathname)
+    }
+    if (!nextAlreadyOpen) {
+      ipcMain.emit('watcher-watch-file', browserWindow, pathname)
+    }
   }
 
   /**
