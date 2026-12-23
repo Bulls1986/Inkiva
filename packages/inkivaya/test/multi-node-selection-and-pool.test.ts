@@ -258,4 +258,27 @@ describe('B-3e: multi-node selection/highlight mapping and spanPool tag isolatio
     pool.releaseAll()
     expect(slot2.spanPool).toHaveLength(0)
   })
+
+  it('clears transient diagram state classes and pending flag when domPool releases slots', () => {
+    const dom = createMockDom()
+    const pool = createViewportDomPool(dom)
+
+    const slot = pool.acquire('code', 1, 0)
+    slot.rootEl.setAttribute('class', 'mu-code-block mu-fenced-code mu-diagram-block mu-diagram-editing mu-diagram-preview-only mu-diagram-error-state')
+    slot.rootEl.setAttribute('data-diagram-pending', 'true')
+    pool.release(slot)
+    expect(slot.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-editing')
+    expect(slot.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-block')
+    expect(slot.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-preview-only')
+    expect(slot.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-error-state')
+    expect(slot.rootEl.getAttribute('data-diagram-pending')).toBeNull()
+
+    const slot2 = pool.acquire('code', 2, 1)
+    slot2.rootEl.setAttribute('class', 'mu-code-block mu-fenced-code mu-diagram-block mu-diagram-editing')
+    slot2.rootEl.setAttribute('data-diagram-pending', 'true')
+    pool.releaseAll()
+    expect(slot2.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-editing')
+    expect(slot2.rootEl.getAttribute('class') ?? '').not.toContain('mu-diagram-block')
+    expect(slot2.rootEl.getAttribute('data-diagram-pending')).toBeNull()
+  })
 })

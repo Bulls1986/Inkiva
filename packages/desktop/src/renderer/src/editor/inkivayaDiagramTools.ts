@@ -1869,25 +1869,32 @@ export function attachInkivayaDiagramTools(
 
   const resetEditState = (): void => {
     clearPendingEditTimer()
-    if (editingBlock) {
-      const prev = editingBlock
-      editingBlock = null
-      editingBlockId = null
-      prev.classList.remove('mu-diagram-editing')
-      if (prev.isConnected && isDiagramLang(prev) && hasSettledDiagram(prev)) {
-        prev.classList.add('mu-diagram-preview-only')
-      }
-    }
     editingBlockId = null
-    if (!disposed) {
-      const stale = container.querySelectorAll('.mu-diagram-editing')
-      for (let i = 0; i < stale.length; i++) {
-        const el = stale[i] as HTMLElement
-        el.classList.remove('mu-diagram-editing')
-        if (isDiagramLang(el) && hasSettledDiagram(el)) {
-          el.classList.add('mu-diagram-preview-only')
+    const hasEditingBlock = editingBlock !== null
+    const stale = !disposed ? container.querySelectorAll('.mu-diagram-editing') : null
+    if (!hasEditingBlock && (!stale || stale.length === 0)) return
+    isMutating = true
+    try {
+      if (editingBlock) {
+        const prev = editingBlock
+        editingBlock = null
+        prev.classList.remove('mu-diagram-editing')
+        if (prev.isConnected && isDiagramLang(prev) && hasSettledDiagram(prev)) {
+          prev.classList.add('mu-diagram-preview-only')
         }
       }
+      if (stale) {
+        for (let i = 0; i < stale.length; i++) {
+          const el = stale[i] as HTMLElement
+          el.classList.remove('mu-diagram-editing')
+          if (isDiagramLang(el) && hasSettledDiagram(el)) {
+            el.classList.add('mu-diagram-preview-only')
+          }
+        }
+      }
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
     }
   }
 

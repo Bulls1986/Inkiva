@@ -6323,6 +6323,7 @@ const handleFileChange = (payload: unknown) => {
     if (switchingTab && id) {
       beginEditorPerformanceOperation(id)
       inkivayaHostSync?.flush()
+      inkivayaDiagramTools?.resetEditState?.()
       const inkivayaContainer = getScrollContainer()
       if (pendingInkivayaScrollRestore) {
         pendingInkivayaScrollRestore.cancel()
@@ -6392,7 +6393,6 @@ const handleFileChange = (payload: unknown) => {
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       inkivayaImageTools?.refresh()
-      inkivayaDiagramTools?.resetEditState?.()
       inkivayaDiagramTools?.refresh()
       inkivayaCodeHighlight?.refresh()
       inkivayaMathTools?.refresh()
@@ -6470,6 +6470,7 @@ const handleFileChange = (payload: unknown) => {
       return
     }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
+      inkivayaDiagramTools?.resetEditState?.()
       if (id && (isReload || (isBatchReplace && batchReplaceMode === 'sync-saved'))) {
         resetSyntheticHistory(id, newMarkdown)
       }
@@ -6496,7 +6497,6 @@ const handleFileChange = (payload: unknown) => {
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(newMarkdown)
       inkivayaImageTools?.refresh()
-      inkivayaDiagramTools?.resetEditState?.()
       inkivayaDiagramTools?.refresh()
       inkivayaMathTools?.refresh()
     }

@@ -290,14 +290,25 @@ describe('Group D: Inkivaya diagram preview toolbar (previewToolBar)', () => {
       vi.useRealTimers()
     }
 
-    // Verify editor.vue resets diagram edit state on both handleFileChange refresh paths,
+    // Verify editor.vue resets diagram edit state once on both handleFileChange paths
+    // (before tab detach/attach and before same-tab reload/content replace),
     // while keeping theme / PlantUML server watchers untouched.
     const editorSrc = readFileSync(
       resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue'),
       'utf8'
     )
-    const resetBeforeRefresh = editorSrc.match(/inkivayaDiagramTools\?\.resetEditState\?\.\(\)\r?\n\s*inkivayaDiagramTools\?\.refresh\(\)/g) ?? []
-    expect(resetBeforeRefresh).toHaveLength(2)
+    const switchBranch = editorSrc.match(/if \(switchingTab && id\) \{[\s\S]*?return\r?\n\s*\}/)?.[0] ?? ''
+    const switchResetCalls = switchBranch.match(/inkivayaDiagramTools\?\.resetEditState\?\.\(\)/g) ?? []
+    expect(switchResetCalls).toHaveLength(1)
+    expect(switchBranch.indexOf('inkivayaDiagramTools?.resetEditState?.()')).toBeLessThan(
+      switchBranch.indexOf('host.attachTab(')
+    )
+    const reloadBranch = editorSrc.match(/if \(!\(isHostSourceModeHandoff && sourceEdited === false\) && typeof newMarkdown === 'string'\) \{[\s\S]*?if \(isHostSourceModeHandoff\) \{/)?.[0] ?? ''
+    const reloadResetCalls = reloadBranch.match(/inkivayaDiagramTools\?\.resetEditState\?\.\(\)/g) ?? []
+    expect(reloadResetCalls).toHaveLength(1)
+    expect(reloadBranch.indexOf('inkivayaDiagramTools?.resetEditState?.()')).toBeLessThan(
+      reloadBranch.indexOf('applyHostMarkdown(host, null, newMarkdown)')
+    )
     const themeWatch = editorSrc.match(/watch\(theme,[\s\S]*?\r?\n\}\)/)?.[0] ?? ''
     expect(themeWatch).toContain('inkivayaDiagramTools?.refresh()')
     expect(themeWatch).not.toContain('resetEditState')

@@ -8672,7 +8672,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
         container.removeChild(evictedEl)
         entry.groupEl = undefined
-        updateClassToken(entry.slot.rootEl, 'mu-diagram-editing', false)
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
         domChanged = true
@@ -8852,7 +8851,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         container.insertBefore(replacement.groupEl ?? replacement.slot.rootEl, prevDom)
         container.removeChild(prevDom)
         existing.groupEl = undefined
-        updateClassToken(existing.slot.rootEl, 'mu-diagram-editing', false)
         pool.release(existing.slot)
         this._mountedByIndex.set(i, replacement)
         domChanged = true
