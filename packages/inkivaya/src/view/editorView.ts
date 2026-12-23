@@ -1460,18 +1460,21 @@ function resolveDomPointToDocPosition(
     }
   }
   const mathGroupEndAttr = blockEl.getAttribute('data-math-group-end')
-  if (mathGroupEndAttr !== null) {
-    const mathGroupEnd = Number.parseInt(mathGroupEndAttr, 10)
-    if (Number.isInteger(mathGroupEnd) && mathGroupEnd > blockIndex) {
+  const htmlGroupEndAttr = blockEl.getAttribute('data-html-group-end')
+  const lineGroupEndAttr = mathGroupEndAttr ?? htmlGroupEndAttr
+  if (lineGroupEndAttr !== null) {
+    const lineGroupEnd = Number.parseInt(lineGroupEndAttr, 10)
+    if (Number.isInteger(lineGroupEnd) && lineGroupEnd > blockIndex) {
       const q = (blockEl as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
-      const mathSourceEl = typeof q === 'function' ? q.call(blockEl, '.mu-math-source') : null
-      const fullText = (mathSourceEl ?? walkRoot).textContent ?? ''
+      const sourceSel = mathGroupEndAttr !== null ? '.mu-math-source' : '.mu-html-preview code'
+      const sourceEl = typeof q === 'function' ? q.call(blockEl, sourceSel) : null
+      const fullText = (sourceEl ?? walkRoot).textContent ?? ''
       const maxOffset = Math.min(Math.max(0, utf16Offset), fullText.length)
       const lines = fullText.split('\n')
       let remaining = maxOffset
-      for (let i = 0; i < lines.length && blockIndex + i <= mathGroupEnd; i++) {
+      for (let i = 0; i < lines.length && blockIndex + i <= lineGroupEnd; i++) {
         const lineLen = lines[i].length
-        if (remaining <= lineLen || i === lines.length - 1 || blockIndex + i === mathGroupEnd) {
+        if (remaining <= lineLen || i === lines.length - 1 || blockIndex + i === lineGroupEnd) {
           return { blockIndex: blockIndex + i, utf16Offset: Math.min(remaining, lineLen) }
         }
         remaining -= lineLen + 1
@@ -2772,9 +2775,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
           return { el: root, offset: targetOffset }
         }
-        const mathEndAttr = root.getAttribute?.('data-math-group-end')
-        const mathEnd = mathEndAttr !== null && mathEndAttr !== undefined ? Number(mathEndAttr) : NaN
-        if (Number.isInteger(mathEnd) && targetBlockIndex <= mathEnd) {
+        const lineGroupEndAttr =
+          root.getAttribute?.('data-math-group-end') ??
+          root.getAttribute?.('data-html-group-end')
+        const lineGroupEnd =
+          lineGroupEndAttr !== null && lineGroupEndAttr !== undefined ? Number(lineGroupEndAttr) : NaN
+        if (Number.isInteger(lineGroupEnd) && targetBlockIndex <= lineGroupEnd) {
           let groupOffset = Math.max(0, targetOffset)
           for (let j = mountedIdx; j < targetBlockIndex && j < idx.count; j++) {
             const b = idx.getBlock(j)
@@ -3155,8 +3161,25 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     while (target && target !== container) {
       if (typeof target.getAttribute === 'function') {
         const previewCls = target.getAttribute('class') ?? ''
-        if (previewCls.split(/\s+/).includes('mu-diagram-preview')) {
+        const previewTokens = previewCls.split(/\s+/)
+        if (previewTokens.includes('mu-diagram-preview')) {
           return
+        }
+        if (previewTokens.includes('mu-math-preview')) {
+          let ancestor: (Partial<DomElementLike> & { parentElement?: unknown }) | null =
+            (target.parentElement as (Partial<DomElementLike> & { parentElement?: unknown }) | null) ?? null
+          while (ancestor && ancestor !== container) {
+            if (typeof ancestor.getAttribute === 'function') {
+              const ancTokens = (ancestor.getAttribute('class') ?? '').split(/\s+/)
+              if (ancTokens.includes('mu-math-block')) {
+                if (ancTokens.includes('mu-active')) {
+                  return
+                }
+                break
+              }
+            }
+            ancestor = (ancestor.parentElement as (Partial<DomElementLike> & { parentElement?: unknown }) | null) ?? null
+          }
         }
       }
       if (!isCheckboxClick && isTaskCheckboxElement(target)) {
@@ -3336,9 +3359,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               Math.max(0, Math.min(resolved.utf16Offset, text.length)),
               'trailing'
             )
-          } else if (blk.kind === BlockKind.MathBlock) {
-            const mathSpan = this.resolveMathGroupSpan(tab, blockIndex)
-            if (mathSpan && resolved.blockIndex >= mathSpan.startIndex && resolved.blockIndex <= mathSpan.endIndex) {
+          } else if (blk.kind === BlockKind.MathBlock || blk.kind === BlockKind.HtmlBlock) {
+            const groupSpan =
+              blk.kind === BlockKind.MathBlock
+                ? this.resolveMathGroupSpan(tab, blockIndex)
+                : this.resolveHtmlGroupSpan(tab, blockIndex)
+            if (groupSpan && resolved.blockIndex >= groupSpan.startIndex && resolved.blockIndex <= groupSpan.endIndex) {
               blockIndex = resolved.blockIndex
               const resolvedBlk = idx.getBlock(blockIndex)
               const resolvedText = this.readBlockDisplayText(tab, resolvedBlk.byteStart, resolvedBlk.byteEnd)
@@ -4995,17 +5021,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           factory
         )
         const prevDom = curGroup ?? entry.slot.rootEl
-        container.insertBefore(nextGroup, prevDom)
-        container.removeChild(prevDom)
-        entry.groupEl = nextGroup
+        if (entry.groupEl) {
+          this.replaceEntryGroupDom(entry, nextGroup, container)
+        } else {
+          container.insertBefore(nextGroup, prevDom)
+          container.removeChild(prevDom)
+          entry.groupEl = nextGroup
+          if (this._activeBlockEls.has(prevDom)) {
+            updateClassToken(prevDom, 'mu-active', false)
+            this._activeBlockEls.delete(prevDom)
+            if (this._selectionActive) {
+              updateClassToken(nextGroup, 'mu-active', true)
+              this._activeBlockEls.add(nextGroup)
+            }
+          }
+        }
       }
       entry.text = nextText
       return
     }
     if (entry.groupEl) {
-      container.insertBefore(entry.slot.rootEl, entry.groupEl)
-      container.removeChild(entry.groupEl)
-      entry.groupEl = undefined
+      this.replaceEntryGroupDom(entry, entry.slot.rootEl, container)
       this.clearElementChildren(entry.slot.rootEl)
       entry.slot.textNodes.length = 0
       this.renderBlockTextContent(entry.slot, BlockKind.Heading, BlockFlag.None, '', nextText, factory)
@@ -5503,9 +5539,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveListGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildListGroupElement(startEntry.slot, span, factory)
-              this._container.insertBefore(nextGroup, startEntry.groupEl)
-              this._container.removeChild(startEntry.groupEl)
-              startEntry.groupEl = nextGroup
+              this.replaceEntryGroupDom(startEntry, nextGroup, this._container)
               return true
             }
           }
@@ -5523,9 +5557,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveTableGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildTableGroupElement(startEntry.slot, span, factory)
-              this._container.insertBefore(nextGroup, startEntry.groupEl)
-              this._container.removeChild(startEntry.groupEl)
-              startEntry.groupEl = nextGroup
+              this.replaceEntryGroupDom(startEntry, nextGroup, this._container)
               return true
             }
           }
@@ -5539,9 +5571,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveMathGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildMathGroupElement(startEntry.slot, span, factory)
-              this._container.insertBefore(nextGroup, startEntry.groupEl)
-              this._container.removeChild(startEntry.groupEl)
-              startEntry.groupEl = nextGroup
+              this.replaceEntryGroupDom(startEntry, nextGroup, this._container)
               return true
             }
           }
@@ -5555,9 +5585,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveHtmlGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildHtmlGroupElement(startEntry.slot, span, factory)
-              this._container.insertBefore(nextGroup, startEntry.groupEl)
-              this._container.removeChild(startEntry.groupEl)
-              startEntry.groupEl = nextGroup
+              this.replaceEntryGroupDom(startEntry, nextGroup, this._container)
               return true
             }
           }
@@ -5571,9 +5599,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveCalloutGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildCalloutGroupElement(tab, startEntry.slot, span, factory)
-              this._container.insertBefore(nextGroup, startEntry.groupEl)
-              this._container.removeChild(startEntry.groupEl)
-              startEntry.groupEl = nextGroup
+              this.replaceEntryGroupDom(startEntry, nextGroup, this._container)
               return true
             }
           }
@@ -5587,9 +5613,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const span = this.resolveMathGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildMathGroupElement(entry.slot, span, factory)
-        this._container.insertBefore(nextGroup, entry.groupEl)
-        this._container.removeChild(entry.groupEl)
-        entry.groupEl = nextGroup
+        this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
@@ -5601,9 +5625,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const span = this.resolveHtmlGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildHtmlGroupElement(entry.slot, span, factory)
-        this._container.insertBefore(nextGroup, entry.groupEl)
-        this._container.removeChild(entry.groupEl)
-        entry.groupEl = nextGroup
+        this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
@@ -5615,9 +5637,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const span = this.resolveCalloutGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildCalloutGroupElement(tab, entry.slot, span, factory)
-        this._container.insertBefore(nextGroup, entry.groupEl)
-        this._container.removeChild(entry.groupEl)
-        entry.groupEl = nextGroup
+        this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
@@ -5636,9 +5656,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const span = this.resolveTableGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildTableGroupElement(entry.slot, span, factory)
-        this._container.insertBefore(nextGroup, entry.groupEl)
-        this._container.removeChild(entry.groupEl)
-        entry.groupEl = nextGroup
+        this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = nextText
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
@@ -5650,9 +5668,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const span = this.resolveListGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildListGroupElement(entry.slot, span, factory)
-        this._container.insertBefore(nextGroup, entry.groupEl)
-        this._container.removeChild(entry.groupEl)
-        entry.groupEl = nextGroup
+        this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
@@ -6314,6 +6330,30 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       updateClassToken(el, 'mu-active', false)
     }
     this._activeBlockEls.clear()
+  }
+
+  private replaceEntryGroupDom(
+    entry: MountedSlotEntry,
+    nextEl: DomElementLike,
+    container: DomElementLike
+  ): void {
+    const prevDom = entry.groupEl ?? entry.slot.rootEl
+    if (prevDom === nextEl) {
+      entry.groupEl = nextEl === entry.slot.rootEl ? undefined : nextEl
+      return
+    }
+    const wasActive = this._activeBlockEls.has(prevDom)
+    container.insertBefore(nextEl, prevDom)
+    container.removeChild(prevDom)
+    entry.groupEl = nextEl === entry.slot.rootEl ? undefined : nextEl
+    if (wasActive) {
+      updateClassToken(prevDom, 'mu-active', false)
+      this._activeBlockEls.delete(prevDom)
+      if (this._selectionActive) {
+        updateClassToken(nextEl, 'mu-active', true)
+        this._activeBlockEls.add(nextEl)
+      }
+    }
   }
 
   private resolveActiveBlockRootEl(tab: InternalTabState, blockIndex: number): DomElementLike | null {
@@ -8723,16 +8763,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveListGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildListGroupElement(existing.slot, span, factory)
-              const prevDom = existing.groupEl ?? existing.slot.rootEl
-              container.insertBefore(nextGroup, prevDom)
-              container.removeChild(prevDom)
-              existing.groupEl = nextGroup
+              this.replaceEntryGroupDom(existing, nextGroup, container)
               existing.text = nextText
             } else {
               if (existing.groupEl) {
-                container.insertBefore(existing.slot.rootEl, existing.groupEl)
-                container.removeChild(existing.groupEl)
-                existing.groupEl = undefined
+                this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
               }
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
@@ -8741,16 +8776,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveTableGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildTableGroupElement(existing.slot, span, factory)
-              const prevDom = existing.groupEl ?? existing.slot.rootEl
-              container.insertBefore(nextGroup, prevDom)
-              container.removeChild(prevDom)
-              existing.groupEl = nextGroup
+              this.replaceEntryGroupDom(existing, nextGroup, container)
               existing.text = nextText
             } else {
               if (existing.groupEl) {
-                container.insertBefore(existing.slot.rootEl, existing.groupEl)
-                container.removeChild(existing.groupEl)
-                existing.groupEl = undefined
+                this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
               }
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
@@ -8759,16 +8789,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveMathGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildMathGroupElement(existing.slot, span, factory)
-              const prevDom = existing.groupEl ?? existing.slot.rootEl
-              container.insertBefore(nextGroup, prevDom)
-              container.removeChild(prevDom)
-              existing.groupEl = nextGroup
+              this.replaceEntryGroupDom(existing, nextGroup, container)
               existing.text = nextText
             } else {
               if (existing.groupEl) {
-                container.insertBefore(existing.slot.rootEl, existing.groupEl)
-                container.removeChild(existing.groupEl)
-                existing.groupEl = undefined
+                this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
               }
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
@@ -8777,16 +8802,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveHtmlGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildHtmlGroupElement(existing.slot, span, factory)
-              const prevDom = existing.groupEl ?? existing.slot.rootEl
-              container.insertBefore(nextGroup, prevDom)
-              container.removeChild(prevDom)
-              existing.groupEl = nextGroup
+              this.replaceEntryGroupDom(existing, nextGroup, container)
               existing.text = nextText
             } else {
               if (existing.groupEl) {
-                container.insertBefore(existing.slot.rootEl, existing.groupEl)
-                container.removeChild(existing.groupEl)
-                existing.groupEl = undefined
+                this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
               }
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
@@ -8795,25 +8815,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveCalloutGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildCalloutGroupElement(tab, existing.slot, span, factory)
-              const prevDom = existing.groupEl ?? existing.slot.rootEl
-              container.insertBefore(nextGroup, prevDom)
-              container.removeChild(prevDom)
-              existing.groupEl = nextGroup
+              this.replaceEntryGroupDom(existing, nextGroup, container)
               existing.text = nextText
             } else {
               if (existing.groupEl) {
-                container.insertBefore(existing.slot.rootEl, existing.groupEl)
-                container.removeChild(existing.groupEl)
-                existing.groupEl = undefined
+                this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
               }
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
             }
           } else if (blk.kind === BlockKind.BlockQuote) {
             if (existing.groupEl) {
-              container.insertBefore(existing.slot.rootEl, existing.groupEl)
-              container.removeChild(existing.groupEl)
-              existing.groupEl = undefined
+              this.replaceEntryGroupDom(existing, existing.slot.rootEl, container)
             }
             this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
             existing.text = nextText
@@ -8850,6 +8863,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         const prevDom = existing.groupEl ?? existing.slot.rootEl
         container.insertBefore(replacement.groupEl ?? replacement.slot.rootEl, prevDom)
         container.removeChild(prevDom)
+        if (this._activeBlockEls.has(prevDom)) {
+          updateClassToken(prevDom, 'mu-active', false)
+          this._activeBlockEls.delete(prevDom)
+        }
         existing.groupEl = undefined
         pool.release(existing.slot)
         this._mountedByIndex.set(i, replacement)
