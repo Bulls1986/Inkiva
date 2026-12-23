@@ -223,6 +223,80 @@ describe('PR-F1: InkivayaEditor collapsed ranges, CJK estimate & diagram-pending
     editor.destroy()
   })
 
+  it('skips undecorated mermaid blocks before MutationObserver mounts .mu-diagram-preview when data-diagram-renderer="active"', () => {
+    const md = [
+      'Block 0',
+      '```mermaid',
+      'sequenceDiagram',
+      '  A->>B: hello',
+      '```',
+      'Block 5',
+      ''
+    ].join('\n')
+
+    const heightsByBlock = new Map<number, number>([
+      [0, 900],
+      [1, 1200],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+      [5, 900]
+    ])
+    const rectFn = (el: MockEl) => {
+      const idx = Number(el.getAttribute('data-block-index') ?? -1)
+      let top = 0
+      for (let k = 0; k < idx; k++) top += heightsByBlock.get(k) ?? 0
+      const h = heightsByBlock.get(idx) ?? 0
+      return { top, bottom: top + h, left: 0, width: 720, height: h }
+    }
+    const factory = createMockFactory(rectFn)
+    const container = new MockEl('DIV', () => ({ top: 0, bottom: 900, left: 0, width: 720, height: 900 }))
+    container.setAttribute('data-diagram-renderer', 'active')
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory, viewportHeight: 900 })
+
+    const internal = editor as unknown as {
+      _activeTab: {
+        scrollTop: number
+        scanner: {
+          index: {
+            getBlockHeight: (i: number) => number
+            setBlockHeight: (i: number, h: number) => void
+          }
+        }
+      }
+      _mountedByIndex: Map<number, { slot: { rootEl: MockEl } }>
+      syncMountedBlockHeights: (tab: unknown, anchorIndex?: number) => { changed: boolean; deltaAbove: number }
+    }
+
+    const idx = internal._activeTab.scanner.index
+    idx.setBlockHeight(0, 900)
+    idx.setBlockHeight(1, 1200)
+    idx.setBlockHeight(2, 0)
+    idx.setBlockHeight(3, 0)
+    idx.setBlockHeight(4, 0)
+    idx.setBlockHeight(5, 900)
+
+    // Bare remounted <pre data-code-lang="mermaid"> before MutationObserver runs:
+    // no data-diagram-pending attribute and no .mu-diagram-preview child yet (source-only 520px).
+    heightsByBlock.set(1, 520)
+    const result = internal.syncMountedBlockHeights(internal._activeTab, 5)
+    expect(idx.getBlockHeight(1)).toBe(1200)
+    expect(result.deltaAbove).toBe(0)
+
+    // Once .mu-diagram-preview is mounted and settled, height updates normally.
+    const entry1 = internal._mountedByIndex.get(1)!
+    const preview = factory.createElement('DIV')
+    preview.setAttribute('class', 'mu-diagram-preview')
+    entry1.slot.rootEl.appendChild(preview)
+    heightsByBlock.set(1, 1180)
+    const settled = internal.syncMountedBlockHeights(internal._activeTab, 5)
+    expect(idx.getBlockHeight(1)).toBe(1180)
+    expect(settled.changed).toBe(true)
+
+    editor.destroy()
+  })
+
   it('uses live captureViewportAnchor() in flushPendingBlockResizes() rather than stale _lastViewportAnchorIndex', () => {
     const md = Array.from({ length: 6 }, (_, i) => `Large block ${i}`).join('\n') + '\n'
     const rectFn = (el: MockEl) => {

@@ -187,7 +187,52 @@ describe('Group D: Inkivaya diagram preview toolbar (previewToolBar)', () => {
 
     const styleText = document.head.querySelector('#inkivaya-diagram-tools-style')?.textContent ?? ''
     expect(styleText).toMatch(/\.mu-diagram-toolbar[\s\S]*?opacity:\s*0;/)
-    expect(styleText).toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?top:\s*42px;/)
+    expect(styleText).toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?display:\s*none;/)
+    expect(styleText).not.toMatch(/\.mu-diagram-editing\s*>\s*\.mu-diagram-toolbar[\s\S]*?top:\s*42px;/)
+    expect(container.getAttribute('data-diagram-renderer')).toBe('active')
+    diagramHandle.dispose()
+    diagramHandle = null
+    expect(container.getAttribute('data-diagram-renderer')).toBeNull()
+  })
+
+  it('preserves mu-diagram-editing across virtual detach and remount for the same data-block-id', async() => {
+    const container = createEditorContainer()
+    const block = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    block.setAttribute('data-block-id', '42')
+    container.appendChild(block)
+
+    diagramHandle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>'
+    })
+    await flushMicrotasks()
+
+    diagramHandle.enterEditMode?.(block)
+    expect(block.classList.contains('mu-diagram-editing')).toBe(true)
+
+    // Simulate virtual scroll eviction + remount with a fresh <pre data-block-id="42">
+    block.remove()
+    const remounted = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    remounted.setAttribute('data-block-id', '42')
+    container.appendChild(remounted)
+    await flushMicrotasks()
+
+    expect(remounted.classList.contains('mu-diagram-editing')).toBe(true)
+    expect(remounted.classList.contains('mu-diagram-preview-only')).toBe(false)
+
+    // Explicit exit clears persisted edit state so a subsequent remount stays preview-only
+    diagramHandle.exitEditMode?.(remounted)
+    expect(remounted.classList.contains('mu-diagram-editing')).toBe(false)
+    remounted.remove()
+    const remountedAfterExit = createMermaidBlock('sequenceDiagram\n  A->>B: hi', 2)
+    remountedAfterExit.setAttribute('data-block-id', '42')
+    container.appendChild(remountedAfterExit)
+    await flushMicrotasks()
+
+    expect(remountedAfterExit.classList.contains('mu-diagram-editing')).toBe(false)
+    expect(remountedAfterExit.classList.contains('mu-diagram-preview-only')).toBe(true)
   })
 
   it('mounts toolbar on dynamically registered extension diagram blocks without fake renderers', async() => {
