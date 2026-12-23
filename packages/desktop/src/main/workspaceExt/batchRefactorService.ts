@@ -75,7 +75,7 @@ function applyRulesToMarkdown(
         const escaped = rule.fromKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const keyRe = new RegExp(`^(\\s*)${escaped}(\\s*:)`)
         if (keyRe.test(line)) {
-          line = line.replace(keyRe, `$1${rule.toKey}$2`)
+          line = line.replace(keyRe, (_m, lead: string, sep: string) => `${lead}${rule.toKey}${sep}`)
           changeCount += 1
         }
       }

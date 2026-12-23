@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { ScryptParams } from '@shared/encryption/documentEncryptionFormat'
 import { encryptWithDerivedKey } from './documentEncryption'
@@ -12,7 +13,21 @@ export interface EncryptedTabSession {
 }
 
 const normalizePathKey = (filePath: string): string => {
-  const resolved = path.resolve(filePath)
+  let resolved = path.resolve(filePath)
+  const trailing: string[] = []
+  let current = resolved
+  while (true) {
+    try {
+      const real = realpathSync(current)
+      resolved = trailing.length === 0 ? real : path.join(real, ...trailing.reverse())
+      break
+    } catch {
+      const parent = path.dirname(current)
+      if (parent === current) break
+      trailing.push(path.basename(current))
+      current = parent
+    }
+  }
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
@@ -53,27 +68,51 @@ export class EncryptedDocumentSessionStore {
     this.markEncryptedPath(newPathname)
   }
 
-  movePath(fromPath: string, toPath: string): boolean {
+  movePath(fromPath: string, toPath: string, isDirectory = false): boolean {
     if (!fromPath || !toPath) return false
-    const fromKey = normalizePathKey(fromPath)
-    const toKey = normalizePathKey(toPath)
-    const resolvedTo = path.resolve(toPath)
-    const wasEncrypted = this.encryptedPaths.has(fromKey)
-    let sessionMoved = false
+    const fromResolved = path.resolve(fromPath)
+    const toResolved = path.resolve(toPath)
+    const fromKey = normalizePathKey(fromResolved)
 
+    const resolveMovedTarget = (candidate: string): string | null => {
+      const candidateKey = normalizePathKey(candidate)
+      if (candidateKey === fromKey) {
+        return toResolved
+      }
+      if (!isDirectory) return null
+      const rel = path.relative(fromKey, candidateKey)
+      if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+        return null
+      }
+      return path.join(toResolved, rel)
+    }
+
+    let moved = false
+    const updatedEncryptedPaths = new Set<string>()
     for (const session of this.sessions.values()) {
-      if (normalizePathKey(session.pathname) === fromKey) {
-        session.pathname = resolvedTo
-        sessionMoved = true
+      const nextPath = resolveMovedTarget(session.pathname)
+      if (nextPath) {
+        session.pathname = nextPath
+        updatedEncryptedPaths.add(normalizePathKey(nextPath))
+        moved = true
       }
     }
 
-    if (!wasEncrypted && !sessionMoved) return false
-
-    if (fromKey !== toKey) {
-      this.encryptedPaths.delete(fromKey)
+    for (const existingKey of this.encryptedPaths) {
+      const nextPath = resolveMovedTarget(existingKey)
+      if (nextPath) {
+        updatedEncryptedPaths.add(normalizePathKey(nextPath))
+        moved = true
+      } else {
+        updatedEncryptedPaths.add(existingKey)
+      }
     }
-    this.encryptedPaths.add(toKey)
+
+    if (!moved) return false
+    this.encryptedPaths.clear()
+    for (const nextKey of updatedEncryptedPaths) {
+      this.encryptedPaths.add(nextKey)
+    }
     return true
   }
 

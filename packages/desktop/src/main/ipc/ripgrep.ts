@@ -87,15 +87,17 @@ const cleanResultLine = (lineText: TextInput): string => {
 }
 
 const getPositionFromColumn = (lines: string[], column: number): [number, number] => {
+  if (lines.length === 0) return [0, Math.max(0, column)]
   let currentLength = 0
   let currentLine = 0
   let previousLength = 0
-  while (column >= currentLength) {
+  while (currentLine < lines.length && column >= currentLength) {
     previousLength = currentLength
     currentLength += lines[currentLine].length + 1
     currentLine++
   }
-  return [currentLine - 1, column - previousLength]
+  const lineIndex = Math.max(0, Math.min(currentLine - 1, lines.length - 1))
+  return [lineIndex, Math.max(0, column - previousLength)]
 }
 
 interface RgSubmatch {
