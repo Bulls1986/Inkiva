@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compileStyle, parse } from '@vue/compiler-sfc'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../../../../..')
@@ -18,6 +19,7 @@ describe('Task list checkbox & document boundary visual polish contract', () => 
   const blockCss = read('packages/desktop/src/renderer/src/assets/styles/blockSyntax.css')
   const surfaceCss = read('packages/desktop/src/renderer/src/assets/styles/inkivayaSurface.css')
   const sideBarVue = read('packages/desktop/src/renderer/src/components/sideBar/index.vue')
+  const darkThemeCss = read('packages/desktop/src/renderer/src/assets/themes/dark.theme.css')
   const editorVue = read('packages/desktop/src/renderer/src/components/editorWithTabs/editor.vue')
 
   it('uses a self-sized 16x16 rounded-square checkbox with SVG mask checkmark and no legacy offsets/rotations', () => {
@@ -128,11 +130,33 @@ describe('Task list checkbox & document boundary visual polish contract', () => 
   it('softens .side-bar right divider to hairlines across Light, Paper, and Dark while preserving overlay border', () => {
     expect(extractRule(sideBarVue, '.side-bar')).toContain('border-right: 1px solid rgb(15 23 42 / 7%);')
     expect(
-      extractRule(sideBarVue, ":global(:root[data-inkiva-appearance='paper']) .side-bar:not(.side-bar--overlay)")
+      extractRule(sideBarVue, ":root[data-inkiva-appearance='paper'] .side-bar:not(.side-bar--overlay)")
     ).toContain('border-right-color: rgb(32 34 38 / 8%);')
     expect(
-      extractRule(sideBarVue, ":global(:root[data-inkiva-appearance='dark']) .side-bar:not(.side-bar--overlay)")
+      extractRule(sideBarVue, ":root[data-inkiva-appearance='dark'] .side-bar:not(.side-bar--overlay)")
     ).toContain('border-right-color: rgb(255 255 255 / 7%);')
+
+    // Verify Vue SFC scoped compilation keeps `.side-bar[data-v-...]:not(.side-bar--overlay)` intact
+    // (using `:global(:root[...]) .side-bar` drops the subject selector).
+    const { descriptor } = parse(sideBarVue)
+    const scopedStyle = descriptor.styles.find((style) => style.scoped)
+    expect(scopedStyle).toBeDefined()
+    const compiled = compileStyle({
+      source: scopedStyle!.content,
+      filename: 'sideBar/index.vue',
+      id: 'data-v-sidebar-test',
+      scoped: true
+    })
+    expect(compiled.errors).toEqual([])
+    expect(compiled.code).toMatch(
+      /:root\[data-inkiva-appearance='paper'\] \.side-bar\[data-v-sidebar-test\]:not\(\.side-bar--overlay\)\s*\{\s*border-right-color:\s*rgb\(32 34 38 \/ 8%\);/
+    )
+    expect(compiled.code).toMatch(
+      /:root\[data-inkiva-appearance='dark'\] \.side-bar\[data-v-sidebar-test\]:not\(\.side-bar--overlay\)\s*\{\s*border-right-color:\s*rgb\(255 255 255 \/ 7%\);/
+    )
+
+    // dark.theme.css must not clobber the scoped hairline with `!important`.
+    expect(extractRule(darkThemeCss, '.side-bar')).not.toContain('!important')
 
     const overlayRule = extractRule(sideBarVue, '.side-bar--overlay')
     expect(overlayRule).toContain('border-right: 1px solid var(--border-subtle);')

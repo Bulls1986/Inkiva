@@ -266,11 +266,11 @@ const handleBottomClick = (name: string): void => {
   border-right: 1px solid rgb(15 23 42 / 7%);
 }
 
-:global(:root[data-inkiva-appearance='paper']) .side-bar:not(.side-bar--overlay) {
+:root[data-inkiva-appearance='paper'] .side-bar:not(.side-bar--overlay) {
   border-right-color: rgb(32 34 38 / 8%);
 }
 
-:global(:root[data-inkiva-appearance='dark']) .side-bar:not(.side-bar--overlay) {
+:root[data-inkiva-appearance='dark'] .side-bar:not(.side-bar--overlay) {
   border-right-color: rgb(255 255 255 / 7%);
 }
 

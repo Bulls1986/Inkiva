@@ -170,7 +170,7 @@
 }
 
 .side-bar {
-  border-right: 1px solid var(--border-subtle) !important;
+  border-right: 1px solid var(--border-subtle);
 }
 
 .recent-files-projects a,
