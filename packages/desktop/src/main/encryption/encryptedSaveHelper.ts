@@ -39,8 +39,8 @@ export const writeTabMarkdownToDisk = async(input: {
     if (!envelope) {
       throw new Error('Encrypted document session disappeared before save.')
     }
-    documentEncryptionSessions.updatePathname(tabId, filePath)
     await writeFile(filePath, Buffer.from(envelope, 'utf8'), extension, undefined, revision)
+    documentEncryptionSessions.updatePathname(tabId, filePath)
     return {
       isEncrypted: true,
       expectedWatcherContent: envelope

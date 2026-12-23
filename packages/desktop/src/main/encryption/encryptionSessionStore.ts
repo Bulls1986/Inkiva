@@ -53,6 +53,30 @@ export class EncryptedDocumentSessionStore {
     this.markEncryptedPath(newPathname)
   }
 
+  movePath(fromPath: string, toPath: string): boolean {
+    if (!fromPath || !toPath) return false
+    const fromKey = normalizePathKey(fromPath)
+    const toKey = normalizePathKey(toPath)
+    const resolvedTo = path.resolve(toPath)
+    const wasEncrypted = this.encryptedPaths.has(fromKey)
+    let sessionMoved = false
+
+    for (const session of this.sessions.values()) {
+      if (normalizePathKey(session.pathname) === fromKey) {
+        session.pathname = resolvedTo
+        sessionMoved = true
+      }
+    }
+
+    if (!wasEncrypted && !sessionMoved) return false
+
+    if (fromKey !== toKey) {
+      this.encryptedPaths.delete(fromKey)
+    }
+    this.encryptedPaths.add(toKey)
+    return true
+  }
+
   markEncryptedPath(filePath: string): void {
     if (!filePath) return
     this.encryptedPaths.add(normalizePathKey(filePath))

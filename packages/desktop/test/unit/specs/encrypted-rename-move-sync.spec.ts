@@ -1,0 +1,189 @@
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  const listeners = new Map<string, (...args: unknown[]) => unknown>()
+  const invokeHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  const emitSpy = vi.fn()
+  const sendSpy = vi.fn()
+  const showSaveDialogSpy = vi.fn()
+  const fsRenameSpy = vi.fn(
+    (src: string, dest: string, cb?: (err: NodeJS.ErrnoException | null) => void) => {
+      void src
+      void dest
+      if (cb) {
+        cb(null)
+        return
+      }
+      return Promise.resolve()
+    }
+  )
+  const executeSpy = vi.fn()
+  return { listeners, invokeHandlers, emitSpy, sendSpy, showSaveDialogSpy, fsRenameSpy, executeSpy }
+})
+
+vi.mock('electron', () => ({
+  app: { getPath: () => '/tmp' },
+  BrowserWindow: {
+    fromWebContents: () => ({
+      id: 11,
+      isDestroyed: () => false,
+      webContents: { send: mocks.sendSpy, removeListener: vi.fn(), once: vi.fn() }
+    }),
+    getAllWindows: () => []
+  },
+  dialog: {
+    showMessageBox: vi.fn(async() => ({ response: 0 })),
+    showSaveDialog: mocks.showSaveDialogSpy
+  },
+  shell: {},
+  ipcMain: {
+    on: (channel: string, handler: (...args: unknown[]) => unknown) => {
+      mocks.listeners.set(channel, handler)
+    },
+    emit: mocks.emitSpy,
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
+      mocks.invokeHandlers.set(channel, handler)
+    }
+  }
+}))
+
+vi.mock('fs-extra', () => ({
+  rename: (...args: unknown[]) =>
+    mocks.fsRenameSpy(...(args as [string, string, ((err: NodeJS.ErrnoException | null) => void)?]))
+}))
+
+vi.mock('electron-log', () => ({
+  default: { error: vi.fn(), warn: vi.fn(), info: vi.fn() }
+}))
+
+vi.mock('common/filesystem', () => ({
+  isDirectory: vi.fn(() => false),
+  isFile: vi.fn(() => true),
+  exists: vi.fn(async() => false)
+}))
+
+vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
+vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
+vi.mock('main_renderer/filesystem', () => ({
+  normalizeAndResolvePath: vi.fn((p: string) => p),
+  writeFile: vi.fn(async() => undefined)
+}))
+vi.mock('main_renderer/filesystem/markdown', () => ({
+  loadMarkdownFile: vi.fn(),
+  writeMarkdownFile: vi.fn(async() => undefined),
+  encodeMarkdownBuffer: vi.fn((content: string) => Buffer.from(content, 'utf8'))
+}))
+vi.mock('main_renderer/utils', () => ({
+  getPath: vi.fn(() => '/tmp'),
+  getRecommendTitleFromMarkdownString: vi.fn(() => 'Draft')
+}))
+vi.mock('main_renderer/utils/pandoc', () => ({ default: {} }))
+vi.mock('main_renderer/i18n', () => ({ t: (k: string) => k }))
+vi.mock('main_renderer/assetsRename/assetsRenameService', () => ({
+  AssetsRenameService: class {
+    inspect = vi.fn()
+    execute = (...args: unknown[]) => mocks.executeSpy(...args)
+  }
+}))
+
+import { ASSETS_RENAME_CHANNELS } from '@shared/types/assetsRename'
+import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
+import { documentEncryptionSessions } from 'main_renderer/encryption/encryptionSessionStore'
+import { registerAssetsRenameHandlers } from 'main_renderer/ipc/assetsRename'
+
+await import('main_renderer/menu/actions/file')
+registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+
+describe('encrypted document rename/move session sync (P1-6)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    documentEncryptionSessions.clearAll()
+  })
+
+  afterEach(() => {
+    documentEncryptionSessions.clearAll()
+  })
+
+  it('migrates session pathname and encryptedPaths on mt::rename success', async() => {
+    const oldPath = path.resolve('/tmp/enc-old.md')
+    const newPath = path.resolve('/tmp/enc-new.md')
+    const { derivedKey, salt, scrypt } = await encryptDocumentEnvelope('# Secret', 'pw-rename')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-enc-1',
+      windowId: 11,
+      pathname: oldPath,
+      derivedKey,
+      salt,
+      scrypt
+    })
+
+    const handler = mocks.listeners.get('mt::rename')
+    expect(handler).toBeTypeOf('function')
+    await handler?.(
+      { sender: { send: mocks.sendSpy } },
+      { id: 'tab-enc-1', pathname: oldPath, newPathname: newPath }
+    )
+
+    expect(documentEncryptionSessions.getSession('tab-enc-1')?.pathname).toBe(newPath)
+    expect(documentEncryptionSessions.isEncryptedPath(oldPath)).toBe(false)
+    expect(documentEncryptionSessions.isEncryptedPath(newPath)).toBe(true)
+  })
+
+  it('migrates encryptedPaths for locked files and unlocked sessions on mt::response-file-move-to success', async() => {
+    const oldPath = path.resolve('/tmp/enc-move-old.md')
+    const newPath = path.resolve('/tmp/enc-move-new.md')
+    documentEncryptionSessions.markEncryptedPath(oldPath)
+    mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: newPath, canceled: false })
+
+    const handler = mocks.listeners.get('mt::response-file-move-to')
+    expect(handler).toBeTypeOf('function')
+    await handler?.({ sender: { send: mocks.sendSpy } }, { id: 'tab-enc-2', pathname: oldPath })
+
+    expect(documentEncryptionSessions.isEncryptedPath(oldPath)).toBe(false)
+    expect(documentEncryptionSessions.isEncryptedPath(newPath)).toBe(true)
+  })
+
+  it('migrates session pathname and encryptedPaths on assetsRename execute success', async() => {
+    const oldPath = path.resolve('/tmp/assets-enc-old.md')
+    const newPath = path.resolve('/tmp/assets-enc-new.md')
+    const { derivedKey, salt, scrypt } = await encryptDocumentEnvelope('# Secret', 'pw-assets')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-enc-3',
+      windowId: 11,
+      pathname: oldPath,
+      derivedKey,
+      salt,
+      scrypt
+    })
+    mocks.executeSpy.mockResolvedValueOnce({
+      ok: true,
+      fromPath: oldPath,
+      toPath: newPath
+    })
+
+    const handler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    expect(handler).toBeTypeOf('function')
+    await handler?.(
+      { sender: { send: mocks.sendSpy } },
+      { fromPath: oldPath, toPath: newPath, tabId: 'tab-enc-3' }
+    )
+
+    expect(documentEncryptionSessions.getSession('tab-enc-3')?.pathname).toBe(newPath)
+    expect(documentEncryptionSessions.isEncryptedPath(oldPath)).toBe(false)
+    expect(documentEncryptionSessions.isEncryptedPath(newPath)).toBe(true)
+  })
+
+  it('preserves encrypted marker on same-key rename and ignores plaintext rename', () => {
+    const encPath = path.resolve('/tmp/enc-same.md')
+    const plainOld = path.resolve('/tmp/plain-old.md')
+    const plainNew = path.resolve('/tmp/plain-new.md')
+
+    documentEncryptionSessions.markEncryptedPath(encPath)
+    expect(documentEncryptionSessions.movePath(encPath, encPath)).toBe(true)
+    expect(documentEncryptionSessions.isEncryptedPath(encPath)).toBe(true)
+
+    expect(documentEncryptionSessions.movePath(plainOld, plainNew)).toBe(false)
+    expect(documentEncryptionSessions.isEncryptedPath(plainNew)).toBe(false)
+  })
+})
