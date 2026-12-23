@@ -310,3 +310,53 @@ test('built dist/cli.mjs executes directly and via symlink without MCP bin hijac
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('CLI skips encrypted envelopes in search/dir tokens and rejects explicit encrypted file reads (P1-5)', async() => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-cli-enc-'))
+  try {
+    const envelope = [
+      '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----',
+      'Version: INKIVA-ENC-v1',
+      'KDF: scrypt;N=16384;r=8;p=1;dkLen=32',
+      'Cipher: aes-256-gcm',
+      'Salt: AAAA',
+      'IV: BBBB',
+      'Tag: CCCC',
+      '',
+      'SECRET_BASE64_CIPHERTEXT_INKIVA',
+      '-----END INKIVA ENCRYPTED DOCUMENT-----'
+    ].join('\n')
+    const plainPath = path.join(dir, 'plain.md')
+    const secretPath = path.join(dir, 'secret.md')
+    await writeFile(plainPath, '# Public\nINKIVA visible line\n', 'utf8')
+    await writeFile(secretPath, envelope, 'utf8')
+
+    const search = await runCapturedCli(['search', 'INKIVA', '--root', dir, '--json'])
+    assert.equal(search.code, 0)
+    const parsedSearch = JSON.parse(search.stdout) as { matches: Array<{ path: string }> }
+    assert.deepEqual(parsedSearch.matches.map((m) => m.path), ['plain.md'])
+
+    const dirTokens = await runCapturedCli(['tokens', dir, '--json'])
+    assert.equal(dirTokens.code, 0)
+    const plainTokens = await runCapturedCli(['tokens', plainPath, '--json'])
+    assert.equal(plainTokens.code, 0)
+    assert.equal(
+      JSON.parse(dirTokens.stdout).tokens,
+      JSON.parse(plainTokens.stdout).tokens
+    )
+
+    for (const args of [
+      ['outline', secretPath],
+      ['section', secretPath, 'Public'],
+      ['tokens', secretPath],
+      ['bundle', secretPath]
+    ]) {
+      const res = await runCapturedCli(args)
+      assert.notEqual(res.code, 0, `${args.join(' ')} must reject encrypted envelope`)
+      assert.match(res.stderr, /encrypted/i)
+      assert.doesNotMatch(res.stdout + res.stderr, /SECRET_BASE64_CIPHERTEXT/)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

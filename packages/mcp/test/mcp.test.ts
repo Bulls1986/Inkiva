@@ -214,3 +214,57 @@ test('MCP tools reject .env, .git/config, .git/ignored.md, and node_modules/dep.
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('MCP skips encrypted envelopes in search_docs and rejects explicit reads without leaking ciphertext (P1-5)', async() => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'inkiva-mcp-enc-'))
+  try {
+    const envelope = [
+      '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----',
+      'Version: INKIVA-ENC-v1',
+      'KDF: scrypt;N=16384;r=8;p=1;dkLen=32',
+      'Cipher: aes-256-gcm',
+      'Salt: AAAA',
+      'IV: BBBB',
+      'Tag: CCCC',
+      '',
+      'SECRET_BASE64_CIPHERTEXT_INKIVA',
+      '-----END INKIVA ENCRYPTED DOCUMENT-----'
+    ].join('\n')
+    await writeFile(path.join(root, 'plain.md'), '# Public\nINKIVA visible line\n', 'utf8')
+    await writeFile(path.join(root, 'secret.md'), envelope, 'utf8')
+
+    const handler = createMcpRequestHandler(root, {
+      lockFilePath: path.join(root, 'no-bridge.lock')
+    })
+    const searchRes = await handler({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'search_docs', arguments: { query: 'INKIVA' } }
+    })
+    const searchPayload = JSON.parse(
+      (searchRes?.result as { content: Array<{ text: string }> }).content[0].text
+    ) as { matchCount: number; matches: Array<{ path: string; preview: string }> }
+    assert.equal(searchPayload.matchCount, 1)
+    assert.equal(searchPayload.matches[0]?.path, 'plain.md')
+
+    for (const [name, args] of [
+      ['get_outline', { path: 'secret.md' }],
+      ['read_section', { path: 'secret.md', heading: 'Public' }],
+      ['build_context_bundle', { paths: ['secret.md'] }]
+    ] as const) {
+      const res = await handler({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name, arguments: args }
+      })
+      const result = res?.result as { isError: boolean; content: Array<{ text: string }> }
+      assert.equal(result.isError, true, `${name} must reject encrypted envelope`)
+      assert.match(result.content[0].text, /encrypted/i)
+      assert.doesNotMatch(result.content[0].text, /SECRET_BASE64_CIPHERTEXT/)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

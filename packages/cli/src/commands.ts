@@ -10,6 +10,7 @@ import {
 } from '@inkiva/doc-core'
 import {
   inspectWorkspaceScope,
+  isEncryptedDocumentContent,
   listSafeMarkdownFiles,
   readSafeDocText,
   runStdioServer,
@@ -86,6 +87,9 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       if (!file) throw new Error('outline requires <file>')
       const absFile = path.resolve(file)
       const content = await readFile(absFile, 'utf8')
+      if (isEncryptedDocumentContent(content)) {
+        throw new Error(`Encrypted document cannot be read in plaintext: ${absFile}`)
+      }
       const outline = parseOutlineWithLines(content)
 
       if (values.json) {
@@ -110,6 +114,9 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       const [file, heading] = positionals
       if (!file || !heading) throw new Error('section requires <file> <heading-or-slug>')
       const content = await readFile(path.resolve(file), 'utf8')
+      if (isEncryptedDocumentContent(content)) {
+        throw new Error(`Encrypted document cannot be read in plaintext: ${file}`)
+      }
       const outline = parseOutlineWithLines(content)
       const lower = heading.toLowerCase()
       const matched = outline.find(
@@ -180,6 +187,9 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
 
       if (targetStat.isFile()) {
         const content = await readFile(absTarget, 'utf8')
+        if (isEncryptedDocumentContent(content)) {
+          throw new Error(`Encrypted document cannot be read in plaintext: ${absTarget}`)
+        }
         const result = estimateTokensHeuristic(content)
         if (values.json) {
           io.stdout.write(`${JSON.stringify({ path: absTarget, ...result }, null, 2)}\n`)
@@ -229,6 +239,9 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
         positionals.map(async(p) => {
           const abs = path.resolve(p)
           const content = await readFile(abs, 'utf8')
+          if (isEncryptedDocumentContent(content)) {
+            throw new Error(`Encrypted document cannot be read in plaintext: ${abs}`)
+          }
           const rel = path.relative(process.cwd(), abs).split(path.sep).join('/')
           const relativePath =
             !rel || rel.startsWith('..') || path.isAbsolute(rel) ? path.basename(abs) : rel
