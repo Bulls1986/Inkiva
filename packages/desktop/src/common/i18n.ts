@@ -10,6 +10,71 @@ export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
 let translationsCache: Record<string, Translations> = {}
 
 /**
+ * Collects candidate local translation file paths across cwd (desktop package
+ * or monorepo root) and ancestors of `__dirname`, preferring `.min.json` over
+ * raw `.json` within each directory.
+ */
+function collectLocalLocaleCandidates(language: string): string[] {
+  const candidates: string[] = []
+  const seen = new Set<string>()
+  const addRoot = (localesDir: string): void => {
+    for (const fileName of [`${language}.min.json`, `${language}.json`]) {
+      const candidate = path.join(localesDir, fileName)
+      if (!seen.has(candidate)) {
+        seen.add(candidate)
+        candidates.push(candidate)
+      }
+    }
+  }
+
+  const cwd = process.cwd()
+  addRoot(path.join(cwd, 'static', 'locales'))
+  addRoot(path.join(cwd, 'packages', 'desktop', 'static', 'locales'))
+
+  if (typeof __dirname === 'string' && __dirname.length > 0) {
+    let dir = __dirname
+    for (let depth = 0; depth < 6; depth += 1) {
+      addRoot(path.join(dir, 'static', 'locales'))
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  }
+
+  return candidates
+}
+
+/**
+ * Resolves the translation file path for `language`.
+ * Used in both main and preload processes, so it avoids main-only globals such
+ * as `global.__static`. In non-dev environments it prefers the packaged
+ * `process.resourcesPath/static/locales/<lang>.min.json`, and falls back to
+ * local `static/locales` when running unpackaged (`electron .`, preview, etc.).
+ */
+function resolveLocalePath(language: string): string | null {
+  const isDevLike = process.env.NODE_ENV === 'development' || process.env.PERF_TESTING === 'true'
+  if (!isDevLike && typeof process.resourcesPath === 'string' && process.resourcesPath.length > 0) {
+    const packagedMinPath = path.join(
+      process.resourcesPath,
+      'static',
+      'locales',
+      `${language}.min.json`
+    )
+    if (fs.existsSync(packagedMinPath)) {
+      return packagedMinPath
+    }
+  }
+
+  for (const candidate of collectLocalLocaleCandidates(language)) {
+    if (fs.existsSync(candidate)) {
+      return candidate
+    }
+  }
+
+  return null
+}
+
+/**
  * Loads the translation file for the specified language. Falls back to English
  * on error; returns null if even the English fallback can't be loaded.
  */
@@ -19,20 +84,9 @@ function loadTranslations(language: string): Translations | null {
   }
 
   try {
-    // Used in both main and preload processes, so we can't lean on
-    // `global.__static`, which is main-only.
-    // In development, prefer the pre-minified file when present, but fall back
-    // to the raw .json so `pnpm run dev` works without running minify-locales.
-    let localePath: string
-    if (process.env.NODE_ENV === 'development' || process.env.PERF_TESTING === 'true') {
-      const minPath = path.join(process.cwd(), 'static', 'locales', `${language}.min.json`)
-      const rawPath = path.join(process.cwd(), 'static', 'locales', `${language}.json`)
-      localePath = fs.existsSync(minPath) ? minPath : rawPath
-    } else {
-      localePath = path.join(process.resourcesPath, 'static', 'locales', `${language}.min.json`)
-    }
+    const localePath = resolveLocalePath(language)
 
-    if (!fs.existsSync(localePath)) {
+    if (!localePath) {
       throw new Error(`Translation file not found for language: ${language}`)
     }
 
