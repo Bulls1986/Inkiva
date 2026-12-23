@@ -7,6 +7,7 @@ import { LINE_ENDING_REG, LF_LINE_ENDING_REG, CRLF_LINE_ENDING_REG } from '../co
 import { isDirectory2 } from 'common/filesystem'
 import { isMarkdownFile } from 'common/filesystem/paths'
 import { normalizeAndResolvePath, writeFile, writeFileDirect } from '../filesystem'
+import type { DocumentWriteResult } from './writeQueue'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { guessEncoding } from './encoding'
@@ -108,12 +109,13 @@ export const writeMarkdownFile = (
   pathname: string,
   content: string,
   options: MarkdownDocumentOptions,
-  revision?: number
-): Promise<void> => {
+  revision?: number,
+  revisionScope?: string
+): Promise<DocumentWriteResult> => {
   const extension = path.extname(pathname) || '.md'
   const buffer = encodeMarkdownBuffer(content, options)
 
-  return writeFile(pathname, buffer, extension, undefined, revision).then(() => undefined)
+  return writeFile(pathname, buffer, extension, undefined, revision, revisionScope)
 }
 
 /**

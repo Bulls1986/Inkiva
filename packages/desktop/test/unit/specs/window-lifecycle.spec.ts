@@ -339,4 +339,26 @@ describe('editor window lifecycle', () => {
       openFilesReadOnlyByDefault: true
     })
   })
+
+  it('deduplicates _openedFiles and preserves watcher when Save As overwrites another open tab', () => {
+    const editor = new EditorWindow(createAccessor() as never)
+    editor.createWindow(null, [])
+    const emitSpy = vi.spyOn(testDoubles.ipcMain, 'emit')
+
+    editor.addToOpenedFiles('/tmp/a.md')
+    editor.addToOpenedFiles('/tmp/b.md')
+    emitSpy.mockClear()
+
+    // Simulate Save As from a.md overwriting already-open b.md
+    editor.changeOpenedFilePath('/tmp/b.md', '/tmp/a.md')
+
+    const openedFiles = (editor as unknown as { _openedFiles: string[] })._openedFiles
+    expect(openedFiles).toEqual(['/tmp/b.md'])
+
+    const watchCalls = emitSpy.mock.calls.filter(([event]) => event === 'watcher-watch-file')
+    const unwatchCalls = emitSpy.mock.calls.filter(([event]) => event === 'watcher-unwatch-file')
+    expect(watchCalls).toHaveLength(0)
+    expect(unwatchCalls).toHaveLength(1)
+    expect(unwatchCalls[0]?.[2]).toBe('/tmp/a.md')
+  })
 })

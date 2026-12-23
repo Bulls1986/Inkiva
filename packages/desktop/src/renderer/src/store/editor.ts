@@ -1449,12 +1449,14 @@ export const useEditorStore = defineStore('editor', {
         }
 
         // If a tab with the same file path already exists we need to close the tab.
-        // The existing tab is overwritten by this tab.
+        // The existing tab is overwritten by this tab, so close it silently
+        // without emitting mt::window-tab-closed (which would unwatch the path
+        // now owned by `tab`) or leaving duplicate same-path tabs.
         const existingTab = tabs.find(
           (t) => t.id !== id && window.fileUtils.isSamePathSync(t.pathname, pathname)
         )
         if (existingTab) {
-          this.CLOSE_TAB(existingTab)
+          this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
 
         // SET_PATHNAME
@@ -1491,8 +1493,10 @@ export const useEditorStore = defineStore('editor', {
               pathKind: identityMove.pathKind
             })
           } else {
-            tab.isSaved = true
             const savedRevision = revision ?? getDocumentRevision(id)
+            if (savedRevision >= getDocumentRevision(id)) {
+              tab.isSaved = true
+            }
             this.durabilityByTabId[id] = markFileSaved(
               this.ENSURE_DOCUMENT_DURABILITY(id),
               savedRevision
@@ -1877,6 +1881,8 @@ export const useEditorStore = defineStore('editor', {
       if (!tab) return
       const nextMarkdown = result.rewrittenMarkdown
       if (tab.markdown === nextMarkdown) return
+      const nextRevision = nextDocumentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, nextMarkdown)
       tab.markdown = nextMarkdown
       if (this.currentFile?.id === tab.id) {
         bus.emit('file-changed', {
@@ -1903,6 +1909,8 @@ export const useEditorStore = defineStore('editor', {
         )
         if (!tab) continue
         if (tab.markdown === item.updatedMarkdown) continue
+        const nextRevision = nextDocumentRevision(tab.id)
+        documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, item.updatedMarkdown)
         tab.markdown = item.updatedMarkdown
         if (!item.writtenToDisk) {
           tab.isSaved = false
@@ -2615,7 +2623,11 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    FORCE_CLOSE_TAB(file: IFileState, rememberClosed = true): void {
+    FORCE_CLOSE_TAB(
+      file: IFileState,
+      rememberClosed = true,
+      options?: { notifyMain?: boolean }
+    ): void {
       const { tabs, currentFile } = this
       // A text-only mutation may still have its expensive snapshot debounced
       // in editor.vue. Flush it while the outgoing tab is still current;
@@ -2681,7 +2693,7 @@ export const useEditorStore = defineStore('editor', {
       }
 
       const { pathname } = file
-      if (pathname) {
+      if (pathname && (options?.notifyMain ?? true)) {
         evictLastPersistedViewState(pathname)
         window.electron.ipcRenderer.send('mt::window-tab-closed', pathname)
       }
@@ -3611,7 +3623,6 @@ export const useEditorStore = defineStore('editor', {
       if (lineEnding !== oldLineEnding) {
         this.currentFile.lineEnding = lineEnding
         this.currentFile.adjustLineEndingOnSave = lineEnding !== 'lf'
-        this.currentFile.isSaved = true
         this.UPDATE_LINE_ENDING_MENU()
         debouncedSendBufferedState()
       }
@@ -3633,7 +3644,6 @@ export const useEditorStore = defineStore('editor', {
         if (encoding !== encodingName) {
           this.currentFile.encoding.encoding = encodingName as string
           this.currentFile.encoding.isBom = false
-          this.currentFile.isSaved = true
           debouncedSendBufferedState()
         }
       })
@@ -3645,7 +3655,6 @@ export const useEditorStore = defineStore('editor', {
         const { trimTrailingNewline } = this.currentFile
         if (trimTrailingNewline !== value) {
           this.currentFile.trimTrailingNewline = value as number
-          this.currentFile.isSaved = true
           debouncedSendBufferedState()
         }
       })
@@ -4266,6 +4275,8 @@ export const useEditorStore = defineStore('editor', {
       // became interactive.
       if (!tab || !tab.isSaved || tab.markdown === payload.markdown) return
 
+      const nextRevision = nextDocumentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, payload.markdown)
       tab.markdown = payload.markdown
       if (this.currentFile?.id === tab.id) {
         bus.emit('file-changed', {

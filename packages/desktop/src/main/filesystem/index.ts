@@ -119,7 +119,8 @@ export const writeFile = async(
   content: string | Buffer,
   extension?: string,
   options: BufferEncoding | undefined = 'utf-8',
-  revision?: number
+  revision?: number,
+  revisionScope?: string
 ): Promise<DocumentWriteResult> => {
   if (!pathname) {
     return Promise.reject(new Error('[ERROR] Cannot save file without path.'))
@@ -130,6 +131,7 @@ export const writeFile = async(
   return documentWriteQueue.enqueue({
     pathname,
     revision,
+    revisionScope,
     write: async() => {
       const writeStartedAt = performance.now()
       const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
