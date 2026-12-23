@@ -26,6 +26,8 @@ vi.hoisted(() => {
 })
 
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
+import { resolveLocalLinkHref } from '@/util/resolveLinkHref'
+import { fileUrlToLocalPath } from '@shared/pdf/authorImageHtml'
 
 // Branch coverage the exportHtml.spec.ts wrapper does NOT exercise (it only
 // covers the relative-resolve and http-untouched paths). Driving the exported
@@ -74,5 +76,35 @@ describe('resolveLocalImageSrc — branch coverage', () => {
 
   it('empty / falsy src is returned as-is', () => {
     expect(resolveLocalImageSrc('')).toBe('')
+  })
+
+  it('percent-encodes #, ?, %, and spaces in file:// image URLs without double-encoding or losing separators/drive letters', () => {
+    expect(resolveLocalImageSrc('/tmp/a#1.png')).toBe('file:///tmp/a%231.png')
+    expect(resolveLocalImageSrc('/tmp/a?1.png')).toBe('file:///tmp/a%3F1.png')
+    expect(resolveLocalImageSrc('/tmp/100% done.png')).toBe('file:///tmp/100%25%20done.png')
+    expect(resolveLocalImageSrc('/tmp/my%20img%231.png')).toBe('file:///tmp/my%20img%231.png')
+    expect(resolveLocalImageSrc('/tmp/a?1.png?v=2')).toBe('file:///tmp/a%3F1.png?v=2')
+    expect(resolveLocalImageSrc('C:\\pics\\my img#1.png')).toBe('file://C:\\pics\\my%20img%231.png')
+    expect(resolveLocalImageSrc('\\\\host\\share\\100% c.png')).toBe('file://\\\\host\\share\\100%25%20c.png')
+
+    // Round-trip consistency with downstream main-process decoding (fileUrlToLocalPath)
+    expect(fileUrlToLocalPath(resolveLocalImageSrc('/tmp/a#1.png'))).toBe('/tmp/a#1.png')
+    expect(fileUrlToLocalPath(resolveLocalImageSrc('/tmp/a?1.png'))).toBe('/tmp/a?1.png')
+    expect(fileUrlToLocalPath(resolveLocalImageSrc('/tmp/100% done.png'))).toBe('/tmp/100% done.png')
+    expect(fileUrlToLocalPath(resolveLocalImageSrc('/tmp/a?1.png?v=2'))).toBe('/tmp/a?1.png')
+    expect(fileUrlToLocalPath(resolveLocalImageSrc('C:\\pics\\my img#1.png'))).toBe('C:\\pics\\my img#1.png')
+  })
+})
+
+describe('resolveLocalLinkHref — URL encoding', () => {
+  it('encodes #, ?, %, and spaces per segment while preserving drive letters, schemes, and fragments', () => {
+    expect(resolveLocalLinkHref('#heading')).toBe('#heading')
+    expect(resolveLocalLinkHref('https://example.com/a#b')).toBe('https://example.com/a#b')
+    expect(resolveLocalLinkHref('./what?.md')).toBe('file:///docs/what%3F.md')
+    expect(resolveLocalLinkHref('./a#1.md')).toBe('file:///docs/a%231.md')
+    expect(resolveLocalLinkHref('./100% doc.pdf')).toBe('file:///docs/100%25%20doc.pdf')
+    expect(resolveLocalLinkHref('./already%20encoded.pdf')).toBe('file:///docs/already%20encoded.pdf')
+    expect(resolveLocalLinkHref('C:\\docs\\what?.md')).toBe('file://C:\\docs\\what%3F.md')
+    expect(resolveLocalLinkHref('\\\\server\\share\\a#1.pdf')).toBe('file://\\\\server\\share\\a%231.pdf')
   })
 })

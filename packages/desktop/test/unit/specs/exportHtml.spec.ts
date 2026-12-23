@@ -258,4 +258,46 @@ describe('exportStyledHTML — relative link paths (#1688)', () => {
     expect(out).toContain('href="#heading"')
     expect(out).not.toContain('file://')
   })
+
+  it('percent-encodes special characters (#, ?, %, spaces) in relative local link hrefs', async() => {
+    const out = await exportStyledHTML(
+      NO_MUYA,
+      '[q](./what?.md) [h](./a#1.md) [p](./100%.pdf) [s](./my%20doc.pdf)',
+      {}
+    )
+
+    expect(out).toContain('href="file:///docs/what%3F.md"')
+    expect(out).toContain('href="file:///docs/a%231.md"')
+    expect(out).toContain('href="file:///docs/100%25.pdf"')
+    expect(out).toContain('href="file:///docs/my%20doc.pdf"')
+  })
+})
+
+describe('exportStyledHTML — special $-replacement patterns (P0-1)', () => {
+  it('preserves $$, $&, $\', $`, and $1 literally in the exported body without corruption or expansion', async() => {
+    const md = [
+      'Literal $$E=mc^2$$ and code `$&` / `$\'` / `` $` `` / `$1`.',
+      '',
+      'End marker.'
+    ].join('\n')
+
+    const out = await exportStyledHTML(NO_MUYA, md, {})
+    expect((out.match(/<body>/g) || []).length).toBe(1)
+    expect((out.match(/<\/body>/g) || []).length).toBe(1)
+    expect((out.match(/<head>/g) || []).length).toBe(1)
+    expect(out).toContain('$$E=mc^2$$')
+    expect(out).toContain('<code>$&amp;</code>')
+    expect(out).toContain('<code>$&#39;</code>')
+    expect(out).toContain('<code> $` </code>')
+    expect(out).toContain('<code>$1</code>')
+    expect(out).toContain('End marker.')
+  })
+
+  it('preserves $& / $$ / $1 inside injected [TOC] HTML without corruption', async() => {
+    const toc = '<ul><li><a href="#s">Price $$5 &amp; $&amp; $1</a></li></ul>'
+    const out = await exportStyledHTML(NO_MUYA, '# Heading\n\n[TOC]\n', { toc })
+
+    expect((out.match(/<p>\s*\[TOC\]\s*<\/p>/gi) || []).length).toBe(0)
+    expect(out).toContain('Price $$5 &amp; $&amp; $1')
+  })
 })

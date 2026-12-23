@@ -105,6 +105,24 @@ export const formatSrcsetCandidates = (candidates: SrcsetCandidate[]): string =>
     .map((c) => (c.descriptor ? `${c.url} ${c.descriptor}` : c.url))
     .join(', ')
 
+/**
+ * Percent-encode each path segment for a `file://` URL while preserving `/` and
+ * `\` separators and Windows drive prefixes (e.g. `C:`), avoiding double-encoding.
+ */
+export const encodeFilePathSegments = (filePath: string): string =>
+  filePath
+    .split(/([\\/])/)
+    .map((part, idx) => {
+      if (!part || part === '/' || part === '\\') return part
+      if (idx <= 2 && /^[a-zA-Z]:$/.test(part)) return part
+      try {
+        return encodeURIComponent(decodeURIComponent(part))
+      } catch {
+        return encodeURIComponent(part)
+      }
+    })
+    .join('')
+
 export const fileUrlToLocalPath = (rawUrl: string): string | null => {
   if (!rawUrl || !rawUrl.toLowerCase().startsWith('file://')) return null
   let withoutQuery = rawUrl.split('#')[0] ?? rawUrl

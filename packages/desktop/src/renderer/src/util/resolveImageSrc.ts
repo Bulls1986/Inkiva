@@ -4,7 +4,17 @@
 // untouched. Ported from the legacy muyajs `getImageInfo(src)` so a saved
 // styled-HTML / PDF document keeps rendering its images after it is moved out of
 // the source folder.
+import { encodeFilePathSegments } from '@shared/pdf/authorImageHtml'
+
 const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=\?|$)/i
+
+const toEncodedImageFileUrl = (localPath: string): string => {
+  const match = IMAGE_EXT_REG.exec(localPath)
+  const splitIdx = match ? match.index + match[0].length : localPath.length
+  const pathPart = localPath.slice(0, splitIdx)
+  const queryPart = localPath.slice(splitIdx)
+  return `file://${encodeFilePathSegments(pathPart)}${queryPart}`
+}
 
 export function resolveLocalImageSrc(src: string, baseDir?: string): string {
   if (!src) return src
@@ -15,9 +25,9 @@ export function resolveLocalImageSrc(src: string, baseDir?: string): string {
   // server path `/api/image?id=…` must not become `file:///api/image…`.
   if (!IMAGE_EXT_REG.test(src)) return src
   // Absolute local image path (POSIX / UNC / Windows drive) → file://.
-  if (/^(?:\/|\\\\|[a-zA-Z]:[\\/])/.test(src)) return `file://${src}`
+  if (/^(?:\/|\\\\|[a-zA-Z]:[\\/])/.test(src)) return toEncodedImageFileUrl(src)
   // Relative local image path — resolve against the document directory.
   const dir = baseDir || window.DIRNAME
-  if (dir) return `file://${window.path.resolve(dir, src)}`
+  if (dir) return toEncodedImageFileUrl(window.path.resolve(dir, src))
   return src
 }

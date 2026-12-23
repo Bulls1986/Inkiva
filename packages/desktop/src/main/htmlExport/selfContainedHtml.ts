@@ -46,8 +46,9 @@ const stripQueryAndHash = (value: string): string => {
 }
 
 export const getImageMimeType = (filePath: string): string | null => {
-  const ext = path.extname(stripQueryAndHash(filePath)).toLowerCase()
-  return MIME_BY_EXT[ext] ?? null
+  const direct = MIME_BY_EXT[path.extname(filePath).toLowerCase()]
+  if (direct) return direct
+  return MIME_BY_EXT[path.extname(stripQueryAndHash(filePath)).toLowerCase()] ?? null
 }
 
 const isRemoteHttpUrl = (src: string): boolean => /^https?:\/\//i.test(src.trim())

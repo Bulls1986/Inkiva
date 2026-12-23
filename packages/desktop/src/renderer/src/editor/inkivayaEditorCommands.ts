@@ -184,16 +184,36 @@ export function insertBlankParagraphAtLine(
 }
 
 /**
+ * Formats a Markdown image destination per CommonMark §6.3, wrapping paths that
+ * contain whitespace, parentheses, or angle brackets in `<...>` and escaping
+ * unescaped inner angle brackets.
+ */
+export function formatMarkdownImageDestination(src: string): string {
+  const safeSrc = src.trim()
+  if (!safeSrc) return ''
+  if (
+    safeSrc.startsWith('<') &&
+    safeSrc.endsWith('>') &&
+    !/(?<!\\)[<>]/.test(safeSrc.slice(1, -1))
+  ) {
+    return safeSrc
+  }
+  if (/[\s()<>]/.test(safeSrc)) {
+    return `<${safeSrc.replace(/(?<!\\)[<>]/g, '\\$&')}>`
+  }
+  return safeSrc
+}
+
+/**
  * Inserts a CommonMark image reference at `cursorOffset`, wrapping paths that
- * contain whitespace in `<...>`.
+ * contain whitespace, parentheses, or angle brackets in `<...>`.
  */
 export function buildMarkdownImageInsert(
   markdown: string,
   cursorOffset: number,
   src: string
 ): { markdown: string; cursorOffset: number } {
-  const safeSrc = src.trim()
-  const dest = /\s/.test(safeSrc) && !safeSrc.startsWith('<') ? `<${safeSrc}>` : safeSrc
+  const dest = formatMarkdownImageDestination(src)
   const token = `![](${dest})`
   const res = replaceMarkdownRange(markdown, cursorOffset, cursorOffset, token)
   return { markdown: res.markdown, cursorOffset: res.nextOffset }

@@ -156,9 +156,13 @@ describe('Wave 1B: inkivayaEditorCommands & editor.vue dead-path recovery', () =
     expect(spellRes?.markdown).toBe('Hello the world')
     expect(spellRes?.nextOffset).toBe(9)
 
-    // buildMarkdownImageInsert (CommonMark <...> when path contains spaces)
+    // buildMarkdownImageInsert (CommonMark <...> when path contains spaces, (), or <>)
     const imgRes = cmds.buildMarkdownImageInsert('alpha beta', 5, '/tmp/my img.png')
     expect(imgRes.markdown).toBe('alpha![](</tmp/my img.png>) beta')
+    expect(cmds.buildMarkdownImageInsert('', 0, 'image(1).png').markdown).toBe('![](<image(1).png>)')
+    expect(cmds.buildMarkdownImageInsert('', 0, '截屏(2026).png').markdown).toBe('![](<截屏(2026).png>)')
+    expect(cmds.buildMarkdownImageInsert('', 0, 'a<b>c.png').markdown).toBe('![](<a\\<b\\>c.png>)')
+    expect(cmds.buildMarkdownImageInsert('', 0, '</tmp/my img.png>').markdown).toBe('![](</tmp/my img.png>)')
 
     // applyHostInlineReplacement (link / citation / snippet / latex)
     const mock = makeMockHost('See [@smi')

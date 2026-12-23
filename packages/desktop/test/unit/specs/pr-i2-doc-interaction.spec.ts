@@ -218,6 +218,30 @@ describe('PR-I2 document area interactions', () => {
     expect(onDropImageFiles).toHaveBeenCalledTimes(1)
   })
 
+  it('P1-7: default onDrop wraps image paths containing (), <>, or spaces in CommonMark <...>', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+
+    const { host, getMarkdown } = createStubHost('# Title\n')
+    imageHandle = attachInkivayaImageTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getDirname: () => '/tmp/docs',
+      isRemoteImageBlocked: () => false
+    })
+
+    const parensImg = new File(['png'], 'image(1).png', { type: 'image/png' })
+    const angleImg = new File(['png'], 'a<b>.png', { type: 'image/png' })
+    const { event: dropEvent } = createDropEvent('drop', [parensImg, angleImg])
+    container.dispatchEvent(dropEvent)
+    expect(dropEvent.defaultPrevented).toBe(true)
+    expect(getMarkdown()).toContain('![](<image(1).png>)')
+    expect(getMarkdown()).toContain('![](<a\\<b\\>.png>)')
+  })
+
   it('P1-3a: positions table context menu near click point without stale 600px vertical clamp', () => {
     const origW = window.innerWidth
     const origH = window.innerHeight

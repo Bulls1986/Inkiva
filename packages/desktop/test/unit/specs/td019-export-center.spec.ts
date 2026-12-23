@@ -779,4 +779,15 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
     )
     expect(previewBody).not.toContain('rememberLastExport')
   })
+
+  it('catches PDF export errors in handleExport case pdf and surfaces notice.notify (P2-10)', () => {
+    const editorSrc = readRenderer('components/editorWithTabs/editor.vue')
+    const pdfCaseStart = editorSrc.indexOf("case 'pdf':")
+    const longPngCaseStart = editorSrc.indexOf("case 'longPng':")
+    expect(pdfCaseStart).toBeGreaterThan(-1)
+    expect(longPngCaseStart).toBeGreaterThan(pdfCaseStart)
+    const pdfCaseBody = editorSrc.slice(pdfCaseStart, longPngCaseStart)
+    expect(pdfCaseBody).toMatch(/try\s*\{[\s\S]*await\s+handleExportPreview\(opts\)[\s\S]*\}\s*catch\s*\(/)
+    expect(pdfCaseBody).toContain('notice.notify(')
+  })
 })
