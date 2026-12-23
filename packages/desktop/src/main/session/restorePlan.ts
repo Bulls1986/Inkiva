@@ -68,17 +68,10 @@ export const migrateRestoreState = (raw: unknown): BufferStoreState | null => {
   return { ...outerState, ...editor, tabs: editor.tabs } as BufferStoreState
 }
 
-/**
- * Validate the untrusted JSON boundary without throwing. Invalid individual
- * tabs are filtered; a source with no valid tabs is rejected as a whole so a
- * malformed or empty recovery file cannot create a misleading empty state.
- */
-export const validateRestoreState = (raw: unknown): BufferStoreState | null => {
-  const migrated = migrateRestoreState(raw)
-  if (!migrated) return null
-
+const validateRestoreTabs = (rawTabs: unknown): BufferStoreTab[] => {
+  if (!Array.isArray(rawTabs)) return []
   const tabs: BufferStoreTab[] = []
-  for (const rawTab of migrated.tabs) {
+  for (const rawTab of rawTabs) {
     if (!isRecord(rawTab)) continue
 
     const id = rawTab.id
@@ -90,28 +83,63 @@ export const validateRestoreState = (raw: unknown): BufferStoreState | null => {
       pathname: typeof rawTab.pathname === 'string' ? rawTab.pathname : ''
     })
   }
+  return tabs
+}
 
-  if (tabs.length === 0) return null
-  return { ...migrated, tabs }
+/**
+ * Validate the untrusted JSON boundary without throwing. Invalid individual
+ * tabs are filtered; a source with neither valid tabs nor valid retained
+ * recovery drafts is rejected as a whole so a malformed or empty recovery file
+ * cannot create a misleading empty state.
+ */
+export const validateRestoreState = (raw: unknown): BufferStoreState | null => {
+  const migrated = migrateRestoreState(raw)
+  if (!migrated) return null
+
+  const tabs = validateRestoreTabs(migrated.tabs)
+  const hasRetainedField = Array.isArray(migrated.retainedRecoveryTabs)
+  const retainedRecoveryTabs = hasRetainedField
+    ? validateRestoreTabs(migrated.retainedRecoveryTabs)
+    : undefined
+
+  if (tabs.length === 0 && (!retainedRecoveryTabs || retainedRecoveryTabs.length === 0)) {
+    return null
+  }
+  return {
+    ...migrated,
+    tabs,
+    ...(hasRetainedField ? { retainedRecoveryTabs } : {})
+  }
+}
+
+const normalizeTabPath = (tab: BufferStoreTab, platform: NodeJS.Platform): BufferStoreTab => {
+  if (!tab.pathname) return { ...tab, pathname: '' }
+  return { ...tab, pathname: canonicalizePath(tab.pathname, platform).path }
 }
 
 const normalizeRestoreState = (
   state: BufferStoreState,
   platform: NodeJS.Platform
 ): BufferStoreState => {
-  const tabs = state.tabs.map((tab) => {
-    if (!tab.pathname) return { ...tab, pathname: '' }
-    return { ...tab, pathname: canonicalizePath(tab.pathname, platform).path }
-  })
+  const tabs = state.tabs.map((tab) => normalizeTabPath(tab, platform))
+  const retainedRecoveryTabs = Array.isArray(state.retainedRecoveryTabs)
+    ? (state.retainedRecoveryTabs as BufferStoreTab[]).map((tab) =>
+      normalizeTabPath(tab, platform)
+    )
+    : undefined
+  const normalizedBase: BufferStoreState = {
+    ...state,
+    tabs,
+    ...(retainedRecoveryTabs !== undefined ? { retainedRecoveryTabs } : {})
+  }
 
   const project = state.project
   if (!isRecord(project) || typeof project.rootDirectory !== 'string' || !project.rootDirectory) {
-    return { ...state, tabs }
+    return normalizedBase
   }
 
   return {
-    ...state,
-    tabs,
+    ...normalizedBase,
     project: {
       ...project,
       rootDirectory: canonicalizePath(project.rootDirectory, platform).path

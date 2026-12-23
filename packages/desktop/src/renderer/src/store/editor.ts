@@ -321,6 +321,28 @@ const cloneEditorValue = <T>(value: T): T => {
   }
 }
 
+const CLOSE_FLUSH_TIMEOUT_MS = 2000
+
+const flushBufferedStateBeforeClose = async(): Promise<void> => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  try {
+    const flushPromise = sendBufferedState()
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error(`Timed out flushing buffered state after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
+      }, CLOSE_FLUSH_TIMEOUT_MS)
+    })
+    await Promise.race([flushPromise, timeoutPromise])
+  } catch (err) {
+    console.error('Failed to update buffered state before closing', err)
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId)
+    }
+    window.electron.ipcRenderer.send('mt::close-window')
+  }
+}
+
 const nextDocumentRevision = (id: string): number =>
   documentRevisionSnapshots.advanceContentRevision(id)
 
@@ -1608,31 +1630,9 @@ export const useEditorStore = defineStore('editor', {
         // when main synchronously destroys the window.
         if (closingWithoutConfirm) return
         closingWithoutConfirm = true
-        const CLEAN_CLOSE_FLUSH_TIMEOUT_MS = 2000
-        void (async() => {
-          let timeoutId: ReturnType<typeof setTimeout> | undefined
-          try {
-            const flushPromise = sendBufferedState()
-            const timeoutPromise = new Promise<never>((_resolve, reject) => {
-              timeoutId = setTimeout(() => {
-                reject(
-                  new Error(
-                    `Timed out flushing buffered state after ${CLEAN_CLOSE_FLUSH_TIMEOUT_MS}ms`
-                  )
-                )
-              }, CLEAN_CLOSE_FLUSH_TIMEOUT_MS)
-            })
-            await Promise.race([flushPromise, timeoutPromise])
-          } catch (err) {
-            console.error('Failed to update buffered state before closing', err)
-          } finally {
-            if (timeoutId !== undefined) {
-              clearTimeout(timeoutId)
-            }
-            closingWithoutConfirm = false
-            window.electron.ipcRenderer.send('mt::close-window')
-          }
-        })()
+        void flushBufferedStateBeforeClose().finally(() => {
+          closingWithoutConfirm = false
+        })
       })
     },
 
@@ -1697,6 +1697,46 @@ export const useEditorStore = defineStore('editor', {
         } catch (error) {
           console.error('Failed to retain window drafts for recovery', error)
         }
+      })
+      window.electron.ipcRenderer.on('mt::discard-and-close-window', async(_, tabIdList) => {
+        if (Array.isArray(tabIdList) && tabIdList.length > 0) {
+          const discardedIds = new Set(tabIdList)
+          this.retainedRecoveryTabs = this.retainedRecoveryTabs.filter(
+            (tab) => !discardedIds.has(tab.id)
+          )
+          this.pendingUntitledRecoveries = this.pendingUntitledRecoveries.filter(
+            (tab) => !discardedIds.has(tab.id)
+          )
+          this.CLOSE_TABS(tabIdList, false)
+        }
+        await flushBufferedStateBeforeClose()
+      })
+      window.electron.ipcRenderer.on('mt::flush-saved-and-close-window', async(_, savedTabs) => {
+        if (Array.isArray(savedTabs)) {
+          for (const saved of savedTabs) {
+            const tab = this.tabs.find((f) => f.id === saved.id)
+            if (!tab) continue
+            if (saved.pathname) {
+              tab.pathname = saved.pathname
+              if (saved.filename) tab.filename = saved.filename
+              if (this.currentFile?.id === saved.id) {
+                window.DIRNAME = window.path.dirname(saved.pathname)
+              }
+            }
+            const savedRevision = saved.revision ?? getDocumentRevision(saved.id)
+            if (savedRevision >= getDocumentRevision(saved.id)) {
+              tab.isSaved = true
+              this.durabilityByTabId[saved.id] = markFileSaved(
+                this.ENSURE_DOCUMENT_DURABILITY(saved.id),
+                savedRevision
+              )
+              delete tab.recoverySourcePath
+              this._clearOsReadOnlyIfActive(tab)
+              this.CLEAR_SAVE_FAILURE_STATE(saved.id)
+            }
+          }
+        }
+        await flushBufferedStateBeforeClose()
       })
     },
 
@@ -2787,6 +2827,7 @@ export const useEditorStore = defineStore('editor', {
         if (closed && rememberClosed) this._recordClosedTab(closed)
 
         if (pathname) {
+          evictLastPersistedViewState(pathname)
           window.electron.ipcRenderer.send('mt::window-tab-closed', pathname)
         }
 

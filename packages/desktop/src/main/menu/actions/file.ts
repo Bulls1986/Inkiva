@@ -171,7 +171,14 @@ const handleResponseForPrint = async(e: IpcMainEvent): Promise<void> => {
   })
 }
 
-const handleResponseForSave = async(
+interface SavedCloseTabInfo {
+  id: string
+  revision?: number
+  pathname?: string
+  filename?: string
+}
+
+const saveFileForResponse = async(
   e: IpcMainEvent,
   id: string,
   filename: string,
@@ -180,7 +187,7 @@ const handleResponseForSave = async(
   options: UnsavedFile['options'],
   defaultPath?: string,
   revision?: number
-): Promise<string | void> => {
+): Promise<SavedCloseTabInfo | void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return Promise.resolve()
@@ -238,11 +245,17 @@ const handleResponseForSave = async(
           filename: newFilename,
           revision
         })
+        return {
+          id,
+          pathname: filePath,
+          filename: newFilename,
+          revision
+        }
       } else {
         ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
         win.webContents.send('mt::tab-saved', id, revision)
+        return { id, revision }
       }
-      return id
     })
     .catch((err: unknown) => {
       log.error('Error while saving:', err)
@@ -250,6 +263,29 @@ const handleResponseForSave = async(
       win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
       throw err
     })
+}
+
+const handleResponseForSave = async(
+  e: IpcMainEvent,
+  id: string,
+  filename: string,
+  pathname: string | undefined,
+  markdown: string,
+  options: UnsavedFile['options'],
+  defaultPath?: string,
+  revision?: number
+): Promise<string | void> => {
+  const saved = await saveFileForResponse(
+    e,
+    id,
+    filename,
+    pathname,
+    markdown,
+    options,
+    defaultPath,
+    revision
+  )
+  return saved?.id
 }
 
 /**
@@ -545,7 +581,7 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
   if (action === 'save') {
     Promise.all(
       unsavedFiles.map((file) =>
-        handleResponseForSave(
+        saveFileForResponse(
           e,
           file.id,
           file.filename,
@@ -558,10 +594,11 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
       )
     )
       .then((results) => {
-        // A canceled Save As returns no id. Keep the window open rather than
+        // A canceled Save As returns no entry. Keep the window open rather than
         // silently discarding an unsaved latest revision.
-        if (results.every((id) => id != null)) {
-          ipcMain.emit('window-close-by-id', win.id)
+        const savedTabs = results.filter((saved): saved is SavedCloseTabInfo => saved != null)
+        if (savedTabs.length === results.length) {
+          win.webContents.send('mt::flush-saved-and-close-window', savedTabs)
         }
       })
       .catch((err: unknown) => {
@@ -581,7 +618,10 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
   } else if (action === 'retain') {
     win.webContents.send('mt::retain-and-close-window')
   } else {
-    ipcMain.emit('window-close-by-id', win.id)
+    win.webContents.send(
+      'mt::discard-and-close-window',
+      unsavedFiles.map((file) => file.id)
+    )
   }
 })
 

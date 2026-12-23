@@ -262,4 +262,102 @@ describe('mergeBufferStoreContents', () => {
 
     expect(readdirSync(editorBufferStorePath)).toEqual(['window_editor_buffer_store.json'])
   })
+
+  it('keeps buffer store files with retainedRecoveryTabs and clears cache/fingerprint on delete', () => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-clear-retained-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const retainedOnlyPath = path.join(editorBufferStorePath, 'retained_editor_buffer_store.json')
+    const savedOnlyPath = path.join(editorBufferStorePath, 'saved_editor_buffer_store.json')
+    writeFileSync(
+      retainedOnlyPath,
+      JSON.stringify({
+        version: 1,
+        tabs: [],
+        retainedRecoveryTabs: [{ id: 'ret-1', pathname: '', markdown: 'draft', isSaved: false }],
+        currentFileId: null,
+        restoreWarnings: []
+      }),
+      'utf8'
+    )
+    writeFileSync(
+      savedOnlyPath,
+      JSON.stringify(makeState([makeTab('tab-1', '/tmp/saved.md', '# Saved', true)], 'tab-1')),
+      'utf8'
+    )
+
+    const store = createStoreWithoutElectron(editorBufferStorePath)
+    const fingerprints = (
+      store as unknown as { _getLastWrittenStateFingerprints: () => Map<string, string> }
+    )._getLastWrittenStateFingerprints()
+    fingerprints.set(retainedOnlyPath, 'fp-retained')
+    fingerprints.set(savedOnlyPath, 'fp-saved')
+
+    store.clearBufferStoresWithAllSaved()
+
+    expect(readdirSync(editorBufferStorePath)).toEqual(['retained_editor_buffer_store.json'])
+    expect(store.bufferStores?.saved).toBeUndefined()
+    expect(store.bufferStores?.retained).toBeDefined()
+    expect(fingerprints.has(savedOnlyPath)).toBe(false)
+    expect(fingerprints.has(retainedOnlyPath)).toBe(true)
+  })
+
+  it('merges and deduplicates retainedRecoveryTabs by id across windows', () => {
+    const merged = mergeBufferStoreContents([
+      makeState([makeTab('t1', '/tmp/a.md', '# A')], 't1', {
+        retainedRecoveryTabs: [
+          { id: 'ret-1', pathname: '', markdown: 'first copy', isSaved: false },
+          { id: 'ret-2', pathname: '', markdown: 'second', isSaved: false }
+        ]
+      }),
+      makeState([makeTab('t2', '/tmp/b.md', '# B')], 't2', {
+        retainedRecoveryTabs: [
+          { id: 'ret-1', pathname: '', markdown: 'duplicate copy', isSaved: false },
+          { id: 'ret-3', pathname: '', markdown: 'third', isSaved: false }
+        ]
+      })
+    ])
+
+    expect(
+      (merged.retainedRecoveryTabs as Array<{ id: string; markdown: string }>).map(
+        ({ id, markdown }) => ({ id, markdown })
+      )
+    ).toEqual([
+      { id: 'ret-1', markdown: 'first copy' },
+      { id: 'ret-2', markdown: 'second' },
+      { id: 'ret-3', markdown: 'third' }
+    ])
+  })
+
+  it('clears cached fingerprints for stale files removed by consolidateBufferStoreFiles', async() => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-consolidate-fp-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const firstFilePath = path.join(editorBufferStorePath, 'first_editor_buffer_store.json')
+    const secondFilePath = path.join(editorBufferStorePath, 'second_editor_buffer_store.json')
+    writeFileSync(
+      firstFilePath,
+      JSON.stringify(makeState([makeTab('first', '/tmp/first.md', '# First')], 'first')),
+      'utf8'
+    )
+    writeFileSync(
+      secondFilePath,
+      JSON.stringify(makeState([makeTab('second', '/tmp/second.md', '# Second')], 'second')),
+      'utf8'
+    )
+
+    const store = createStoreWithoutElectron(editorBufferStorePath)
+    const fingerprints = (
+      store as unknown as { _getLastWrittenStateFingerprints: () => Map<string, string> }
+    )._getLastWrittenStateFingerprints()
+    fingerprints.set(firstFilePath, 'fp-first')
+    fingerprints.set(secondFilePath, 'fp-second')
+
+    await store.consolidateBufferStoreFiles(
+      firstFilePath,
+      [firstFilePath, secondFilePath],
+      makeState([makeTab('first', '/tmp/first.md', '# First')], 'first')
+    )
+
+    expect(readdirSync(editorBufferStorePath)).toEqual(['first_editor_buffer_store.json'])
+    expect(fingerprints.has(secondFilePath)).toBe(false)
+  })
 })
