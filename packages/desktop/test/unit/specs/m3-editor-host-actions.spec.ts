@@ -130,6 +130,24 @@ describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing
     runHostReplace(host, 'A', { isSingle: false }, state)
     expect(md).toBe('Apple bAnAnA peAr cherry\n')
 
+    // P2-9: single replace keeps index near the next match instead of resetting to 0
+    md = 'foo 1 foo 2 foo 3\n'
+    runHostSearch(host, 'foo', {}, state)
+    runHostFind(state, 'next') // index = 1 (second 'foo')
+    const afterMiddle = runHostReplace(host, 'bar', { isSingle: true }, state)
+    expect(md).toBe('foo 1 bar 2 foo 3\n')
+    expect(afterMiddle.matches).toHaveLength(2)
+    expect(afterMiddle.index).toBe(1)
+    expect(jumpTo).toHaveBeenLastCalledWith(1)
+
+    // Self-matching replacement advances past inserted text instead of re-selecting it
+    md = 'a 1 a 2 a 3\n'
+    runHostSearch(host, 'a', {}, state)
+    runHostFind(state, 'next') // index = 1 (second 'a')
+    const afterSelfMatch = runHostReplace(host, 'aa', { isSingle: true }, state)
+    expect(afterSelfMatch.index).toBe(3)
+    expect(afterSelfMatch.matches[afterSelfMatch.index]?.start).toBe(9)
+
     const invalid = runHostSearch(host, '[unclosed', { isRegexp: true }, state)
     expect(invalid).toEqual({ index: -1, matches: [], value: '[unclosed' })
 

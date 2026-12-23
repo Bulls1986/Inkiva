@@ -2299,6 +2299,10 @@ export const useEditorStore = defineStore('editor', {
         if (nextPath === tab.pathname) return
         tab.pathname = nextPath
         tab.filename = window.path.basename(nextPath)
+        activeReloadCoordinator?.clearUnlinked(tab.id)
+        if (Array.isArray(tab.notifications)) {
+          tab.notifications = tab.notifications.filter((n) => n.exclusiveType !== 'file_changed')
+        }
         moved = true
       })
 
@@ -3188,10 +3192,20 @@ export const useEditorStore = defineStore('editor', {
       }
     },
 
-    SET_SAVE_STATUS_WHEN_REMOVE({ pathname }: { pathname: string }): void {
+    SET_SAVE_STATUS_WHEN_REMOVE({
+      pathname,
+      isDirectory = false
+    }: {
+      pathname: string
+      isDirectory?: boolean
+    }): void {
       let didUpdateSaveStatus = false
       this.tabs.forEach((f) => {
-        if (f.pathname === pathname) {
+        if (!f.pathname) return
+        const isMatch =
+          window.fileUtils.isSamePathSync(f.pathname, pathname) ||
+          (isDirectory && window.fileUtils.isChildOfDirectory(pathname, f.pathname))
+        if (isMatch) {
           f.isSaved = false
           didUpdateSaveStatus = true
         }

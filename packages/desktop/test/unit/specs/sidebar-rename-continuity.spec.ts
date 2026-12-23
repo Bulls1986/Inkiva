@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   repairMovedReferences: vi.fn().mockResolvedValue(0),
   recentMove: vi.fn(),
   moveHistoryPath: vi.fn<(...args: unknown[]) => Promise<number>>(),
-  notify: vi.fn()
+  notify: vi.fn(),
+  ipcSend: vi.fn()
 }))
 
 vi.hoisted(() => {
@@ -28,7 +29,7 @@ vi.hoisted(() => {
     },
     electron: {
       process: { platform: 'linux', env: {} },
-      ipcRenderer: { send: () => {}, on: () => {} }
+      ipcRenderer: { send: mocks.ipcSend, on: () => {} }
     }
   })
 })
@@ -87,6 +88,11 @@ describe('sidebar rename identity continuity', () => {
         pathKind: 'file'
       })
     })
+    expect(mocks.ipcSend).toHaveBeenCalledWith('mt::window-change-file-path', {
+      src: '/docs/a.md',
+      dest: '/docs/b.md',
+      pathKind: 'file'
+    })
     expect(mocks.recentMove).toHaveBeenCalledWith({
       src: '/docs/a.md',
       dest: '/docs/b.md',
@@ -121,6 +127,7 @@ describe('sidebar rename identity continuity', () => {
       )
     })
     expect(mocks.editorRename).not.toHaveBeenCalled()
+    expect(mocks.ipcSend).not.toHaveBeenCalledWith('mt::window-change-file-path', expect.anything())
     expect(mocks.recentMove).not.toHaveBeenCalled()
     expect(mocks.repairMovedReferences).not.toHaveBeenCalled()
     expect(mocks.moveHistoryPath).not.toHaveBeenCalled()

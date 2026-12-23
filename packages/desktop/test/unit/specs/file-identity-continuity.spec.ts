@@ -339,4 +339,68 @@ describe('file identity continuity', () => {
       })
     )
   })
+
+  it('clears stale file_changed unlink notifications when RENAME_IF_NEEDED moves a tab (P0-2)', () => {
+    const store = useEditorStore()
+    const tab = {
+      id: 'tab-unlink',
+      filename: 'draft.md',
+      pathname: '/workspace/notes/draft.md',
+      markdown: 'content',
+      isSaved: false,
+      notifications: [
+        { msg: 'removed', exclusiveType: 'file_changed', style: 'warn' },
+        { msg: 'keep me', exclusiveType: 'other', style: 'info' }
+      ],
+      history: { stack: [], lastEditIndex: -1 }
+    }
+    store.tabs = [tab] as unknown as typeof store.tabs
+    store.currentFile = store.tabs[0] ?? null
+
+    store.RENAME_IF_NEEDED({
+      src: '/workspace/notes/draft.md',
+      dest: '/workspace/notes/renamed.md',
+      pathKind: 'file'
+    })
+
+    expect(store.tabs[0]?.pathname).toBe('/workspace/notes/renamed.md')
+    expect(store.tabs[0]?.notifications).toEqual([
+      { msg: 'keep me', exclusiveType: 'other', style: 'info' }
+    ])
+  })
+
+  it('marks descendant tabs unsaved on directory unlink and matches case-insensitively via isSamePathSync (P1-5)', () => {
+    const store = useEditorStore()
+    window.fileUtils.isSamePathSync = (left: string, right: string) =>
+      left.toLowerCase() === right.toLowerCase()
+    const childTab = {
+      id: 'tab-child',
+      filename: 'a.md',
+      pathname: '/workspace/folder/a.md',
+      isSaved: true
+    }
+    const siblingTab = {
+      id: 'tab-sibling',
+      filename: 'b.md',
+      pathname: '/workspace/other/b.md',
+      isSaved: true
+    }
+    const caseTab = {
+      id: 'tab-case',
+      filename: 'Case.md',
+      pathname: '/workspace/Case.md',
+      isSaved: true
+    }
+    store.tabs = [childTab, siblingTab, caseTab] as unknown as typeof store.tabs
+
+    store.SET_SAVE_STATUS_WHEN_REMOVE({
+      pathname: '/workspace/folder',
+      isDirectory: true
+    } as { pathname: string; isDirectory?: boolean })
+    expect(store.tabs[0]?.isSaved).toBe(false)
+    expect(store.tabs[1]?.isSaved).toBe(true)
+
+    store.SET_SAVE_STATUS_WHEN_REMOVE({ pathname: '/workspace/case.md' })
+    expect(store.tabs[2]?.isSaved).toBe(false)
+  })
 })

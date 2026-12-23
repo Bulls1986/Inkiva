@@ -215,11 +215,13 @@ export function runHostReplace(
   const isSingle = Boolean(mergedOpt.isSingle)
   const markdown = readHostMarkdown(host)
   let nextMarkdown: string
+  let afterPos: number | null = null
 
   if (isSingle) {
     const targetIdx = state.index >= 0 && state.index < state.matches.length ? state.index : 0
     const target = state.matches[targetIdx]
     if (!target) return toResult(state)
+    afterPos = target.start + replacement.length
     nextMarkdown =
       markdown.slice(0, target.start) + replacement + markdown.slice(target.end)
   } else {
@@ -231,7 +233,15 @@ export function runHostReplace(
   if (nextMarkdown !== markdown) {
     host.replaceContent(nextMarkdown)
   }
-  return runHostSearch(host, state.value, mergedOpt, state)
+  const result = runHostSearch(host, state.value, mergedOpt, state)
+  if (afterPos !== null && state.matches.length > 0) {
+    const threshold = afterPos
+    const nextIdx = state.matches.findIndex((m) => m.start >= threshold)
+    state.index = nextIdx >= 0 ? nextIdx : 0
+    state.handle?.jumpTo(state.index)
+    return toResult(state)
+  }
+  return result
 }
 
 export function runHostUndo(

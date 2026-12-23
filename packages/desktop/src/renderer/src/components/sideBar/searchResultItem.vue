@@ -151,7 +151,7 @@ const handleSearchResultClick = (searchMatch: SearchMatch): void => {
     window.fileUtils.isSamePathSync(file.pathname, filePath)
   )
   const cursor = {
-    isCollapsed: range[0][0] !== range[1][0],
+    isCollapsed: range[0][0] === range[1][0] && range[0][1] === range[1][1],
     anchor: {
       line: range[0][0],
       ch: range[0][1]
