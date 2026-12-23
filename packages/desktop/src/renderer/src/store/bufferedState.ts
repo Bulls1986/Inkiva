@@ -41,7 +41,55 @@ export const createBufferedState = (): Record<string, unknown> | null => {
   }
 }
 
+let pendingIdleCallback: number | ReturnType<typeof setTimeout> | null = null
+let pendingIdleKind: 'idle' | 'timeout' | null = null
+
+const clearPendingIdleCallback = (): void => {
+  if (pendingIdleCallback === null) return
+  if (pendingIdleKind === 'idle' && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(pendingIdleCallback as number)
+  } else {
+    clearTimeout(pendingIdleCallback as ReturnType<typeof setTimeout>)
+  }
+  pendingIdleCallback = null
+  pendingIdleKind = null
+}
+
+const scheduleBufferedStateSend = (): void => {
+  if (pendingIdleCallback !== null) return
+
+  const send = (): void => {
+    pendingIdleCallback = null
+    pendingIdleKind = null
+    sendBufferedState().catch((err) => {
+      console.error('Failed to update buffered state', err)
+    })
+  }
+
+  if ('requestIdleCallback' in window) {
+    pendingIdleKind = 'idle'
+    pendingIdleCallback = window.requestIdleCallback(send, {
+      timeout: BUFFERED_STATE_IDLE_TIMEOUT_MS
+    })
+  } else {
+    // Electron versions without requestIdleCallback still defer the expensive
+    // full-state snapshot until after the current input/render task finishes.
+    pendingIdleKind = 'timeout'
+    pendingIdleCallback = setTimeout(send, 0)
+  }
+}
+
+export const debouncedSendBufferedState = debounce(
+  scheduleBufferedStateSend,
+  BUFFERED_STATE_DEBOUNCE_MS
+)
+
 export const sendBufferedState = (): Promise<unknown> => {
+  // An explicit flush supersedes any queued debounced/idle snapshot so stale
+  // timers cannot fire during or after teardown.
+  debouncedSendBufferedState.cancel()
+  clearPendingIdleCallback()
+
   const snapshot = createBufferedState()
   if (snapshot) {
     const revisions = stores.editorStore?.GET_DOCUMENT_REVISIONS() ?? {}
@@ -66,31 +114,3 @@ export const sendBufferedState = (): Promise<unknown> => {
 
   return Promise.resolve(false)
 }
-
-let pendingIdleCallback: number | ReturnType<typeof setTimeout> | null = null
-
-const scheduleBufferedStateSend = (): void => {
-  if (pendingIdleCallback !== null) return
-
-  const send = (): void => {
-    pendingIdleCallback = null
-    sendBufferedState().catch((err) => {
-      console.error('Failed to update buffered state', err)
-    })
-  }
-
-  if ('requestIdleCallback' in window) {
-    pendingIdleCallback = window.requestIdleCallback(send, {
-      timeout: BUFFERED_STATE_IDLE_TIMEOUT_MS
-    })
-  } else {
-    // Electron versions without requestIdleCallback still defer the expensive
-    // full-state snapshot until after the current input/render task finishes.
-    pendingIdleCallback = setTimeout(send, 0)
-  }
-}
-
-export const debouncedSendBufferedState = debounce(
-  scheduleBufferedStateSend,
-  BUFFERED_STATE_DEBOUNCE_MS
-)

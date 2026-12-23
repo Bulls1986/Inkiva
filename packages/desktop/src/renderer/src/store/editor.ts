@@ -1577,6 +1577,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     LISTEN_FOR_CLOSE(): void {
+      let closingWithoutConfirm = false
       window.electron.ipcRenderer.on('mt::ask-for-close', () => {
         // A close boundary must materialize the newest active revision exactly
         // once so the prompt/save-all path never falls back to stale tab text.
@@ -1589,20 +1590,34 @@ export const useEditorStore = defineStore('editor', {
           // Startup recovery is not a substitute for an explicit close decision: every dirty
           // document must still enter the Save / Keep / Discard transaction.
           window.electron.ipcRenderer.send('mt::close-window-confirm', unsavedFiles)
-        } else {
-          window.electron.ipcRenderer.send('mt::close-window')
+          // Snapshotting and persisting the recovery state can serialize the entire workspace
+          // and wait on disk I/O. It must not sit in front of the user's close decision. Defer it
+          // until the close request has crossed IPC so the main process can open the dialog first.
+          setTimeout(() => {
+            void Promise.resolve()
+              .then(() => sendBufferedState())
+              .catch((err) => {
+                console.error('Failed to update buffered state after closing', err)
+              })
+          }, 0)
+          return
         }
 
-        // Snapshotting and persisting the recovery state can serialize the entire workspace
-        // and wait on disk I/O. It must not sit in front of the user's close decision. Defer it
-        // until the close request has crossed IPC so the main process can open the dialog first.
-        setTimeout(() => {
-          void Promise.resolve()
-            .then(() => sendBufferedState())
-            .catch((err) => {
-              console.error('Failed to update buffered state after closing', err)
-            })
-        }, 0)
+        // Flush the latest tab state before sending mt::close-window so closing
+        // immediately after closing tabs cannot leave a stale session snapshot on disk
+        // when main synchronously destroys the window.
+        if (closingWithoutConfirm) return
+        closingWithoutConfirm = true
+        void (async() => {
+          try {
+            await sendBufferedState()
+          } catch (err) {
+            console.error('Failed to update buffered state before closing', err)
+          } finally {
+            closingWithoutConfirm = false
+            window.electron.ipcRenderer.send('mt::close-window')
+          }
+        })()
       })
     },
 
