@@ -149,3 +149,43 @@ test('Service activates after ES2022 class field initialization so start() and i
   assert.equal(observedAfter, 2)
   ctx.dispose()
 })
+
+test('service with synchronous start() failure is rolled back and never provided (P2-4)', () => {
+  const events: string[] = []
+  const errors: Array<{ context: string; message: string }> = []
+  const ctx = new Context({
+    onError: (err, context) => {
+      errors.push({ context, message: err instanceof Error ? err.message : String(err) })
+    }
+  })
+
+  class FailingStartService extends Service {
+    constructor(serviceCtx: Context) {
+      super(serviceCtx, 'failing-svc')
+      serviceCtx.effect(() => {
+        events.push('ctor-effect-disposed')
+      })
+    }
+
+    override start(): void {
+      events.push('start-throws')
+      throw new Error('boom on start')
+    }
+
+    override stop(): void {
+      events.push('stop-called')
+    }
+  }
+
+  const handle = ctx.plugin(FailingStartService, {})
+  assert.equal(ctx.has('failing-svc'), false)
+  assert.equal(ctx.get('failing-svc'), undefined)
+  assert.deepEqual(events, ['start-throws', 'ctor-effect-disposed'])
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0]?.context, 'service(failing-svc).start')
+  assert.equal(errors[0]?.message, 'boom on start')
+
+  handle.dispose()
+  ctx.dispose()
+  assert.equal(events.includes('stop-called'), false)
+})

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@inkiva/kernel'
 import {
   createPluginHost,
   detectDocumentSyntaxEvents,
@@ -181,5 +182,43 @@ describe('PR-D: Full-category plugins default zero-load + auto-wake + idle dispo
     expect(events).toContain('onDocumentSyntax:frontmatter')
     expect(events).toContain('onDocumentSyntax:fence:d2')
     expect(events).toContain('onDocumentSyntax:citation')
+  })
+
+  it('isolates syntax activation failures per event and catches scheduled scan rejections (P2-4)', async() => {
+    const reported: Array<{ context: string; message: string }> = []
+    const ctx = new Context({
+      onError: (err, context) => {
+        reported.push({ context, message: err instanceof Error ? err.message : String(err) })
+      }
+    })
+    const host = createPluginHost({ ctx })
+
+    host.register({
+      id: 'plugin.frontmatter-fails',
+      activationEvents: ['onDocumentSyntax:frontmatter'],
+      load: async() => {
+        throw new Error('frontmatter load exploded')
+      }
+    })
+    host.register({
+      id: 'plugin.citation-ok',
+      activationEvents: ['onDocumentSyntax:citation'],
+      load: async() => () => {}
+    })
+
+    const activated = await host.scanAndActivateDocumentSyntax('---\ntitle: Test\n---\n[@doe2025]')
+    expect(activated).toEqual(['plugin.citation-ok'])
+    expect(reported).toHaveLength(1)
+    expect(reported[0]?.message).toBe('frontmatter load exploded')
+
+    vi.useFakeTimers()
+    const scanSpy = vi
+      .spyOn(host, 'scanAndActivateDocumentSyntax')
+      .mockRejectedValueOnce(new Error('scheduled scan boom'))
+    host.scheduleDocumentSyntaxScan('[@doe2025]')
+    await vi.advanceTimersByTimeAsync(350)
+    expect(scanSpy).toHaveBeenCalledTimes(1)
+    expect(reported.some((entry) => entry.message === 'scheduled scan boom')).toBe(true)
+    host.dispose()
   })
 })

@@ -123,8 +123,12 @@ export class PluginHost {
     if (events.length === 0) return []
     const activated = new Set<string>()
     for (const event of events) {
-      const ids = await this.registry.activateByEvent(event)
-      for (const id of ids) activated.add(id)
+      try {
+        const ids = await this.registry.activateByEvent(event)
+        for (const id of ids) activated.add(id)
+      } catch (err) {
+        this.ctx.reportError(err, `pluginHost.scanAndActivateDocumentSyntax(${event})`)
+      }
     }
     return Array.from(activated)
   }
@@ -140,7 +144,9 @@ export class PluginHost {
     const delay = Math.max(SYNTAX_SCAN_DEBOUNCE_MS, options?.delayMs ?? SYNTAX_SCAN_DEBOUNCE_MS)
     this.syntaxDebounceTimer = setTimeout(() => {
       this.syntaxDebounceTimer = null
-      void this.scanAndActivateDocumentSyntax(markdown, options?.blockSyntaxes)
+      void this.scanAndActivateDocumentSyntax(markdown, options?.blockSyntaxes).catch((err) => {
+        this.ctx.reportError(err, 'pluginHost.scheduleDocumentSyntaxScan')
+      })
     }, delay)
   }
 
