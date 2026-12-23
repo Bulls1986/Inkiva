@@ -85,7 +85,22 @@ export const useCitationStore = defineStore('citation', () => {
       unbindUpdateListener = window.citation.onLibraryUpdated((nextSnapshot) => {
         if (!enabled.value) return
         snapshot.value = nextSnapshot
-        getService()?.setSnapshot(nextSnapshot)
+        const service = getService()
+        if (service) {
+          service.setSnapshot(nextSnapshot)
+          return
+        }
+        // Re-activate after idle eviction so .bib updates never leave the
+        // citation search service silently dead while the plugin stays enabled.
+        void ensureActivated()
+          .then((activated) => {
+            if (enabled.value && activated) {
+              activated.setSnapshot(snapshot.value)
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to reactivate citation plugin on library update:', err)
+          })
       })
     }
     return getService()

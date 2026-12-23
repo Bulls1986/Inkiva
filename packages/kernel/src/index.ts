@@ -278,15 +278,19 @@ export class Context {
         if (isServiceConstructor(plugin)) {
           const ServiceCtor = plugin
           const serviceInstance = new ServiceCtor(childCtx, config as C)
+          let startResult: void | Promise<void>
           try {
-            const startResult = serviceInstance.start?.()
-            if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
-              ;(startResult as Promise<void>).catch((err) => {
-                childCtx.reportError(err, `service(${serviceInstance.name}).start`)
-              })
-            }
+            startResult = serviceInstance.start?.()
           } catch (err) {
             childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+            activeScope.dispose()
+            activeScope = null
+            return
+          }
+          if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
+            ;(startResult as Promise<void>).catch((err) => {
+              childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+            })
           }
           childCtx.provide(serviceInstance.name, serviceInstance)
           childCtx.effect(() => {
