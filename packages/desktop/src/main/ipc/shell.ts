@@ -1,9 +1,26 @@
 import { ipcMain, shell, clipboard } from 'electron'
 import log from 'electron-log'
+import { isDangerousExecutableFile } from 'common/filesystem/paths'
 import { guessFilePathFromClipboard } from '../utils/clipboard'
 
+const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+
+export const isAllowedExternalUrl = (url: unknown): url is string => {
+  if (typeof url !== 'string' || !url.trim()) return false
+  try {
+    const parsed = new URL(url)
+    return ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
 export const registerShellHandlers = (): void => {
-  ipcMain.handle('mt::shell::open-external', async(_e, url: string) => {
+  ipcMain.handle('mt::shell::open-external', async(_e, url: unknown) => {
+    if (!isAllowedExternalUrl(url)) {
+      log.warn('Blocked disallowed shell.openExternal URL:', url)
+      return false
+    }
     try {
       await shell.openExternal(url)
       return true
@@ -12,7 +29,11 @@ export const registerShellHandlers = (): void => {
       return false
     }
   })
-  ipcMain.on('mt::shell::open-external', (_e, url: string) => {
+  ipcMain.on('mt::shell::open-external', (_e, url: unknown) => {
+    if (!isAllowedExternalUrl(url)) {
+      log.warn('Blocked disallowed shell.openExternal URL:', url)
+      return
+    }
     shell.openExternal(url).catch((err) => log.error('shell.openExternal failed:', err))
   })
   ipcMain.on('mt::shell::show-item', (_e, fullPath: string) => {
@@ -22,7 +43,15 @@ export const registerShellHandlers = (): void => {
       log.error('shell.showItemInFolder failed:', err)
     }
   })
-  ipcMain.handle('mt::shell::open-path', async(_e, fullPath: string) => {
+  ipcMain.handle('mt::shell::open-path', async(_e, fullPath: unknown) => {
+    if (typeof fullPath !== 'string' || !fullPath.trim()) {
+      log.warn('Blocked invalid shell.openPath target')
+      return 'Invalid path'
+    }
+    if (isDangerousExecutableFile(fullPath)) {
+      log.warn('Blocked dangerous executable shell.openPath target:', fullPath)
+      return 'Blocked executable file'
+    }
     try {
       return await shell.openPath(fullPath)
     } catch (err) {

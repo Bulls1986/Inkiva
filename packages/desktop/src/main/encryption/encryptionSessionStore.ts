@@ -69,7 +69,9 @@ export class EncryptedDocumentSessionStore {
   }
 
   movePath(fromPath: string, toPath: string, isDirectory = false): boolean {
-    if (!fromPath || !toPath) return false
+    if (!fromPath || !toPath || (this.sessions.size === 0 && this.encryptedPaths.size === 0)) {
+      return false
+    }
     const fromResolved = path.resolve(fromPath)
     const toResolved = path.resolve(toPath)
     const fromKey = normalizePathKey(fromResolved)
@@ -127,7 +129,7 @@ export class EncryptedDocumentSessionStore {
   }
 
   isEncryptedPath(filePath: string | null | undefined): boolean {
-    if (!filePath || typeof filePath !== 'string') return false
+    if (!filePath || typeof filePath !== 'string' || this.encryptedPaths.size === 0) return false
     return this.encryptedPaths.has(normalizePathKey(filePath))
   }
 

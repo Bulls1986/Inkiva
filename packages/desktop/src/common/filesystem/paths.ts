@@ -85,7 +85,8 @@ export const DANGEROUS_EXECUTABLE_EXTENSIONS: readonly string[] = Object.freeze(
   // macOS — Terminal scripts and app bundles
   'command',
   'app',
-  // Linux — desktop entries and self-contained executables
+  // Linux / POSIX — shell scripts, desktop entries and self-contained executables
+  'sh',
   'desktop',
   'appimage',
   'run'
