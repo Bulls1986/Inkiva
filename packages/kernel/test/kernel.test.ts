@@ -189,3 +189,51 @@ test('service with synchronous start() failure is rolled back and never provided
   ctx.dispose()
   assert.equal(events.includes('stop-called'), false)
 })
+
+test('service with async rejected start() is rolled back and not left provided (R5-4-2)', async() => {
+  const events: string[] = []
+  const errors: Array<{ context: string; message: string }> = []
+  const ctx = new Context({
+    onError: (err, context) => {
+      errors.push({ context, message: err instanceof Error ? err.message : String(err) })
+    }
+  })
+
+  class FailingAsyncService extends Service {
+    constructor(serviceCtx: Context) {
+      super(serviceCtx, 'failing-async-svc', {})
+      serviceCtx.effect(() => {
+        events.push('ctor-effect-disposed')
+      })
+    }
+
+    override async start(): Promise<void> {
+      events.push('async-start-rejects')
+      throw new Error('async start boom')
+    }
+
+    override stop(): void {
+      events.push('stop-called')
+    }
+  }
+
+  ctx.plugin(FailingAsyncService, {})
+  await new Promise((resolve) => setTimeout(resolve, 10))
+
+  assert.equal(ctx.has('failing-async-svc'), false)
+  assert.equal(ctx.get('failing-async-svc'), undefined)
+  assert.deepEqual(events, ['async-start-rejects', 'ctor-effect-disposed'])
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0]?.context, 'service(failing-async-svc).start')
+  assert.equal(events.includes('stop-called'), false)
+  ctx.dispose()
+})
+
+test('Context.bail deletes listener map entry once its last once listener runs (R5-4-2)', () => {
+  const ctx = new Context()
+  ctx.once('dynamic:ephemeral', () => 'done')
+  assert.equal(ctx.bail('dynamic:ephemeral'), 'done')
+  const listeners = (ctx as unknown as { listeners: Map<string, Set<unknown>> }).listeners
+  assert.equal(listeners.has('dynamic:ephemeral'), false)
+  ctx.dispose()
+})

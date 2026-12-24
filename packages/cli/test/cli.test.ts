@@ -360,3 +360,24 @@ test('CLI skips encrypted envelopes in search/dir tokens and rejects explicit en
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('CLI rejects oversized files (> 10 MiB) on outline, section, tokens, and bundle (R5-6-4)', async() => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-cli-size-'))
+  try {
+    const bigFile = path.join(dir, 'huge.md')
+    await writeFile(bigFile, Buffer.alloc(10 * 1024 * 1024 + 1, 0x61))
+
+    for (const args of [
+      ['outline', bigFile],
+      ['section', bigFile, 'Top'],
+      ['tokens', bigFile],
+      ['bundle', bigFile]
+    ]) {
+      const res = await runCapturedCli(args)
+      assert.notEqual(res.code, 0, `${args.join(' ')} must reject oversized file`)
+      assert.match(res.stderr, /maximum readable size|exceeds/i)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

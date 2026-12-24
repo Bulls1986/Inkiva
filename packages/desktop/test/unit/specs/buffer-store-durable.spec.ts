@@ -49,4 +49,32 @@ describe('EditorBufferStore.writeBufferStoreFile — durable atomic write (#4852
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ tabs: ['new'] })
     expect(readdirSync(dir)).toEqual(['buffer.json'])
   })
+
+  it('stringifies an unencrypted buffer state only once across enqueue -> drain -> write (R5-4-3)', async() => {
+    const dir = tempDir()
+    const target = path.join(dir, 'single-stringify.json')
+    const store = Object.create(EditorBufferStore.prototype) as {
+      _enqueueBufferWrite(filePath: string, newState: unknown): Promise<void>
+    }
+    const stringifySpy = vi.spyOn(JSON, 'stringify')
+    const state = {
+      version: 1,
+      tabs: [
+        {
+          id: 'tab-1',
+          pathname: '',
+          filename: 'Untitled-1',
+          markdown: 'plain text content',
+          isSaved: false
+        }
+      ],
+      retainedRecoveryTabs: []
+    }
+
+    await store._enqueueBufferWrite(target, state)
+
+    expect(stringifySpy).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(readFileSync(target, 'utf8')).tabs[0].markdown).toBe('plain text content')
+    stringifySpy.mockRestore()
+  })
 })

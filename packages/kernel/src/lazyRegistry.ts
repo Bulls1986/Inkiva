@@ -192,5 +192,6 @@ export class LazyPluginRegistry {
       e.handle = null
       e.state = 'disposed'
     }
+    this.entries.clear()
   }
 }
