@@ -388,7 +388,10 @@ export function attachInkivayaFloatTools(
     const engineSel = getEngine()?.getSelection?.()
     return Boolean(engineSel && !engineSel.isCollapsed)
   }
+  let modPressed = false
   const setModPressed = (pressed: boolean): void => {
+    if (pressed === modPressed) return
+    modPressed = pressed
     if (pressed) {
       container.setAttribute('data-inkiva-mod-pressed', 'true')
     } else {
@@ -1034,7 +1037,7 @@ export function attachInkivayaFloatTools(
       list.appendChild(
         createLinkToolButton(
           'jump',
-          zh ? `打开链接 (${modShortcutLabel()}+点击)` : `Open link (${modShortcutLabel()}+Click)`,
+          zh ? `打开链接（${modShortcutLabel()}+点击）` : `Open link (${modShortcutLabel()}+Click)`,
           createSvgFillIcon(ICON_OPEN),
           () => {
             const href = activeLinkInfo?.href ?? null
@@ -2205,9 +2208,13 @@ export function attachInkivayaFloatTools(
     const linkEl = resolveCaretLinkElement()
     if (!linkEl) {
       dismissedLinkAnchor = null
+      if (linkWrapper && !linkWrapper.contains(doc.activeElement)) {
+        hideLink()
+      }
       return
     }
     if (dismissedLinkAnchor === linkEl) return
+    if (linkWrapper && activeLinkInfo?.anchor === linkEl) return
     showLinkPopover(linkEl)
   }
 
@@ -2295,6 +2302,7 @@ export function attachInkivayaFloatTools(
       window.removeEventListener('keyup', onWindowModKey)
       window.removeEventListener('blur', onWindowBlur)
       setModPressed(false)
+      dismissedLinkAnchor = null
       hideFootnote()
       closeActiveEditingOverlays()
       hideFrontBtn()

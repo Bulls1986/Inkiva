@@ -136,12 +136,94 @@ describe('BL-136: non-exploding WYSIWYG link floating card & cross-syntax select
     }
   })
 
-  it('tracks Ctrl/Meta hover modifier flag on container and clears it on keyup, blur, visibilitychange, and dispose', () => {
+  it('auto-closes link preview when caret leaves link, skips redundant rebuild inside same link, and preserves popover when focused', () => {
+    const container = document.createElement('div')
+    container.setAttribute('tabindex', '0')
+    const p = document.createElement('p')
+    p.setAttribute('data-block-index', '0')
+    const lead = document.createTextNode('See ')
+    const link = document.createElement('a')
+    link.className = 'mu-link'
+    link.setAttribute('href', 'https://inkiva.net/guide')
+    link.setAttribute('data-raw', '[guide](https://inkiva.net/guide)')
+    link.textContent = 'guide'
+    const tail = document.createTextNode(' now')
+    p.append(lead, link, tail)
+    container.appendChild(p)
+    document.body.appendChild(container)
+    container.focus()
+
+    const host = {
+      captureSnapshot: () => ({
+        toMarkdownString: () => 'See [guide](https://inkiva.net/guide) now',
+        release: () => {}
+      })
+    } as unknown as EditorHostPort
+
+    const handle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getLocale: () => 'zh-CN'
+    })
+
+    try {
+      const sel = window.getSelection()!
+      const r1 = document.createRange()
+      r1.setStart(link.firstChild!, 1)
+      r1.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(r1)
+      container.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }))
+
+      const firstToolbar = document.body.querySelector('.mu-link-tools-container .mu-link-tools')
+      expect(firstToolbar).not.toBeNull()
+
+      // Moving caret within the same link keeps the exact same toolbar node (no redundant rebuild)
+      const r2 = document.createRange()
+      r2.setStart(link.firstChild!, 3)
+      r2.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(r2)
+      document.dispatchEvent(new Event('selectionchange'))
+      expect(document.body.querySelector('.mu-link-tools-container .mu-link-tools')).toBe(firstToolbar)
+
+      // Focusing inside the popover prevents caret movement from hiding it
+      const firstBtn = document.body.querySelector('.mu-link-tools li.item') as HTMLElement
+      expect(firstBtn.getAttribute('aria-label')).toMatch(/^打开链接（.+?\+点击）$/)
+      firstBtn.focus()
+      const rOutFocused = document.createRange()
+      rOutFocused.setStart(tail, 1)
+      rOutFocused.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(rOutFocused)
+      document.dispatchEvent(new Event('selectionchange'))
+      expect(document.body.querySelector('.mu-link-tools-container')).not.toBeNull()
+
+      // Moving caret out of the link while focus is back in the editor auto-closes the preview bar
+      container.focus()
+      const rOut = document.createRange()
+      rOut.setStart(tail, 2)
+      rOut.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(rOut)
+      container.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }))
+      expect(document.body.querySelector('.mu-link-tools-container')).toBeNull()
+    } finally {
+      handle.dispose()
+      container.remove()
+    }
+  })
+
+  it('tracks Ctrl/Meta hover modifier flag on container without redundant DOM writes and clears on keyup, blur, and dispose', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const host = {
       captureSnapshot: () => ({ toMarkdownString: () => '', release: () => {} })
     } as unknown as EditorHostPort
+
+    const setAttrSpy = vi.spyOn(container, 'setAttribute')
+    const removeAttrSpy = vi.spyOn(container, 'removeAttribute')
 
     const handle = attachInkivayaFloatTools({
       container,
@@ -150,11 +232,18 @@ describe('BL-136: non-exploding WYSIWYG link floating card & cross-syntax select
     })
 
     try {
+      container.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, metaKey: false, ctrlKey: false }))
+      container.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, metaKey: false, ctrlKey: false }))
+      expect(removeAttrSpy).not.toHaveBeenCalledWith('data-inkiva-mod-pressed')
+
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true }))
+      container.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, metaKey: true }))
       expect(container.getAttribute('data-inkiva-mod-pressed')).toBe('true')
+      expect(setAttrSpy.mock.calls.filter(([name]) => name === 'data-inkiva-mod-pressed')).toHaveLength(1)
 
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta', metaKey: false }))
       expect(container.getAttribute('data-inkiva-mod-pressed')).toBeNull()
+      expect(removeAttrSpy.mock.calls.filter(([name]) => name === 'data-inkiva-mod-pressed')).toHaveLength(1)
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }))
       expect(container.getAttribute('data-inkiva-mod-pressed')).toBe('true')
@@ -168,6 +257,8 @@ describe('BL-136: non-exploding WYSIWYG link floating card & cross-syntax select
       handle.dispose()
       expect(container.getAttribute('data-inkiva-mod-pressed')).toBeNull()
     } finally {
+      setAttrSpy.mockRestore()
+      removeAttrSpy.mockRestore()
       handle.dispose()
       container.remove()
     }
@@ -297,5 +388,12 @@ describe('BL-136: non-exploding WYSIWYG link floating card & cross-syntax select
     expect(css).toMatch(/\.mu-active\s+\.mu-syntax-marker\.mu-link-marker[\s\S]*?width:\s*0/)
     expect(css).toMatch(/\[data-inkiva-mod-pressed='true'\]\s+a\.mu-link[\s\S]*?cursor:\s*pointer/)
     expect(css).toMatch(/a\.mu-link[\s\S]*?cursor:\s*text/)
+
+    const floatCss = readFileSync(
+      resolve(__dirname, '../../../src/renderer/src/assets/styles/inkivayaFloatTools.css'),
+      'utf8'
+    )
+    expect(floatCss).toMatch(/@media\s*\(forced-colors:\s*active\)[\s\S]*?outline:\s*2px\s+solid\s+Highlight/)
+    expect(floatCss).toMatch(/@media\s*\(forced-colors:\s*active\)[\s\S]*?1px\s+solid\s+ButtonText/)
   })
 })
