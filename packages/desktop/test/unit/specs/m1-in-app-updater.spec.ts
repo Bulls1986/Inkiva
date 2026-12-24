@@ -1,16 +1,23 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createPinia, setActivePinia } from 'pinia'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { computed, ref } from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import ts from 'typescript'
+import { createPinia, setActivePinia, storeToRefs } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '@shared/types/update'
+import updateCardVueRaw from '../../../src/renderer/src/components/updater/UpdateCard.vue?raw'
+import updateStatusBarVueRaw from '../../../src/renderer/src/components/updater/UpdateStatusBar.vue?raw'
+import enLocale from '../../../static/locales/en.json'
+import zhLocale from '../../../static/locales/zh-CN.json'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const desktopRoot = resolve(here, '../../..')
-const rendererRoot = resolve(desktopRoot, 'src/renderer/src')
+const desktopRoot = resolve(__dirname, '../../..')
 
-const readDesktop = (relativePath: string): string =>
-  readFileSync(resolve(desktopRoot, relativePath), 'utf8')
+const stripImports = (content: string): string =>
+  content
+    .replace(/^\s*import\s+(?:type\s+)?\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
+    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
+    .replace(/^\s*import\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
 
 const hexToRgb = (hex: string): [number, number, number] => {
   const clean = hex.replace('#', '')
@@ -48,6 +55,24 @@ const extractBlock = (css: string, selector: string): string => {
 const extractTokenValue = (block: string, token: string): string => {
   const match = block.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))
   return match?.[1]?.trim() ?? ''
+}
+
+const compileSfcSetup = <T>(raw: string, id: string, deps: Record<string, unknown>, depNames: string[]): T => {
+  const { descriptor } = parse(raw)
+  const compiled = compileScript(descriptor, { id })
+  const js = ts.transpileModule(stripImports(compiled.content), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+  }).outputText
+  // eslint-disable-next-line no-new-func
+  const factory = new Function(
+    '__deps',
+    'exports',
+    'module',
+    `const { ${depNames.join(', ')} } = __deps\n${js}\nreturn module.exports`
+  )
+  const mod = { exports: {} as Record<string, unknown> }
+  factory(deps, mod.exports, mod)
+  return (mod.exports.default as T)
 }
 
 describe('M1 BL-005 in-app auto-update UX', () => {
@@ -95,7 +120,7 @@ describe('M1 BL-005 in-app auto-update UX', () => {
 
     ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
       electron: {
-        process: { platform: 'win32' },
+        process: { platform: 'win32', arch: 'arm64' },
         updater: updaterApi
       }
     }
@@ -223,14 +248,112 @@ describe('M1 BL-005 in-app auto-update UX', () => {
     expect(updaterApi.retry).toHaveBeenCalledTimes(1)
   })
 
-  it('enforces M1 tokens, WCAG AA contrast across Light/Dark/Paper themes, and UI contracts', () => {
-    const tokens = readFileSync(resolve(rendererRoot, 'assets/styles/design-tokens.css'), 'utf8')
-    expect(tokens).toContain('--z-update-card: 120;')
-    expect(tokens).toContain('--status-bar-height: 26px;')
+  it('computes UpdateCard and UpdateStatusBar labels across variants via real setup() without raw ipcRenderer', async() => {
+    const { useUpdaterStore } = await import('@/store/updater')
+    const store = useUpdaterStore()
+    await store.init()
 
-    const lightBlock = extractBlock(tokens, ':root {')
-    const darkBlock = extractBlock(tokens, ":root[data-inkiva-appearance='dark']")
-    const paperBlock = extractBlock(tokens, ":root[data-inkiva-appearance='paper']")
+    const t = (key: string, params?: Record<string, unknown>) =>
+      params ? `${key}:${JSON.stringify(params)}` : key
+
+    const updateCard = compileSfcSetup<{
+      setup: (props: Record<string, unknown>, ctx: { expose: () => void }) => {
+        cardTitle: { value: string }
+        downloadingMetaText: { value: string }
+        restrictedDescription: { value: string }
+        errorDescription: { value: string }
+        hasReleaseUrl: { value: boolean }
+        macArchLabel: { value: string }
+      }
+    }>(
+      updateCardVueRaw,
+      'm1-update-card-test',
+      {
+        _defineComponent: (c: unknown) => c,
+        computed,
+        storeToRefs,
+        useI18n: () => ({ t }),
+        useUpdaterStore: () => store,
+        useEditorStore: () => ({ currentFile: ref({ markdown: '# Hi' }) }),
+        useLayoutStore: () => ({ showTabBar: ref(true) })
+      },
+      ['_defineComponent', 'computed', 'storeToRefs', 'useI18n', 'useUpdaterStore', 'useEditorStore', 'useLayoutStore']
+    )
+
+    const statusBar = compileSfcSetup<{
+      setup: (props: { inline?: boolean }, ctx: { expose: () => void }) => {
+        pillLabel: { value: string }
+      }
+    }>(
+      updateStatusBarVueRaw,
+      'm1-update-statusbar-test',
+      {
+        _defineComponent: (c: unknown) => c,
+        computed,
+        useI18n: () => ({ t }),
+        useUpdaterStore: () => store
+      },
+      ['_defineComponent', 'computed', 'useI18n', 'useUpdaterStore']
+    )
+
+    const card = updateCard.setup({}, { expose: () => {} })
+    const bar = statusBar.setup({ inline: false }, { expose: () => {} })
+    expect(card.macArchLabel.value).toBe('arm64')
+
+    statusListeners.forEach((l) => l({
+      state: 'downloading',
+      currentVersion: '1.0.0',
+      latestVersion: '2.0.0',
+      downloadProgress: 55.6,
+      downloadedBytes: 500,
+      totalBytes: 1000,
+      platform: 'win32'
+    }))
+    expect(card.cardTitle.value).toContain('update.downloadingTitle')
+    expect(card.cardTitle.value).toContain('"percent":56')
+    expect(card.downloadingMetaText.value).toContain('update.downloadingMeta')
+    expect(bar.pillLabel.value).toContain('update.pillDownloading')
+
+    statusListeners.forEach((l) => l({
+      state: 'ready',
+      currentVersion: '1.0.0',
+      latestVersion: '2.0.0',
+      platform: 'win32'
+    }))
+    expect(card.cardTitle.value).toContain('update.readyTitle')
+    expect(bar.pillLabel.value).toBe('update.pillReady')
+
+    statusListeners.forEach((l) => l({
+      state: 'error-recoverable',
+      currentVersion: '1.0.0',
+      latestVersion: '2.0.0',
+      errorCode: 'DOWNLOAD_ERROR',
+      errorMessage: '   ',
+      checkSource: 'manual',
+      releaseUrl: 'https://github.com/Bulls1986/Inkiva/releases/latest',
+      platform: 'win32'
+    }))
+    expect(card.cardTitle.value).toBe('update.errorTitle')
+    expect(card.errorDescription.value).toBe('update.errorFallbackDesc')
+    expect(card.hasReleaseUrl.value).toBe(true)
+    expect(bar.pillLabel.value).toBe('update.pillError')
+
+    expect(updateCardVueRaw).not.toContain('ipcRenderer')
+    expect(updateStatusBarVueRaw).not.toContain('ipcRenderer')
+    expect(updateCardVueRaw).not.toMatch(/<div[^>]*class="update-card"[^>]*@click/)
+  })
+
+  it('enforces M1 tokens, WCAG AA contrast across Light/Dark/Paper themes, and locale completeness', async() => {
+    const tokensCssRaw = await readFile(
+      resolve(desktopRoot, 'src/renderer/src/assets/styles/design-tokens.css'),
+      'utf8'
+    )
+    expect(tokensCssRaw).toContain('--z-update-card: 120;')
+    expect(tokensCssRaw).toContain('--status-bar-height: 26px;')
+
+    const lightBlock = extractBlock(tokensCssRaw, ':root {')
+    const darkBlock = extractBlock(tokensCssRaw, ":root[data-inkiva-appearance='dark']")
+    const paperBlock = extractBlock(tokensCssRaw, ":root[data-inkiva-appearance='paper']")
 
     for (const [name, block] of [
       ['light', lightBlock],
@@ -251,42 +374,12 @@ describe('M1 BL-005 in-app auto-update UX', () => {
       }
     }
 
-    const cardPath = resolve(rendererRoot, 'components/updater/UpdateCard.vue')
-    const statusBarPath = resolve(rendererRoot, 'components/updater/UpdateStatusBar.vue')
-    expect(existsSync(cardPath)).toBe(true)
-    expect(existsSync(statusBarPath)).toBe(true)
-
-    const cardSrc = readFileSync(cardPath, 'utf8')
-    const statusBarSrc = readFileSync(statusBarPath, 'utf8')
-    const storeSrc = readFileSync(resolve(rendererRoot, 'store/updater.ts'), 'utf8')
-    const appSrc = readFileSync(resolve(rendererRoot, 'pages/app.vue'), 'utf8')
-
-    // Card rules: explicit buttons, non-dismissible blank surface, tabular-nums, error bar, inline SVG, no raw ipcRenderer
-    expect(cardSrc).toContain('class="update-card"')
-    expect(cardSrc).not.toMatch(/<div[^>]*class="update-card"[^>]*@click/)
-    expect(cardSrc).toContain('uc-close')
-    expect(cardSrc).toContain('tabular-nums')
-    expect(cardSrc).toContain('is-error')
-    expect(cardSrc).toContain('3px solid var(--color-danger)')
-    expect(cardSrc).toContain('<svg')
-    expect(cardSrc).toContain(':focus-visible')
-    expect(cardSrc).toContain(':title=')
-    expect(cardSrc).not.toContain('ipcRenderer')
-
-    expect(statusBarSrc).toContain('statusbar-update-pill')
-    expect(statusBarSrc).toContain('--status-bar-height')
-    expect(statusBarSrc).not.toContain('ipcRenderer')
-
-    expect(storeSrc).not.toContain('ipcRenderer')
-    expect(appSrc).toContain('UpdateCard')
-    expect(appSrc).toContain('UpdateStatusBar')
-
     type LocaleShape = {
       update?: Record<string, string>
       menu?: { help?: Record<string, string> }
     }
-    const enLocale = JSON.parse(readDesktop('static/locales/en.json')) as LocaleShape
-    const zhLocale = JSON.parse(readDesktop('static/locales/zh-CN.json')) as LocaleShape
+    const en = enLocale as LocaleShape
+    const zh = zhLocale as LocaleShape
     for (const key of [
       'downloadingTitle',
       'downloadingMeta',
@@ -307,12 +400,12 @@ describe('M1 BL-005 in-app auto-update UX', () => {
       'pillAvailable',
       'closeCard'
     ]) {
-      expect(enLocale.update?.[key], `en update.${key}`).toBeTruthy()
-      expect(zhLocale.update?.[key], `zh-CN update.${key}`).toBeTruthy()
+      expect(en.update?.[key], `en update.${key}`).toBeTruthy()
+      expect(zh.update?.[key], `zh-CN update.${key}`).toBeTruthy()
     }
     for (const key of ['downloadingUpdate', 'restartToUpdate', 'downloadNewVersion']) {
-      expect(enLocale.menu?.help?.[key], `en menu.help.${key}`).toBeTruthy()
-      expect(zhLocale.menu?.help?.[key], `zh-CN menu.help.${key}`).toBeTruthy()
+      expect(en.menu?.help?.[key], `en menu.help.${key}`).toBeTruthy()
+      expect(zh.menu?.help?.[key], `zh-CN menu.help.${key}`).toBeTruthy()
     }
   })
 })

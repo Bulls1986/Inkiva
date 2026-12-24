@@ -26,6 +26,25 @@ const redo = async(app: Parameters<typeof sendIpcToRenderer>[0]): Promise<void> 
   await sendIpcToRenderer(app, 'mt::editor-edit-action', 'redo')
 }
 
+const waitAnimationFrames = async(page: Page, frames = 2): Promise<void> => {
+  await page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let remaining = count
+        const step = (): void => {
+          if (remaining <= 0) {
+            resolve()
+            return
+          }
+          remaining -= 1
+          requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+      }),
+    frames
+  )
+}
+
 test.describe('Parity PG2 — WYSIWYG caret restored after a source-mode edit', () => {
   // handleFileChange now maps the saved `muyaIndexCursor` ({line, ch}) onto a
   // block-key cursor via the engine's `setCursorByOffset`, so the source-mode
@@ -47,25 +66,25 @@ test.describe('Parity PG2 — WYSIWYG caret restored after a source-mode edit', 
       cm.setCursor({ line: 4, ch: 6 })
       cm.focus()
     })
-    await page.waitForTimeout(200)
+    await waitAnimationFrames(page, 2)
     await exitSourceMode(page, app)
-    await page.waitForTimeout(500)
 
-    const enclosingText = await page.evaluate(() => {
-      const sel = window.getSelection()
-      if (!sel || sel.rangeCount === 0) return ''
-      let node: Node | null = sel.getRangeAt(0).startContainer
-      while (node && node !== document.body) {
-        if (node instanceof HTMLElement && node.matches('p, h1, h2, h3, li')) {
-          return node.textContent || ''
+    const readEnclosingText = () =>
+      page.evaluate(() => {
+        const sel = window.getSelection()
+        if (!sel || sel.rangeCount === 0) return ''
+        let node: Node | null = sel.getRangeAt(0).startContainer
+        while (node && node !== document.body) {
+          if (node instanceof HTMLElement && node.matches('p, h1, h2, h3, li')) {
+            return node.textContent || ''
+          }
+          node = node.parentNode
         }
-        node = node.parentNode
-      }
-      return ''
-    })
+        return ''
+      })
 
     // Desired: the caret is restored into the "third para here" block.
-    expect(enclosingText).toContain('third para')
+    await expect.poll(readEnclosingText).toContain('third para')
     await app.close()
   })
 })
@@ -84,16 +103,18 @@ test.describe('Parity PG14 — first undo after source mode reverts the edit in 
 
     // Bulk source-mode edit.
     await setSourceMarkdown(page, app, 'base\n\nSOURCE ADDED LINE\n')
-    await page.waitForTimeout(500)
-    expect((await getMarkdownContent(page, app)).trim()).toContain('SOURCE ADDED LINE')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('SOURCE ADDED LINE')
 
     // First undo after the source-mode handoff.
     await undo(app)
-    await page.waitForTimeout(600)
 
     // Desired: the document reverts to the exact pre-source-mode content in a
     // single undo step.
-    expect((await getMarkdownContent(page, app)).trim()).toBe('base')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toBe('base')
     await app.close()
   })
 
@@ -102,16 +123,20 @@ test.describe('Parity PG14 — first undo after source mode reverts the edit in 
     await waitForMenuReady(app)
 
     await setSourceMarkdown(page, app, 'base\n\nSOURCE ADDED LINE\n')
-    await page.waitForTimeout(500)
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('SOURCE ADDED LINE')
 
     await undo(app)
-    await page.waitForTimeout(600)
-    expect((await getMarkdownContent(page, app)).trim()).toBe('base')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toBe('base')
 
     // Redo restores the entire bulk change in one step.
     await redo(app)
-    await page.waitForTimeout(600)
-    expect((await getMarkdownContent(page, app)).trim()).toContain('SOURCE ADDED LINE')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('SOURCE ADDED LINE')
     await app.close()
   })
 
@@ -123,12 +148,14 @@ test.describe('Parity PG14 — first undo after source mode reverts the edit in 
     // whole-document change (the corruption-risk surface the incremental walker
     // could not handle). The single undo must restore the exact paragraph.
     await setSourceMarkdown(page, app, '# hello\n\n- new item\n')
-    await page.waitForTimeout(500)
-    expect((await getMarkdownContent(page, app)).trim()).toContain('# hello')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('# hello')
 
     await undo(app)
-    await page.waitForTimeout(600)
-    expect((await getMarkdownContent(page, app)).trim()).toBe('hello')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toBe('hello')
     await app.close()
   })
 })
@@ -145,22 +172,24 @@ test.describe('Parity PG15 — undo back to on-disk content restores the saved i
 
     await placeCaretInEditor(page)
     await typeIntoEditor(page, ' EXTRA')
-    await page.waitForTimeout(500)
 
     // Sanity: the edit dirtied the tab and changed the content.
-    expect(await page.evaluate(() => !!document.querySelector('.editor-tabs li.unsaved'))).toBe(true)
-    expect((await getMarkdownContent(page, app)).trim()).toContain('EXTRA')
+    await expect.poll(() => isTabDirty(page)).toBe(true)
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('EXTRA')
 
     // Undo back to the on-disk content.
     await undo(app)
-    await page.waitForTimeout(600)
     // Content is restored to disk...
-    expect((await getMarkdownContent(page, app)).trim()).toBe('hello world')
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toBe('hello world')
 
     // ...and the saved/clean indicator comes back (tab no longer marked
     // unsaved). Poll: the indicator clears on the undo's async json-change.
     await expect
-      .poll(() => page.evaluate(() => !!document.querySelector('.editor-tabs li.unsaved')))
+      .poll(() => isTabDirty(page))
       .toBe(false)
     await app.close()
   })
@@ -179,31 +208,25 @@ test.describe('Parity PG15 — undo back to on-disk content restores the saved i
     // `lastSavedHistoryId` and clears the dirty flag).
     await placeCaretInEditor(page)
     await typeIntoEditor(page, ' B')
-    await page.waitForTimeout(500)
-    const tabId = await page.evaluate(
-      () => document.querySelector('.editor-tabs li.active')?.getAttribute('data-id') ?? null
-    )
+    await expect.poll(() => isTabDirty(page)).toBe(true)
+    const tabId = await activeTabId(page)
     expect(tabId).toBeTruthy()
     await sendIpcToRenderer(app, 'mt::tab-saved', tabId)
-    await expect
-      .poll(() => page.evaluate(() => !!document.querySelector('.editor-tabs li.unsaved')))
-      .toBe(false)
+    await expect.poll(() => isTabDirty(page)).toBe(false)
 
     // Undo B (back to 'A', dirty), then make a DIFFERENT edit C. The engine undo
     // depth returns to the saved depth, but the document is A + C != saved A + B.
     await undo(app)
-    await page.waitForTimeout(400)
+    await expect.poll(() => isTabDirty(page)).toBe(true)
     await typeIntoEditor(page, ' C')
-    await page.waitForTimeout(500)
 
     // The divergent document must stay dirty (the G6 false-clean regression).
+    await expect
+      .poll(async() => (await getMarkdownContent(page, app)).trim())
+      .toContain('C')
     const content = (await getMarkdownContent(page, app)).trim()
-    expect(content).toContain('C')
     expect(content).not.toContain('B')
-    const dirty = await page.evaluate(
-      () => !!document.querySelector('.editor-tabs li.unsaved')
-    )
-    expect(dirty).toBe(true)
+    expect(await isTabDirty(page)).toBe(true)
     await app.close()
   })
 })
@@ -307,22 +330,20 @@ test.describe('Item 256 — save -> clean -> edit -> dirty -> undo-to-saved cycl
     // Freshly-loaded saved doc: no dirty dot yet.
     expect(await isTabDirty(page)).toBe(false)
 
-    // 1) Edit to dirty the tab. Let the type fully commit as its own engine undo
-    //    boundary before sealing it (a too-early follow-up edit/undo can collapse
-    //    adjacent types into one step and overshoot the saved state).
+    // 1) Edit to dirty the tab. Wait for EXTRA to render in DOM, then allow
+    //    the engine debounce window to seal EXTRA as its own undo boundary.
     await placeCaretInEditor(page)
     await typeIntoEditor(page, ' EXTRA')
     await expect.poll(() => isTabDirty(page)).toBe(true)
+    await expect.poll(() => wysiwygText(page)).toContain('EXTRA')
+    // Intentional debounce settle so adjacent typing does not coalesce into one undo entry.
     await page.waitForTimeout(400)
 
     // Seal the EXTRA edit as a distinct committed undo boundary by round-tripping
     // through source mode (the handoff records a single replaceContent boundary).
-    // Without this the engine groups the later "MORE" type with the EXTRA type
-    // into one undo step, so there would be no SAVED state distinct from the
-    // on-disk baseline to undo back to.
     await getMarkdownContent(page, app)
-    await page.waitForTimeout(400)
     await expect.poll(() => wysiwygText(page)).toContain('EXTRA')
+    await waitAnimationFrames(page, 2)
     // Capture the saved-state text so the undo assertion compares against the
     // engine's exact rendered form.
     const savedText = await wysiwygText(page)
@@ -347,6 +368,7 @@ test.describe('Item 256 — save -> clean -> edit -> dirty -> undo-to-saved cycl
     )
     const expectedAfterEdit = isInkivaya ? `${savedText} MORE` : `${savedText}\nMORE`
     await expect.poll(() => wysiwygText(page)).toBe(expectedAfterEdit)
+    // Intentional debounce settle before undo so MORE commits as its own undo boundary.
     await page.waitForTimeout(400)
 
     // 4) Undo the MORE edit, landing back on the saved EXTRA content. The dot
