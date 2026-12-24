@@ -2655,6 +2655,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           clipboardData?: { setData?: (type: string, value: string) => void }
         }
         if (ev?.defaultPrevented) return
+        if (this._readOnly) {
+          ev?.preventDefault?.()
+          return
+        }
         const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
         if (
           typeof targetEl?.closest === 'function' &&
@@ -2662,10 +2666,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             '.mu-language-input, .mu-table-cell-content, .mu-codeblock-content, [data-inkiva-ui-chrome="true"], input, textarea'
           )
         ) {
-          return
-        }
-        if (this._readOnly) {
-          ev?.preventDefault?.()
           return
         }
         const selected = this.cutSelection()
@@ -2680,17 +2680,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           target?: unknown
         }
         if (ev?.defaultPrevented) return
+        if (this._readOnly) {
+          ev?.preventDefault?.()
+          return
+        }
+        // Only bypass native UI inputs/chrome; table cells and codeblocks rely on
+        // editorView.paste() to update the PieceBTree document state cleanly.
         const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
         if (
           typeof targetEl?.closest === 'function' &&
-          targetEl.closest(
-            '.mu-language-input, .mu-table-cell-content, .mu-codeblock-content, [data-inkiva-ui-chrome="true"], input, textarea'
-          )
+          targetEl.closest('.mu-language-input, [data-inkiva-ui-chrome="true"], input, textarea')
         ) {
-          return
-        }
-        if (this._readOnly) {
-          ev?.preventDefault?.()
           return
         }
         const data = ev?.clipboardData

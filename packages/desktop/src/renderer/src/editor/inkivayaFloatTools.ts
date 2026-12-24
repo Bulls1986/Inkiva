@@ -454,6 +454,8 @@ export function attachInkivayaFloatTools(
   let linkPreviousFocus: HTMLElement | null = null
   let linkFieldSeq = 0
   let dismissedLinkAnchor: HTMLElement | null = null
+  let dismissedLinkPointer: { x: number; y: number } | null = null
+  let lastMousePointer: { x: number; y: number } | null = null
   let activeLinkInfo: { href: string | null; rawHref: string | null; label: string; anchor: HTMLElement | null } | null = null
   const isMacPlatform = (): boolean =>
     typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '')
@@ -2047,7 +2049,17 @@ export function attachInkivayaFloatTools(
     const linkEl = target.closest('a.mu-link') as HTMLAnchorElement | null
     if (linkEl && container.contains(linkEl)) {
       if (isLinkPopupHidden?.()) return
-      if (dismissedLinkAnchor === linkEl) return
+      if (dismissedLinkAnchor === linkEl) {
+        if (event.type === 'focusin') return
+        if (event.type === 'mouseover' && dismissedLinkPointer) {
+          const me = event as MouseEvent
+          if (Math.hypot(me.clientX - dismissedLinkPointer.x, me.clientY - dismissedLinkPointer.y) < 4) {
+            return
+          }
+        }
+        dismissedLinkAnchor = null
+        dismissedLinkPointer = null
+      }
       showLinkPopover(linkEl)
     }
   }
@@ -2062,6 +2074,7 @@ export function attachInkivayaFloatTools(
       if (linkEl) {
         if (dismissedLinkAnchor === linkEl) {
           dismissedLinkAnchor = null
+          dismissedLinkPointer = null
         }
         if (!linkEditMode) {
           scheduleHide('link', 500)
@@ -2071,6 +2084,7 @@ export function attachInkivayaFloatTools(
   }
 
   const onMouseMove = (event: MouseEvent): void => {
+    lastMousePointer = { x: event.clientX, y: event.clientY }
     setModPressed(Boolean(event.metaKey || event.ctrlKey))
     if (disposed || isReadOnly() || isComposing) {
       hideFrontBtn()
@@ -2138,6 +2152,7 @@ export function attachInkivayaFloatTools(
         const shouldRestoreLinkFocus = linkEditMode
         if (activeLinkInfo?.anchor) {
           dismissedLinkAnchor = activeLinkInfo.anchor
+          dismissedLinkPointer = lastMousePointer
         }
         hideFootnote()
         if (shouldRestoreLinkFocus) hideLink(true)
@@ -2343,6 +2358,7 @@ export function attachInkivayaFloatTools(
     }
     if (hasActiveDragSelection()) return
     dismissedLinkAnchor = null
+    dismissedLinkPointer = null
     showLinkPopover(linkEl)
   }
 
@@ -2400,6 +2416,8 @@ export function attachInkivayaFloatTools(
       window.removeEventListener('resize', onWindowResize)
       setModPressed(false)
       dismissedLinkAnchor = null
+      dismissedLinkPointer = null
+      lastMousePointer = null
       hideFootnote()
       closeActiveEditingOverlays()
       hideFrontBtn()

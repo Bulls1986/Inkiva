@@ -4676,7 +4676,9 @@ const COPY_PASTE_METHOD_MAP: Record<
 const handleCopyPaste = (type: unknown) => {
   const method = COPY_PASTE_METHOD_MAP[type as string]
   if (method) {
-    runHostCopyPaste(editorHostPort.value, editor.value, method)
+    runHostCopyPaste(editorHostPort.value, editor.value, method, undefined, {
+      strictDoubleTildeStrikethrough: Boolean(strictDoubleTildeStrikethrough.value)
+    })
   }
 }
 

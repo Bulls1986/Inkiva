@@ -146,7 +146,8 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
             return cachedRenderToStaticHTML(md, {
               footnote: true,
               math: true,
-              frontMatter: false
+              frontMatter: false,
+              strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough
             })
           },
           writeClipboard: writeRichToClipboardBridge
@@ -358,7 +359,12 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
     lastDraftResult.value = null
     try {
       const renderHtml = await ensureStaticHtmlRenderer()
-      const html = renderHtml(doc.markdown, { footnote: true, math: true, frontMatter: false })
+      const html = renderHtml(doc.markdown, {
+        footnote: true,
+        math: true,
+        frontMatter: false,
+        strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough
+      })
       const result = await ensureRegistry().execute(
         targetId,
         {

@@ -213,5 +213,79 @@ describe('v0.17.0 hardening Stream B: wiring & propagation contracts', () => {
       const src = readSrc(rel)
       expect(src, `${rel} should propagate appearance`).toContain('appearance')
     }
+
+    // Verify the 3 call sites flagged in PR #641 architecture review
+    const editorVue = readSrc('packages/desktop/src/renderer/src/components/editorWithTabs/editor.vue')
+    const copyCallIdx = editorVue.indexOf('runHostCopyPaste(')
+    const copyCall = editorVue.slice(copyCallIdx, copyCallIdx + 220)
+    expect(copyCall).toContain('strictDoubleTildeStrikethrough')
+
+    const publishCopy = readSrc('packages/desktop/src/renderer/src/store/publishCopy.ts')
+    const publishCalls = publishCopy.match(/strictDoubleTildeStrikethrough:\s*preferencesStore\.strictDoubleTildeStrikethrough/g) ?? []
+    expect(publishCalls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('runHostCopyPaste honors strictDoubleTildeStrikethrough option', async() => {
+    const { runHostCopyPaste } = await import('@/editor/editorHostActions')
+    let capturedHtml = ''
+    const host = {
+      getSelectedText: () => '~single~ ~~double~~',
+      captureSnapshot: () => ({ toMarkdownString: () => '~single~ ~~double~~', release: () => {} })
+    } as unknown as EditorHostPort
+
+    runHostCopyPaste(
+      host,
+      null,
+      'copyAsHtml',
+      (payload) => {
+        capturedHtml = payload.plainText
+      },
+      { strictDoubleTildeStrikethrough: true }
+    )
+    expect(capturedHtml).toContain('<del>double</del>')
+    expect(capturedHtml).not.toContain('<del>single</del>')
+    expect(capturedHtml).toContain('~single~')
+  })
+
+  it('suppresses link hover micro-move right after Escape while allowing re-entry hover', () => {
+    const container = document.createElement('div')
+    const link = document.createElement('a')
+    link.className = 'mu-link'
+    link.setAttribute('href', 'https://inkiva.net')
+    link.textContent = 'Inkiva'
+    container.appendChild(link)
+    document.body.appendChild(container)
+
+    const host = {
+      captureSnapshot: () => ({ toMarkdownString: () => '[Inkiva](https://inkiva.net)', release: () => {} })
+    } as unknown as EditorHostPort
+
+    const handle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getLocale: () => 'en'
+    })
+
+    try {
+      container.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 50, bubbles: true }))
+      link.dispatchEvent(new MouseEvent('mouseover', { clientX: 50, clientY: 50, bubbles: true }))
+      expect(document.querySelector('.mu-link-tools')).not.toBeNull()
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      expect(document.querySelector('.mu-link-tools')).toBeNull()
+
+      // Focus restore & micro-jitter at same coords stay dismissed
+      link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+      link.dispatchEvent(new MouseEvent('mouseover', { clientX: 51, clientY: 51, bubbles: true }))
+      expect(document.querySelector('.mu-link-tools')).toBeNull()
+
+      // Deliberate pointer leave + re-enter reopens popover
+      link.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+      link.dispatchEvent(new MouseEvent('mouseover', { clientX: 55, clientY: 55, bubbles: true }))
+      expect(document.querySelector('.mu-link-tools')).not.toBeNull()
+    } finally {
+      handle.dispose()
+    }
   })
 })

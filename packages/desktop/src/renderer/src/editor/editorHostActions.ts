@@ -660,11 +660,16 @@ function readPlainTextFromClipboard(): Promise<string> {
   return Promise.resolve('')
 }
 
+export interface HostCopyPasteOptions {
+  readonly strictDoubleTildeStrikethrough?: boolean
+}
+
 export function runHostCopyPaste(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
   method: HostCopyMode | 'pasteAsPlainText',
-  writeClipboard: (payload: HostClipboardPayload) => void = defaultWriteClipboardFlavors
+  writeClipboard: (payload: HostClipboardPayload) => void = defaultWriteClipboardFlavors,
+  options?: HostCopyPasteOptions
 ): boolean {
   if (legacy && typeof legacy[method] === 'function') {
     legacy[method]()
@@ -692,7 +697,9 @@ export function runHostCopyPaste(
     return true
   }
 
-  const sanitizedHtml = renderSanitizedCopyHtml(markdown)
+  const sanitizedHtml = renderSanitizedCopyHtml(markdown, {
+    strictDoubleTildeStrikethrough: options?.strictDoubleTildeStrikethrough
+  })
   if (method === 'copyAsHtml') {
     writeClipboard({ plainText: sanitizedHtml, html: '' })
     return true

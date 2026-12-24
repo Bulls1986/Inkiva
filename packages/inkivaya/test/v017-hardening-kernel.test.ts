@@ -143,11 +143,16 @@ describe('v0.17.0 hardening: editorView source contracts', () => {
     expect(body).toContain('BlockKind.HtmlBlock')
   })
 
-  it('excludes .mu-table-cell-content and .mu-codeblock-content in copy/cut/paste handlers', () => {
+  it('excludes .mu-table-cell-content and .mu-codeblock-content in copy/cut but preserves paste', () => {
     const copyIdx = editorViewSrc.indexOf("bindContainer('copy'")
-    const handlerBlock = editorViewSrc.slice(copyIdx, copyIdx + 3600)
-    expect(handlerBlock).toContain('.mu-table-cell-content')
-    expect(handlerBlock).toContain('.mu-codeblock-content')
-    expect(handlerBlock).toContain('text/html')
+    const pasteIdx = editorViewSrc.indexOf("bindContainer('paste'")
+    const copyCutBlock = editorViewSrc.slice(copyIdx, pasteIdx)
+    expect(copyCutBlock).toContain('.mu-table-cell-content')
+    expect(copyCutBlock).toContain('.mu-codeblock-content')
+    expect(copyCutBlock).toContain('text/html')
+
+    const pasteBlock = editorViewSrc.slice(pasteIdx, pasteIdx + 800)
+    expect(pasteBlock).not.toContain('.mu-table-cell-content')
+    expect(pasteBlock).not.toContain('.mu-codeblock-content')
   })
 })
