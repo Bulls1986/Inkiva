@@ -968,6 +968,14 @@ ipcMain.on('mt::format-link-click', async(e, { data, dirname, sourceDocumentId, 
   }
 
   if (pathname) {
+    if (typeof pathname !== 'string' || !pathname.trim() || pathname.includes('\0')) {
+      win.webContents.send('mt::show-notification', {
+        title: 'Cannot follow link',
+        type: 'error',
+        message: 'The link destination has invalid encoding or an empty path.'
+      })
+      return
+    }
     pathname = path.normalize(pathname)
     // isMarkdownFile requires an existing file. A missing .md target must not
     // fall through to shell.openPath (where errors are not surfaced to the editor).
@@ -996,9 +1004,18 @@ ipcMain.on('mt::format-link-click', async(e, { data, dirname, sourceDocumentId, 
         )
       }
     } else {
+      const resolvedPath = path.resolve(pathname)
+      const realPath = await fsPromises.realpath(resolvedPath).catch(() => resolvedPath)
       // A link in an untrusted document could point at a co-located script or
-      // executable; opening it via the OS shell would run code silently (#3575).
-      if (isDangerousExecutableFile(pathname)) {
+      // executable (including via a benign-extension symlink); opening it via
+      // the OS shell would run code silently (#3575).
+      const realIsDangerous = isDangerousExecutableFile(realPath)
+      if (
+        isDangerousExecutableFile(pathname) ||
+        isDangerousExecutableFile(resolvedPath) ||
+        realIsDangerous
+      ) {
+        const displayPath = realIsDangerous ? realPath : resolvedPath
         const { response } = await dialog.showMessageBox(win, {
           type: 'warning',
           buttons: [t('dialog.cancel'), t('dialog.openAnyway')],
@@ -1007,13 +1024,13 @@ ipcMain.on('mt::format-link-click', async(e, { data, dirname, sourceDocumentId, 
           noLink: true,
           title: t('dialog.unsafeFileTitle'),
           message: t('dialog.unsafeFileMessage'),
-          detail: t('dialog.unsafeFileDetail', { name: path.basename(pathname) })
+          detail: t('dialog.unsafeFileDetail', { name: path.basename(displayPath) })
         })
         if (response !== 1) {
           return
         }
       }
-      shell.openPath(pathname)
+      shell.openPath(realPath)
     }
   }
 })

@@ -17,6 +17,12 @@ export const isAllowedExternalUrl = (url: unknown): url is string => {
   }
 }
 
+const isValidAbsolutePath = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.trim().length > 0 &&
+  !value.includes('\0') &&
+  path.isAbsolute(value)
+
 export const registerShellHandlers = (): void => {
   ipcMain.handle('mt::shell::open-external', async(_e, url: unknown) => {
     if (!isAllowedExternalUrl(url)) {
@@ -38,7 +44,11 @@ export const registerShellHandlers = (): void => {
     }
     shell.openExternal(url).catch((err) => log.error('shell.openExternal failed:', err))
   })
-  ipcMain.on('mt::shell::show-item', (_e, fullPath: string) => {
+  ipcMain.on('mt::shell::show-item', (_e, fullPath: unknown) => {
+    if (!isValidAbsolutePath(fullPath)) {
+      log.warn('Blocked invalid shell.showItemInFolder target')
+      return
+    }
     try {
       shell.showItemInFolder(fullPath)
     } catch (err) {
@@ -46,12 +56,7 @@ export const registerShellHandlers = (): void => {
     }
   })
   ipcMain.handle('mt::shell::open-path', async(_e, fullPath: unknown) => {
-    if (
-      typeof fullPath !== 'string' ||
-      !fullPath.trim() ||
-      fullPath.includes('\0') ||
-      !path.isAbsolute(fullPath)
-    ) {
+    if (!isValidAbsolutePath(fullPath)) {
       log.warn('Blocked invalid shell.openPath target')
       return 'Invalid path'
     }
