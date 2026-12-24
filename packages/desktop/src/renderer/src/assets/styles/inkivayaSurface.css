@@ -24,6 +24,17 @@
   user-select: text;
 }
 
+/* BL-136: Keep inline link delimiters collapsed even in active blocks so
+ * clicking or placing the caret inside a link never expands long URLs. */
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-active .mu-syntax-marker.mu-link-marker {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  font-size: 0;
+  color: transparent;
+  user-select: none;
+}
+
 /* Guarantee visible bold weight on CJK serif fonts. */
 .editor-component[data-inkiva-kernel='inkivaya'] strong {
   font-weight: 700;
@@ -395,11 +406,21 @@
   border-radius: var(--radius-sm, 4px);
 }
 
-/* Inline hyperlinks (UI-P1-1): WCAG AA accent color + clear underline in all themes. */
+/* Inline hyperlinks (UI-P1-1 / BL-136): WCAG AA accent color + clear underline in all themes.
+ * Editable links use an I-beam cursor at rest and switch to a hand cursor on Ctrl/Cmd hover. */
 .editor-component[data-inkiva-kernel='inkivaya'] a {
   color: var(--color-accent-text, var(--link-color));
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] a.mu-link {
+  cursor: text;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'][data-inkiva-mod-pressed='true'] a.mu-link,
+.editor-component[data-inkiva-kernel='inkivaya'].mu-readonly a.mu-link {
   cursor: pointer;
 }
 
