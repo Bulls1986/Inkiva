@@ -26,7 +26,17 @@ import {
   unpackTokenKind,
   updateActiveRevealFlags
 } from '../core/parser/flatTokens'
-import { scanInlineTokens } from '../core/parser/inlineScanner'
+import { scanInlineTokens, type InlineScanOptions } from '../core/parser/inlineScanner'
+import {
+  DEFAULT_AUTO_REPLACE_PRESETS,
+  compileAutoReplaceConfig,
+  matchAutoReplaceBeforeSpace,
+  normalizeAutoReplacePresets,
+  normalizeAutoReplaceRules,
+  type AutoReplacePresetId,
+  type AutoReplaceRule,
+  type CompiledAutoReplaceConfig
+} from '../core/input/autoReplace'
 import { createPastePreprocessor, type PasteResult } from '../core/paste/pastePreprocessor'
 import { ContiguousBufferSearch, type SearchHit } from '../core/search/bufferSearch'
 import {
@@ -137,6 +147,10 @@ export interface InkivayaEditorOptions {
   readonly autoPairBracket?: boolean
   readonly autoPairQuote?: boolean
   readonly autoPairMarkdownSyntax?: boolean
+  readonly strictDoubleTildeStrikethrough?: boolean
+  readonly autoReplaceEnabled?: boolean
+  readonly autoReplaceEnabledPresets?: readonly AutoReplacePresetId[]
+  readonly customAutoReplaceRules?: readonly AutoReplaceRule[]
   readonly readOnly?: boolean
 }
 
@@ -199,6 +213,9 @@ interface IdleGlobalLike {
 
 export const DEFAULT_TAIL_SLICE_BUDGET_MS = 4
 export const DEFAULT_TAIL_SLICE_MAX_BYTES = 128 * 1024
+const STRICT_DOUBLE_TILDE_SCAN_OPTIONS: InlineScanOptions = {
+  strictDoubleTildeStrikethrough: true
+}
 
 function createDefaultTailSchedulerDriver(): TailSchedulerDriver {
   const g = globalThis as unknown as IdleGlobalLike
@@ -1841,6 +1858,19 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _autoPairBracket = true
   private _autoPairQuote = true
   private _autoPairMarkdownSyntax = true
+  private _strictDoubleTildeStrikethrough = false
+  private _autoReplaceEnabled = false
+  private _autoReplaceEnabledPresets: AutoReplacePresetId[] = [...DEFAULT_AUTO_REPLACE_PRESETS]
+  private _customAutoReplaceRules: AutoReplaceRule[] = []
+  private _compiledAutoReplace: CompiledAutoReplaceConfig = compileAutoReplaceConfig()
+  private _lastAutoReplace: {
+    tabId: string
+    replaceStartGlobal: number
+    insertedText: string
+    originalText: string
+    docVersionAfter: number
+  } | null = null
+
   private _spellcheckEnabled: boolean | undefined = undefined
   private _readOnly = false
   private readonly _extensions: ExtensionRegistry
@@ -1858,6 +1888,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (typeof options?.autoPairMarkdownSyntax === 'boolean') {
       this._autoPairMarkdownSyntax = options.autoPairMarkdownSyntax
+    }
+    if (typeof options?.strictDoubleTildeStrikethrough === 'boolean') {
+      this._strictDoubleTildeStrikethrough = options.strictDoubleTildeStrikethrough
+    }
+    if (typeof options?.autoReplaceEnabled === 'boolean') {
+      this._autoReplaceEnabled = options.autoReplaceEnabled
+    }
+    if (options?.autoReplaceEnabledPresets !== undefined) {
+      this._autoReplaceEnabledPresets = normalizeAutoReplacePresets(options.autoReplaceEnabledPresets)
+    }
+    if (options?.customAutoReplaceRules !== undefined) {
+      this._customAutoReplaceRules = normalizeAutoReplaceRules(options.customAutoReplaceRules)
+    }
+    if (this._autoReplaceEnabled) {
+      this._compiledAutoReplace = compileAutoReplaceConfig(
+        this._autoReplaceEnabledPresets,
+        this._customAutoReplaceRules
+      )
     }
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
     this._extensions = new ExtensionRegistry({
@@ -2185,6 +2233,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     autoPairBracket?: boolean
     autoPairQuote?: boolean
     autoPairMarkdownSyntax?: boolean
+    strictDoubleTildeStrikethrough?: boolean
+    autoReplaceEnabled?: boolean
+    autoReplaceEnabledPresets?: readonly AutoReplacePresetId[]
+    customAutoReplaceRules?: readonly AutoReplaceRule[]
     spellcheckEnabled?: boolean
     readOnly?: boolean
   }): void {
@@ -2203,6 +2255,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (typeof options.autoPairMarkdownSyntax === 'boolean') {
       this._autoPairMarkdownSyntax = options.autoPairMarkdownSyntax
+    }
+    if (typeof options.strictDoubleTildeStrikethrough === 'boolean') {
+      const changed = this._strictDoubleTildeStrikethrough !== options.strictDoubleTildeStrikethrough
+      this._strictDoubleTildeStrikethrough = options.strictDoubleTildeStrikethrough
+      if (changed && this._activeTab) {
+        this.invalidateActiveTokenCache(this._activeTab)
+        this._activeTab.scanEpoch += 1
+        this._activeTab.blockVersions.clear()
+        this.clearMountedSlots()
+        this.renderViewport()
+      }
+    }
+    let autoReplaceDirty = false
+    if (typeof options.autoReplaceEnabled === 'boolean') {
+      if (this._autoReplaceEnabled !== options.autoReplaceEnabled) {
+        this._autoReplaceEnabled = options.autoReplaceEnabled
+        if (!this._autoReplaceEnabled) this._lastAutoReplace = null
+        autoReplaceDirty = true
+      }
+    }
+    if (options.autoReplaceEnabledPresets !== undefined) {
+      this._autoReplaceEnabledPresets = normalizeAutoReplacePresets(options.autoReplaceEnabledPresets)
+      autoReplaceDirty = true
+    }
+    if (options.customAutoReplaceRules !== undefined) {
+      this._customAutoReplaceRules = normalizeAutoReplaceRules(options.customAutoReplaceRules)
+      autoReplaceDirty = true
+    }
+    if (autoReplaceDirty && this._autoReplaceEnabled) {
+      this._compiledAutoReplace = compileAutoReplaceConfig(
+        this._autoReplaceEnabledPresets,
+        this._customAutoReplaceRules
+      )
     }
     if (typeof options.spellcheckEnabled === 'boolean') {
       this._spellcheckEnabled = options.spellcheckEnabled
@@ -3297,7 +3382,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         tab.tokenPool.release(prevBlk.id)
       }
       tokens = tab.tokenPool.acquire(blk.id)
-      scanInlineTokens(text, tokens)
+      scanInlineTokens(text, tokens, this.getInlineScanOptions())
       tab.activeTokenBlockIndex = blockIndex
       tab.activeTokenText = text
       tab.activeTokenSegments = null
@@ -6093,6 +6178,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   undo(): boolean {
     const tab = this._activeTab
     if (!tab || this._readOnly || this._imeBridge?.isComposing) return false
+    this._lastAutoReplace = null
     const res = tab.history.undo(tab.tree)
     if (!res) return false
     this.invalidateActiveTokenCache(tab)
@@ -6132,6 +6218,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   redo(): boolean {
     const tab = this._activeTab
     if (!tab || this._readOnly || this._imeBridge?.isComposing) return false
+    this._lastAutoReplace = null
     const res = tab.history.redo(tab.tree)
     if (!res) return false
     this.invalidateActiveTokenCache(tab)
@@ -6524,6 +6611,19 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return false
   }
 
+  private getInlineScanOptions(): InlineScanOptions | undefined {
+    return this._strictDoubleTildeStrikethrough
+      ? STRICT_DOUBLE_TILDE_SCAN_OPTIONS
+      : undefined
+  }
+
+  private shouldSkipAutoReplace(tab: InternalTabState, blockIndex: number): boolean {
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return false
+    const kind = idx.getBlock(blockIndex).kind
+    return kind === BlockKind.Code || kind === BlockKind.MathBlock || kind === BlockKind.Frontmatter
+  }
+
   private shouldSkipAutoPair(tab: InternalTabState, blockIndex: number): boolean {
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return false
@@ -6543,6 +6643,44 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   ): void {
     if (this._readOnly) return
+    if (
+      this._autoReplaceEnabled &&
+      text === ' ' &&
+      deleteUtf16Length === 0 &&
+      !this._imeBridge?.isComposing
+    ) {
+      const anchorPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
+      if (!this.shouldSkipAutoReplace(tab, anchorPos.blockIndex)) {
+        const idx = tab.scanner.index
+        const blk = anchorPos.blockIndex < idx.count ? idx.getBlock(anchorPos.blockIndex) : null
+        const blkText = blk ? this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd) : ''
+        const localOffset = blk ? Math.max(0, Math.min(anchorUtf16 - blk.utf16Start, blkText.length)) : 0
+        const match = matchAutoReplaceBeforeSpace(
+          blkText.slice(0, localOffset),
+          this._compiledAutoReplace
+        )
+        if (match) {
+          const replaceStartGlobal = anchorUtf16 - match.deleteLength
+          const insertedText = `${match.replacement} `
+          this.runWithEditContextWindowSync(() => {
+            this.applyGlobalTextEdit(tab, replaceStartGlobal, match.deleteLength, insertedText, {
+              isolate: true,
+              undoLabel: 'auto-replace',
+              nextCaretGlobalUtf16: replaceStartGlobal + insertedText.length
+            })
+          })
+          this._lastAutoReplace = {
+            tabId: tab.tabId,
+            replaceStartGlobal,
+            insertedText,
+            originalText: match.original,
+            docVersionAfter: tab.tree.version
+          }
+          return
+        }
+      }
+    }
+    this._lastAutoReplace = null
     if (text.length === 1 && !this._imeBridge?.isComposing) {
       const ch = text
       const anchorPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
@@ -6669,6 +6807,28 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const caretGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
     const docLen = tab.tree.utf16Length
     if (direction === 'backward') {
+      const lastAuto = this._lastAutoReplace
+      if (
+        lastAuto &&
+        tab.tabId === lastAuto.tabId &&
+        tab.tree.version === lastAuto.docVersionAfter &&
+        caretGlobal === lastAuto.replaceStartGlobal + lastAuto.insertedText.length
+      ) {
+        this._lastAutoReplace = null
+        this.applyGlobalTextEdit(
+          tab,
+          lastAuto.replaceStartGlobal,
+          lastAuto.insertedText.length,
+          lastAuto.originalText,
+          {
+            isolate: true,
+            undoLabel: 'auto-replace-revert',
+            nextCaretGlobalUtf16: lastAuto.replaceStartGlobal + lastAuto.originalText.length
+          }
+        )
+        return
+      }
+      this._lastAutoReplace = null
       const idx = tab.scanner.index
       if (sel.focus.blockIndex < idx.count) {
         const blk = idx.getBlock(sel.focus.blockIndex)
@@ -8880,7 +9040,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
     const buf = this._inlineRenderBuf
-    scanInlineTokens(text, buf)
+    scanInlineTokens(text, buf, this.getInlineScanOptions())
     let hasSemanticTag = false
     for (let i = 0; i < buf.count; i++) {
       const tokenKind = unpackTokenKind(buf.data[i * TOKEN_STRIDE])
@@ -8984,7 +9144,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
     const buf = this._inlineRenderBuf
-    scanInlineTokens(nextText, buf)
+    scanInlineTokens(nextText, buf, this.getInlineScanOptions())
     let hasSemanticTag = false
     for (let i = 0; i < buf.count; i++) {
       if (tagForInlineToken(unpackTokenKind(buf.data[i * TOKEN_STRIDE])) !== null) {

@@ -13,6 +13,7 @@ import { SlugTracker, stripInlineMarkdown } from './tocBuilder'
 export interface HtmlEmitOptions {
   readonly forceOpenCallouts?: boolean
   readonly fallbackImageCaptionToAlt?: boolean
+  readonly strictDoubleTildeStrikethrough?: boolean
   readonly highlightCode?: (code: string, lang: string) => string
   readonly renderMath?: (tex: string, displayMode: boolean) => string
 }
@@ -237,7 +238,11 @@ const isAsciiAlnum = (code: number): boolean =>
 const renderInline = (text: string, options: HtmlEmitOptions): string => {
   if (!text) return ''
   const buf = createFlatTokenBuffer(Math.max(32, Math.ceil(text.length / 4)))
-  scanInlineTokens(text, buf)
+  scanInlineTokens(
+    text,
+    buf,
+    options.strictDoubleTildeStrikethrough ? { strictDoubleTildeStrikethrough: true } : undefined
+  )
 
   const parts: string[] = []
   for (let t = 0; t < buf.count; t++) {

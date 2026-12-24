@@ -1,4 +1,4 @@
-import type { CustomSnippet } from './snippets'
+import type { AutoReplacePresetId, AutoReplaceRule, CustomSnippet } from './snippets'
 
 // User preferences shape. The canonical schema lives in
 // src/main/preferences/schema.json + src/main/preferences/index.js — this
@@ -44,6 +44,9 @@ export interface IUserPreferences {
   autoPairBracket?: boolean
   autoPairMarkdownSyntax?: boolean
   autoPairQuote?: boolean
+  autoReplaceEnabled?: boolean
+  autoReplaceEnabledPresets?: AutoReplacePresetId[]
+  customAutoReplaceRules?: AutoReplaceRule[]
   endOfLine?: 'default' | 'lf' | 'crlf'
   defaultEncoding?: string
   autoGuessEncoding?: boolean
@@ -58,6 +61,7 @@ export interface IUserPreferences {
   frontmatterType?: '-' | ';' | '+' | '{'
   superSubScript?: boolean
   footnote?: boolean
+  strictDoubleTildeStrikethrough?: boolean
   katexMacros?: Record<string, string>
   wordCountExcludeFrontmatter?: boolean
   isHtmlEnabled?: boolean

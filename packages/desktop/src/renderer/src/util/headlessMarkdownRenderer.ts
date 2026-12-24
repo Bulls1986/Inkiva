@@ -15,6 +15,7 @@ export interface HeadlessRenderOptions {
   dir?: string
   forceOpenCallouts?: boolean
   fallbackImageCaptionToAlt?: boolean
+  strictDoubleTildeStrikethrough?: boolean
   /** Opaque engine handle passed by legacy Muya callers; ignored by headless engines. */
   engineContext?: unknown
 }
@@ -56,7 +57,8 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   const renderPlain = (md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
     renderer.renderFragment(md, {
       forceOpenCallouts: opts.forceOpenCallouts,
-      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+      strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough
     })
   const renderPlainInner = async(md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
     stripOuterMarkdownBodyArticle(await renderPlain(md, opts))
@@ -84,7 +86,8 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
         extraCss: opts.extraCss,
         dir: opts.dir,
         forceOpenCallouts: opts.forceOpenCallouts,
-        fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+        fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+        strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough
       })
       const withBody = fullDoc.replace(
         /<article class="markdown-body">[\s\S]*<\/article>/,

@@ -63,6 +63,13 @@
           :on-change="(value) => onSelectChange('footnote', value)"
           :more="footnoteDocUrl"
         />
+        <bool
+          :description="t('preferences.markdown.extensions.strictDoubleTildeStrikethrough')"
+          :notes="t('preferences.markdown.extensions.strictDoubleTildeStrikethroughNotes')"
+          :bool="strictDoubleTildeStrikethrough"
+          :on-change="(value) => onSelectChange('strictDoubleTildeStrikethrough', value)"
+          data-testid="pref-strict-double-tilde"
+        />
         <div
           class="katex-macros-setting"
           data-testid="pref-katex-macros"
@@ -175,6 +182,7 @@ const {
   frontmatterType,
   superSubScript,
   footnote,
+  strictDoubleTildeStrikethrough,
   katexMacros,
   isHtmlEnabled,
   isGitlabCompatibilityEnabled,

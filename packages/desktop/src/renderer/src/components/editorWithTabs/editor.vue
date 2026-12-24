@@ -1033,6 +1033,9 @@ const {
   autoPairBracket,
   autoPairMarkdownSyntax,
   autoPairQuote,
+  autoReplaceEnabled,
+  autoReplaceEnabledPresets,
+  customAutoReplaceRules,
   bulletListMarker,
   orderListDelimiter,
   tabSize,
@@ -1040,6 +1043,7 @@ const {
   frontmatterType,
   superSubScript,
   footnote,
+  strictDoubleTildeStrikethrough,
   katexMacros,
   wordCountExcludeFrontmatter,
   isHtmlEnabled,
@@ -3805,6 +3809,24 @@ watch(autoPairQuote, (value, oldValue) => {
   }
 })
 
+watch(strictDoubleTildeStrikethrough, (value, oldValue) => {
+  if (value !== oldValue) {
+    editorHostPort.value?.setOptions({ strictDoubleTildeStrikethrough: Boolean(value) })
+  }
+})
+
+watch(
+  [autoReplaceEnabled, autoReplaceEnabledPresets, customAutoReplaceRules],
+  ([enabled, presets, rules]) => {
+    editorHostPort.value?.setOptions({
+      autoReplaceEnabled: Boolean(enabled),
+      autoReplaceEnabledPresets: presets,
+      customAutoReplaceRules: rules
+    })
+  },
+  { deep: true }
+)
+
 watch(trimUnnecessaryCodeBlockEmptyLines, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setOptions({ trimUnnecessaryCodeBlockEmptyLines: value })
@@ -5236,7 +5258,8 @@ const handleExport = async (options: unknown) => {
           printOptimization: false,
           extraCss,
           toc: htmlToc,
-          dir: props.textDirection
+          dir: props.textDirection,
+          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
         })
         rememberLastExport(opts)
         editorStore.EXPORT({
@@ -5281,7 +5304,8 @@ const handleExport = async (options: unknown) => {
           printOptimization: false,
           extraCss,
           toc: htmlToc,
-          dir: props.textDirection
+          dir: props.textDirection,
+          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
         })
         const imageExportOptions = (opts as {
           imageExportOptions?: {
@@ -5326,7 +5350,8 @@ const handleExport = async (options: unknown) => {
             header,
             footer,
             headerFooterStyled: headerFooterStyled as boolean | undefined,
-            dir: props.textDirection
+            dir: props.textDirection,
+            strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
           }),
           ensurePrintStyles()
         ])
@@ -5395,7 +5420,8 @@ const handleExportPreview = async (
     header,
     footer,
     headerFooterStyled: headerFooterStyled as boolean | undefined,
-    dir: props.textDirection
+    dir: props.textDirection,
+    strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
   })
   if (isStale()) return
 
@@ -5546,7 +5572,8 @@ const handleLongPngEstimateRequest = async (payload: unknown) => {
       printOptimization: false,
       extraCss: '',
       toc: '',
-      dir: props.textDirection
+      dir: props.textDirection,
+      strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
     })
     const estimate = await window.imageExport.estimateLongPng({
       html,
@@ -7143,6 +7170,10 @@ onMounted(() => {
       autoPairBracket: Boolean(options.autoPairBracket),
       autoPairMarkdownSyntax: Boolean(options.autoPairMarkdownSyntax),
       autoPairQuote: Boolean(options.autoPairQuote),
+      strictDoubleTildeStrikethrough: Boolean(strictDoubleTildeStrikethrough.value),
+      autoReplaceEnabled: Boolean(autoReplaceEnabled.value),
+      autoReplaceEnabledPresets: autoReplaceEnabledPresets.value,
+      customAutoReplaceRules: customAutoReplaceRules.value,
       autoCheck: Boolean(options.autoCheck),
       wrapCodeBlocks: Boolean(options.wrapCodeBlocks),
       codeBlockLineNumbers: Boolean(options.codeBlockLineNumbers),

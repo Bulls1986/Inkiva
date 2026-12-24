@@ -1038,7 +1038,27 @@
         "title": "写作行为",
         "autoCloseBrackets": "自动关闭括号",
         "autoCompleteMarkdown": "自动完成 Markdown",
-        "autoCloseQuotes": "自动关闭引号"
+        "autoCloseQuotes": "自动关闭引号",
+        "autoReplaceEnabled": "输入时自动替换智能符号",
+        "autoReplaceEnabledNotes": "输入 --、->、... 等组合时自动转为排印符号；代码块与公式内自动跳过，按一次撤销即可恢复原符号。",
+        "autoReplacePresets": {
+          "dash": "破折号",
+          "arrow": "箭头",
+          "notEqual": "不等号",
+          "ellipsis": "省略号",
+          "smartQuotes": "智能弯引号"
+        },
+        "autoReplaceCustomTitle": "自定义替换规则",
+        "autoReplaceTriggerPlaceholder": "输入触发符（如 (c)）",
+        "autoReplaceReplacementPlaceholder": "替换为（如 ©）",
+        "autoReplaceAdd": "添加",
+        "autoReplaceRemove": "移除",
+        "autoReplaceErrors": {
+          "empty": "触发符不能为空",
+          "whitespace": "触发符不能包含空白字符",
+          "too-long": "触发符过长（最多 24 个字符）",
+          "duplicate": "该触发符已存在"
+        }
       },
       "fileRepresentation": {
         "title": "文件表示",
@@ -1237,6 +1257,8 @@
         "superSubScript": "上标/下标",
         "footnote": "脚注",
         "footnoteNotes": "脚注注释",
+        "strictDoubleTildeStrikethrough": "仅双波浪号（~~）触发删除线",
+        "strictDoubleTildeStrikethroughNotes": "开启后，单个波浪号（如 ~100）会保留为普通符号，避免价格或约数误变成删除线。",
         "katexMacrosTitle": "全局自定义 KaTeX 宏 (JSON)",
         "katexMacrosNotes": "以 JSON 对象配置全局 LaTeX 宏映射（键须以 \\ 开头，值为字符串展开式）。",
         "katexMacrosInvalid": "宏 JSON 格式无效：请输入键以 \\ 开头、值为字符串的 JSON 对象。",

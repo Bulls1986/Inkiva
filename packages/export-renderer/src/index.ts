@@ -40,6 +40,7 @@ export function createInkivayaExportRenderer(
       return emitMarkdownArticleHtml(markdown, {
         forceOpenCallouts: opts.forceOpenCallouts,
         fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+        strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough,
         highlightCode: opts.highlightCode ?? defaults.highlightCode,
         renderMath: opts.renderMath ?? defaults.renderMath
       })
@@ -51,6 +52,7 @@ export function createInkivayaExportRenderer(
       const articleHtml = emitMarkdownArticleHtml(markdown, {
         forceOpenCallouts: opts.forceOpenCallouts,
         fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+        strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough,
         highlightCode: opts.highlightCode ?? defaults.highlightCode,
         renderMath: opts.renderMath ?? defaults.renderMath
       })

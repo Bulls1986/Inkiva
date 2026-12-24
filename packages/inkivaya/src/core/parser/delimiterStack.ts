@@ -23,6 +23,10 @@ export interface MatchedEmphasisPair {
   readonly kind: 'em' | 'strong' | 'strike'
 }
 
+export interface ProcessEmphasisOptions {
+  readonly strictDoubleTildeStrikethrough?: boolean
+}
+
 export class DelimiterStack {
   data: Uint32Array
   count = 0
@@ -60,7 +64,12 @@ export class DelimiterStack {
    * where kindCode: 1=em, 2=strong, 3=strike.
    * Returns number of emitted pair records (stride = 5).
    */
-  processEmphasis(stackBottom: number, outPairs: { data: Uint32Array; count: number }): number {
+  processEmphasis(
+    stackBottom: number,
+    outPairs: { data: Uint32Array; count: number },
+    options?: ProcessEmphasisOptions
+  ): number {
+    const strictDoubleTilde = options?.strictDoubleTildeStrikethrough === true
     // openersBottom indexed by: charSlot (0='*', 1='_', 2='~') * 6 + (origLen % 3) * 2 + (canOpen?1:0)
     const openersBottom = new Int32Array(18)
     openersBottom.fill(stackBottom - 1)
@@ -77,6 +86,10 @@ export class DelimiterStack {
       }
 
       const cChar = d[cOff]
+      if (cChar === 0x7e && strictDoubleTilde && (d[cOff + 1] !== 2 || d[cOff + 2] !== 2)) {
+        closerIdx++
+        continue
+      }
       const charSlot = cChar === 0x2a ? 0 : cChar === 0x5f ? 1 : 2
       const cOrig = d[cOff + 2]
       const cCanOpen = (cFlags & DELIM_CAN_OPEN) !== 0 ? 1 : 0
@@ -101,8 +114,13 @@ export class DelimiterStack {
             (d[oOff + 2] % 3 !== 0 || cOrig % 3 !== 0)
 
           if (!oddMatch) {
-            // For GFM strikethrough, require exact 1 or 2 match and equal length <= 2
-            if (cChar === 0x7e && (oLen > 2 || d[cOff + 1] > 2 || oLen !== d[cOff + 1])) {
+            // For GFM strikethrough, require exact 1 or 2 match and equal length <= 2 (or exact 2 in strict mode)
+            if (
+              cChar === 0x7e &&
+              (strictDoubleTilde
+                ? oLen !== 2 || d[cOff + 1] !== 2
+                : oLen > 2 || d[cOff + 1] > 2 || oLen !== d[cOff + 1])
+            ) {
               openerIdx--
               continue
             }

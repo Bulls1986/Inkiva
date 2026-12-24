@@ -32,6 +32,8 @@ export interface ExportStyledHtmlOptions {
   dir?: string
   /** Optional base directory for resolving relative images/links (used by batch export). */
   baseDir?: string
+  /** Require double tildes (~~) for strikethrough; keep single tildes as plain text. */
+  strictDoubleTildeStrikethrough?: boolean
 }
 
 // Legacy `<table class="page-container">` / `<thead class="page-header">`
@@ -83,7 +85,15 @@ export const exportStyledHTML = async(
   // Route rendering through the engine-agnostic headless export port so M1 can
   // swap in `@inkiva/inkivaya/headless` without changing export callers.
   const renderer = getHeadlessMarkdownRenderer()
-  const { title = '', toc = '', extraCss = '', dir, printOptimization, baseDir } = options
+  const {
+    title = '',
+    toc = '',
+    extraCss = '',
+    dir,
+    printOptimization,
+    baseDir,
+    strictDoubleTildeStrikethrough
+  } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
@@ -92,6 +102,7 @@ export const exportStyledHTML = async(
     extraCss,
     dir,
     forceOpenCallouts: Boolean(printOptimization),
+    strictDoubleTildeStrikethrough,
     engineContext
   })
 

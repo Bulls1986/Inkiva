@@ -806,6 +806,18 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (options.autoPairMarkdownSyntax !== undefined) {
       initialEngineOpts.autoPairMarkdownSyntax = Boolean(options.autoPairMarkdownSyntax)
     }
+    if (options.strictDoubleTildeStrikethrough !== undefined) {
+      initialEngineOpts.strictDoubleTildeStrikethrough = Boolean(options.strictDoubleTildeStrikethrough)
+    }
+    if (options.autoReplaceEnabled !== undefined) {
+      initialEngineOpts.autoReplaceEnabled = Boolean(options.autoReplaceEnabled)
+    }
+    if (options.autoReplaceEnabledPresets !== undefined) {
+      initialEngineOpts.autoReplaceEnabledPresets = options.autoReplaceEnabledPresets
+    }
+    if (options.customAutoReplaceRules !== undefined) {
+      initialEngineOpts.customAutoReplaceRules = options.customAutoReplaceRules
+    }
     if (options.autoCheck !== undefined) initialEngineOpts.autoCheck = Boolean(options.autoCheck)
     if (options.wrapCodeBlocks !== undefined) initialEngineOpts.wrapCodeBlocks = Boolean(options.wrapCodeBlocks)
     if (options.codeBlockLineNumbers !== undefined) {
