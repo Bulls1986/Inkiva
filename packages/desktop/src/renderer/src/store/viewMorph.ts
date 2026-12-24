@@ -49,6 +49,38 @@ function joinWorkspaceAbsolutePath(root: string, relativePath: string): string {
   return `${cleanRoot}/${cleanRel}`
 }
 
+function normalizeForCompare(targetPath: string): string {
+  const norm = targetPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  return /^[a-z]:\//i.test(norm) || /^[a-z]:$/i.test(norm) ? norm.toLowerCase() : norm
+}
+
+function isPathInsideWorkspace(root: string | null, absPath: string | null | undefined): boolean {
+  if (!root || !absPath) return false
+  const normRoot = normalizeForCompare(root)
+  const normPath = normalizeForCompare(absPath)
+  return normPath.startsWith(`${normRoot}/`)
+}
+
+function remapPathByRenames(
+  pathname: string,
+  renames: ReadonlyArray<{ fromPath: string; toPath: string }>
+): string | null {
+  const normTarget = pathname.replace(/\\/g, '/')
+  const cmpTarget = normalizeForCompare(pathname)
+  for (const r of renames) {
+    const cmpFrom = normalizeForCompare(r.fromPath)
+    if (cmpTarget === cmpFrom) {
+      return r.toPath
+    }
+    if (cmpTarget.startsWith(`${cmpFrom}/`)) {
+      const relSuffix = normTarget.slice(r.fromPath.replace(/\\/g, '/').replace(/\/+$/, '').length)
+      const cleanTo = r.toPath.replace(/\\/g, '/').replace(/\/+$/, '')
+      return `${cleanTo}${relSuffix}`
+    }
+  }
+  return null
+}
+
 function toRelativeWorkspacePath(root: string | null, absPath: string | null | undefined): string | null {
   if (!root || !absPath) return null
   const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -325,11 +357,16 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
   const hydrateForWorkspace = async(nextRoot: string | null): Promise<void> => {
     clearMemoryTimer()
     scanSerial += 1
+    const changedRoot = !nextRoot || workspaceRoot.value !== nextRoot
     workspaceRoot.value = nextRoot
     selectedRelativePaths.value = []
     activeStarredViewId.value = null
     activeCanvasPath.value = null
     activeCanvasDoc.value = { nodes: [], edges: [] }
+    if (changedRoot) {
+      lastBatchRefactorSnapshotId.value = null
+      lastBatchRefactorModifiedCount.value = 0
+    }
 
     if (!nextRoot) {
       entries.value = []
@@ -667,6 +704,50 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     return window.workspaceExt.previewBatchRefactor({ rules })
   }
 
+  const findDirtyWorkspaceTabs = () => {
+    if (!workspaceRoot.value) return []
+    const editorStore = useEditorStore()
+    return editorStore.tabs.filter(
+      (tab) => !tab.isSaved && isPathInsideWorkspace(workspaceRoot.value, tab.pathname)
+    )
+  }
+
+  const syncOpenTabsAfterRefactor = async(
+    renames: ReadonlyArray<{ fromPath: string; toPath: string }>,
+    changedFiles: readonly string[]
+  ): Promise<void> => {
+    const editorStore = useEditorStore()
+    const changedKeys = new Set(changedFiles.map((f) => normalizeForCompare(f)))
+    const readFileFn = window.fileUtils?.readFile
+    for (const tab of editorStore.tabs) {
+      if (!tab.isSaved || !tab.pathname) continue
+      const nextPath = renames.length > 0 ? remapPathByRenames(tab.pathname, renames) : null
+      if (nextPath) {
+        tab.pathname = nextPath
+        const nextBase = nextPath.replace(/\\/g, '/').split('/').pop()
+        if (nextBase) tab.filename = nextBase
+      }
+      const needsReload =
+        Boolean(nextPath) || changedKeys.has(normalizeForCompare(tab.pathname))
+      if (needsReload && typeof readFileFn === 'function') {
+        try {
+          const raw = await readFileFn(tab.pathname, 'utf8')
+          const content =
+            typeof raw === 'string'
+              ? raw
+              : raw instanceof Uint8Array
+                ? new TextDecoder().decode(raw)
+                : null
+          if (content !== null) {
+            tab.markdown = content
+          }
+        } catch {
+          // Best-effort reload when file reader is mocked/unavailable
+        }
+      }
+    }
+  }
+
   const executeRefactor = async(rules: BatchRefactorRule[]): Promise<BatchRefactorExecuteResult> => {
     if (!window.workspaceExt?.executeBatchRefactor) {
       return {
@@ -681,12 +762,28 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
         message: 'Unavailable'
       }
     }
+    const dirtyTabs = findDirtyWorkspaceTabs()
+    if (dirtyTabs.length > 0) {
+      return {
+        ok: false,
+        snapshotId: null,
+        modifiedFiles: [],
+        skippedEncryption: [],
+        skippedReadOnly: [],
+        skippedSymlinks: [],
+        previews: [],
+        errorCode: 'IO_ERROR',
+        message: `Please save ${dirtyTabs.length} unsaved tab(s) in this workspace before running batch refactor.`
+      }
+    }
     const res = await window.workspaceExt.executeBatchRefactor({ rules })
     if (res.snapshotId) {
       lastBatchRefactorSnapshotId.value = res.snapshotId
       lastBatchRefactorModifiedCount.value = res.modifiedFiles.length
     }
-    if (res.ok && res.modifiedFiles.length > 0) {
+    const hasRenames = (res.renamedPaths?.length ?? 0) > 0
+    if (res.ok && (res.modifiedFiles.length > 0 || hasRenames)) {
+      await syncOpenTabsAfterRefactor(res.renamedPaths ?? [], res.modifiedFiles)
       await refreshIndex()
     }
     return res
@@ -694,12 +791,23 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
 
   const rollbackRefactor = async(snapshotId: string) => {
     if (!window.workspaceExt?.rollbackBatchRefactor) return { ok: false, snapshotId, restoredFiles: [] }
+    const dirtyTabs = findDirtyWorkspaceTabs()
+    if (dirtyTabs.length > 0) {
+      return {
+        ok: false,
+        snapshotId,
+        restoredFiles: [],
+        errorCode: 'IO_ERROR' as const,
+        message: `Please save ${dirtyTabs.length} unsaved tab(s) in this workspace before undoing batch refactor.`
+      }
+    }
     const res = await window.workspaceExt.rollbackBatchRefactor({ snapshotId })
     if (res.ok) {
       if (lastBatchRefactorSnapshotId.value === snapshotId) {
         lastBatchRefactorSnapshotId.value = null
         lastBatchRefactorModifiedCount.value = 0
       }
+      await syncOpenTabsAfterRefactor(res.restoredRenames ?? [], res.restoredFiles)
       await refreshIndex()
     }
     return res

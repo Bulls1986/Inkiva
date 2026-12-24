@@ -143,6 +143,7 @@ const requestClose = (): void => {
 }
 
 const handleNonModalEsc = (event: KeyboardEvent): void => {
+  if (event.isComposing || event.keyCode === 229) return
   if (!props.modal && props.closeOnEsc) {
     event.stopPropagation()
     requestClose()
