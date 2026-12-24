@@ -19,6 +19,14 @@ describe('M4-Wave 15B: Inkivaya WYSIWYG visual parity (Light / Dark / Paper)', (
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
+  it('styles IME composition preedit highlights via design tokens for Light/Dark/Paper', () => {
+    const css = readSurfaceCss()
+    expect(css).toMatch(/::highlight\(inkivaya-ime-preedit\)\s*\{[^}]*text-decoration:\s*underline/s)
+    expect(css).toMatch(/::highlight\(inkivaya-ime-preedit\)\s*\{[^}]*background-color:\s*var\(--color-accent-soft/s)
+    expect(css).toMatch(/::highlight\(inkivaya-ime-preedit-active\)\s*\{[^}]*text-decoration:\s*underline/s)
+    expect(css).toMatch(/::highlight\(inkivaya-ime-preedit-active\)\s*\{[^}]*background-color:\s*var\(--color-accent-selected/s)
+  })
+
   it('[P0 #1 & #3] hides .mu-syntax-marker at rest and restores muted color under .mu-active', () => {
     const css = readSurfaceCss()
     expect(css).toContain(".editor-component[data-inkiva-kernel='inkivaya'] .mu-syntax-marker")

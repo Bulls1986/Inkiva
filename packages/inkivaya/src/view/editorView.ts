@@ -52,6 +52,7 @@ import {
 import {
   createVirtualHighlightLayer,
   type MountedBlockView,
+  type PreeditFormatRange,
   type SearchHitBlockSpan,
   type VirtualHighlightDriver,
   type VirtualHighlightLayer
@@ -82,9 +83,11 @@ import {
 } from './tableOps'
 import {
   ImeBridge,
+  type BoundsRectLike,
   type DomEventTargetLike,
   type EditContextLike,
-  type ImeMode
+  type ImeMode,
+  type TextFormatLike
 } from './imeBridge'
 import { patchPlainTextInPlace } from './patchRenderer'
 
@@ -148,6 +151,8 @@ export interface EditorViewOptions {
 export interface EditorKeyDownEventLike {
   readonly key: string
   readonly code?: string
+  readonly keyCode?: number
+  readonly isComposing?: boolean
   readonly metaKey?: boolean
   readonly ctrlKey?: boolean
   readonly shiftKey?: boolean
@@ -398,6 +403,7 @@ interface InternalTabState {
   collapsedRanges: readonly CollapsedRange[]
   selection: DocSelectionRange | null
   preedit: PreeditState | null
+  preeditFormats: readonly TextFormatLike[] | null
   activeComposition: ActiveEditContextComposition | null
   activeSearchHitIndex: number
   selectionMapper: SelectionMapper<unknown>
@@ -1740,6 +1746,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _selectionChangeTarget: DomEventTargetLike | null = null
   private _selectionChangeHandler: ((ev: unknown) => void) | null = null
   private _syncingDomSelection = false
+  private _applyingEditContextUpdate = false
+  private _editContextPendingComposition = false
   private _ownedEditContext: EditContextLike | null = null
   private _editContextContainer: (DomElementLike & { editContext?: EditContextLike | null }) | null = null
   private _highlightLayer: VirtualHighlightLayer = createVirtualHighlightLayer(null)
@@ -2247,7 +2255,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (!tab) return
           if (!text) {
             tab.preedit = null
+            tab.preeditFormats = null
             this._highlightLayer.clear('inkivaya-ime-preedit')
+            this._highlightLayer.clear('inkivaya-ime-preedit-active')
             return
           }
           const focus = tab.selection?.focus ?? { blockIndex: 0, utf16Offset: 0 }
@@ -2261,44 +2271,75 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
           this.syncHighlightLayer()
         },
-        onCancel: () => {
+        onPreeditFormat: (formats) => {
           const tab = this._activeTab
           if (!tab) return
+          tab.preeditFormats = formats.length > 0 ? formats : null
+          this.syncHighlightLayer()
+        },
+        getControlBounds: () => this.getEditContextControlBounds(),
+        getSelectionBounds: () => this.getEditContextSelectionBounds(),
+        getCharacterBounds: (rangeStart, rangeEnd) =>
+          this.getEditContextCharacterBounds(rangeStart, rangeEnd),
+        onCancel: () => {
+          const tab = this._activeTab
+          this._editContextPendingComposition = false
+          if (!tab) return
           tab.preedit = null
+          tab.preeditFormats = null
           this._highlightLayer.clear('inkivaya-ime-preedit')
+          this._highlightLayer.clear('inkivaya-ime-preedit-active')
           this.rollbackEditContextComposition(tab)
         },
         onCommit: (ev) => {
           const tab = this._activeTab
           if (!tab) return
-          if (this._imeBridge?.isComposing) {
-            this.applyComposingPreviewEdit(
-              tab,
-              ev.anchorUtf16,
-              ev.deleteLength,
-              ev.text,
-              ev.nextCaretUtf16
-            )
-            return
+          const isFromEditContext = Boolean(this._imeBridge?.isHandlingEditContextUpdate)
+          const prevApplying = this._applyingEditContextUpdate
+          if (isFromEditContext) {
+            this._applyingEditContextUpdate = true
           }
-          tab.preedit = null
-          this._highlightLayer.clear('inkivaya-ime-preedit')
-          if (!ev.isCompositionCommit && ev.text.length === 1) {
-            this.applyUserTypedText(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
+          try {
+            if (isFromEditContext && this._editContextPendingComposition && !this._imeBridge?.isComposing) {
+              this._editContextPendingComposition = false
+              this._imeBridge?.handleCompositionStart(ev.anchorUtf16)
+            }
+            if (this._imeBridge?.isComposing) {
+              this.applyComposingPreviewEdit(
+                tab,
+                ev.anchorUtf16,
+                ev.deleteLength,
+                ev.text,
+                ev.nextCaretUtf16
+              )
+              return
+            }
+            tab.preedit = null
+            tab.preeditFormats = null
+            this._highlightLayer.clear('inkivaya-ime-preedit')
+            this._highlightLayer.clear('inkivaya-ime-preedit-active')
+            if (!ev.isCompositionCommit && ev.text.length === 1) {
+              this.applyUserTypedText(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
+                nextCaretGlobalUtf16: ev.nextCaretUtf16
+              })
+              return
+            }
+            this.applyGlobalTextEdit(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
+              ...(ev.isCompositionCommit ? { isolate: true } : {}),
               nextCaretGlobalUtf16: ev.nextCaretUtf16
             })
-            return
+          } finally {
+            this._applyingEditContextUpdate = prevApplying
           }
-          this.applyGlobalTextEdit(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
-            ...(ev.isCompositionCommit ? { isolate: true } : {}),
-            nextCaretGlobalUtf16: ev.nextCaretUtf16
-          })
         },
         onEditContextCompositionEnd: () => {
           const tab = this._activeTab
+          this._editContextPendingComposition = false
           if (!tab) return
           tab.preedit = null
+          tab.preeditFormats = null
           this._highlightLayer.clear('inkivaya-ime-preedit')
+          this._highlightLayer.clear('inkivaya-ime-preedit-active')
           this.flushEditContextComposition(tab)
         },
         onBeforeInput: (inputType, data) => this.handleBeforeInput(inputType, data),
@@ -2357,11 +2398,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       bindContainer('focus', () => {
         this._selectionActive = true
         this.syncActiveBlockClasses()
+        if (this._imeBridge?.editContext && !this._readOnly) {
+          this.syncEditContextBounds()
+        }
       })
 
       bindContainer('blur', (raw) => {
         const related = (raw as { relatedTarget?: unknown } | null)?.relatedTarget
         if (related && isNodeInsideContainer(container, related)) return
+        this._editContextPendingComposition = false
         this._selectionActive = false
         this.clearActiveBlockClasses()
       })
@@ -2445,13 +2490,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             ;(raw as { preventDefault?(): void } | null)?.preventDefault?.()
             return
           }
+          const target = (raw as { target?: unknown } | null)?.target
+          // In EditContext mode, native composition events targeting container
+          // are handled solely by the EditContext instance to avoid dual-track races.
+          if (target === container) return
           const tab = this._activeTab
           if (tab && !this._imeBridge?.isComposing) {
-            const target = (raw as { target?: unknown } | null)?.target
-            // Only sync from document.getSelection() when a synthetic DOM composition
-            // event is dispatched directly onto a rendered child block; never let a
-            // stale DOM selection hijack EditContext compositions targeting container.
-            if (target && typeof target === 'object' && target !== container) {
+            if (target && typeof target === 'object') {
               const g = globalThis as {
                 getSelection?: () => { anchorNode?: unknown; anchorOffset?: number; isCollapsed?: boolean } | null
               }
@@ -2470,6 +2515,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         })
         bindContainer('compositionend', (raw) => {
           if (this._readOnly) return
+          const target = (raw as { target?: unknown } | null)?.target
+          if (target === container) return
           const tab = this._activeTab
           if (!tab || !this._imeBridge) return
           const ev = raw as { data?: string }
@@ -2719,6 +2766,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.syncEditContextFromSelection(tab, range)
       if (!this._imeBridge?.isComposing) {
         this.syncDomSelection(tab, range)
+      } else if (this._imeBridge?.editContext && !this._readOnly) {
+        this.syncEditContextBounds()
       }
     } else {
       this._selectionActive = false
@@ -3627,12 +3676,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   handleKeyDown(ev: EditorKeyDownEventLike): boolean {
     if (this._imeBridge?.isComposing) {
       if (ev.key === 'Escape') {
+        this._editContextPendingComposition = false
         this._imeBridge.handleCompositionCancel()
         return true
       }
       // Strictly isolate active IME composition from plugin keymaps and Undo/Redo/SelectAll shortcuts
       return false
     }
+    if (ev.isComposing || ev.key === 'Process' || ev.keyCode === 229) {
+      if (this._imeBridge?.editContext && !this._readOnly) {
+        this._editContextPendingComposition = true
+      }
+      return false
+    }
+    this._editContextPendingComposition = false
 
     const tab = this._activeTab
     const focusedBlockKind =
@@ -4032,6 +4089,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       collapsedRanges: [],
       selection: makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 }, 'trailing'),
       preedit: null,
+      preeditFormats: null,
       activeComposition: null,
       activeSearchHitIndex: -1,
       selectionMapper: null as unknown as SelectionMapper<unknown>,
@@ -4177,6 +4235,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     state.tabId = tabId
     state.preedit = null
+    state.preeditFormats = null
     state.activeSearchHitIndex = -1
     const handle = createColdHandle(state)
     this._coldRegistry.set(handle, state)
@@ -6141,6 +6200,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         scrollEl.scrollTop = maxScroll
       }
     }
+    if (this._imeBridge?.editContext && !this._readOnly) {
+      this.syncEditContextBounds()
+    }
   }
 
   getPoolStats(): { active: number; pooled: number; createdTotal: number; reusedTotal: number } {
@@ -6280,6 +6342,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this._ownedEditContext = null
     this._editContextContainer = null
+    this._applyingEditContextUpdate = false
+    this._editContextPendingComposition = false
   }
 
   private invalidateActiveTokenCache(tab: InternalTabState): void {
@@ -6343,14 +6407,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (selected.length > 0 && !selected.includes('\n')) {
             const innerStart = anchorPos.utf16Offset + 1
             const innerEnd = innerStart + selected.length
-            this.applyGlobalTextEdit(tab, anchorUtf16, deleteUtf16Length, `${ch}${selected}${closer}`, {
-              isolate: true,
-              nextSelectionRange: {
-                anchor: { blockIndex: anchorPos.blockIndex, utf16Offset: innerStart },
-                focus: { blockIndex: anchorPos.blockIndex, utf16Offset: innerEnd },
-                isCollapsed: false,
-                affinity: 'trailing'
-              }
+            this.runWithEditContextWindowSync(() => {
+              this.applyGlobalTextEdit(tab, anchorUtf16, deleteUtf16Length, `${ch}${selected}${closer}`, {
+                isolate: true,
+                nextSelectionRange: {
+                  anchor: { blockIndex: anchorPos.blockIndex, utf16Offset: innerStart },
+                  focus: { blockIndex: anchorPos.blockIndex, utf16Offset: innerEnd },
+                  isCollapsed: false,
+                  affinity: 'trailing'
+                }
+              })
             })
             return
           }
@@ -6365,9 +6431,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           blkText[localOffset] === ch &&
           !isEscapedAt(blkText, localOffset)
         ) {
-          this.setSelection(
-            makeCollapsedSelection({ blockIndex: anchorPos.blockIndex, utf16Offset: localOffset + 1 }, 'trailing')
-          )
+          this.runWithEditContextWindowSync(() => {
+            this.setSelection(
+              makeCollapsedSelection({ blockIndex: anchorPos.blockIndex, utf16Offset: localOffset + 1 }, 'trailing')
+            )
+          })
           return
         }
 
@@ -6378,9 +6446,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           !isEscapedAt(blkText, localOffset) &&
           !(ch === '_' && isIntrawordUnderscoreContext(blkText, localOffset))
         ) {
-          this.applyGlobalTextEdit(tab, anchorUtf16, 0, `${ch}${closer}`, {
-            isolate: true,
-            nextCaretGlobalUtf16: anchorUtf16 + 1
+          this.runWithEditContextWindowSync(() => {
+            this.applyGlobalTextEdit(tab, anchorUtf16, 0, `${ch}${closer}`, {
+              isolate: true,
+              nextCaretGlobalUtf16: anchorUtf16 + 1
+            })
           })
           return
         }
@@ -6630,6 +6700,223 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._lastActiveTableEl = tableEl
   }
 
+  private toDomRect(x: number, y: number, width: number, height: number): BoundsRectLike {
+    const g = globalThis as { DOMRect?: new (x: number, y: number, width: number, height: number) => BoundsRectLike }
+    if (typeof g.DOMRect === 'function') {
+      return new g.DOMRect(x, y, width, height)
+    }
+    return { x, y, width, height }
+  }
+
+  private getEditContextControlBounds(): BoundsRectLike | null {
+    const container = this._container as (DomElementLike & {
+      getBoundingClientRect?: () => { x?: number; y?: number; left?: number; top?: number; width: number; height: number }
+    }) | null
+    if (!container || typeof container.getBoundingClientRect !== 'function') return null
+    const r = container.getBoundingClientRect()
+    const x = typeof r.x === 'number' ? r.x : (r.left ?? 0)
+    const y = typeof r.y === 'number' ? r.y : (r.top ?? 0)
+    if (r.width <= 0 && r.height <= 0) return null
+    return this.toDomRect(x, y, r.width, r.height)
+  }
+
+  private resolveMountedBlockTarget(
+    tab: InternalTabState,
+    blockIndex: number,
+    utf16Offset: number
+  ): { el: DomElementLike; offset: number } | null {
+    const toLocal = (el: DomElementLike, off: number): number => {
+      const rawBase = el.getAttribute?.('data-content-offset')
+      const baseOff = rawBase !== null && rawBase !== undefined ? Number.parseInt(rawBase, 10) : 0
+      return Number.isInteger(baseOff) && baseOff > 0 ? Math.max(0, off - baseOff) : Math.max(0, off)
+    }
+    const direct = this._mountedByIndex.get(blockIndex)
+    if (direct) {
+      const root = direct.groupEl ?? direct.slot.rootEl
+      const hasNested =
+        root.getAttribute?.('data-list-group-end') != null ||
+        root.getAttribute?.('data-callout-group-end') != null
+      if (hasNested) {
+        const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
+        const matched = typeof q === 'function' ? q.call(root, `[data-block-index="${blockIndex}"]`) : null
+        if (matched) return { el: matched, offset: toLocal(matched, utf16Offset) }
+      }
+      return { el: root, offset: toLocal(root, utf16Offset) }
+    }
+    const idx = tab.scanner.index
+    for (const [mountedIdx, entry] of this._mountedByIndex) {
+      const root = entry.groupEl ?? entry.slot.rootEl
+      if (mountedIdx > blockIndex) continue
+      const groupEndAttr =
+        root.getAttribute?.('data-list-group-end') ??
+        root.getAttribute?.('data-callout-group-end')
+      const groupEnd = groupEndAttr !== null && groupEndAttr !== undefined ? Number(groupEndAttr) : NaN
+      if (Number.isInteger(groupEnd) && blockIndex <= groupEnd) {
+        const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
+        const matched = typeof q === 'function' ? q.call(root, `[data-block-index="${blockIndex}"]`) : null
+        if (matched) return { el: matched, offset: toLocal(matched, utf16Offset) }
+      }
+      const lineGroupEndAttr =
+        root.getAttribute?.('data-math-group-end') ??
+        root.getAttribute?.('data-html-group-end') ??
+        root.getAttribute?.('data-fenced-end')
+      const lineGroupEnd = lineGroupEndAttr !== null && lineGroupEndAttr !== undefined ? Number(lineGroupEndAttr) : NaN
+      if (Number.isInteger(lineGroupEnd) && blockIndex <= lineGroupEnd) {
+        let groupOffset = Math.max(0, utf16Offset)
+        for (let j = mountedIdx; j < blockIndex && j < idx.count; j++) {
+          const b = idx.getBlock(j)
+          groupOffset += this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length + 1
+        }
+        return { el: root, offset: groupOffset }
+      }
+    }
+    return null
+  }
+
+  private resolveBlockViewportCaretRect(
+    tab: InternalTabState,
+    blockIndex: number,
+    utf16Offset: number
+  ): BoundsRectLike | null {
+    const target = this.resolveMountedBlockTarget(tab, blockIndex, utf16Offset)
+    if (!target) return null
+    const g = globalThis as {
+      document?: {
+        createRange?: () => {
+          setStart(node: unknown, offset: number): void
+          collapse(toStart?: boolean): void
+          getBoundingClientRect?: () => { x?: number; y?: number; left?: number; top?: number; width: number; height: number }
+          getClientRects?: () => ArrayLike<{ x?: number; y?: number; left?: number; top?: number; width: number; height: number }>
+        }
+      }
+      getComputedStyle?: (el: unknown) => { paddingLeft?: string; paddingTop?: string; lineHeight?: string }
+    }
+    const doc = g.document
+    if (doc && typeof doc.createRange === 'function') {
+      try {
+        const bound = findDomBoundaryInElement(target.el, target.offset)
+        const r = doc.createRange()
+        r.setStart(bound.node, bound.offset)
+        r.collapse(true)
+        const br = r.getBoundingClientRect?.()
+        if (br && (br.width > 0 || br.height > 0)) {
+          const x = typeof br.x === 'number' ? br.x : (br.left ?? 0)
+          const y = typeof br.y === 'number' ? br.y : (br.top ?? 0)
+          return this.toDomRect(x, y, Math.max(1, br.width), Math.max(16, br.height))
+        }
+        const rects = r.getClientRects?.()
+        if (rects && rects.length > 0) {
+          const first = rects[0]
+          if (first && (first.width > 0 || first.height > 0)) {
+            const x = typeof first.x === 'number' ? first.x : (first.left ?? 0)
+            const y = typeof first.y === 'number' ? first.y : (first.top ?? 0)
+            return this.toDomRect(x, y, Math.max(1, first.width), Math.max(16, first.height))
+          }
+        }
+      } catch {
+        // Fall through to block element bounding rect
+      }
+    }
+    const elWithRect = target.el as DomElementLike & {
+      getBoundingClientRect?: () => { x?: number; y?: number; left?: number; top?: number; width: number; height: number }
+    }
+    if (typeof elWithRect.getBoundingClientRect === 'function') {
+      const er = elWithRect.getBoundingClientRect()
+      if (er && (er.width > 0 || er.height > 0)) {
+        const baseX = typeof er.x === 'number' ? er.x : (er.left ?? 0)
+        const baseY = typeof er.y === 'number' ? er.y : (er.top ?? 0)
+        const cs = typeof g.getComputedStyle === 'function' ? g.getComputedStyle(target.el) : null
+        const padLeft = cs?.paddingLeft ? Number.parseFloat(cs.paddingLeft) : 0
+        const padTop = cs?.paddingTop ? Number.parseFloat(cs.paddingTop) : 0
+        const parsedLineH = cs?.lineHeight ? Number.parseFloat(cs.lineHeight) : NaN
+        const h = Number.isFinite(parsedLineH) && parsedLineH > 0
+          ? parsedLineH
+          : Math.max(16, Math.min(er.height || 24, 32))
+        return this.toDomRect(
+          baseX + (Number.isFinite(padLeft) ? padLeft : 0),
+          baseY + (Number.isFinite(padTop) ? padTop : 0),
+          1,
+          h
+        )
+      }
+    }
+    return null
+  }
+
+  private getEditContextSelectionBounds(): BoundsRectLike | null {
+    const tab = this._activeTab
+    if (!tab || !tab.selection) return null
+    const focus = tab.selection.focus
+    return this.resolveBlockViewportCaretRect(tab, focus.blockIndex, focus.utf16Offset)
+  }
+
+  private getEditContextCharacterBounds(rangeStart: number, rangeEnd: number): readonly BoundsRectLike[] | null {
+    const tab = this._activeTab
+    if (!tab || rangeEnd <= rangeStart) return null
+    const baseGlobal = this._imeBridge?.baseGlobalUtf16 ?? 0
+    const count = Math.min(rangeEnd - rangeStart, 256)
+    const g = globalThis as {
+      document?: {
+        createRange?: () => {
+          setStart(node: unknown, offset: number): void
+          setEnd(node: unknown, offset: number): void
+          getBoundingClientRect?: () => { x?: number; y?: number; left?: number; top?: number; width: number; height: number }
+        }
+      }
+    }
+    const doc = g.document
+    const out: BoundsRectLike[] = []
+    for (let i = 0; i < count; i++) {
+      const globalStart = baseGlobal + rangeStart + i
+      const globalEnd = globalStart + 1
+      const startPos = tab.selectionMapper.globalToDocPosition(globalStart)
+      const endPos = tab.selectionMapper.globalToDocPosition(globalEnd)
+      let rect: BoundsRectLike | null = null
+      if (doc && typeof doc.createRange === 'function') {
+        const startTarget = this.resolveMountedBlockTarget(tab, startPos.blockIndex, startPos.utf16Offset)
+        const endTarget = this.resolveMountedBlockTarget(tab, endPos.blockIndex, endPos.utf16Offset)
+        if (startTarget && endTarget) {
+          try {
+            const sb = findDomBoundaryInElement(startTarget.el, startTarget.offset)
+            const eb = findDomBoundaryInElement(endTarget.el, endTarget.offset)
+            const r = doc.createRange()
+            r.setStart(sb.node, sb.offset)
+            r.setEnd(eb.node, eb.offset)
+            const br = r.getBoundingClientRect?.()
+            if (br && (br.width > 0 || br.height > 0)) {
+              const x = typeof br.x === 'number' ? br.x : (br.left ?? 0)
+              const y = typeof br.y === 'number' ? br.y : (br.top ?? 0)
+              rect = this.toDomRect(x, y, br.width, br.height)
+            }
+          } catch {
+            // Fall through to caret fallback
+          }
+        }
+      }
+      if (!rect) {
+        rect = this.resolveBlockViewportCaretRect(tab, startPos.blockIndex, startPos.utf16Offset)
+      }
+      if (!rect) return null
+      out.push(rect)
+    }
+    return out.length > 0 ? out : null
+  }
+
+  private runWithEditContextWindowSync(fn: () => void): void {
+    const prev = this._applyingEditContextUpdate
+    this._applyingEditContextUpdate = false
+    try {
+      fn()
+    } finally {
+      this._applyingEditContextUpdate = prev
+    }
+  }
+
+  private syncEditContextBounds(): void {
+    if (!this._imeBridge?.editContext || this._readOnly) return
+    this._imeBridge.updateEditContextBounds()
+  }
+
   private syncEditContextFromSelection(tab: InternalTabState, range: DocSelectionRange): void {
     this.syncActiveTableCellDomAttrs(tab, range)
     // Never push updateText/updateSelection back into EditContext while composing or read-only
@@ -6638,6 +6925,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (idx.count === 0) return
     const blkIdx = Math.max(0, Math.min(range.focus.blockIndex, idx.count - 1))
     const blk = idx.getBlock(blkIdx)
+    if (this._applyingEditContextUpdate) {
+      this._imeBridge.setBaseGlobalUtf16(blk.utf16Start)
+      this.syncEditContextBounds()
+      return
+    }
     const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     const selStart = range.anchor.blockIndex === blkIdx ? range.anchor.utf16Offset : 0
     const selEnd = range.focus.utf16Offset
@@ -6647,6 +6939,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       Math.max(selStart, selEnd),
       blk.utf16Start
     )
+    this.syncEditContextBounds()
   }
 
   /**
@@ -6745,25 +7038,41 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.renderViewport()
     }
 
-    const startPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
     const nextGlobal = nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
     const nextPos = tab.selectionMapper.globalToDocPosition(nextGlobal)
     tab.selection = makeCollapsedSelection(nextPos, 'trailing')
-    tab.preedit = text.length > 0
-      ? {
-        blockIndex: startPos.blockIndex,
-        startUtf16: startPos.utf16Offset,
-        endUtf16: startPos.utf16Offset + text.length,
-        text
+    const activeComp = tab.activeComposition
+    if (activeComp && activeComp.currentInsertedBytes.byteLength > 0) {
+      const compStartGlobal = tab.tree.byteToUtf16(activeComp.startByte)
+      const compEndGlobal = tab.tree.byteToUtf16(
+        activeComp.startByte + activeComp.currentInsertedBytes.byteLength
+      )
+      const compStartPos = tab.selectionMapper.globalToDocPosition(compStartGlobal)
+      const compEndPos = tab.selectionMapper.globalToDocPosition(compEndGlobal)
+      const compText = sharedTextDecoder.decode(activeComp.currentInsertedBytes)
+      const endUtf16 =
+        compEndPos.blockIndex === compStartPos.blockIndex
+          ? compEndPos.utf16Offset
+          : compStartPos.utf16Offset + compText.length
+      tab.preedit = {
+        blockIndex: compStartPos.blockIndex,
+        startUtf16: compStartPos.utf16Offset,
+        endUtf16,
+        text: compText
       }
-      : null
+    } else {
+      tab.preedit = null
+    }
     this.syncHighlightLayer()
+    this.syncDomSelection(tab, tab.selection)
+    this.syncEditContextBounds()
   }
 
   private rollbackEditContextComposition(tab: InternalTabState): void {
     const comp = tab.activeComposition
     if (!comp) return
     tab.activeComposition = null
+    tab.preeditFormats = null
     this.invalidateActiveTokenCache(tab)
     const oldLength = comp.currentInsertedBytes.byteLength
     tab.tree.replaceBytes(comp.startByte, oldLength, comp.originalBytes)
@@ -6785,7 +7094,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     tab.selection = comp.selectionBefore
     this.syncHighlightLayer()
+    this.syncActiveBlockClasses()
     this.emitSelectionChange(tab, comp.selectionBefore)
+    if (!this._imeBridge?.isComposing) {
+      this.syncDomSelection(tab, comp.selectionBefore)
+    }
     this.syncEditContextFromSelection(tab, comp.selectionBefore)
   }
 
@@ -6794,6 +7107,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const comp = tab.activeComposition
     if (!comp) return
     tab.activeComposition = null
+    tab.preeditFormats = null
     this.invalidateActiveTokenCache(tab)
 
     const previewLen = comp.currentInsertedBytes.byteLength
@@ -6822,7 +7136,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
       tab.selection = comp.selectionBefore
       this.syncHighlightLayer()
+      this.syncActiveBlockClasses()
       this.emitSelectionChange(tab, comp.selectionBefore)
+      if (!this._imeBridge?.isComposing) {
+        this.syncDomSelection(tab, comp.selectionBefore)
+      }
       this.syncEditContextFromSelection(tab, comp.selectionBefore)
       return
     }
@@ -6854,7 +7172,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     tab.selection = selectionAfter
     this.syncHighlightLayer()
+    this.syncActiveBlockClasses()
     this.emitSelectionChange(tab, selectionAfter)
+    if (!this._imeBridge?.isComposing) {
+      this.syncDomSelection(tab, selectionAfter)
+    }
     this.syncEditContextFromSelection(tab, selectionAfter)
     this.emitContentChange(tab.tree.version, [
       comp.startByte,
@@ -7134,14 +7456,41 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (tab.preedit && tab.preedit.text.length > 0) {
+      let formatRanges: PreeditFormatRange[] | undefined
+      if (tab.preeditFormats && tab.preeditFormats.length > 0) {
+        const idx = tab.scanner.index
+        const blkStartGlobal =
+          tab.preedit.blockIndex >= 0 && tab.preedit.blockIndex < idx.count
+            ? idx.getBlock(tab.preedit.blockIndex).utf16Start
+            : 0
+        const baseGlobal = this._imeBridge?.baseGlobalUtf16 ?? blkStartGlobal
+        const mapped: PreeditFormatRange[] = []
+        for (let i = 0; i < tab.preeditFormats.length; i++) {
+          const fmt = tab.preeditFormats[i]
+          if (fmt.underlineStyle?.toLowerCase() === 'none') continue
+          const startUtf16 = Math.max(0, baseGlobal + fmt.rangeStart - blkStartGlobal)
+          const endUtf16 = Math.max(startUtf16, baseGlobal + fmt.rangeEnd - blkStartGlobal)
+          if (endUtf16 <= startUtf16) continue
+          mapped.push({
+            startUtf16,
+            endUtf16,
+            active: fmt.underlineThickness?.toLowerCase() === 'thick'
+          })
+        }
+        if (mapped.length > 0) {
+          formatRanges = mapped
+        }
+      }
       this._highlightLayer.syncImePreedit(
         tab.preedit.blockIndex,
         tab.preedit.startUtf16,
         tab.preedit.endUtf16,
-        this._mountedViewsCache
+        this._mountedViewsCache,
+        formatRanges
       )
     } else {
       this._highlightLayer.clear('inkivaya-ime-preedit')
+      this._highlightLayer.clear('inkivaya-ime-preedit-active')
     }
 
     if (hasPluginHighlights) {
