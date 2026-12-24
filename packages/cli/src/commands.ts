@@ -9,6 +9,7 @@ import {
   sliceSections
 } from '@inkiva/doc-core'
 import {
+  MAX_DOC_BYTES,
   inspectWorkspaceScope,
   isEncryptedDocumentContent,
   listSafeMarkdownFiles,
@@ -25,6 +26,22 @@ export interface CliIo {
 }
 
 const VALID_CLIENTS = new Set<McpClientName>(['claude-code', 'cursor', 'codex'])
+
+const readBoundedTextFile = async(
+  absPath: string,
+  maxBytes: number = MAX_DOC_BYTES
+): Promise<string> => {
+  const fileStat = await stat(absPath)
+  if (!fileStat.isFile()) {
+    throw new Error(`Target is not a regular file: ${absPath}`)
+  }
+  if (fileStat.size > maxBytes) {
+    throw new Error(
+      `File exceeds maximum readable size (${maxBytes} bytes): ${absPath} (${fileStat.size} bytes)`
+    )
+  }
+  return await readFile(absPath, 'utf8')
+}
 
 const formatScopeCheckReport = (report: ScopeInspectionResult): string => {
   const lines = [
@@ -86,7 +103,7 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       const file = positionals[0]
       if (!file) throw new Error('outline requires <file>')
       const absFile = path.resolve(file)
-      const content = await readFile(absFile, 'utf8')
+      const content = await readBoundedTextFile(absFile)
       if (isEncryptedDocumentContent(content)) {
         throw new Error(`Encrypted document cannot be read in plaintext: ${absFile}`)
       }
@@ -113,7 +130,8 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       })
       const [file, heading] = positionals
       if (!file || !heading) throw new Error('section requires <file> <heading-or-slug>')
-      const content = await readFile(path.resolve(file), 'utf8')
+      const absFile = path.resolve(file)
+      const content = await readBoundedTextFile(absFile)
       if (isEncryptedDocumentContent(content)) {
         throw new Error(`Encrypted document cannot be read in plaintext: ${file}`)
       }
@@ -186,7 +204,7 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       const targetStat = await stat(absTarget)
 
       if (targetStat.isFile()) {
-        const content = await readFile(absTarget, 'utf8')
+        const content = await readBoundedTextFile(absTarget)
         if (isEncryptedDocumentContent(content)) {
           throw new Error(`Encrypted document cannot be read in plaintext: ${absTarget}`)
         }
@@ -238,7 +256,7 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       const files = await Promise.all(
         positionals.map(async(p) => {
           const abs = path.resolve(p)
-          const content = await readFile(abs, 'utf8')
+          const content = await readBoundedTextFile(abs)
           if (isEncryptedDocumentContent(content)) {
             throw new Error(`Encrypted document cannot be read in plaintext: ${abs}`)
           }

@@ -25,7 +25,7 @@ import Accessor from './app/accessor'
 import App from './app'
 import { t } from './i18n'
 import { registerCoreIpcHandlers } from './ipc'
-import { captureConfig, mainPerformance } from './performance/runtime'
+import { captureConfig, mainPerformance, mainProcessPerformanceMonitor } from './performance/runtime'
 import { DEFAULT_QUIT_BUDGET_MS, flushShutdownWithBudget } from './pdfPreview/imageDimensionStore'
 import {
   flushImageDimensionsOnQuit,
@@ -254,6 +254,7 @@ const bootstrap = async(): Promise<void> => {
     })
   })
   app.on('will-quit', (event) => {
+    mainProcessPerformanceMonitor.dispose()
     const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive
     if (bridgeShutdownInProgress || !shouldDisposeBridge) {
       return

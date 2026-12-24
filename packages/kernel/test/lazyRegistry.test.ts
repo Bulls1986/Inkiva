@@ -253,3 +253,19 @@ test('LazyPluginRegistry treats idleDisposeMs <= 0 as resident and never auto-di
   registry.dispose()
   ctx.dispose()
 })
+
+test('LazyPluginRegistry.dispose clears entries map to release closures (R5-4-2)', () => {
+  const ctx = new Context()
+  const registry = new LazyPluginRegistry(ctx)
+  registry.register({
+    id: 'ephemeral-closure',
+    activationEvents: ['onCommand:ephemeral.run'],
+    load: async() => () => {}
+  })
+  assert.equal(registry.getStats().registered, 1)
+
+  registry.dispose()
+  assert.equal(registry.getStats().registered, 0)
+  assert.equal(registry.getState('ephemeral-closure'), undefined)
+  ctx.dispose()
+})

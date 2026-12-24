@@ -1,4 +1,4 @@
-import { estimateTokensHeuristic } from './tokens'
+import { estimateTokensHeuristic, lineTokenPrefix } from './tokens'
 import type { OutlineSection, SliceOptions, SlicedSection } from './types'
 
 export const detectFrontmatterEnd = (lines: readonly string[]): number => {
@@ -47,17 +47,23 @@ export function parseOutlineWithLines(markdown: string): OutlineSection[] {
     }
   }
 
+  const endLines = new Int32Array(raw.length)
+  const ls: number[] = []
+  for (let i = 0; i < raw.length; i++) {
+    while (ls.length && raw[ls[ls.length - 1]].level >= raw[i].level) {
+      const p = ls.pop()
+      if (p !== undefined) endLines[p] = raw[i].startLine - 1
+    }
+    ls.push(i)
+  }
+  for (const p of ls) endLines[p] = lines.length
+
+  const est = lineTokenPrefix(lines)
   const stack: Array<{ level: number; title: string }> = []
   return raw.map((h, idx) => {
     while (stack.length > 0 && stack[stack.length - 1].level >= h.level) stack.pop()
     stack.push({ level: h.level, title: h.title })
-    let endLine = lines.length
-    for (let j = idx + 1; j < raw.length; j++) {
-      if (raw[j].level <= h.level) {
-        endLine = raw[j].startLine - 1
-        break
-      }
-    }
+    const endLine = endLines[idx]
     const ownContentEndLine = idx + 1 < raw.length ? raw[idx + 1].startLine - 1 : lines.length
     const slug = slugify(h.title)
     return {
@@ -69,7 +75,7 @@ export function parseOutlineWithLines(markdown: string): OutlineSection[] {
       startLine: h.startLine,
       endLine,
       ownContentEndLine,
-      tokenEstimate: estimateTokensHeuristic(lines.slice(h.startLine - 1, endLine).join('\n')).tokens
+      tokenEstimate: est(h.startLine - 1, endLine - 1)
     }
   })
 }

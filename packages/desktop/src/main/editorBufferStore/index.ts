@@ -44,29 +44,43 @@ const sanitizeEncryptedBufferTab = <T extends Record<string, unknown>>(tab: T): 
 })
 
 const sanitizeBufferStateSync = (state: BufferStoreState): BufferStoreState => {
-  const nextTabs = state.tabs.map((tab) =>
-    isEncryptedBufferTabSync(tab) ? sanitizeEncryptedBufferTab(tab) : tab
-  )
-  const rawRetained = Array.isArray(state.retainedRecoveryTabs)
-    ? (state.retainedRecoveryTabs as Array<Record<string, unknown>>).filter(
+  let changed = false
+  const nextTabs = state.tabs.map((tab) => {
+    if (isEncryptedBufferTabSync(tab)) {
+      changed = true
+      return sanitizeEncryptedBufferTab(tab)
+    }
+    return tab
+  })
+  let nextRetained: Array<Record<string, unknown>> | undefined
+  if (Array.isArray(state.retainedRecoveryTabs)) {
+    const filtered = (state.retainedRecoveryTabs as Array<Record<string, unknown>>).filter(
       (tab) => !isEncryptedBufferTabSync(tab)
     )
-    : undefined
+    if (filtered.length !== state.retainedRecoveryTabs.length) {
+      changed = true
+      nextRetained = filtered
+    }
+  }
+  if (!changed) return state
   return {
     ...state,
     tabs: nextTabs,
-    ...(rawRetained !== undefined ? { retainedRecoveryTabs: rawRetained } : {})
+    ...(nextRetained !== undefined ? { retainedRecoveryTabs: nextRetained } : {})
   }
 }
 
 const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferStoreState> => {
   const syncSanitized = sanitizeBufferStateSync(state)
+  let changed = syncSanitized !== state
   const nextTabs = await Promise.all(
     syncSanitized.tabs.map(async(tab) => {
       if (isEncryptedBufferTabSync(tab)) {
+        changed = true
         return sanitizeEncryptedBufferTab(tab)
       }
       if (typeof tab.pathname === 'string' && tab.pathname && (await isEncryptedFileOnDisk(tab.pathname))) {
+        changed = true
         return sanitizeEncryptedBufferTab(tab)
       }
       return tab
@@ -75,8 +89,9 @@ const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferS
   const rawRetained = Array.isArray(syncSanitized.retainedRecoveryTabs)
     ? (syncSanitized.retainedRecoveryTabs as Array<Record<string, unknown>>)
     : undefined
-  const nextRetained = rawRetained
-    ? (
+  let nextRetained: Array<Record<string, unknown>> | undefined
+  if (rawRetained) {
+    const kept = (
       await Promise.all(
         rawRetained.map(async(tab) => {
           if (isEncryptedBufferTabSync(tab)) return null
@@ -87,8 +102,12 @@ const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferS
         })
       )
     ).filter((tab): tab is Record<string, unknown> => tab !== null)
-    : undefined
-
+    if (kept.length !== rawRetained.length) {
+      changed = true
+      nextRetained = kept
+    }
+  }
+  if (!changed) return state
   return {
     ...syncSanitized,
     tabs: nextTabs,
@@ -124,15 +143,25 @@ interface PendingWrite {
 interface RecoveryWriteTask {
   state: BufferStoreState
   fingerprint: string
+  serialized?: string
   waiters: Array<{ resolve: () => void; reject: (error: unknown) => void }>
 }
 
-const stripVolatileRecoveryFields = (key: string, value: unknown): unknown =>
-  key === 'protectedAt' ? undefined : value
-
-const fingerprintBufferState = (state: BufferStoreState): string => {
-  const canonical = JSON.stringify(state, stripVolatileRecoveryFields)
-  return createHash('sha256').update(canonical).digest('hex')
+const serializeForFingerprint = (
+  state: BufferStoreState
+): { fingerprint: string; serialized?: string } => {
+  let strippedVolatile = false
+  const canonical = JSON.stringify(state, (key, value: unknown) => {
+    if (key === 'protectedAt') {
+      strippedVolatile = true
+      return undefined
+    }
+    return value
+  })
+  return {
+    fingerprint: createHash('sha256').update(canonical).digest('hex'),
+    serialized: strippedVolatile ? undefined : canonical
+  }
 }
 
 // No instance-level events emitted; kept as TypedEmitter for parity with the
@@ -465,7 +494,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
   private _enqueueBufferWrite(filePath: string, newState: unknown): Promise<void> {
     const state = sanitizeBufferStateSync(normalizeBufferStoreState(newState))
-    const fingerprint = fingerprintBufferState(state)
+    const { fingerprint, serialized } = serializeForFingerprint(state)
     const lastWrittenStateFingerprints = this._getLastWrittenStateFingerprints()
     if (lastWrittenStateFingerprints.get(filePath) === fingerprint) {
       return Promise.resolve()
@@ -497,6 +526,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       const task: RecoveryWriteTask = {
         state,
         fingerprint,
+        serialized,
         waiters: [{ resolve, reject }]
       }
 
@@ -506,6 +536,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
         pendingEntry.next = {
           state,
           fingerprint,
+          serialized,
           waiters: pendingEntry.next.waiters.concat(task.waiters)
         }
       } else {
@@ -528,7 +559,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       pending.running = task
 
       try {
-        await this.writeBufferStoreFile(filePath, task.state, JSON.stringify(task.state))
+        await this.writeBufferStoreFile(filePath, task.state, task.serialized)
         lastWrittenStateFingerprints.set(filePath, task.fingerprint)
         task.waiters.forEach(({ resolve }) => resolve())
       } catch (error) {

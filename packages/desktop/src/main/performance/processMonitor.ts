@@ -56,6 +56,7 @@ export class MainProcessPerformanceMonitor {
     this.timer = this.setInterval(() => {
       void this.sample()
     }, this.sampleIntervalMs)
+    this.timer?.unref?.()
   }
 
   dispose(): void {

@@ -251,16 +251,16 @@ export class Context {
   bail<T = unknown>(event: string, ...args: unknown[]): T | undefined {
     const set = this.listeners.get(event)
     if (!set || set.size === 0) return undefined
+    let result: T | undefined
     for (const entry of Array.from(set)) {
       if (entry.once) set.delete(entry)
       try {
         const res = entry.fn(...args)
-        if (res !== undefined) return res as T
-      } catch (err) {
-        this.onError(err, `bail(${event})`)
-      }
+        if (res !== undefined) { result = res as T; break }
+      } catch (err) { this.onError(err, `bail(${event})`) }
     }
-    return undefined
+    if (set.size === 0) this.listeners.delete(event)
+    return result
   }
 
   plugin<C = unknown>(plugin: Plugin<C>, config?: C): ForkHandle {
@@ -287,13 +287,19 @@ export class Context {
             activeScope = null
             return
           }
+          let startFailed = false
           if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
+            const s = activeScope
             ;(startResult as Promise<void>).catch((err) => {
+              startFailed = true
               childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+              s.dispose()
+              if (activeScope === s) activeScope = null
             })
           }
           childCtx.provide(serviceInstance.name, serviceInstance)
           childCtx.effect(() => {
+            if (startFailed) return
             try {
               const stopResult = serviceInstance.stop?.()
               if (stopResult && typeof (stopResult as Promise<void>).catch === 'function') {

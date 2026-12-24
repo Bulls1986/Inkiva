@@ -153,4 +153,22 @@ describe('MainProcessPerformanceMonitor', () => {
       expect.objectContaining({ phase: 'memory' })
     )
   })
+
+  it('calls unref() on the polling interval timer when started (R5-4-5)', () => {
+    const unref = vi.fn()
+    const fakeTimer = { unref } as unknown as ReturnType<typeof globalThis.setInterval>
+    const setInterval = vi.fn(() => fakeTimer)
+    const monitor = new MainProcessPerformanceMonitor({
+      recorder: createRecorder(true),
+      source: {
+        getAppMetrics: () => [],
+        getProcessMemoryInfo: async() => ({})
+      },
+      setInterval
+    })
+
+    monitor.start()
+    expect(unref).toHaveBeenCalledTimes(1)
+    monitor.dispose()
+  })
 })

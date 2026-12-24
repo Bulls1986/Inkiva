@@ -1,72 +1,42 @@
 import type { TokenEstimateResult } from './types'
 
-// 0 = symbol, 1 = asciiWord, 2 = ws (space/tab/cr), 3 = newline
-const ASCII_KIND = new Uint8Array(128)
-for (let c = 0x30; c <= 0x39; c++) ASCII_KIND[c] = 1
-for (let c = 0x41; c <= 0x5a; c++) ASCII_KIND[c] = 1
-for (let c = 0x61; c <= 0x7a; c++) ASCII_KIND[c] = 1
-ASCII_KIND[0x5f] = 1
-ASCII_KIND[0x20] = 2
-ASCII_KIND[0x09] = 2
-ASCII_KIND[0x0d] = 2
-ASCII_KIND[0x0a] = 3
+// 0=sym 1=word 2=ws 3=nl
+const K = new Uint8Array(128)
+for (let c = 48; c <= 57; c++) K[c] = 1
+for (let c = 65; c <= 90; c++) K[c] = 1
+for (let c = 97; c <= 122; c++) K[c] = 1
+K[95] = 1; K[32] = K[9] = K[13] = 2; K[10] = 3
+const isCjk = (c: number) => c >= 0x3000 && (c <= 0x30ff || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef))
+
+function scan(s: string, st: number[]): number {
+  let w = st[4]
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    const k = c < 128 ? K[c] : -1
+    if (k >= 2) { if (k === 3) st[5]++; if (!w) { st[3]++; w = 1 } } else { w = 0; st[k === 1 ? 1 : k === 0 || !isCjk(c) ? 2 : 0]++ }
+  }
+  st[4] = w
+  return st[0] * 6 + st[1] + st[2] * 2 + st[3]
+}
+
+export function lineTokenPrefix(lines: readonly string[]): (a: number, b: number) => number {
+  const n = lines.length
+  const pq = new Int32Array(n + 1)
+  const sw = new Uint8Array(n)
+  const sep = new Uint8Array(n)
+  const st = [0, 0, 0, 0, 0, 1]
+  for (let i = 0; i < n; i++) {
+    if (i && !st[4]) { st[3]++; st[4] = 1; sep[i] = 1 }
+    const s = lines[i]
+    const c0 = s.charCodeAt(0)
+    if (s.length && c0 < 128 && K[c0] >= 2) sw[i] = 1
+    pq[i + 1] = scan(s, st)
+  }
+  return (a, b) => a > b || (a === b && !lines[a].length) ? 0 : Math.ceil((pq[b + 1] - pq[a] - sep[a] + (a && (sw[a] || (!lines[a].length && a < b)) ? 1 : 0)) / 4)
+}
 
 export function estimateTokensHeuristic(text: string): TokenEstimateResult {
-  const totalChars = text.length
-  if (totalChars === 0) {
-    return {
-      tokens: 0,
-      method: 'heuristic-v1',
-      breakdown: { cjkChars: 0, asciiWordChars: 0, symbolChars: 0, totalChars: 0, lineCount: 0 }
-    }
-  }
-
-  let cjkChars = 0
-  let asciiWordChars = 0
-  let symbolChars = 0
-  let wsRuns = 0
-  let lineCount = 1
-  let inWs = false
-
-  for (let i = 0; i < totalChars; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x80) {
-      const kind = ASCII_KIND[code]
-      if (kind === 1) {
-        if (inWs) inWs = false
-        asciiWordChars++
-      } else if (kind === 0) {
-        if (inWs) inWs = false
-        symbolChars++
-      } else {
-        if (kind === 3) lineCount++
-        if (!inWs) {
-          wsRuns++
-          inWs = true
-        }
-      }
-    } else {
-      if (inWs) inWs = false
-      if (
-        code >= 0x3000 &&
-        ((code <= 0x30ff) ||
-          (code >= 0x3400 && code <= 0x4dbf) ||
-          (code >= 0x4e00 && code <= 0x9fff) ||
-          (code >= 0xac00 && code <= 0xd7af) ||
-          (code >= 0xf900 && code <= 0xfaff) ||
-          (code >= 0xff00 && code <= 0xffef))
-      ) {
-        cjkChars++
-      } else {
-        symbolChars++
-      }
-    }
-  }
-
-  const raw = cjkChars * 1.5 + asciiWordChars * 0.25 + symbolChars * 0.5 + wsRuns * 0.25
-  return {
-    tokens: Math.ceil(raw),
-    method: 'heuristic-v1',
-    breakdown: { cjkChars, asciiWordChars, symbolChars, totalChars, lineCount }
-  }
+  const st = [0, 0, 0, 0, 0, 1]
+  const q = text.length ? scan(text, st) : 0
+  return { tokens: Math.ceil(q / 4), method: 'heuristic-v1', breakdown: { cjkChars: st[0], asciiWordChars: st[1], symbolChars: st[2], totalChars: text.length, lineCount: text.length ? st[5] : 0 } }
 }
