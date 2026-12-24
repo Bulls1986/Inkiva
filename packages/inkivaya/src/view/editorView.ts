@@ -2250,6 +2250,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           const focus = tab.selection?.focus ?? { blockIndex: 0, utf16Offset: 0 }
           return tab.selectionMapper.docPositionToGlobal(focus)
         },
+        getSelectionRangeUtf16: () => {
+          const tab = this._activeTab
+          if (!tab?.selection) return null
+          if (tab.selection.isCollapsed) {
+            const caret = tab.selectionMapper.docPositionToGlobal(tab.selection.focus)
+            return { start: caret, end: caret }
+          }
+          const a = tab.selectionMapper.docPositionToGlobal(tab.selection.anchor)
+          const b = tab.selectionMapper.docPositionToGlobal(tab.selection.focus)
+          return { start: Math.min(a, b), end: Math.max(a, b) }
+        },
         onPreedit: (text, selStart, selEnd) => {
           const tab = this._activeTab
           if (!tab) return
@@ -4281,7 +4292,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   replaceBlockText(blockIndex: number, newText: string): void {
     const tab = this._activeTab
-    if (!tab || this._readOnly) return
+    if (!tab || this._readOnly || this._imeBridge?.isComposing) return
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return
     const blk = idx.getBlock(blockIndex)
@@ -4290,12 +4301,42 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const nextBytes = sharedTextEncoder.encode(newText + trailingNl)
     const oldByteLen = blk.byteEnd - blk.byteStart
 
+    const selectionBefore = tab.selection ?? undefined
+    const firstLineEnd = newText.search(/\r|\n/)
+    const firstLineText = firstLineEnd >= 0 ? newText.slice(0, firstLineEnd) : newText
+    let estimatedSelectionAfter: DocSelectionRange | undefined
+    if (selectionBefore) {
+      const clampEstimate = (pos: DocPosition): DocPosition => {
+        if (pos.blockIndex !== blockIndex) return pos
+        const safeOffset = firstLineText.length > 0
+          ? snapToCharBoundary(firstLineText, Math.min(Math.max(0, pos.utf16Offset), firstLineText.length), 'trailing')
+          : 0
+        return { blockIndex, utf16Offset: safeOffset }
+      }
+      const estAnchor = clampEstimate(selectionBefore.anchor)
+      const estFocus = clampEstimate(selectionBefore.focus)
+      estimatedSelectionAfter = {
+        anchor: estAnchor,
+        focus: estFocus,
+        isCollapsed: estAnchor.blockIndex === estFocus.blockIndex && estAnchor.utf16Offset === estFocus.utf16Offset,
+        affinity: selectionBefore.affinity
+      }
+    }
+
     this.invalidateActiveTokenCache(tab)
-    tab.history.apply(tab.tree, {
-      byteOffset: blk.byteStart,
-      deleteLength: oldByteLen,
-      insertBytes: nextBytes
-    })
+    tab.history.apply(
+      tab.tree,
+      {
+        byteOffset: blk.byteStart,
+        deleteLength: oldByteLen,
+        insertBytes: nextBytes
+      },
+      {
+        isolate: true,
+        selectionBefore,
+        selectionAfter: estimatedSelectionAfter
+      }
+    )
     const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
       byteOffset: blk.byteStart,
       oldLength: oldByteLen,
@@ -4314,7 +4355,48 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.renderViewport()
       this.notifyOutlineAfterRescan(tab, scanStats)
     }
-    this.syncHighlightLayer()
+    if (selectionBefore && tab.scanner.index.count > 0) {
+      const clampActual = (pos: DocPosition): DocPosition => {
+        const nextBlockIdx = Math.max(0, Math.min(pos.blockIndex, tab.scanner.index.count - 1))
+        const targetBlk = tab.scanner.index.getBlock(nextBlockIdx)
+        const targetText = this.readBlockDisplayText(tab, targetBlk.byteStart, targetBlk.byteEnd)
+        const safeOffset = targetText.length > 0
+          ? snapToCharBoundary(targetText, Math.min(Math.max(0, pos.utf16Offset), targetText.length), 'trailing')
+          : 0
+        return { blockIndex: nextBlockIdx, utf16Offset: safeOffset }
+      }
+      const nextAnchor = clampActual(selectionBefore.anchor)
+      const nextFocus = clampActual(selectionBefore.focus)
+      const selectionAfter: DocSelectionRange = {
+        anchor: nextAnchor,
+        focus: nextFocus,
+        isCollapsed: nextAnchor.blockIndex === nextFocus.blockIndex && nextAnchor.utf16Offset === nextFocus.utf16Offset,
+        affinity: selectionBefore.affinity
+      }
+      const changed =
+        nextAnchor.blockIndex !== selectionBefore.anchor.blockIndex ||
+        nextAnchor.utf16Offset !== selectionBefore.anchor.utf16Offset ||
+        nextFocus.blockIndex !== selectionBefore.focus.blockIndex ||
+        nextFocus.utf16Offset !== selectionBefore.focus.utf16Offset
+      tab.selection = selectionAfter
+      this.syncHighlightLayer()
+      if (changed) {
+        this.emitSelectionChange(tab, selectionAfter)
+      }
+      if (
+        selectionBefore.focus.blockIndex === blockIndex ||
+        selectionBefore.anchor.blockIndex === blockIndex ||
+        changed
+      ) {
+        this.syncActiveBlockClasses()
+        if (!this._imeBridge?.isComposing) {
+          this.syncDomSelection(tab, selectionAfter)
+        }
+        this.syncEditContextFromSelection(tab, selectionAfter)
+      }
+    } else {
+      this.syncHighlightLayer()
+    }
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
   }
 

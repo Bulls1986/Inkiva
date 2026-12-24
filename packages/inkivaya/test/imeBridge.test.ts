@@ -105,4 +105,40 @@ describe('ImeBridge (EditContext primary + plaintext-only fallback + two-phase f
     expect(caret).toBe(12)
     expect(commits).toHaveLength(2)
   })
+
+  it('replaces forward and backward non-collapsed selection on plaintext-only composition commit', () => {
+    const root = createAttrOnlyRoot()
+    let selection = { start: 6, end: 11 }
+    const commits: ImeCommitEvent[] = []
+
+    const bridge = new ImeBridge(
+      {
+        getCaretUtf16: () => selection.end,
+        getSelectionRangeUtf16: () => selection,
+        onCommit: (ev) => {
+          commits.push(ev)
+          selection = { start: ev.nextCaretUtf16, end: ev.nextCaretUtf16 }
+        }
+      },
+      { mode: 'plaintext-only', rootEl: root }
+    )
+
+    bridge.handleCompositionStart()
+    bridge.handleCompositionUpdate('nihao', 5, 5)
+    const ev1 = bridge.handleCompositionEnd('你好')
+    expect(ev1.anchorUtf16).toBe(6)
+    expect(ev1.deleteLength).toBe(5)
+    expect(ev1.text).toBe('你好')
+    expect(ev1.nextCaretUtf16).toBe(8)
+
+    // Backward selection (anchor > focus)
+    selection = { start: 11, end: 6 }
+    bridge.handleCompositionStart()
+    const ev2 = bridge.handleCompositionEnd('世界')
+    expect(ev2.anchorUtf16).toBe(6)
+    expect(ev2.deleteLength).toBe(5)
+    expect(ev2.text).toBe('世界')
+    expect(ev2.nextCaretUtf16).toBe(8)
+    expect(commits).toHaveLength(2)
+  })
 })
