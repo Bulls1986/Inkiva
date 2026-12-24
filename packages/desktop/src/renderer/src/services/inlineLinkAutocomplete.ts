@@ -192,6 +192,8 @@ export const computePosixRelativePath = (fromDir: string, targetPath: string): s
   return `${'../'.repeat(up)}${rest.join('/')}`
 }
 
+const MAX_WORKSPACE_CANDIDATES = 5000
+
 const hasExtension = (name: string, set: Set<string>): boolean => {
   const dot = name.lastIndexOf('.')
   if (dot < 0) return false
@@ -257,9 +259,16 @@ export const lookupInlineLinkCandidates = async(
         const res = await listWorkspaceMarkdown()
         if (res.workspaceRoot && Array.isArray(res.files)) {
           const wsRoot = res.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '')
+          const normSource = sourcePath.replace(/\\/g, '/')
+          const qTokens = params.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+          const filterBySize = res.files.length > MAX_WORKSPACE_CANDIDATES && qTokens.length > 0
           for (const entry of res.files) {
+            if (filterBySize) {
+              const lowerRel = entry.relativePath.toLowerCase()
+              if (!qTokens.every((tok) => lowerRel.includes(tok))) continue
+            }
             const absTarget = joinPosix(wsRoot, entry.relativePath)
-            if (absTarget === sourcePath.replace(/\\/g, '/')) continue
+            if (absTarget === normSource) continue
             const rel = computePosixRelativePath(sourceDir, absTarget)
             candidates.push({
               id: `file:${rel}`,
@@ -268,6 +277,7 @@ export const lookupInlineLinkCandidates = async(
               detail: rel,
               insertText: rel
             })
+            if (candidates.length >= MAX_WORKSPACE_CANDIDATES) break
           }
           if (candidates.length > 0) {
             return rankMultiTokenCandidates(candidates, params.query, (c) => c.detail, {

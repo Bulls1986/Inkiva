@@ -776,7 +776,17 @@ function scanInlineSlice(
 
     // Strikethrough (~~...~~) or Subscript (~...~)
     if (ch === 0x7e) {
-      if (i + 1 < end && text.charCodeAt(i + 1) === 0x7e) {
+      let tildeRun = 1
+      while (i + tildeRun < end && text.charCodeAt(i + tildeRun) === 0x7e) {
+        tildeRun++
+      }
+      // GFM aligns with CommonMark/cmGfmParser: tilde runs > 2 are literal text,
+      // never asymmetric ~~...~~~ strikethrough or fallback ~...~ subscript.
+      if (tildeRun > 2) {
+        i += tildeRun
+        continue
+      }
+      if (tildeRun === 2) {
         const close = findNextCachedRun(0x7e, 2, i + 2)
         if (close !== -1 && close > i + 2) {
           flushText(i)
@@ -1265,6 +1275,37 @@ export function rescanInlineRegion(
     }
   }
 
+  if (!touchesDelimiter) {
+    let touchesWhitespace = false
+    for (let i = editStart; i < editOldEnd; i++) {
+      const c = prevText.charCodeAt(i)
+      if (c === 0x20 || c === 0x09 || c === 0x0a) {
+        touchesWhitespace = true
+        break
+      }
+    }
+    if (!touchesWhitespace) {
+      for (let i = editStart; i < editNewEnd; i++) {
+        const c = nextText.charCodeAt(i)
+        if (c === 0x20 || c === 0x09 || c === 0x0a) {
+          touchesWhitespace = true
+          break
+        }
+      }
+    }
+    if (touchesWhitespace) {
+      if (editStart > 0 && isDelimiterChar(prevText.charCodeAt(editStart - 1))) {
+        touchesDelimiter = true
+      } else if (editOldEnd < prevText.length && isDelimiterChar(prevText.charCodeAt(editOldEnd))) {
+        touchesDelimiter = true
+      } else if (editStart > 0 && isDelimiterChar(nextText.charCodeAt(editStart - 1))) {
+        touchesDelimiter = true
+      } else if (editNewEnd < nextText.length && isDelimiterChar(nextText.charCodeAt(editNewEnd))) {
+        touchesDelimiter = true
+      }
+    }
+  }
+
   if (touchesDelimiter || out.count === 0) {
     scanInlineTokens(nextText, out, options)
     return {
@@ -1279,6 +1320,24 @@ export function rescanInlineRegion(
   const delta = editNewEnd - editOldEnd
   let firstTok = -1
   let lastTok = -1
+  let touchesWhitespaceInNonText = false
+  let editHasWhitespace = false
+  for (let i = editStart; i < editOldEnd; i++) {
+    const c = prevText.charCodeAt(i)
+    if (c === 0x20 || c === 0x09 || c === 0x0a) {
+      editHasWhitespace = true
+      break
+    }
+  }
+  if (!editHasWhitespace) {
+    for (let i = editStart; i < editNewEnd; i++) {
+      const c = nextText.charCodeAt(i)
+      if (c === 0x20 || c === 0x09 || c === 0x0a) {
+        editHasWhitespace = true
+        break
+      }
+    }
+  }
   for (let t = 0; t < out.count; t++) {
     const off = t * TOKEN_STRIDE
     const s = out.data[off + 1]
@@ -1286,10 +1345,13 @@ export function rescanInlineRegion(
     if (e >= editStart && s <= editOldEnd) {
       if (firstTok === -1) firstTok = t
       lastTok = t
+      if (editHasWhitespace && unpackTokenKind(out.data[off]) !== TokenKind.Text) {
+        touchesWhitespaceInNonText = true
+      }
     }
   }
 
-  if (firstTok === -1 || lastTok === -1) {
+  if (firstTok === -1 || lastTok === -1 || touchesWhitespaceInNonText) {
     scanInlineTokens(nextText, out, options)
     return {
       dirtyStart: editStart,

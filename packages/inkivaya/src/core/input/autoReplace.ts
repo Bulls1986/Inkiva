@@ -158,17 +158,51 @@ export interface AutoReplaceMatch {
 
 const isWordChar = (ch: string): boolean => /[\p{L}\p{N}_]/u.test(ch)
 const isQuoteOpenPrev = (ch: string): boolean =>
-  ch === '' || ch === '(' || ch === '[' || ch === '{' || ch === '—' || ch === '…' || /\s/.test(ch)
+  ch === '' ||
+  ch === '(' ||
+  ch === '[' ||
+  ch === '{' ||
+  ch === '—' ||
+  ch === '…' ||
+  ch === '：' ||
+  ch === '，' ||
+  ch === '。' ||
+  ch === '；' ||
+  ch === '！' ||
+  ch === '？' ||
+  ch === '、' ||
+  ch === '（' ||
+  ch === '【' ||
+  ch === '「' ||
+  ch === '『' ||
+  ch === '《' ||
+  /\s/.test(ch)
+
+function isEscapedAt(str: string, index: number): boolean {
+  let backslashes = 0
+  for (let i = index - 1; i >= 0 && str[i] === '\\'; i--) {
+    backslashes++
+  }
+  return backslashes % 2 === 1
+}
 
 function convertSmartQuotesInToken(token: string): string {
   if (!token.includes('"') && !token.includes("'")) return token
   let out = ''
   for (let i = 0; i < token.length; i++) {
     const ch = token[i]
-    const prev = i > 0 ? token[i - 1] : ''
-    if (ch === '"' && prev !== '\\') {
+    let backslashes = 0
+    for (let k = i - 1; k >= 0 && token[k] === '\\'; k--) {
+      backslashes++
+    }
+    const isEscaped = backslashes % 2 === 1
+    // When preceded by an even number of backslashes (e.g. `\\"`), look before them
+    // to decide open vs close quote.
+    const prevIdx = backslashes > 0 && !isEscaped ? i - backslashes - 1 : i - 1
+    const prev = prevIdx >= 0 ? token[prevIdx] : ''
+    if (ch === '"' && !isEscaped) {
       out += isQuoteOpenPrev(prev) ? '\u201c' : '\u201d'
-    } else if (ch === "'" && prev !== '\\') {
+    } else if (ch === "'" && !isEscaped) {
       out += isQuoteOpenPrev(prev) ? '\u2018' : '\u2019'
     } else {
       out += ch
@@ -178,27 +212,56 @@ function convertSmartQuotesInToken(token: string): string {
 }
 
 function isInsideDelimitedInlineSpan(textBefore: string, delimChar: string): boolean {
+  if (delimChar === '`') {
+    let openRun = 0
+    for (let i = 0; i < textBefore.length; i++) {
+      if (textBefore[i] === '\\' && openRun === 0) {
+        i++
+        continue
+      }
+      if (textBefore[i] === '`') {
+        let run = 1
+        while (i + run < textBefore.length && textBefore[i + run] === '`') run++
+        if (openRun === 0) {
+          openRun = run
+        } else if (run === openRun) {
+          openRun = 0
+        }
+        i += run - 1
+      }
+    }
+    return openRun > 0
+  }
+
+  // Dollar math: skip inline code spans and currency literals like `$5 `.
   let count = 0
+  let openCodeRun = 0
   for (let i = 0; i < textBefore.length; i++) {
     const ch = textBefore[i]
-    if (ch === '\\') {
+    if (ch === '\\' && openCodeRun === 0) {
       i++
       continue
     }
-    if (ch === delimChar) {
-      if (delimChar === '$') {
-        // Treat $$ pairs as a single toggle unit
-        if (i + 1 < textBefore.length && textBefore[i + 1] === '$') {
-          i++
-        }
+    if (ch === '`') {
+      let run = 1
+      while (i + run < textBefore.length && textBefore[i + run] === '`') run++
+      if (openCodeRun === 0) openCodeRun = run
+      else if (run === openCodeRun) openCodeRun = 0
+      i += run - 1
+      continue
+    }
+    if (openCodeRun > 0) continue
+    if (ch === '$') {
+      if (i + 1 < textBefore.length && textBefore[i + 1] === '$') {
+        i++
         count++
-      } else {
-        // Match backtick run lengths crudely but deterministically
-        let run = 1
-        while (i + run < textBefore.length && textBefore[i + run] === '`') run++
-        i += run - 1
-        count++
+        continue
       }
+      // Single currency amount `$123` followed by whitespace/end is not an opening math delimiter
+      if (count % 2 === 0 && /^\$\d+(?:[.,]\d+)?(?:\s|$)/.test(textBefore.slice(i))) {
+        continue
+      }
+      count++
     }
   }
   return count % 2 === 1
@@ -213,10 +276,43 @@ function isUrlOrLinkTargetToken(textBefore: string, token: string): boolean {
   ) {
     return true
   }
-  const openLinkIdx = textBefore.lastIndexOf('](')
-  if (openLinkIdx !== -1) {
-    const afterOpen = textBefore.slice(openLinkIdx + 2)
-    if (!afterOpen.includes(')')) return true
+  // Scan outside backtick code spans and track balanced parens after `](`
+  let openCodeRun = 0
+  let lastOpenLinkEnd = -1
+  for (let i = 0; i < textBefore.length; i++) {
+    const ch = textBefore[i]
+    if (ch === '\\' && openCodeRun === 0) {
+      i++
+      continue
+    }
+    if (ch === '`') {
+      let run = 1
+      while (i + run < textBefore.length && textBefore[i + run] === '`') run++
+      if (openCodeRun === 0) openCodeRun = run
+      else if (run === openCodeRun) openCodeRun = 0
+      i += run - 1
+      continue
+    }
+    if (openCodeRun === 0 && ch === ']' && textBefore[i + 1] === '(') {
+      lastOpenLinkEnd = i + 2
+      i++
+    }
+  }
+  if (lastOpenLinkEnd !== -1) {
+    let depth = 1
+    for (let i = lastOpenLinkEnd; i < textBefore.length; i++) {
+      const ch = textBefore[i]
+      if (ch === '\\') {
+        i++
+        continue
+      }
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) return false
+      }
+    }
+    return true
   }
   return false
 }
@@ -244,14 +340,15 @@ export function matchAutoReplaceBeforeSpace(
   for (let i = 0; i < config.rules.length; i++) {
     const rule = config.rules[i]
     if (!token.endsWith(rule.trigger)) continue
-    const prevIdx = token.length - rule.trigger.length - 1
-    const prevChar = prevIdx >= 0 ? token[prevIdx] : ''
+    const beforeTrigger = token.slice(0, token.length - rule.trigger.length)
+    const prevChar = beforeTrigger ? Array.from(beforeTrigger).pop()! : ''
+    const firstTriggerChar = Array.from(rule.trigger)[0] ?? ''
 
-    // Protect thematic break `---` and avoid partial `->` inside `-->`
-    if (rule.trigger === '--' && prevChar === '-') continue
+    // Protect thematic break `---`, HTML comment `<!--`, and avoid partial `->` inside `-->`
+    if (rule.trigger === '--' && (prevChar === '-' || beforeTrigger.endsWith('<!'))) continue
     if (rule.trigger === '->' && prevChar === '-') continue
-    // Word-like custom triggers require a word boundary before the trigger
-    if (isWordChar(rule.trigger[0]) && prevChar !== '' && isWordChar(prevChar)) continue
+    // Word-like custom triggers require a word boundary before the trigger (code point aware)
+    if (isWordChar(firstTriggerChar) && prevChar !== '' && isWordChar(prevChar)) continue
 
     return {
       deleteLength: rule.trigger.length,

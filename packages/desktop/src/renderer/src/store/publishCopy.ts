@@ -5,7 +5,12 @@ import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptio
 
 type RenderStaticHtmlFn = (
   markdown: string,
-  options?: { footnote?: boolean; math?: boolean; frontMatter?: boolean }
+  options?: {
+    footnote?: boolean
+    math?: boolean
+    frontMatter?: boolean
+    strictDoubleTildeStrikethrough?: boolean
+  }
 ) => string
 
 let cachedRenderToStaticHTML: RenderStaticHtmlFn | null = null
@@ -15,7 +20,10 @@ async function ensureStaticHtmlRenderer(): Promise<RenderStaticHtmlFn> {
     return cachedRenderToStaticHTML
   }
   const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
-  const renderer: RenderStaticHtmlFn = (markdown) => emitMarkdownArticleHtml(markdown)
+  const renderer: RenderStaticHtmlFn = (markdown, options) =>
+    emitMarkdownArticleHtml(markdown, {
+      strictDoubleTildeStrikethrough: options?.strictDoubleTildeStrikethrough
+    })
   cachedRenderToStaticHTML = renderer
   return renderer
 }

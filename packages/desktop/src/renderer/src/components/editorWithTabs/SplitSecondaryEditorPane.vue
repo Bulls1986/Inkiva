@@ -84,6 +84,24 @@ watch(
 
 watch(
   [
+    () => preferencesStore.strictDoubleTildeStrikethrough,
+    () => preferencesStore.autoReplaceEnabled,
+    () => preferencesStore.autoReplaceEnabledPresets,
+    () => preferencesStore.customAutoReplaceRules
+  ],
+  ([strictDoubleTilde, enabled, presets, customRules]) => {
+    controller.setOptions({
+      strictDoubleTildeStrikethrough: strictDoubleTilde,
+      autoReplaceEnabled: enabled,
+      autoReplaceEnabledPresets: presets,
+      customAutoReplaceRules: customRules
+    })
+  },
+  { deep: true }
+)
+
+watch(
+  [
     () => preferencesStore.blockRemoteImages,
     () => Boolean(editorStore.temporarilyAllowedRemoteImageTabs[props.file.id])
   ],

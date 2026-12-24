@@ -86,7 +86,12 @@ export class DelimiterStack {
       }
 
       const cChar = d[cOff]
-      if (cChar === 0x7e && strictDoubleTilde && (d[cOff + 1] !== 2 || d[cOff + 2] !== 2)) {
+      if (
+        cChar === 0x7e &&
+        (strictDoubleTilde
+          ? d[cOff + 1] !== 2 || d[cOff + 2] !== 2
+          : d[cOff + 2] > 2 || d[cOff + 1] > 2)
+      ) {
         closerIdx++
         continue
       }

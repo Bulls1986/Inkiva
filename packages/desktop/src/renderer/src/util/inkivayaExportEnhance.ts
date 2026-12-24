@@ -1,4 +1,5 @@
 import { normalizeApplicationTheme, type ApplicationAppearance } from 'common/theme'
+import { sanitize } from './dompurify'
 import { renderMermaidSerialized } from './mermaidTheme'
 
 type AlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution'
@@ -104,8 +105,8 @@ const splitMarkdownForAlerts = (markdown: string): Segment[] => {
       continue
     }
     if (!activeFenceChar) {
-      const openFence = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)
-      if (openFence) {
+      const openFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (openFence && !(openFence[1][0] === '`' && openFence[2].includes('`'))) {
         activeFenceChar = openFence[1][0] === '~' ? '~' : '`'
         activeFenceLen = openFence[1].length
         plainBuf.push(line)
@@ -143,10 +144,11 @@ const splitMarkdownForAlerts = (markdown: string): Segment[] => {
       i++
     } else {
       plainBuf.push(line)
-      const trimmed = line.trim()
+      const closeFence = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
       if (
-        trimmed.length >= activeFenceLen &&
-        [...trimmed].every((ch) => ch === activeFenceChar)
+        closeFence &&
+        closeFence[1][0] === activeFenceChar &&
+        closeFence[1].length >= activeFenceLen
       ) {
         activeFenceChar = null
         activeFenceLen = 0
@@ -283,6 +285,45 @@ export interface EnhanceExportHtmlOptions {
   plantUmlServer?: string
 }
 
+const MERMAID_SVG_DOMPURIFY_CONFIG = Object.freeze({
+  USE_PROFILES: { svg: true, svgFilters: true, html: true },
+  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
+  FORBID_ATTR: ['contenteditable'],
+  ADD_TAGS: ['foreignObject', 'style'],
+  ADD_ATTR: ['marker-start', 'marker-mid', 'marker-end', 'dominant-baseline', 'text-anchor', 'xlink:href'],
+  RETURN_TRUSTED_TYPE: false
+})
+
+const scopeMermaidSvgIds = (svg: string, instanceSeq: number): string => {
+  const ids = new Set<string>()
+  const idRe = /\bid="([^"]+)"/g
+  let m: RegExpExecArray | null
+  while ((m = idRe.exec(svg)) !== null) {
+    if (m[1]) ids.add(m[1])
+  }
+  if (ids.size === 0) return svg
+  const suffix = `-i${instanceSeq}`
+  let next = svg
+  for (const oldId of ids) {
+    const newId = `${oldId}${suffix}`
+    const escaped = oldId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    next = next
+      .replace(new RegExp(`\\bid="${escaped}"`, 'g'), `id="${newId}"`)
+      .replace(new RegExp(`url\\(#${escaped}\\)`, 'g'), `url(#${newId})`)
+      .replace(new RegExp(`href="#${escaped}"`, 'g'), `href="#${newId}"`)
+      .replace(new RegExp(`#(${escaped})(?=[\\s{,:;>])`, 'g'), `#${newId}`)
+  }
+  return next
+}
+
+const sanitizeMermaidSvg = (rawSvg: string, instanceSeq: number): string => {
+  const scoped = scopeMermaidSvgIds(rawSvg, instanceSeq)
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return scoped.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
+  }
+  return sanitize(scoped, MERMAID_SVG_DOMPURIFY_CONFIG)
+}
+
 export async function enhanceInkivayaExportHtml(
   html: string,
   options: EnhanceExportHtmlOptions = {}
@@ -322,37 +363,50 @@ export async function enhanceInkivayaExportHtml(
       const renderMermaid = options.renderMermaid ?? defaultRenderMermaid
       const appearance = normalizeApplicationTheme(options.appearance)
       const serverBase = (options.plantUmlServer ?? DEFAULT_PLANTUML_SERVER).replace(/\/+$/, '')
-      const replacements = new Map<string, string>()
+      const sourceSvgCache = new Map<string, string>()
+      const plantUmlCache = new Map<string, string>()
+      const perOccurrenceReplacements: string[] = []
 
       for (const m of matches) {
         const full = m[0]
-        if (replacements.has(full)) continue
         const lang = m[1]
         const source = unescapeHtmlEntities(m[2])
         if (lang === 'plantuml') {
-          try {
-            const encoded = await encodePlantUmlSource(source)
-            const src = `${serverBase}/svg/${encoded}`
-            replacements.set(
-              full,
-              `<figure class="mu-diagram-block" data-diagram-lang="plantuml"><img src="${escapeHtml(src)}" alt="PlantUML diagram" /></figure>`
-            )
-          } catch {
-            // Keep escaped source block fallback.
+          let replacement = plantUmlCache.get(source)
+          if (!replacement) {
+            try {
+              const encoded = await encodePlantUmlSource(source)
+              const src = `${serverBase}/svg/${encoded}`
+              replacement = `<figure class="mu-diagram-block" data-diagram-lang="plantuml"><img src="${escapeHtml(src)}" alt="PlantUML diagram" /></figure>`
+              plantUmlCache.set(source, replacement)
+            } catch {
+              replacement = full
+            }
           }
+          perOccurrenceReplacements.push(replacement)
         } else if (lang === 'mermaid') {
-          const svg = await renderMermaid(source, appearance)
-          if (svg && svg.includes('<svg')) {
-            replacements.set(
-              full,
-              `<div class="mermaid">${svg}</div>`
-            )
+          let rawSvg = sourceSvgCache.get(source)
+          if (!rawSvg) {
+            const rendered = await renderMermaid(source, appearance)
+            if (rendered && rendered.includes('<svg')) {
+              rawSvg = rendered
+              sourceSvgCache.set(source, rendered)
+            }
           }
+          if (rawSvg) {
+            const safeSvg = sanitizeMermaidSvg(rawSvg, ++mermaidRenderSeq)
+            perOccurrenceReplacements.push(`<div class="mermaid">${safeSvg}</div>`)
+          } else {
+            perOccurrenceReplacements.push(full)
+          }
+        } else {
+          perOccurrenceReplacements.push(full)
         }
       }
 
-      if (replacements.size > 0) {
-        out = out.replace(DIAGRAM_FIGURE_RE, (full) => replacements.get(full) ?? full)
+      if (perOccurrenceReplacements.length > 0) {
+        let idx = 0
+        out = out.replace(DIAGRAM_FIGURE_RE, () => perOccurrenceReplacements[idx++] ?? '')
       }
     }
   }
@@ -478,19 +532,44 @@ export async function injectInkivayaKatexStyles(fullDocumentHtml: string): Promi
   return fullDocumentHtml
 }
 
-let cachedGithubMarkdownCss: string | null = null
+let cachedGithubMarkdownLightCss: string | null = null
+let cachedGithubMarkdownDarkCss: string | null = null
 
-export async function injectGithubMarkdownExportStyles(fullDocumentHtml: string): Promise<string> {
-  if (fullDocumentHtml.includes('data-inkiva-gfm-css="true"')) {
-    return fullDocumentHtml
+const EXPORT_APPEARANCE_BODY_CSS: Record<ApplicationAppearance, string> = {
+  light: 'html[data-inkiva-appearance="light"], html[data-inkiva-appearance="light"] body { background: #ffffff; color: #1f2328; }',
+  dark: 'html[data-inkiva-appearance="dark"], html[data-inkiva-appearance="dark"] body { background: #0d1117; color: #e6edf3; }',
+  paper: 'html[data-inkiva-appearance="paper"], html[data-inkiva-appearance="paper"] body { background: #f6f1e7; color: #2e2a25; } .markdown-body { background: #f6f1e7; color: #2e2a25; }'
+}
+
+export async function injectGithubMarkdownExportStyles(
+  fullDocumentHtml: string,
+  appearance: ApplicationAppearance = 'light'
+): Promise<string> {
+  const resolved = normalizeApplicationTheme(appearance)
+  let next = fullDocumentHtml
+  if (resolved !== 'light' && /<html\b[^>]*>/i.test(next) && !/data-inkiva-appearance=/.test(next)) {
+    next = next.replace(/<html(\b[^>]*)>/i, (_m, attrs: string) => `<html${attrs} data-inkiva-appearance="${resolved}">`)
   }
-  if (cachedGithubMarkdownCss === null) {
-    const mod = await import('github-markdown-css/github-markdown-light.css?raw')
-    cachedGithubMarkdownCss = mod.default
+  if (next.includes('data-inkiva-gfm-css="true"')) {
+    return next
   }
-  const styleTag = `<style data-inkiva-gfm-css="true">${cachedGithubMarkdownCss}</style>`
-  if (fullDocumentHtml.includes('</head>')) {
-    return fullDocumentHtml.replace('</head>', () => `${styleTag}\n</head>`)
+  let gfmCss: string
+  if (resolved === 'dark') {
+    if (cachedGithubMarkdownDarkCss === null) {
+      const mod = await import('github-markdown-css/github-markdown-dark.css?raw')
+      cachedGithubMarkdownDarkCss = mod.default
+    }
+    gfmCss = cachedGithubMarkdownDarkCss
+  } else {
+    if (cachedGithubMarkdownLightCss === null) {
+      const mod = await import('github-markdown-css/github-markdown-light.css?raw')
+      cachedGithubMarkdownLightCss = mod.default
+    }
+    gfmCss = cachedGithubMarkdownLightCss
   }
-  return fullDocumentHtml
+  const styleTag = `<style data-inkiva-gfm-css="true">${gfmCss}\n${EXPORT_APPEARANCE_BODY_CSS[resolved]}</style>`
+  if (next.includes('</head>')) {
+    return next.replace('</head>', () => `${styleTag}\n</head>`)
+  }
+  return next
 }

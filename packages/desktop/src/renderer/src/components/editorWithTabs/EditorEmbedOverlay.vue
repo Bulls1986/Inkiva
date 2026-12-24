@@ -172,6 +172,7 @@ import type { EmbedResolvedBlock } from '@shared/types/embed'
 import { collectMountedBlockElements, resolveEditorBlocksRoot } from '@/services/git/gitGutterLayout'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import markdownToHtml from '@/util/markdownToHtml'
+import { usePreferencesStore } from '@/store/preferences'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 
 interface VisibleEmbedCard {
@@ -180,6 +181,8 @@ interface VisibleEmbedCard {
   topPx: number
   widthPx: number
 }
+
+const preferencesStore = usePreferencesStore()
 
 const props = defineProps<{
   wrapperEl: HTMLElement | null
@@ -251,7 +254,9 @@ watch(
       const key = renderCacheKey(block)
       if (renderedHtmlByKey.value[key]) continue
       try {
-        const rawHtml = await markdownToHtml(block.expandedMarkdown)
+        const rawHtml = await markdownToHtml(block.expandedMarkdown, {
+          strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough
+        })
         const cleanHtml = sanitize(rawHtml, EXPORT_DOMPURIFY_CONFIG)
         renderedHtmlByKey.value = {
           ...renderedHtmlByKey.value,

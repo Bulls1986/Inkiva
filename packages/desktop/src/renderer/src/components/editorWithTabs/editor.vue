@@ -4600,7 +4600,7 @@ const handleShiftHeadings = (payload: unknown) => {
   if (sourceCode.value || (!editor.value && !editorHostPort.value)) {
     return
   }
-  if (editor.value?.options?.readOnly || currentFile.value?.isReadOnly) {
+  if (editor.value?.options?.readOnly || currentFile.value?.isReadOnly || currentFile.value?.isLocked) {
     return
   }
   const req = payload as { direction?: HeadingShiftDirection; scope?: string } | undefined
@@ -4614,12 +4614,17 @@ const handleShiftHeadings = (payload: unknown) => {
   const cursor = forceDocument ? null : (host?.getCursorOffset?.() ?? null)
   const startRaw = cursor ? lineChToUtf16Offset(current, cursor.anchor.line, cursor.anchor.ch) : 0
   const endRaw = cursor ? lineChToUtf16Offset(current, cursor.focus.line, cursor.focus.ch) : 0
-  const res =
-    !forceDocument && cursor && startRaw !== endRaw
-      ? shiftHeadingsInRange(current, startRaw, endRaw, direction)
-      : shiftMarkdownHeadings(current, direction)
+  const hasRange = !forceDocument && Boolean(cursor) && startRaw !== endRaw
+  const rangeRes = hasRange ? shiftHeadingsInRange(current, startRaw, endRaw, direction) : null
+  const res = rangeRes ?? shiftMarkdownHeadings(current, direction)
   if (res.changed) {
     applyHostMarkdown(editorHostPort.value, editor.value, res.markdown)
+    if (rangeRes) {
+      ;(host as { selectRange?: (start: number, end: number) => void } | null)?.selectRange?.(
+        rangeRes.nextStartOffset,
+        rangeRes.nextEndOffset
+      )
+    }
   }
 }
 
@@ -7263,10 +7268,11 @@ onMounted(() => {
             getHost: () => editorHostPort.value,
             slotManager,
             isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+            isEncrypted: () => Boolean(currentFile.value?.isEncrypted),
             onStagedProposal: () => {
               aiReviewRefreshToken.value += 1
             }
-          })
+          } as Parameters<typeof consumerMod.createLiveTabBridgeConsumer>[0])
         }
       })
       .catch((error) => {
@@ -7401,6 +7407,7 @@ onMounted(() => {
       container: ele,
       host,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      isLinkPopupHidden: () => Boolean(hideLinkPopup.value),
       getLocale: () => language.value,
       onJumpClick: jumpClick,
       onInsertImage: () => inkivayaImageTools?.openImageEditTool({ isNew: true }),

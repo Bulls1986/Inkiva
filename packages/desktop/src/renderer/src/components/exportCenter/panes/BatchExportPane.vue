@@ -203,6 +203,7 @@ import type {
   BatchExportResult
 } from '@shared/types/batchExport'
 import { useEditorStore } from '@/store/editor'
+import { normalizeApplicationTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { exportStyledHTML } from '@/util/exportHtml'
@@ -325,7 +326,13 @@ const handleRenderRequest = async (req: BatchExportRenderRequest): Promise<void>
       title: window.path.basename(req.sourcePath, window.path.extname(req.sourcePath)),
       printOptimization: isPdf,
       extraCss,
-      baseDir: req.dirPath
+      baseDir: req.dirPath,
+      strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough,
+      appearance: isPdf
+        ? 'light'
+        : normalizeApplicationTheme(
+          document.documentElement?.getAttribute('data-inkiva-appearance') ?? preferencesStore.theme
+        )
     })
     window.batchExport.respondRender({
       requestId: req.requestId,

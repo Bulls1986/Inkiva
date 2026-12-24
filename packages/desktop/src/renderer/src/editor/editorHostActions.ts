@@ -539,8 +539,13 @@ function defaultWriteClipboardFlavors(payload: HostClipboardPayload): void {
 const ARTICLE_OPEN_TAG = '<article class="markdown-body">'
 const ARTICLE_CLOSE_TAG = '</article>'
 
-function renderSanitizedCopyHtml(markdown: string): string {
-  const articleHtml = emitMarkdownArticleHtml(markdown)
+function renderSanitizedCopyHtml(
+  markdown: string,
+  options?: { strictDoubleTildeStrikethrough?: boolean }
+): string {
+  const articleHtml = emitMarkdownArticleHtml(markdown, {
+    strictDoubleTildeStrikethrough: options?.strictDoubleTildeStrikethrough
+  })
   const innerHtml =
     articleHtml.startsWith(ARTICLE_OPEN_TAG) && articleHtml.endsWith(ARTICLE_CLOSE_TAG)
       ? articleHtml.slice(ARTICLE_OPEN_TAG.length, articleHtml.length - ARTICLE_CLOSE_TAG.length)

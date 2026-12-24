@@ -591,6 +591,7 @@ const handleRenderRequest = async (req: BookExportRenderRequest): Promise<void> 
       extraCss: `${pdfCss}\n${BOOK_EXPORT_CSS}`,
       toc: req.tocHtml,
       baseDir: req.baseDir ?? undefined,
+      strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough,
       appearance: 'light'
     })
 
@@ -785,7 +786,7 @@ onBeforeUnmount(() => {
 .book-export-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .book-export-btn.is-primary:hover:not(:disabled) {
@@ -794,9 +795,9 @@ onBeforeUnmount(() => {
 }
 
 .book-export-btn.is-danger {
-  background: var(--color-danger);
-  border-color: var(--color-danger);
-  color: #ffffff;
+  background: var(--color-danger-solid, #B91C1C);
+  border-color: var(--color-danger-solid, #B91C1C);
+  color: var(--text-on-accent);
 }
 
 .book-export-chapter-list {
@@ -953,7 +954,7 @@ onBeforeUnmount(() => {
 
 .book-export-seg-btn.is-active {
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .book-export-options-card {
