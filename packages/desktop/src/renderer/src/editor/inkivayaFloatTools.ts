@@ -33,6 +33,7 @@ export interface InkivayaFloatToolsOptions {
   readonly container: HTMLElement
   readonly host: EditorHostPort
   readonly isReadOnly: () => boolean
+  readonly isLinkPopupHidden?: () => boolean
   readonly onJumpClick?: (linkInfo: { href: string | null }) => void
   readonly onInsertImage?: () => boolean | void
   readonly getExtraDiagramLanguages?: () => readonly ExtraDiagramLanguage[]
@@ -297,40 +298,116 @@ const resolveHoveredBlock = (target: EventTarget | null, container: HTMLElement)
   return null
 }
 
-const findFirstMarkdownLinkSpan = (
-  markdown: string,
-  label: string,
-  href: string
-): { start: number; end: number; label: string; href: string } | null => {
-  if (!label) return null
-  const needle = `[${label}](${href})`
-  const idx = markdown.indexOf(needle)
-  if (idx !== -1) {
-    return { start: idx, end: idx + needle.length, label, href }
+const hasUnbalancedParens = (value: string): boolean => {
+  let depth = 0
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '(') depth++
+    else if (ch === ')') {
+      depth--
+      if (depth < 0) return true
+    }
   }
-  return null
+  return depth !== 0
+}
+
+const formatMarkdownLinkDestination = (rawUrl: string): string => {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('<') && trimmed.endsWith('>')) return trimmed
+  if (/\s/.test(trimmed) || hasUnbalancedParens(trimmed)) {
+    return `<${trimmed.replace(/[<>]/g, (ch) => `\\${ch}`)}>`
+  }
+  return trimmed
 }
 
 const findMarkdownLinkAtOffset = (
   markdown: string,
   offset: number
 ): { start: number; end: number; label: string; href: string } | null => {
-  const re = /\[([^\]]+)\]\(([^)]*)\)/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(markdown)) !== null) {
-    const start = m.index
-    const end = start + m[0].length
-    if (offset >= start && offset <= end) {
-      return { start, end, label: m[1], href: m[2] }
+  let openCodeRun = 0
+  for (let i = 0; i < markdown.length; i++) {
+    const ch = markdown[i]
+    if (ch === '\\' && openCodeRun === 0) {
+      i++
+      continue
     }
+    if (ch === '`') {
+      let run = 1
+      while (i + run < markdown.length && markdown[i + run] === '`') run++
+      if (openCodeRun === 0) openCodeRun = run
+      else if (run === openCodeRun) openCodeRun = 0
+      i += run - 1
+      continue
+    }
+    if (openCodeRun > 0) continue
+    if (ch !== '[') continue
+    // Exclude image syntax ![alt](url)
+    if (i > 0 && markdown[i - 1] === '!') continue
+    const closeB = markdown.indexOf('](', i + 1)
+    if (closeB === -1) break
+    let depth = 1
+    let closeP = -1
+    for (let k = closeB + 2; k < markdown.length; k++) {
+      const cc = markdown[k]
+      if (cc === '\\') {
+        k++
+        continue
+      }
+      if (cc === '(') depth++
+      else if (cc === ')') {
+        depth--
+        if (depth === 0) {
+          closeP = k
+          break
+        }
+      }
+    }
+    if (closeP === -1) break
+    const end = closeP + 1
+    if (offset >= i && offset <= end) {
+      return {
+        start: i,
+        end,
+        label: markdown.slice(i + 1, closeB),
+        href: markdown.slice(closeB + 2, closeP)
+      }
+    }
+    i = closeP
   }
   return null
+}
+
+const EN_INLINE_FORMAT_LABELS: Readonly<Record<InlineFormatType, readonly [string, string]>> = {
+  strong: ['Bold', 'Bold ⌘B'],
+  em: ['Italic', 'Italic ⌘I'],
+  u: ['Underline', 'Underline ⌘U'],
+  del: ['Strikethrough', 'Strikethrough ⇧⌘X'],
+  mark: ['Highlight', 'Highlight ⇧⌘H'],
+  inline_code: ['Inline code', 'Inline code ⌘E'],
+  inline_math: ['Inline math', 'Inline math ⇧⌘M'],
+  link: ['Insert link', 'Insert link ⌘K'],
+  image: ['Insert image', 'Insert image ⇧⌘I'],
+  clear: ['Clear formatting', 'Clear formatting ⌘\\']
 }
 
 export function attachInkivayaFloatTools(
   options: InkivayaFloatToolsOptions
 ): InkivayaFloatToolsHandle {
-  const { container, host: rawHost, isReadOnly, onJumpClick, onInsertImage, getExtraDiagramLanguages, getLocale } = options
+  const {
+    container,
+    host: rawHost,
+    isReadOnly,
+    isLinkPopupHidden,
+    onJumpClick,
+    onInsertImage,
+    getExtraDiagramLanguages,
+    getLocale
+  } = options
   const host = rawHost as HostWithExtensions
   const doc = container.ownerDocument
   const resolveLocale = (): string => getLocale?.() || doc.documentElement?.lang || 'zh-CN'
@@ -372,10 +449,13 @@ export function attachInkivayaFloatTools(
 
   let linkWrapper: HTMLDivElement | null = null
   let linkHideTimer: ReturnType<typeof setTimeout> | null = null
+  let copyHideTimer: ReturnType<typeof setTimeout> | null = null
   let linkEditMode = false
   let linkPreviousFocus: HTMLElement | null = null
   let linkFieldSeq = 0
   let dismissedLinkAnchor: HTMLElement | null = null
+  let dismissedLinkPointer: { x: number; y: number } | null = null
+  let lastMousePointer: { x: number; y: number } | null = null
   let activeLinkInfo: { href: string | null; rawHref: string | null; label: string; anchor: HTMLElement | null } | null = null
   const isMacPlatform = (): boolean =>
     typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '')
@@ -516,7 +596,7 @@ export function attachInkivayaFloatTools(
     return true
   }
 
-  const clearTimer = (kind: 'footnote' | 'link' | 'inlineFormat' | 'emoji'): void => {
+  const clearTimer = (kind: 'footnote' | 'link' | 'copyHide' | 'inlineFormat' | 'emoji'): void => {
     if (kind === 'footnote' && footnoteHideTimer !== null) {
       clearTimeout(footnoteHideTimer)
       footnoteHideTimer = null
@@ -524,6 +604,10 @@ export function attachInkivayaFloatTools(
     if (kind === 'link' && linkHideTimer !== null) {
       clearTimeout(linkHideTimer)
       linkHideTimer = null
+    }
+    if (kind === 'copyHide' && copyHideTimer !== null) {
+      clearTimeout(copyHideTimer)
+      copyHideTimer = null
     }
     if (kind === 'inlineFormat' && inlineFormatTimer !== null) {
       clearTimeout(inlineFormatTimer)
@@ -543,6 +627,7 @@ export function attachInkivayaFloatTools(
 
   const hideLink = (restoreFocus = false): void => {
     clearTimer('link')
+    clearTimer('copyHide')
     const prevFocus = linkPreviousFocus
     linkPreviousFocus = null
     linkWrapper?.remove()
@@ -806,6 +891,7 @@ export function attachInkivayaFloatTools(
         : null
     closeActiveEditingOverlays('link')
     clearTimer('link')
+    clearTimer('copyHide')
     linkEditMode = true
     linkPreviousFocus = savedFocus
     const wrapper = ensureLinkWrapper()
@@ -883,35 +969,23 @@ export function attachInkivayaFloatTools(
       if (!validate()) return
       const nextText = textInput.value.trim() || spec.initialText || urlInput.value.trim()
       const nextUrl = urlInput.value.trim()
-      const md = readMarkdownSnapshot(host)
-
-      let start = spec.spanStart
-      let end = spec.spanEnd
-      if ((start === undefined || end === undefined) && spec.originalLabel && spec.originalRawHref !== undefined && spec.originalRawHref !== null) {
-        const found = findFirstMarkdownLinkSpan(md, spec.originalLabel, spec.originalRawHref)
-        if (found) {
-          start = found.start
-          end = found.end
-        }
-      }
+      const start = spec.spanStart
+      const end = spec.spanEnd
 
       if (start !== undefined && end !== undefined) {
         if (!nextUrl) {
           // Empty URL unlinks while preserving text
           applyGlobalEdit(start, end, nextText, start + nextText.length)
         } else {
-          const replacement = `[${nextText}](${nextUrl})`
+          const escapedText = nextText.replace(/\]/g, '\\]')
+          const formattedDest = formatMarkdownLinkDestination(nextUrl)
+          const replacement = `[${escapedText}](${formattedDest})`
           applyGlobalEdit(start, end, replacement, start + replacement.length)
         }
       } else if (!nextUrl && spec.originalLabel && spec.originalRawHref !== undefined && spec.originalRawHref !== null) {
-        if (spec.spanStart !== undefined && spec.spanEnd !== undefined) {
-          host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref, {
-            start: spec.spanStart,
-            end: spec.spanEnd
-          })
-        } else {
-          host.unlinkAtText?.(spec.originalLabel, spec.originalRawHref)
-        }
+        // Without an exact span we never silently rewrite the first duplicate match.
+        hideLink()
+        return
       }
       hideLink()
     }
@@ -1002,8 +1076,9 @@ export function attachInkivayaFloatTools(
   }
 
   const showLinkPopover = (anchor: HTMLAnchorElement): void => {
-    if (disposed || linkEditMode) return
+    if (disposed || linkEditMode || isLinkPopupHidden?.()) return
     clearTimer('link')
+    clearTimer('copyHide')
     const zh = isZh()
     const rawHrefAttr = anchor.getAttribute('href')
     const rawHref = rawHrefAttr ?? anchor.getAttribute('data-raw-href')
@@ -1071,7 +1146,11 @@ export function attachInkivayaFloatTools(
             navigator.clipboard?.writeText?.(activeLinkInfo.href)?.catch?.(() => {})
             btnEl.classList.add('is-ok')
             btnEl.replaceChildren(createSvgStrokeIcon(ICON_CHECK, 14, 2))
-            setTimeout(() => hideLink(), 450)
+            clearTimer('copyHide')
+            copyHideTimer = setTimeout(() => {
+              copyHideTimer = null
+              hideLink()
+            }, 450)
           }
         })
       )
@@ -1219,10 +1298,11 @@ export function attachInkivayaFloatTools(
     inlineFormatRange = { start, end }
     const activeSet = detectActiveInlineFormats(md, start, end)
 
+    const zh = isZh()
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper mu-inline-format-bar'
     wrapper.setAttribute('role', 'toolbar')
-    wrapper.setAttribute('aria-label', '行内格式工具栏')
+    wrapper.setAttribute('aria-label', zh ? '行内格式工具栏' : 'Inline formatting')
     markUiChrome(wrapper)
 
     let lastGroup = 1
@@ -1239,9 +1319,10 @@ export function attachInkivayaFloatTools(
       btn.className = 'mu-tb-btn'
       const isActive = activeSet.has(item.type)
       if (isActive) btn.classList.add('is-active')
+      const [enLabel, enTip] = EN_INLINE_FORMAT_LABELS[item.type]
       btn.setAttribute('data-format', item.type)
-      btn.setAttribute('data-tip', item.tip)
-      btn.setAttribute('aria-label', item.label)
+      btn.setAttribute('data-tip', zh ? item.tip : enTip)
+      btn.setAttribute('aria-label', zh ? item.label : enLabel)
       if (item.type !== 'clear' && item.type !== 'image') {
         btn.setAttribute('aria-pressed', String(isActive))
       }
@@ -1337,16 +1418,17 @@ export function attachInkivayaFloatTools(
     emojiItems = list
     emojiActiveIndex = 0
 
+    const zh = isZh()
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper mu-emoji-popover'
-    wrapper.setAttribute('aria-label', 'Emoji 选择器')
+    wrapper.setAttribute('aria-label', zh ? 'Emoji 选择器' : 'Emoji picker')
     markUiChrome(wrapper)
 
     const recents = loadRecentEmojis()
     if (recents.length > 0 && !match.query) {
       const head = doc.createElement('div')
       head.className = 'mu-emoji-recent-head'
-      head.textContent = '最近使用'
+      head.textContent = zh ? '最近使用' : 'Recently used'
       const row = doc.createElement('div')
       row.className = 'mu-emoji-recent-row'
       for (const ch of recents) {
@@ -1499,17 +1581,18 @@ export function attachInkivayaFloatTools(
     chessboardAnchor = anchor
     chessboardBlockIndex = blockIndex
 
+    const zh = isZh()
     const wrapper = doc.createElement('div')
     wrapper.className = 'mu-float-wrapper mu-table-chessboard'
     wrapper.setAttribute('role', 'dialog')
-    wrapper.setAttribute('aria-label', '插入表格')
+    wrapper.setAttribute('aria-label', zh ? '插入表格' : 'Insert table')
     wrapper.setAttribute('data-inkiva-print-hide', 'true')
     markUiChrome(wrapper)
 
     const header = doc.createElement('div')
     header.className = 'mu-table-chessboard-header'
     const titleEl = doc.createElement('span')
-    titleEl.textContent = '插入表格'
+    titleEl.textContent = zh ? '插入表格' : 'Insert table'
     const labelEl = doc.createElement('span')
     labelEl.className = 'mu-table-chessboard-label'
     labelEl.textContent = '1 × 1'
@@ -1518,7 +1601,7 @@ export function attachInkivayaFloatTools(
     const grid = doc.createElement('div')
     grid.className = 'mu-table-chessboard-grid'
     grid.setAttribute('role', 'grid')
-    grid.setAttribute('aria-label', '选择表格行列数')
+    grid.setAttribute('aria-label', zh ? '选择表格行列数' : 'Select table size')
 
     const cells: HTMLButtonElement[] = []
     for (let r = 1; r <= MAX_TABLE_CHESSBOARD_ROWS; r++) {
@@ -1545,9 +1628,9 @@ export function attachInkivayaFloatTools(
     const footer = doc.createElement('div')
     footer.className = 'mu-table-chessboard-footer'
     const hintKeys = doc.createElement('span')
-    hintKeys.textContent = '↑↓←→ 调整 · ↵ 插入'
+    hintKeys.textContent = zh ? '↑↓←→ 调整 · ↵ 插入' : '↑↓←→ Size · ↵ Insert'
     const hintEsc = doc.createElement('span')
-    hintEsc.textContent = 'Esc 取消'
+    hintEsc.textContent = zh ? 'Esc 取消' : 'Esc Cancel'
     footer.append(hintKeys, hintEsc)
 
     wrapper.append(header, grid, footer)
@@ -1680,12 +1763,12 @@ export function attachInkivayaFloatTools(
     const menu = doc.createElement('div')
     menu.className = 'mu-quick-insert'
     menu.setAttribute('role', 'listbox')
-    menu.setAttribute('aria-label', '快捷插入菜单')
+    menu.setAttribute('aria-label', zh ? '快捷插入菜单' : 'Quick insert menu')
 
     if (filtered.length === 0) {
       const empty = doc.createElement('div')
       empty.className = 'mu-slash-empty'
-      empty.textContent = '未找到匹配的块类型'
+      empty.textContent = zh ? '未找到匹配的块类型' : 'No matching block types'
       menu.appendChild(empty)
     } else {
       let lastGroup = ''
@@ -1728,23 +1811,16 @@ export function attachInkivayaFloatTools(
         })
         menu.appendChild(btn)
       })
-
-      if (filtered.some((it) => it.group.startsWith('图表'))) {
-        const slot = doc.createElement('div')
-        slot.className = 'mu-slash-plugin-slot'
-        slot.textContent = '+ 插件扩展位：安装图表插件后自动挂载'
-        menu.appendChild(slot)
-      }
     }
 
     const footer = doc.createElement('div')
     footer.className = 'mu-slash-footer'
     const f1 = doc.createElement('span')
-    f1.textContent = '↑↓ 移动'
+    f1.textContent = zh ? '↑↓ 移动' : '↑↓ Move'
     const f2 = doc.createElement('span')
-    f2.textContent = '↵ 插入'
+    f2.textContent = zh ? '↵ 插入' : '↵ Insert'
     const f3 = doc.createElement('span')
-    f3.textContent = 'Esc 关闭'
+    f3.textContent = zh ? 'Esc 关闭' : 'Esc Close'
     footer.append(f1, f2, f3)
 
     wrapper.append(header, menu, footer)
@@ -1791,17 +1867,18 @@ export function attachInkivayaFloatTools(
       return
     }
     closeActiveEditingOverlays('frontMenu')
+    const zh = isZh()
     const menu = doc.createElement('div')
     menu.className = 'mu-float-wrapper mu-paragraph-front-menu'
     menu.setAttribute('role', 'menu')
-    menu.setAttribute('aria-label', '块级操作菜单')
+    menu.setAttribute('aria-label', zh ? '块级操作菜单' : 'Block actions')
     markUiChrome(menu)
 
     const items: Array<{ action: BlockFrontAction; label: string; tag: string; icon: string; danger?: boolean; dividerBefore?: boolean }> = [
-      { action: 'new-paragraph', label: '新建下方段落', tag: 'New', icon: ICON_PLUS },
-      { action: 'duplicate', label: '复制当前块', tag: 'Dup', icon: ICON_COPY },
-      { action: 'divider', label: '插入分割线', tag: '---', icon: ICON_DIVIDER },
-      { action: 'delete', label: '删除当前块', tag: 'Del', icon: ICON_TRASH, danger: true, dividerBefore: true }
+      { action: 'new-paragraph', label: zh ? '新建下方段落' : 'New paragraph below', tag: 'New', icon: ICON_PLUS },
+      { action: 'duplicate', label: zh ? '复制当前块' : 'Duplicate block', tag: 'Dup', icon: ICON_COPY },
+      { action: 'divider', label: zh ? '插入分割线' : 'Insert divider', tag: '---', icon: ICON_DIVIDER },
+      { action: 'delete', label: zh ? '删除当前块' : 'Delete block', tag: 'Del', icon: ICON_TRASH, danger: true, dividerBefore: true }
     ]
 
     for (const item of items) {
@@ -1876,12 +1953,13 @@ export function attachInkivayaFloatTools(
 
     frontHoveredBlock = blockEl
     if (!frontBtn) {
+      const zh = isZh()
       const btn = doc.createElement('button')
       btn.type = 'button'
       btn.className = 'mu-paragraph-front-btn'
-      btn.setAttribute('aria-label', '块级操作菜单')
+      btn.setAttribute('aria-label', zh ? '块级操作菜单' : 'Block actions')
       btn.setAttribute('aria-expanded', 'false')
-      btn.setAttribute('title', '块级操作')
+      btn.setAttribute('title', zh ? '块级操作' : 'Block actions')
       markUiChrome(btn)
       btn.appendChild(createSixDotHandleIcon())
       btn.addEventListener('mousedown', (ev) => ev.preventDefault())
@@ -1970,6 +2048,18 @@ export function attachInkivayaFloatTools(
     }
     const linkEl = target.closest('a.mu-link') as HTMLAnchorElement | null
     if (linkEl && container.contains(linkEl)) {
+      if (isLinkPopupHidden?.()) return
+      if (dismissedLinkAnchor === linkEl) {
+        if (event.type === 'focusin') return
+        if (event.type === 'mouseover' && dismissedLinkPointer) {
+          const me = event as MouseEvent
+          if (Math.hypot(me.clientX - dismissedLinkPointer.x, me.clientY - dismissedLinkPointer.y) < 4) {
+            return
+          }
+        }
+        dismissedLinkAnchor = null
+        dismissedLinkPointer = null
+      }
       showLinkPopover(linkEl)
     }
   }
@@ -1979,12 +2069,22 @@ export function attachInkivayaFloatTools(
     if (!target || typeof target.closest !== 'function') return
     if (target.closest('sup.mu-inline-footnote-identifier')) {
       scheduleHide('footnote', 600)
-    } else if (target.closest('a.mu-link') && !linkEditMode) {
-      scheduleHide('link', 500)
+    } else {
+      const linkEl = target.closest('a.mu-link') as HTMLElement | null
+      if (linkEl) {
+        if (dismissedLinkAnchor === linkEl) {
+          dismissedLinkAnchor = null
+          dismissedLinkPointer = null
+        }
+        if (!linkEditMode) {
+          scheduleHide('link', 500)
+        }
+      }
     }
   }
 
   const onMouseMove = (event: MouseEvent): void => {
+    lastMousePointer = { x: event.clientX, y: event.clientY }
     setModPressed(Boolean(event.metaKey || event.ctrlKey))
     if (disposed || isReadOnly() || isComposing) {
       hideFrontBtn()
@@ -2031,6 +2131,13 @@ export function attachInkivayaFloatTools(
     }
   }
 
+  const onWindowResize = (): void => {
+    hideFootnote()
+    closeActiveEditingOverlays()
+    hideFrontBtn()
+    anchorScrollTop = null
+  }
+
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (disposed) return
     if (isFocusInsideExternalDialog(event.target)) {
@@ -2045,6 +2152,7 @@ export function attachInkivayaFloatTools(
         const shouldRestoreLinkFocus = linkEditMode
         if (activeLinkInfo?.anchor) {
           dismissedLinkAnchor = activeLinkInfo.anchor
+          dismissedLinkPointer = lastMousePointer
         }
         hideFootnote()
         if (shouldRestoreLinkFocus) hideLink(true)
@@ -2250,6 +2358,7 @@ export function attachInkivayaFloatTools(
     }
     if (hasActiveDragSelection()) return
     dismissedLinkAnchor = null
+    dismissedLinkPointer = null
     showLinkPopover(linkEl)
   }
 
@@ -2270,6 +2379,7 @@ export function attachInkivayaFloatTools(
   container.addEventListener('click', onLinkClick)
   container.addEventListener('keyup', onKeyUpWithLinkCaret)
   container.addEventListener('scroll', onScroll, { passive: true })
+  doc.addEventListener('scroll', onScroll, { passive: true, capture: true })
   doc.addEventListener('mousedown', onMouseDown)
   doc.addEventListener('keydown', onKeyDownCapture, true)
   doc.addEventListener('selectionchange', syncLinkPopoverForCaret)
@@ -2277,6 +2387,7 @@ export function attachInkivayaFloatTools(
   window.addEventListener('keydown', onWindowModKey)
   window.addEventListener('keyup', onWindowModKey)
   window.addEventListener('blur', onWindowBlur)
+  window.addEventListener('resize', onWindowResize)
 
   return {
     openLinkEditorAtSelection,
@@ -2294,6 +2405,7 @@ export function attachInkivayaFloatTools(
       container.removeEventListener('click', onLinkClick)
       container.removeEventListener('keyup', onKeyUpWithLinkCaret)
       container.removeEventListener('scroll', onScroll)
+      doc.removeEventListener('scroll', onScroll, true)
       doc.removeEventListener('mousedown', onMouseDown)
       doc.removeEventListener('keydown', onKeyDownCapture, true)
       doc.removeEventListener('selectionchange', syncLinkPopoverForCaret)
@@ -2301,8 +2413,11 @@ export function attachInkivayaFloatTools(
       window.removeEventListener('keydown', onWindowModKey)
       window.removeEventListener('keyup', onWindowModKey)
       window.removeEventListener('blur', onWindowBlur)
+      window.removeEventListener('resize', onWindowResize)
       setModPressed(false)
       dismissedLinkAnchor = null
+      dismissedLinkPointer = null
+      lastMousePointer = null
       hideFootnote()
       closeActiveEditingOverlays()
       hideFrontBtn()

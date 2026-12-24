@@ -372,6 +372,26 @@ export function createDiagramNodeViewPlugin(
         })
       }
 
+      let appearanceObserver: MutationObserver | null = null
+      const docRoot = ownerDoc?.documentElement ?? null
+      if (docRoot && typeof MutationObserver !== 'undefined') {
+        appearanceObserver = new MutationObserver(() => {
+          if (unmounted) return
+          const nextAppearance = normalizeApplicationTheme(
+            docRoot.getAttribute('data-inkiva-appearance') ?? getAppearance()
+          )
+          if (nextAppearance === currentAppearance) return
+          currentAppearance = nextAppearance
+          wrapper.setAttribute('data-diagram-theme', currentAppearance)
+          wrapper.setAttribute('data-diagram-state', 'pending')
+          queueAsyncRender()
+        })
+        appearanceObserver.observe(docRoot, {
+          attributes: true,
+          attributeFilter: ['data-inkiva-appearance']
+        })
+      }
+
       stats.totalMounts += 1
       stats.activeMounts += 1
       queueAsyncRender()
@@ -410,6 +430,10 @@ export function createDiagramNodeViewPlugin(
         unmount(): void {
           if (unmounted) return
           unmounted = true
+          if (appearanceObserver) {
+            appearanceObserver.disconnect()
+            appearanceObserver = null
+          }
           cancelPending()
           clearChildren(container)
           stats.totalUnmounts += 1

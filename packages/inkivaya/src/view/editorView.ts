@@ -680,18 +680,32 @@ function extractLinkHrefFromCloseMarker(closeSlice: string): string | null {
   const inner = closeSlice.slice(2, -1).trim()
   if (!inner) return null
   if (inner.startsWith('<')) {
-    const closeAngle = inner.indexOf('>')
-    return closeAngle > 1 ? inner.slice(1, closeAngle).trim() : null
+    let closeAngle = -1
+    for (let k = 1; k < inner.length; k++) {
+      if (inner.charCodeAt(k) === 0x5c) {
+        k++
+        continue
+      }
+      if (inner.charCodeAt(k) === 0x3e) {
+        closeAngle = k
+        break
+      }
+    }
+    return closeAngle > 1 ? inner.slice(1, closeAngle).replace(/\\([<>\\()])/g, '$1').trim() : null
   }
   let end = inner.length
   for (let k = 0; k < inner.length; k++) {
     const ch = inner.charCodeAt(k)
+    if (ch === 0x5c && k + 1 < inner.length) {
+      k++
+      continue
+    }
     if (ch === 0x20 || ch === 0x09 || ch === 0x0a) {
       end = k
       break
     }
   }
-  return inner.slice(0, end)
+  return inner.slice(0, end).replace(/\\([()\\ ])/g, '$1')
 }
 
 function appendTextWithSafeLinks(
@@ -744,6 +758,16 @@ function appendTextWithSafeLinks(
       scanPos = openB + 1
       continue
     }
+    // Skip inline backtick code spans so `[label](url)` inside code is never linkified
+    if (text.charCodeAt(openB) === 0x60) {
+      let run = 1
+      while (openB + run < text.length && text.charCodeAt(openB + run) === 0x60) run++
+      const closeCode = text.indexOf('`'.repeat(run), openB + run)
+      if (closeCode !== -1) {
+        scanPos = closeCode + run
+        continue
+      }
+    }
     // Skip image syntax ![alt](url) so it does not render as !<a class="mu-link">
     if (openB > 0 && text.charCodeAt(openB - 1) === 0x21) {
       scanPos = openB + 1
@@ -751,10 +775,28 @@ function appendTextWithSafeLinks(
     }
     const closeB = text.indexOf('](', openB + 1)
     if (closeB === -1) break
-    const closeP = text.indexOf(')', closeB + 2)
+    // Find balanced closing paren while respecting escapes
+    let depth = 1
+    let closeP = -1
+    for (let k = closeB + 2; k < text.length; k++) {
+      const cc = text.charCodeAt(k)
+      if (cc === 0x5c && k + 1 < text.length) {
+        k++
+        continue
+      }
+      if (cc === 0x28) depth++
+      else if (cc === 0x29) {
+        depth--
+        if (depth === 0) {
+          closeP = k
+          break
+        }
+      }
+    }
     if (closeP === -1) break
     const label = text.slice(openB + 1, closeB)
-    const rawHref = text.slice(closeB + 2, closeP)
+    const rawCloseSlice = text.slice(closeB, closeP + 1)
+    const rawHref = extractLinkHrefFromCloseMarker(rawCloseSlice) ?? text.slice(closeB + 2, closeP)
     const safeHref = label.length > 0 && label.indexOf('[') === -1 ? sanitizeSafeHref(rawHref) : null
     const customProtocolHref =
       !safeHref && label.length > 0 && label.indexOf('[') === -1
@@ -2581,7 +2623,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
         if (
           typeof targetEl?.closest === 'function' &&
-          targetEl.closest('.mu-language-input, [data-inkiva-ui-chrome="true"], input, textarea')
+          targetEl.closest(
+            '.mu-language-input, .mu-table-cell-content, .mu-codeblock-content, [data-inkiva-ui-chrome="true"], input, textarea'
+          )
         ) {
           return
         }
@@ -2589,27 +2633,64 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         const selected = this.getSelectedText()
         if (!selected) return
         ev.clipboardData.setData('text/plain', selected)
+        try {
+          const domSel = (typeof window !== 'undefined' ? window.getSelection?.() : null)
+          if (domSel && domSel.rangeCount > 0 && typeof XMLSerializer !== 'undefined') {
+            const frag = domSel.getRangeAt(0).cloneContents()
+            const html = new XMLSerializer().serializeToString(frag)
+            if (html) {
+              ev.clipboardData.setData('text/html', html)
+            }
+          }
+        } catch {
+          // Best-effort rich HTML preservation
+        }
         ev.preventDefault?.()
       })
 
       bindContainer('cut', (raw) => {
+        const ev = raw as DomClipboardEventLike & {
+          defaultPrevented?: boolean
+          target?: unknown
+          clipboardData?: { setData?: (type: string, value: string) => void }
+        }
+        if (ev?.defaultPrevented) return
         if (this._readOnly) {
-          ;(raw as DomClipboardEventLike)?.preventDefault?.()
+          ev?.preventDefault?.()
+          return
+        }
+        const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
+        if (
+          typeof targetEl?.closest === 'function' &&
+          targetEl.closest(
+            '.mu-language-input, .mu-table-cell-content, .mu-codeblock-content, [data-inkiva-ui-chrome="true"], input, textarea'
+          )
+        ) {
           return
         }
         const selected = this.cutSelection()
         if (!selected) return
-        const ev = raw as DomClipboardEventLike & {
-          clipboardData?: { setData?: (type: string, value: string) => void }
-        }
         ev?.clipboardData?.setData?.('text/plain', selected)
         ev?.preventDefault?.()
       })
 
       bindContainer('paste', (raw) => {
-        const ev = raw as DomClipboardEventLike
+        const ev = raw as DomClipboardEventLike & {
+          defaultPrevented?: boolean
+          target?: unknown
+        }
+        if (ev?.defaultPrevented) return
         if (this._readOnly) {
           ev?.preventDefault?.()
+          return
+        }
+        // Only bypass native UI inputs/chrome; table cells and codeblocks rely on
+        // editorView.paste() to update the PieceBTree document state cleanly.
+        const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
+        if (
+          typeof targetEl?.closest === 'function' &&
+          targetEl.closest('.mu-language-input, [data-inkiva-ui-chrome="true"], input, textarea')
+        ) {
           return
         }
         const data = ev?.clipboardData
@@ -2917,6 +2998,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   setSelection(range: DocSelectionRange | null): void {
     const tab = this._activeTab
     if (!tab) return
+    this._lastAutoReplace = null
     tab.selection = range
     if (range) {
       this._selectionActive = true
@@ -5889,7 +5971,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private renderFootnoteDefContent(
     slot: DomBlockSlot,
     parsed: ParsedFootnoteDef,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    baseOffset = 0
   ): void {
     const root = slot.rootEl
     clearCodeDomChildren(root)
@@ -5897,6 +5980,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot.textNodes.length = 0
     updateClassToken(root, 'mu-footnote', true)
     root.setAttribute('data-footnote-id', parsed.id)
+    if (baseOffset > 0) {
+      root.setAttribute('data-content-offset', String(baseOffset))
+    }
 
     const inputEl = factory.createElement('span')
     inputEl.setAttribute('class', 'mu-footnote-input')
@@ -5907,7 +5993,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     p.setAttribute('class', 'mu-paragraph')
     const contentSpan = factory.createElement('span')
     contentSpan.setAttribute('class', 'mu-paragraph-content')
-    this.appendInlineOrPlainText(contentSpan, slot, parsed.body, factory)
+    if (baseOffset > 0) {
+      contentSpan.setAttribute('data-content-offset', String(baseOffset))
+    }
+    this.appendInlineOrPlainText(contentSpan, slot, parsed.body, factory, true, baseOffset)
     p.appendChild(contentSpan)
     root.appendChild(p)
 
@@ -6621,7 +6710,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return false
     const kind = idx.getBlock(blockIndex).kind
-    return kind === BlockKind.Code || kind === BlockKind.MathBlock || kind === BlockKind.Frontmatter
+    return (
+      kind === BlockKind.Code ||
+      kind === BlockKind.MathBlock ||
+      kind === BlockKind.Frontmatter ||
+      kind === BlockKind.HtmlBlock
+    )
   }
 
   private shouldSkipAutoPair(tab: InternalTabState, blockIndex: number): boolean {
@@ -8680,7 +8774,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const label = text.slice(marker.labelStart)
     const labelSpan = factory.createElement('span')
     labelSpan.setAttribute('class', 'mu-task-list-text')
-    this.appendInlineOrPlainText(labelSpan, slot, label, factory)
+    root.setAttribute('data-content-offset', String(marker.labelStart))
+    labelSpan.setAttribute('data-content-offset', String(marker.labelStart))
+    this.appendInlineOrPlainText(labelSpan, slot, label, factory, true, marker.labelStart)
     root.appendChild(labelSpan)
   }
 
@@ -8879,7 +8975,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               a.setAttribute('data-raw', `[${labelSlice}]${closeSlice.slice(1)}`)
               a.setAttribute('data-logical-start', String(baseOffset + buf.data[labelOff + 1]))
               a.setAttribute('data-logical-end', String(baseOffset + buf.data[labelOff + 2]))
-              this.appendPooledTextNode(a, slot, labelSlice, factory)
+              if (labelSlice.includes('`') || labelSlice.includes('*') || labelSlice.includes('_') || labelSlice.includes('~') || labelSlice.includes('=')) {
+                this.appendInlineOrPlainText(a, slot, labelSlice, factory, false, baseOffset + buf.data[labelOff + 1])
+              } else {
+                this.appendPooledTextNode(a, slot, labelSlice, factory)
+              }
               target.appendChild(a)
 
               const closeSpan = factory.createElement('span')
@@ -9088,7 +9188,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (blockKind === BlockKind.FootnoteDef) {
       const parsedFn = parseFootnoteDefLine(nextText)
       if (parsedFn) {
-        this.renderFootnoteDefContent(slot, parsedFn, factory)
+        this.renderFootnoteDefContent(slot, parsedFn, factory, nextText.length - parsedFn.body.length)
         return
       }
     }

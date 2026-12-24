@@ -127,6 +127,7 @@ import { useI18n } from 'vue-i18n'
 import { getHeadlessMarkdownRenderer } from '@/util/headlessMarkdownRenderer'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
+import { normalizeApplicationTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   clampSlideIndex,
@@ -193,7 +194,11 @@ const renderCurrentSlide = async (): Promise<void> => {
     return
   }
   const rendered = await getHeadlessMarkdownRenderer().renderFragment(slide.markdown, {
-    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
+    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt,
+    strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough,
+    appearance: normalizeApplicationTheme(
+      document.documentElement?.getAttribute('data-inkiva-appearance') ?? preferencesStore.theme
+    )
   })
   if (generation !== renderGeneration) return
   slideHtml.value = sanitize(

@@ -590,6 +590,7 @@ const handleRenderRequest = async (req: BookExportRenderRequest): Promise<void> 
       extraCss: `${pdfCss}\n${BOOK_EXPORT_CSS}`,
       toc: req.tocHtml,
       baseDir: req.baseDir ?? undefined,
+      strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough,
       appearance: 'light'
     })
 

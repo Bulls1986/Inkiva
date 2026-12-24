@@ -28,6 +28,7 @@ export interface SplitSecondaryPaneController {
   mount(container: HTMLElement): Promise<void>
   syncMarkdown(nextMarkdown: string): void
   syncReadOnly(nextReadOnly: boolean): void
+  setOptions(opts: Partial<EditorHostOptions>): void
   invalidateImageCache(): void
   destroy(): void
 }
@@ -128,6 +129,10 @@ export function createSplitSecondaryPaneController(
 
     syncReadOnly(nextReadOnly: boolean): void {
       activePort?.setOptions({ readOnly: nextReadOnly })
+    },
+
+    setOptions(opts: Partial<EditorHostOptions>): void {
+      activePort?.setOptions(opts)
     },
 
     invalidateImageCache(): void {

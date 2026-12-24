@@ -7,6 +7,7 @@ import {
 export interface ExportHtmlRenderOptions {
   forceOpenCallouts?: boolean
   fallbackImageCaptionToAlt?: boolean
+  strictDoubleTildeStrikethrough?: boolean
 }
 
 export interface ExportDocumentGenerateOptions {
@@ -15,6 +16,7 @@ export interface ExportDocumentGenerateOptions {
   dir?: string
   forceOpenCallouts?: boolean
   fallbackImageCaptionToAlt?: boolean
+  strictDoubleTildeStrikethrough?: boolean
 }
 
 export interface MarkdownToHtmlLike {
@@ -51,7 +53,8 @@ class ExportRendererMarkdownToHtml implements MarkdownToHtmlLike {
         stripOuterMarkdownBodyArticle(
           emitMarkdownArticleHtml(chunk, {
             forceOpenCallouts: opts.forceOpenCallouts,
-            fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+            fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+            strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough
           })
         ),
       { forceOpenCallouts: opts.forceOpenCallouts }
@@ -62,7 +65,8 @@ class ExportRendererMarkdownToHtml implements MarkdownToHtmlLike {
   async generate(opts: ExportDocumentGenerateOptions = {}): Promise<string> {
     const articleHtml = await this.renderHtml({
       forceOpenCallouts: opts.forceOpenCallouts,
-      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt,
+      strictDoubleTildeStrikethrough: opts.strictDoubleTildeStrikethrough
     })
     const shell = renderDocumentShell(articleHtml, {
       title: opts.title,

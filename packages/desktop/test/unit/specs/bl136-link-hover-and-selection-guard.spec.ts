@@ -306,9 +306,10 @@ describe('BL-136: non-exploding WYSIWYG link floating card & cross-syntax select
       expect(enPanel.textContent).toContain('Apply')
       expect(enPanel.textContent).not.toContain('显示文本')
 
-      // Switch to zh-CN
+      // Switch to zh-CN, leave and re-enter the link
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       locale = 'zh-CN'
+      link.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
       link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
       const zhEdit = document.body.querySelector('.mu-link-tools li.item.edit') as HTMLElement
       expect(zhEdit.getAttribute('aria-label')).toBe('编辑链接')

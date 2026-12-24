@@ -98,7 +98,10 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
         /<article class="markdown-body">[\s\S]*<\/article>/,
         () => `<article class="markdown-body">${enhancedInner}</article>`
       )
-      const withGfm = await injectGithubMarkdownExportStyles(injectInkivayaAlertStyles(withBody))
+      const withGfm = await injectGithubMarkdownExportStyles(
+        injectInkivayaAlertStyles(withBody),
+        opts.appearance
+      )
       return await injectInkivayaKatexStyles(withGfm)
     }
   }

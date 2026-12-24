@@ -5,7 +5,12 @@ import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptio
 
 type RenderStaticHtmlFn = (
   markdown: string,
-  options?: { footnote?: boolean; math?: boolean; frontMatter?: boolean }
+  options?: {
+    footnote?: boolean
+    math?: boolean
+    frontMatter?: boolean
+    strictDoubleTildeStrikethrough?: boolean
+  }
 ) => string
 
 let cachedRenderToStaticHTML: RenderStaticHtmlFn | null = null
@@ -15,7 +20,10 @@ async function ensureStaticHtmlRenderer(): Promise<RenderStaticHtmlFn> {
     return cachedRenderToStaticHTML
   }
   const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
-  const renderer: RenderStaticHtmlFn = (markdown) => emitMarkdownArticleHtml(markdown)
+  const renderer: RenderStaticHtmlFn = (markdown, options) =>
+    emitMarkdownArticleHtml(markdown, {
+      strictDoubleTildeStrikethrough: options?.strictDoubleTildeStrikethrough
+    })
   cachedRenderToStaticHTML = renderer
   return renderer
 }
@@ -138,7 +146,8 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
             return cachedRenderToStaticHTML(md, {
               footnote: true,
               math: true,
-              frontMatter: false
+              frontMatter: false,
+              strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough
             })
           },
           writeClipboard: writeRichToClipboardBridge
@@ -350,7 +359,12 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
     lastDraftResult.value = null
     try {
       const renderHtml = await ensureStaticHtmlRenderer()
-      const html = renderHtml(doc.markdown, { footnote: true, math: true, frontMatter: false })
+      const html = renderHtml(doc.markdown, {
+        footnote: true,
+        math: true,
+        frontMatter: false,
+        strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough
+      })
       const result = await ensureRegistry().execute(
         targetId,
         {

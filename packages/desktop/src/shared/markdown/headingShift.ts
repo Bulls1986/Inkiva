@@ -18,7 +18,7 @@ interface FenceState {
 }
 
 interface FrontmatterState {
-  delimiter: '---' | '+++'
+  delimiter: '---' | '+++' | ';;;'
   lineIndex: number
 }
 
@@ -32,7 +32,7 @@ interface DocumentLine {
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 const ATX_HEADING_RE = /^( {0,3})(#{1,6})(?=[ \t]|$)(.*)$/
-const FRONTMATTER_OPEN_RE = /^(---|\+\+\+)[ \t]*$/
+const FRONTMATTER_OPEN_RE = /^(---|\+\+\+|;;;)[ \t]*$/
 
 const splitLinesWithOffsets = (markdown: string): DocumentLine[] => {
   const lines: DocumentLine[] = []
@@ -112,15 +112,28 @@ const transformHeadingLine = (
 
 const detectFrontmatter = (lines: readonly DocumentLine[]): number => {
   if (lines.length === 0) return -1
-  const openMatch = FRONTMATTER_OPEN_RE.exec(lines[0].content)
+  // Support optional UTF-8 BOM on line 0
+  const firstLine = lines[0].content.replace(/^\uFEFF/, '')
+  const openMatch = FRONTMATTER_OPEN_RE.exec(firstLine)
   if (!openMatch) return -1
+  const delim: FrontmatterState['delimiter'] =
+    openMatch[1] === '+++' ? '+++' : openMatch[1] === ';;;' ? ';;;' : '---'
   const fm: FrontmatterState = {
-    delimiter: openMatch[1] === '+++' ? '+++' : '---',
+    delimiter: delim,
     lineIndex: 0
   }
   for (let i = 1; i < lines.length; i++) {
     const trimmed = lines[i].content.trim()
     if (trimmed === fm.delimiter || (fm.delimiter === '---' && trimmed === '...')) {
+      // Do not treat two opening `---` thematic breaks enclosing Markdown headings
+      // (with no YAML key-value/list entries) as YAML frontmatter.
+      if (fm.delimiter === '---') {
+        const inner = lines.slice(1, i).map((l) => l.content.trim()).filter(Boolean)
+        const hasYamlEntry = inner.some((l) => /^[A-Za-z0-9_.-]+\s*:/.test(l))
+        if (inner.length > 0 && !hasYamlEntry && inner.some((l) => ATX_HEADING_RE.test(l))) {
+          return -1
+        }
+      }
       return i
     }
   }
@@ -250,12 +263,28 @@ export function shiftHeadingsInRange(
   }
 
   const res = shiftLineSlice(markdown, direction, startLine, endLine)
+  // Shift selection left boundary when it sits after the ATX `#` marker on a modified startLine.
+  let startDelta = 0
+  if (res.changed) {
+    const origStartLine = lines[startLine]
+    const nextStartLineMatch = ATX_HEADING_RE.exec(origStartLine.content)
+    if (nextStartLineMatch) {
+      const markerEnd = origStartLine.start + nextStartLineMatch[1].length + nextStartLineMatch[2].length
+      if (clampedStart > markerEnd) {
+        const transformed = transformHeadingLine(origStartLine.content, direction)
+        if (transformed.shifted) {
+          startDelta = transformed.content.length - origStartLine.content.length
+        }
+      }
+    }
+  }
+  const nextStartOffset = Math.max(0, clampedStart + startDelta)
   return {
     markdown: res.markdown,
     changed: res.changed,
     shiftedCount: res.shiftedCount,
     clampedCount: res.clampedCount,
-    nextStartOffset: clampedStart,
-    nextEndOffset: Math.max(clampedStart, clampedEnd + res.deltaChars)
+    nextStartOffset,
+    nextEndOffset: Math.max(nextStartOffset, clampedEnd + res.deltaChars)
   }
 }

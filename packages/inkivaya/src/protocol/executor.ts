@@ -207,7 +207,14 @@ export class ImePendingQueue<T> {
 
   scheduleDrainIfReady<R>(handler: (item: T) => R): boolean {
     if (this.isSuspended || this._queue.length === 0) return false
-    queueMicrotask(() => {
+    const globalWithMicrotask = globalThis as { queueMicrotask?: (cb: () => void) => void }
+    const schedule =
+      typeof globalWithMicrotask.queueMicrotask === 'function'
+        ? globalWithMicrotask.queueMicrotask.bind(globalWithMicrotask)
+        : (fn: () => void) => {
+          void Promise.resolve().then(fn)
+        }
+    schedule(() => {
       if (!this.isSuspended && this._queue.length > 0) {
         this.drain(handler)
       }

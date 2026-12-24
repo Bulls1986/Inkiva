@@ -25,10 +25,18 @@ export const DEFAULT_FUZZY_SEARCH_CHUNK_SIZE = 2048
 
 const BASENAME_BOOST_WEIGHT = 0.5
 
-/** Split a search query into non-empty whitespace-delimited tokens. */
+/** Split a search query into deduplicated non-empty whitespace-delimited tokens. */
 export const tokenizeSearchQuery = (query: string): string[] => {
   const trimmed = query.trim()
-  return trimmed ? trimmed.split(/\s+/).filter(Boolean) : []
+  if (!trimmed) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of trimmed.split(/\s+/)) {
+    if (!part || seen.has(part)) continue
+    seen.add(part)
+    out.push(part)
+  }
+  return out
 }
 
 const extractBasename = (searchText: string): string => {

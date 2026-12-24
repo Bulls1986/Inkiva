@@ -606,7 +606,7 @@ const handleTransformText = (kind: unknown) => {
 }
 
 const handleShiftHeadings = (payload: unknown) => {
-  if (!isSourceSurface() || !editor.value || currentTab.value?.isReadOnly) {
+  if (!isSourceSurface() || !editor.value || currentTab.value?.isReadOnly || currentTab.value?.isLocked) {
     return
   }
   const req = payload as { direction?: HeadingShiftDirection; scope?: string } | undefined
