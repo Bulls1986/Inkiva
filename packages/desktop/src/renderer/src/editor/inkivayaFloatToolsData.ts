@@ -600,17 +600,51 @@ export const detectEmojiTrigger = (
   }
 }
 
-export const filterEmojiItems = (query: string): readonly EmojiEntry[] => {
+export const getInlineFormatItems = (
+  locale = 'zh-CN',
+  platform?: string
+): readonly InlineFormatItem[] => {
+  const isZh = isZhLocale(locale)
+  const plat =
+    platform ??
+    (typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent || '' : '')
+  const isMac = /mac/i.test(plat)
+  const mod = isMac ? '⌘' : 'Ctrl+'
+  const shiftMod = isMac ? '⇧⌘' : 'Ctrl+Shift+'
+  return [
+    { type: 'strong', group: 1, label: isZh ? '加粗' : 'Bold', tip: `${isZh ? '加粗' : 'Bold'} ${mod}B`, svgPath: INLINE_FORMAT_ITEMS[0].svgPath },
+    { type: 'em', group: 1, label: isZh ? '斜体' : 'Italic', tip: `${isZh ? '斜体' : 'Italic'} ${mod}I`, svgPath: INLINE_FORMAT_ITEMS[1].svgPath },
+    { type: 'u', group: 1, label: isZh ? '下划线' : 'Underline', tip: `${isZh ? '下划线' : 'Underline'} ${mod}U`, svgPath: INLINE_FORMAT_ITEMS[2].svgPath },
+    { type: 'del', group: 1, label: isZh ? '删除线' : 'Strikethrough', tip: `${isZh ? '删除线' : 'Strikethrough'} ${shiftMod}X`, svgPath: INLINE_FORMAT_ITEMS[3].svgPath },
+    { type: 'mark', group: 1, label: isZh ? '高亮' : 'Highlight', tip: `${isZh ? '高亮' : 'Highlight'} ${shiftMod}H`, svgPath: INLINE_FORMAT_ITEMS[4].svgPath },
+    { type: 'inline_code', group: 2, label: isZh ? '行内代码' : 'Inline code', tip: `${isZh ? '行内代码' : 'Inline code'} ${mod}E`, svgPath: INLINE_FORMAT_ITEMS[5].svgPath },
+    { type: 'inline_math', group: 2, label: isZh ? '行内公式' : 'Inline math', tip: `${isZh ? '行内公式' : 'Inline math'} ${shiftMod}M`, svgPath: INLINE_FORMAT_ITEMS[6].svgPath },
+    { type: 'link', group: 3, label: isZh ? '插入链接' : 'Insert link', tip: `${isZh ? '插入链接' : 'Insert link'} ${mod}K`, svgPath: INLINE_FORMAT_ITEMS[7].svgPath },
+    { type: 'image', group: 3, label: isZh ? '插入图片' : 'Insert image', tip: `${isZh ? '插入图片' : 'Insert image'} ${shiftMod}I`, svgPath: INLINE_FORMAT_ITEMS[8].svgPath },
+    { type: 'clear', group: 4, label: isZh ? '清除格式' : 'Clear formatting', tip: `${isZh ? '清除格式' : 'Clear formatting'} ${mod}\\`, svgPath: INLINE_FORMAT_ITEMS[9].svgPath }
+  ]
+}
+
+export const filterEmojiItems = (query: string, locale = 'zh-CN'): readonly EmojiEntry[] => {
   const q = query.trim().toLowerCase()
-  if (!q) return EMOJI_CATALOG.slice(0, 24)
+  const isZh = isZhLocale(locale)
+  const formatEntry = (item: EmojiEntry): EmojiEntry =>
+    isZh ? item : { ...item, desc: item.code.replace(/_/g, ' ') }
+  if (!q) return EMOJI_CATALOG.slice(0, 24).map(formatEntry)
   const prefixMatches: EmojiEntry[] = []
   const otherMatches: EmojiEntry[] = []
   for (const item of EMOJI_CATALOG) {
     const codeLower = item.code.toLowerCase()
+    const codeWords = codeLower.replace(/_/g, ' ')
     if (codeLower.startsWith(q)) {
-      prefixMatches.push(item)
-    } else if (codeLower.includes(q) || item.desc.toLowerCase().includes(q)) {
-      otherMatches.push(item)
+      prefixMatches.push(formatEntry(item))
+    } else if (
+      codeLower.includes(q) ||
+      codeWords.includes(q) ||
+      item.desc.toLowerCase().includes(q) ||
+      (q === 'launch' && codeLower === 'rocket')
+    ) {
+      otherMatches.push(formatEntry(item))
     }
   }
   return [...prefixMatches, ...otherMatches]
@@ -714,32 +748,43 @@ export const getBuiltInQuickInsertItems = (
   const DIAGRAM_GROUP = isZh ? '图表' : 'Diagrams'
   const items: QuickInsertItem[] = [
     // 基础块 (18 项，保留全部既有 data-label 兼容)
-    { label: 'atx-heading 1', group: BASIC_GROUP, icon: 'H1', title: '一级标题', kbd: '#', aliases: 'h1 heading header 1 title 一级标题 标题', prefix: '# ', caretOffset: 2 },
-    { label: 'atx-heading 2', group: BASIC_GROUP, icon: 'H2', title: '二级标题', kbd: '##', aliases: 'h2 heading header 2 二级标题 标题', prefix: '## ', caretOffset: 3 },
-    { label: 'atx-heading 3', group: BASIC_GROUP, icon: 'H3', title: '三级标题', kbd: '###', aliases: 'h3 heading header 3 三级标题 标题', prefix: '### ', caretOffset: 4 },
-    { label: 'atx-heading 4', group: BASIC_GROUP, icon: 'H4', title: '四级标题', kbd: '####', aliases: 'h4 heading header 4 四级标题 标题', prefix: '#### ', caretOffset: 5 },
-    { label: 'atx-heading 5', group: BASIC_GROUP, icon: 'H5', title: '五级标题', kbd: '#####', aliases: 'h5 heading header 5 五级标题 标题', prefix: '##### ', caretOffset: 6 },
-    { label: 'atx-heading 6', group: BASIC_GROUP, icon: 'H6', title: '六级标题', kbd: '######', aliases: 'h6 heading header 6 六级标题 标题', prefix: '###### ', caretOffset: 7 },
-    { label: 'paragraph', group: BASIC_GROUP, icon: '¶', title: '正文段落', kbd: 'P', aliases: 'paragraph text plain 正文 段落', prefix: '', caretOffset: 0 },
-    { label: 'bullet-list', group: BASIC_GROUP, icon: '•', title: '无序列表', kbd: '-', aliases: 'bullet ul list unordered 无序 列表', prefix: '- ', caretOffset: 2 },
-    { label: 'order-list', group: BASIC_GROUP, icon: '1.', title: '有序列表', kbd: '1.', aliases: 'ordered ol list number 有序 列表', prefix: '1. ', caretOffset: 3 },
-    { label: 'task-list', group: BASIC_GROUP, icon: '☑', title: '任务列表', kbd: '- [ ]', aliases: 'task todo checkbox 任务 待办', prefix: '- [ ] ', caretOffset: 6 },
-    { label: 'block-quote', group: BASIC_GROUP, icon: '“', title: '引用块', kbd: '>', aliases: 'quote blockquote 引用', prefix: '> ', caretOffset: 2 },
-    { label: 'pre', group: BASIC_GROUP, icon: '{}', title: '代码块', kbd: '```', aliases: 'code fence pre 代码 代码块', prefix: '```\n\n```', caretOffset: 4 },
-    { label: 'table', group: BASIC_GROUP, icon: '⊞', title: '表格', kbd: '| |', aliases: 'table grid 表格', prefix: '| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |', caretOffset: 46 },
-    { label: 'math-block', group: BASIC_GROUP, icon: '∑', title: '块级公式', kbd: '$$', aliases: 'math latex katex formula 公式 块级公式', prefix: '$$\n\n$$', caretOffset: 3 },
-    { label: 'html-block', group: BASIC_GROUP, icon: '<>', title: 'HTML 块', kbd: '<div>', aliases: 'html raw div 网页', prefix: '<div>\n  \n</div>', caretOffset: 8 },
-    { label: 'frontmatter', group: BASIC_GROUP, icon: 'FM', title: 'Front Matter 元数据', kbd: '---', aliases: 'frontmatter yaml meta 元数据 属性', prefix: '---\ntitle: \ndate: \n---', insertMode: 'frontmatter-top' },
-    { label: 'hr', group: BASIC_GROUP, icon: '―', title: '分割线', kbd: '---', aliases: 'hr divider line horizontal 分割 分割线', prefix: '---', caretOffset: 3 },
-    { label: 'page-break', group: BASIC_GROUP, icon: '⤓', title: '分页符', kbd: 'pagebreak', aliases: 'page break print 分页 分页符', prefix: '<div style="page-break-after: always;"></div>', caretOffset: 45 },
+    { label: 'atx-heading 1', group: BASIC_GROUP, icon: 'H1', title: isZh ? '一级标题' : 'Heading 1', kbd: '#', aliases: 'h1 heading header 1 title 一级标题 标题', prefix: '# ', caretOffset: 2 },
+    { label: 'atx-heading 2', group: BASIC_GROUP, icon: 'H2', title: isZh ? '二级标题' : 'Heading 2', kbd: '##', aliases: 'h2 heading header 2 二级标题 标题', prefix: '## ', caretOffset: 3 },
+    { label: 'atx-heading 3', group: BASIC_GROUP, icon: 'H3', title: isZh ? '三级标题' : 'Heading 3', kbd: '###', aliases: 'h3 heading header 3 三级标题 标题', prefix: '### ', caretOffset: 4 },
+    { label: 'atx-heading 4', group: BASIC_GROUP, icon: 'H4', title: isZh ? '四级标题' : 'Heading 4', kbd: '####', aliases: 'h4 heading header 4 四级标题 标题', prefix: '#### ', caretOffset: 5 },
+    { label: 'atx-heading 5', group: BASIC_GROUP, icon: 'H5', title: isZh ? '五级标题' : 'Heading 5', kbd: '#####', aliases: 'h5 heading header 5 五级标题 标题', prefix: '##### ', caretOffset: 6 },
+    { label: 'atx-heading 6', group: BASIC_GROUP, icon: 'H6', title: isZh ? '六级标题' : 'Heading 6', kbd: '######', aliases: 'h6 heading header 6 六级标题 标题', prefix: '###### ', caretOffset: 7 },
+    { label: 'paragraph', group: BASIC_GROUP, icon: '¶', title: isZh ? '正文段落' : 'Paragraph', kbd: 'P', aliases: 'paragraph text plain 正文 段落', prefix: '', caretOffset: 0 },
+    { label: 'bullet-list', group: BASIC_GROUP, icon: '•', title: isZh ? '无序列表' : 'Bullet List', kbd: '-', aliases: 'bullet ul list unordered 无序 列表', prefix: '- ', caretOffset: 2 },
+    { label: 'order-list', group: BASIC_GROUP, icon: '1.', title: isZh ? '有序列表' : 'Ordered List', kbd: '1.', aliases: 'ordered ol list number 有序 列表', prefix: '1. ', caretOffset: 3 },
+    { label: 'task-list', group: BASIC_GROUP, icon: '☑', title: isZh ? '任务列表' : 'Task List', kbd: '- [ ]', aliases: 'task todo checkbox 任务 待办', prefix: '- [ ] ', caretOffset: 6 },
+    { label: 'block-quote', group: BASIC_GROUP, icon: '“', title: isZh ? '引用块' : 'Blockquote', kbd: '>', aliases: 'quote blockquote 引用', prefix: '> ', caretOffset: 2 },
+    { label: 'pre', group: BASIC_GROUP, icon: '{}', title: isZh ? '代码块' : 'Code Block', kbd: '```', aliases: 'code fence pre 代码 代码块', prefix: '```\n\n```', caretOffset: 4 },
+    {
+      label: 'table',
+      group: BASIC_GROUP,
+      icon: '⊞',
+      title: isZh ? '表格' : 'Table',
+      kbd: '| |',
+      aliases: 'table grid 表格',
+      prefix: isZh
+        ? '| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |'
+        : '| Col 1 | Col 2 | Col 3 |\n| --- | --- | --- |\n|  |  |  |',
+      caretOffset: isZh ? 46 : 52
+    },
+    { label: 'math-block', group: BASIC_GROUP, icon: '∑', title: isZh ? '块级公式' : 'Math Block', kbd: '$$', aliases: 'math latex katex formula 公式 块级公式', prefix: '$$\n\n$$', caretOffset: 3 },
+    { label: 'html-block', group: BASIC_GROUP, icon: '<>', title: isZh ? 'HTML 块' : 'HTML Block', kbd: '<div>', aliases: 'html raw div 网页', prefix: '<div>\n  \n</div>', caretOffset: 8 },
+    { label: 'frontmatter', group: BASIC_GROUP, icon: 'FM', title: isZh ? 'Front Matter 元数据' : 'Front Matter', kbd: '---', aliases: 'frontmatter yaml meta 元数据 属性', prefix: '---\ntitle: \ndate: \n---', insertMode: 'frontmatter-top' },
+    { label: 'hr', group: BASIC_GROUP, icon: '―', title: isZh ? '分割线' : 'Divider', kbd: '---', aliases: 'hr divider line horizontal 分割 分割线', prefix: '---', caretOffset: 3 },
+    { label: 'page-break', group: BASIC_GROUP, icon: '⤓', title: isZh ? '分页符' : 'Page Break', kbd: 'pagebreak', aliases: 'page break print 分页 分页符', prefix: '<div style="page-break-after: always;"></div>', caretOffset: 45 },
 
     // Callout / Alert (6 项)
-    { label: 'callout-note', group: CALLOUT_GROUP, icon: 'i', tone: 'info', title: 'Note · 笔记', kbd: '[!NOTE]', aliases: 'callout alert note 笔记 信息', prefix: '> [!NOTE]\n> ', caretOffset: 12 },
-    { label: 'callout-tip', group: CALLOUT_GROUP, icon: '✦', tone: 'success', title: 'Tip · 技巧提示', kbd: '[!TIP]', aliases: 'callout alert tip 提示 建议', prefix: '> [!TIP]\n> ', caretOffset: 11 },
-    { label: 'callout-important', group: CALLOUT_GROUP, icon: '★', tone: 'important', title: 'Important · 重要信息', kbd: '[!IMPORTANT]', aliases: 'callout alert important 重要', prefix: '> [!IMPORTANT]\n> ', caretOffset: 17 },
-    { label: 'callout-warning', group: CALLOUT_GROUP, icon: '!', tone: 'warning', title: 'Warning · 警告', kbd: '[!WARNING]', aliases: 'callout alert warning warn 警告', prefix: '> [!WARNING]\n> ', caretOffset: 15 },
-    { label: 'callout-caution', group: CALLOUT_GROUP, icon: '×', tone: 'danger', title: 'Caution · 危险注意', kbd: '[!CAUTION]', aliases: 'callout alert caution danger 危险 注意', prefix: '> [!CAUTION]\n> ', caretOffset: 15 },
-    { label: 'callout-abstract', group: CALLOUT_GROUP, icon: '≡', tone: 'accent', title: 'Abstract · 摘要', kbd: '[!ABSTRACT]', aliases: 'callout alert abstract summary foldable 摘要 折叠', prefix: '> [!ABSTRACT]-\n> ', caretOffset: 17 },
+    { label: 'callout-note', group: CALLOUT_GROUP, icon: 'i', tone: 'info', title: isZh ? 'Note · 笔记' : 'Note', kbd: '[!NOTE]', aliases: 'callout alert note 笔记 信息', prefix: '> [!NOTE]\n> ', caretOffset: 12 },
+    { label: 'callout-tip', group: CALLOUT_GROUP, icon: '✦', tone: 'success', title: isZh ? 'Tip · 技巧提示' : 'Tip', kbd: '[!TIP]', aliases: 'callout alert tip 提示 建议', prefix: '> [!TIP]\n> ', caretOffset: 11 },
+    { label: 'callout-important', group: CALLOUT_GROUP, icon: '★', tone: 'important', title: isZh ? 'Important · 重要信息' : 'Important', kbd: '[!IMPORTANT]', aliases: 'callout alert important 重要', prefix: '> [!IMPORTANT]\n> ', caretOffset: 17 },
+    { label: 'callout-warning', group: CALLOUT_GROUP, icon: '!', tone: 'warning', title: isZh ? 'Warning · 警告' : 'Warning', kbd: '[!WARNING]', aliases: 'callout alert warning warn 警告', prefix: '> [!WARNING]\n> ', caretOffset: 15 },
+    { label: 'callout-caution', group: CALLOUT_GROUP, icon: '×', tone: 'danger', title: isZh ? 'Caution · 危险注意' : 'Caution', kbd: '[!CAUTION]', aliases: 'callout alert caution danger 危险 注意', prefix: '> [!CAUTION]\n> ', caretOffset: 15 },
+    { label: 'callout-abstract', group: CALLOUT_GROUP, icon: '≡', tone: 'accent', title: isZh ? 'Abstract · 摘要' : 'Abstract', kbd: '[!ABSTRACT]', aliases: 'callout alert abstract summary foldable 摘要 折叠', prefix: '> [!ABSTRACT]-\n> ', caretOffset: 17 },
 
     // 内置图表 (2 项)
     {
@@ -747,10 +792,12 @@ export const getBuiltInQuickInsertItems = (
       group: DIAGRAM_GROUP,
       icon: '◈',
       tone: 'important',
-      title: 'Mermaid 图表',
+      title: isZh ? 'Mermaid 图表' : 'Mermaid Diagram',
       kbd: 'mermaid',
       aliases: 'diagram chart flowchart sequence mermaid 图表 流程 时序',
-      prefix: '```mermaid\nflowchart LR\n  A[输入] --> B[渲染]\n```',
+      prefix: isZh
+        ? '```mermaid\nflowchart LR\n  A[输入] --> B[渲染]\n```'
+        : '```mermaid\nflowchart LR\n  A[Input] --> B[Render]\n```',
       caretOffset: 11
     },
     {
@@ -758,7 +805,7 @@ export const getBuiltInQuickInsertItems = (
       group: DIAGRAM_GROUP,
       icon: '❖',
       tone: 'important',
-      title: 'PlantUML 图表',
+      title: isZh ? 'PlantUML 图表' : 'PlantUML Diagram',
       kbd: 'plantuml',
       aliases: 'diagram uml plantuml 图表',
       prefix: '```plantuml\n@startuml\nAlice -> Bob: Hello\n@enduml\n```',

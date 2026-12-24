@@ -153,6 +153,17 @@ export const formatBatchReplaceLabel = (date: Date = new Date()): string => {
   return `[Batch Replace] ${year}-${month}-${day} ${hours}:${minutes}`
 }
 
+const MAX_USER_REGEXP_LENGTH = 512
+const NESTED_QUANTIFIER_RE = /\([^()\\]*(?:\\.[^()\\]*)*[+*][^()\\]*(?:\)|\|[^()]*\))[+*?{]/
+
+const isUnsafeUserRegexp = (pattern: string): boolean => {
+  if (pattern.length > MAX_USER_REGEXP_LENGTH) return true
+  if (NESTED_QUANTIFIER_RE.test(pattern)) return true
+  // Reject repeated overlapping alternation groups like `(a|aa)+`
+  if (/\((?:[^()\\]*\|[^()\\]*)+\)[+*]/.test(pattern)) return true
+  return false
+}
+
 const compileSearchPattern = (
   options: Pick<
     BatchReplaceSearchOptions,
@@ -164,6 +175,12 @@ const compileSearchPattern = (
   }
 
   const isRegexp = Boolean(options.isRegexp)
+  if (isRegexp && isUnsafeUserRegexp(options.query)) {
+    return {
+      ok: false,
+      error: 'Regular expression is too complex or unsafe (nested quantifiers or length limit exceeded)'
+    }
+  }
   let source = isRegexp ? options.query : escapeRegExp(options.query)
   if (options.isWholeWord) {
     source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`

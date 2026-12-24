@@ -88,19 +88,28 @@ class Keybindings {
   registerEditorKeyHandlers(win: BrowserWindow): void {
     for (const [id, accelerator] of this.keys) {
       if (accelerator && accelerator.length > 1) {
-        this.registerAccelerator(win, accelerator, () => {
-          this.commandManager.execute(id, win)
-        })
+        try {
+          this.registerAccelerator(win, accelerator, () => {
+            this.commandManager.execute(id, win)
+          })
+        } catch (err) {
+          console.warn(`Skipping invalid keybinding accelerator "${accelerator}" for "${id}":`, err)
+        }
       }
     }
   }
 
   openConfigInFileManager(): void {
     const { configPath } = this
-    if (!isFile2(configPath)) {
-      fs.writeFileSync(configPath, '{\n\n\n}\n', 'utf-8')
+    try {
+      if (!isFile2(configPath)) {
+        fs.mkdirSync(path.dirname(configPath), { recursive: true })
+        fs.writeFileSync(configPath, '{\n\n\n}\n', 'utf-8')
+      }
+      shell.openPath(configPath).catch((err: unknown) => console.error(err))
+    } catch (err) {
+      console.error('Failed to open keybindings config file:', err)
     }
-    shell.openPath(configPath).catch((err: unknown) => console.error(err))
   }
 
   getDefaultKeybindings(): Map<string, string> {
@@ -328,10 +337,14 @@ class Keybindings {
     try {
       const obj = JSON.parse(fs.readFileSync(this.configPath, 'utf8'))
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+        console.warn(`Ignoring invalid keybindings config (expected JSON object): ${this.configPath}`)
         return null
       }
       return obj
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        console.warn(`Failed to parse keybindings config (${this.configPath}):`, err)
+      }
       return null
     }
   }

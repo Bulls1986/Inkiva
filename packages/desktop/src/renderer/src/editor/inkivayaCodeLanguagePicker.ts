@@ -548,8 +548,12 @@ export function createCodeLanguagePicker(
       const dot = doc.createElement('span')
       dot.className = 'mu-lang-dot'
       dot.style.background = entry.color
+      const isZh = (doc.documentElement?.lang || 'en').trim().toLowerCase().startsWith('zh')
       const nameSpan = doc.createElement('span')
-      nameSpan.textContent = entry.id === '' && currentLang ? '清除语言（设为纯文本）' : entry.label
+      nameSpan.textContent =
+        entry.id === '' && currentLang
+          ? (isZh ? '清除语言（设为纯文本）' : 'Clear language (plain text)')
+          : (entry.id === '' ? (isZh ? entry.label : 'Plain Text') : entry.label)
       const aliasSpan = doc.createElement('span')
       aliasSpan.className = 'mu-lang-alias'
       aliasSpan.textContent = entry.displayAlias

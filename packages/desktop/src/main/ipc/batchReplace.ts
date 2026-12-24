@@ -25,6 +25,7 @@ export const setBatchReplaceContext = (context: BatchReplaceRuntimeContext): voi
   runtimeContext = context
   // Rebuild engine lazily on next IPC invoke so shutdown coordinator binding takes effect.
   engine = null
+  handlersBySender.clear()
 }
 
 const getEngine = (): BatchReplaceEngine => {

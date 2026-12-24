@@ -76,6 +76,7 @@
   "superSubScript": false,
   "footnote": true,
   "strictDoubleTildeStrikethrough": false,
+  "katexMacros": {},
   "wordCountExcludeFrontmatter": true,
   "isHtmlEnabled": true,
   "isGitlabCompatibilityEnabled": false,

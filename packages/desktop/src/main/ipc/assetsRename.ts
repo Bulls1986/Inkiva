@@ -1,5 +1,7 @@
 import path from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
+import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
+import { resolveWindowWorkspaceRoot } from './workspaceRead'
 import {
   ASSETS_RENAME_CHANNELS,
   type AssetsRenameExecuteRequest,
@@ -136,15 +138,29 @@ export const registerAssetsRenameHandlers = (
 
   ipcMain.handle(
     ASSETS_RENAME_CHANNELS.inspect,
-    (_event, request: AssetsRenameInspectRequest) => {
-      return service.inspect(request)
+    (event, request: AssetsRenameInspectRequest) => {
+      const trustedRoot = resolveWindowWorkspaceRoot(event)
+      if (!trustedRoot) {
+        throw new Error('No trusted workspace root is associated with this window')
+      }
+      if (request.rootPath && !isPathWithinRealRoot(trustedRoot, path.resolve(request.rootPath))) {
+        throw new Error('Requested assets rename root escapes trusted workspace')
+      }
+      return service.inspect({ ...request, rootPath: trustedRoot })
     }
   )
 
   ipcMain.handle(
     ASSETS_RENAME_CHANNELS.execute,
     async(event, request: AssetsRenameExecuteRequest & { tabId?: string }) => {
-      const result = await service.execute(request)
+      const trustedRoot = resolveWindowWorkspaceRoot(event)
+      if (!trustedRoot) {
+        throw new Error('No trusted workspace root is associated with this window')
+      }
+      if (request.rootPath && !isPathWithinRealRoot(trustedRoot, path.resolve(request.rootPath))) {
+        throw new Error('Requested assets rename root escapes trusted workspace')
+      }
+      const result = await service.execute({ ...request, rootPath: trustedRoot })
       if (result.ok) {
         documentEncryptionSessions.movePath(result.fromPath, result.toPath)
         const win = BrowserWindow.fromWebContents(event.sender)

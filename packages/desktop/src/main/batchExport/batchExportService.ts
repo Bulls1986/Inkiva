@@ -33,6 +33,14 @@ export interface BatchExportServiceDeps {
   writeSelfContainedHtml?: typeof writeSelfContainedHtmlFile
 }
 
+const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
+const WINDOWS_RESERVED_NAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i
+
+const fsPathKey = (targetPath: string): string => {
+  const resolved = path.resolve(targetPath)
+  return CASE_INSENSITIVE_FS ? resolved.toLowerCase() : resolved
+}
+
 const sanitizeOutputStem = (sourcePath: string): string => {
   const ext = path.extname(sourcePath)
   const rawStem = path.basename(sourcePath, ext)
@@ -40,8 +48,13 @@ const sanitizeOutputStem = (sourcePath: string): string => {
   const cleaned = withoutControl
     .replace(/[/\\:*?"<>|]/g, '-')
     .replace(/\.\.+/g, '.')
+    .replace(/[ .]+$/g, '')
     .trim()
-  return cleaned || 'untitled'
+  if (!cleaned) return 'untitled'
+  if (WINDOWS_RESERVED_NAME_RE.test(cleaned)) {
+    return `_${cleaned}`
+  }
+  return cleaned
 }
 
 /**
@@ -62,7 +75,7 @@ export const resolveBatchOutputPath = (
 
   let candidate = path.join(resolvedOutputDir, `${stem}${ext}`)
   let suffix = 1
-  while (usedOutputPaths.has(candidate)) {
+  while (usedOutputPaths.has(fsPathKey(candidate))) {
     candidate = path.join(resolvedOutputDir, `${stem} (${suffix})${ext}`)
     suffix += 1
   }
@@ -72,7 +85,7 @@ export const resolveBatchOutputPath = (
     throw new Error(`Resolved output path escapes outputDir: ${candidate}`)
   }
 
-  usedOutputPaths.add(candidate)
+  usedOutputPaths.add(fsPathKey(candidate))
   return candidate
 }
 
@@ -123,6 +136,7 @@ export const scanDirectoryMarkdownFiles = async(dirPath: string): Promise<BatchE
 export class BatchExportService implements IBatchExportOrchestrator {
   private readonly _cancelledJobs = new Set<string>()
   private readonly _activeJobs = new Set<string>()
+  private readonly _activeAbortControllers = new Map<string, AbortController>()
 
   constructor(private readonly _deps: BatchExportServiceDeps) {}
 
@@ -135,6 +149,7 @@ export class BatchExportService implements IBatchExportOrchestrator {
       return false
     }
     this._cancelledJobs.add(jobId)
+    this._activeAbortControllers.get(jobId)?.abort()
     return true
   }
 
@@ -163,7 +178,9 @@ export class BatchExportService implements IBatchExportOrchestrator {
     let succeededCount = 0
     let failedCount = 0
 
+    const jobController = new AbortController()
     this._activeJobs.add(jobId)
+    this._activeAbortControllers.set(jobId, jobController)
     onProgress?.({
       jobId,
       completed: 0,
@@ -190,7 +207,7 @@ export class BatchExportService implements IBatchExportOrchestrator {
         }
 
         try {
-          if (path.dirname(sourcePath) !== resolvedDir) {
+          if (fsPathKey(path.dirname(sourcePath)) !== fsPathKey(resolvedDir)) {
             throw new Error('Source file must belong to the selected directory')
           }
 
@@ -221,7 +238,7 @@ export class BatchExportService implements IBatchExportOrchestrator {
               blockRemoteImages: Boolean(request.blockRemoteImages)
             })
           } else {
-            await this._exportSinglePdf(html, outputPath, request)
+            await this._exportSinglePdf(html, outputPath, request, jobController.signal)
           }
 
           succeededCount += 1
@@ -281,6 +298,7 @@ export class BatchExportService implements IBatchExportOrchestrator {
         items
       }
     } finally {
+      this._activeAbortControllers.delete(jobId)
       this._activeJobs.delete(jobId)
       this._cancelledJobs.delete(jobId)
     }
@@ -289,20 +307,40 @@ export class BatchExportService implements IBatchExportOrchestrator {
   private async _exportSinglePdf(
     html: string,
     outputPath: string,
-    request: BatchExportStartRequest
+    request: BatchExportStartRequest,
+    signal?: AbortSignal
   ): Promise<void> {
     if (!this._deps.createPrintPage) {
       throw new Error('createPrintPage dependency is not configured')
     }
+    if (signal?.aborted) {
+      throw new Error('Batch export cancelled')
+    }
 
     const page = this._deps.createPrintPage()
+    let destroyed = false
+    const destroyOnce = (): void => {
+      if (destroyed) return
+      destroyed = true
+      void Promise.resolve(page.destroy()).catch(() => undefined)
+    }
+    const onAbort = (): void => {
+      destroyOnce()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
     try {
       await page.loadHtml(html, {
         blockRemoteImages: Boolean(request.blockRemoteImages)
       })
+      if (signal?.aborted) {
+        throw new Error('Batch export cancelled')
+      }
       const pdfBytes = await page.printToPdf(
         getPdfPageOptions((request.pageOptions ?? {}) as Record<string, unknown>) as unknown as Record<string, unknown>
       )
+      if (signal?.aborted) {
+        throw new Error('Batch export cancelled')
+      }
       const writePdf =
         this._deps.writePdfFile ??
         (async(targetPath: string, data: Uint8Array) => {
@@ -310,7 +348,11 @@ export class BatchExportService implements IBatchExportOrchestrator {
         })
       await writePdf(outputPath, pdfBytes)
     } finally {
-      await page.destroy()
+      signal?.removeEventListener('abort', onAbort)
+      if (!destroyed) {
+        destroyed = true
+        await page.destroy()
+      }
     }
   }
 }

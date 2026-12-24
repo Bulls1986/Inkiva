@@ -456,12 +456,14 @@ export const getImageToolsStyleText = (): string => [
 export const buildImageToolbarElement = (
   doc: Document,
   state: ImageToolbarState,
-  callbacks: ImageToolbarCallbacks
+  callbacks: ImageToolbarCallbacks,
+  locale?: string
 ): HTMLDivElement => {
+  const isZh = (locale ?? doc.documentElement?.lang ?? 'zh-CN').trim().toLowerCase().startsWith('zh')
   const bar = doc.createElement('div')
   bar.className = 'mu-image-toolbar mu-float-bar'
   bar.setAttribute('role', 'toolbar')
-  bar.setAttribute('aria-label', '图片操作工具栏')
+  bar.setAttribute('aria-label', isZh ? '图片操作工具栏' : 'Image toolbar')
   markChrome(bar)
 
   const makeDivider = (): HTMLSpanElement => {
@@ -476,15 +478,15 @@ export const buildImageToolbarElement = (
   editBtn.type = 'button'
   editBtn.className = 'mu-tb-btn'
   editBtn.setAttribute('data-action', 'edit')
-  editBtn.setAttribute('aria-label', '编辑图片属性')
-  editBtn.setAttribute('title', '编辑图片路径 / Alt / Title')
+  editBtn.setAttribute('aria-label', isZh ? '编辑图片属性' : 'Edit image properties')
+  editBtn.setAttribute('title', isZh ? '编辑图片路径 / Alt / Title' : 'Edit image path / Alt / Title')
   editBtn.appendChild(
     createSvg(doc, [
       { tag: 'path', attrs: { d: 'M11.2 2.8a1.6 1.6 0 0 1 2.2 2.2l-7.2 7.2-3 .8.8-3z' } }
     ])
   )
   const editLabel = doc.createElement('span')
-  editLabel.textContent = '编辑'
+  editLabel.textContent = isZh ? '编辑' : 'Edit'
   editBtn.appendChild(editLabel)
   editBtn.addEventListener('click', (ev) => {
     ev.stopPropagation()
@@ -500,7 +502,7 @@ export const buildImageToolbarElement = (
   }> = [
     {
       value: 'inline',
-      label: '行内嵌入',
+      label: isZh ? '行内嵌入' : 'Inline',
       shapes: [
         { tag: 'path', attrs: { d: 'M2.5 4h11M2.5 12h11' } },
         { tag: 'rect', attrs: { x: '5', y: '6.3', width: '6', height: '3.4', rx: '0.8' } }
@@ -508,7 +510,7 @@ export const buildImageToolbarElement = (
     },
     {
       value: 'left',
-      label: '左对齐',
+      label: isZh ? '左对齐' : 'Align left',
       shapes: [
         { tag: 'path', attrs: { d: 'M2.5 3.5h11M2.5 12.5h11' } },
         { tag: 'rect', attrs: { x: '2.5', y: '6', width: '6.5', height: '4', rx: '0.8' } }
@@ -516,7 +518,7 @@ export const buildImageToolbarElement = (
     },
     {
       value: 'center',
-      label: '居中对齐',
+      label: isZh ? '居中对齐' : 'Align center',
       shapes: [
         { tag: 'path', attrs: { d: 'M2.5 3.5h11M2.5 12.5h11' } },
         { tag: 'rect', attrs: { x: '4.8', y: '6', width: '6.4', height: '4', rx: '0.8' } }
@@ -524,7 +526,7 @@ export const buildImageToolbarElement = (
     },
     {
       value: 'right',
-      label: '右对齐',
+      label: isZh ? '右对齐' : 'Align right',
       shapes: [
         { tag: 'path', attrs: { d: 'M2.5 3.5h11M2.5 12.5h11' } },
         { tag: 'rect', attrs: { x: '7', y: '6', width: '6.5', height: '4', rx: '0.8' } }

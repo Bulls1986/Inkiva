@@ -113,8 +113,8 @@ const renderPlainInlineSlice = (
   // Preserve inline <img ... /> references rewritten for local files before escaping the remainder
   const placeholders: string[] = []
   const withPlaceholders = slice
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, rawSrc: string) => {
-      const cleanedTarget = rawSrc.replace(/^<|>$/g, '')
+    .replace(/!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\)|\s+(?!["']))+?)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, rawSrc: string) => {
+      const cleanedTarget = rawSrc.trim().replace(/^<|>$/g, '')
       const href = resolveImageHref(cleanedTarget)
       const token = `\uE000IMG${placeholders.length}\uE000`
       if (href) {
@@ -140,9 +140,9 @@ const renderPlainInlineSlice = (
       placeholders.push('')
       return token
     })
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
+    .replace(/\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)/g, (_m, label: string, href: string) => {
       const token = `\uE000IMG${placeholders.length}\uE000`
-      const safeHref = sanitizeEpubLinkHref(href)
+      const safeHref = sanitizeEpubLinkHref(href.trim())
       placeholders.push(`<a href="${escapeHtmlText(safeHref)}">${escapeHtmlText(label)}</a>`)
       return token
     })
