@@ -1,7 +1,9 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import log from 'electron-log'
+import { isDangerousExecutableFile } from 'common/filesystem/paths'
 import {
   BATCH_EXPORT_CHANNELS,
   type BatchExportFormat,
@@ -151,7 +153,27 @@ export const registerBatchExportHandlers = (): void => {
 
   ipcMain.handle(BATCH_EXPORT_CHANNELS.openOutputDir, async(_event, dirPath: unknown) => {
     const validPath = requireAbsolutePath(dirPath, 'dirPath')
-    const err = await shell.openPath(validPath)
+    if (validPath.includes('\0')) {
+      log.warn('[batch-export] openOutputDir rejected path with null byte')
+      return false
+    }
+    let realPath: string
+    try {
+      realPath = await fsPromises.realpath(validPath)
+      const stat = await fsPromises.stat(realPath)
+      if (!stat.isDirectory()) {
+        log.warn('[batch-export] openOutputDir target is not a directory:', validPath)
+        return false
+      }
+    } catch (err) {
+      log.warn('[batch-export] openOutputDir stat/realpath failed:', err)
+      return false
+    }
+    if (isDangerousExecutableFile(validPath) || isDangerousExecutableFile(realPath)) {
+      log.warn('[batch-export] openOutputDir blocked executable bundle:', realPath)
+      return false
+    }
+    const err = await shell.openPath(realPath)
     if (err) {
       log.warn('[batch-export] openOutputDir failed:', err)
       return false

@@ -12,6 +12,7 @@ import type {
   BatchExportStartRequest,
   IBatchExportOrchestrator
 } from '@shared/types/batchExport'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { writeSelfContainedHtmlFile } from '../htmlExport/selfContainedHtml'
 import { getPdfPageOptions } from '../pdfPreview/pageOptions'
 import type { PdfPrintPage } from '../pdfPreview/pdfPreviewService'
@@ -200,6 +201,9 @@ export class BatchExportService implements IBatchExportOrchestrator {
             usedOutputPaths
           )
           const markdown = await fs.readFile(sourcePath, 'utf8')
+          if (isEncryptedDocumentContent(markdown)) {
+            throw new Error('Encrypted document skipped from batch export')
+          }
           const html = await this._deps.renderMarkdownToHtml({
             sourcePath,
             markdown,

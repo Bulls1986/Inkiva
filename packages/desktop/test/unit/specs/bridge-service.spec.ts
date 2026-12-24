@@ -184,6 +184,14 @@ describe('M3-Stream A-2: 0600 BridgeService (zero TCP/HTTP)', () => {
       proposals
     })
 
+    const servicePromise = new Promise<BridgeService>((resolve) => {
+      const off = ctx.on('internal/service', (name, value) => {
+        if (name === BRIDGE_SERVICE_NAME && value) {
+          off()
+          resolve(value as BridgeService)
+        }
+      })
+    })
     const handle = ctx.plugin(BridgeService, {
       userDataPath: userData,
       getWorkspaces: () => [workspace],
@@ -191,9 +199,9 @@ describe('M3-Stream A-2: 0600 BridgeService (zero TCP/HTTP)', () => {
       authTimeoutMs: 250
     })
 
-    const service = ctx.get<BridgeService>(BRIDGE_SERVICE_NAME)
+    const service = ctx.get<BridgeService>(BRIDGE_SERVICE_NAME) ?? (await servicePromise)
     expect(service).toBeInstanceOf(BridgeService)
-    await service!.ready()
+    await service.ready()
 
     const lockPath = path.join(userData, 'bridge.lock.json')
     const lock = JSON.parse(await readFile(lockPath, 'utf8'))

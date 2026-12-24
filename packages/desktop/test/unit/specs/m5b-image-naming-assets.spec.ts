@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -120,7 +120,9 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
       ext: '.png',
       data: Uint8Array.from([9, 9])
     })
-    expect(path.dirname(path.resolve(safeEscaped.filePath))).toBe(path.resolve(outDir))
+    expect(realpathSync(path.dirname(path.resolve(safeEscaped.filePath)))).toBe(
+      realpathSync(path.resolve(outDir))
+    )
     expect(safeEscaped.fileName).not.toContain('..')
   })
 

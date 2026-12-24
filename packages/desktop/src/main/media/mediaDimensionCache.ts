@@ -253,6 +253,8 @@ export class MediaDimensionCache {
   private _remoteImageGuard: Pick<RemoteImageGuard, 'shouldCancelRequest'> | null
   private readonly _localCache = new Map<string, LocalCacheEntry>()
   private readonly _urlLru = new Map<string, MediaDimension>()
+  private readonly _urlEntryBytes = new Map<string, number>()
+  private _urlTotalBytes = Buffer.byteLength('{"version":1,"entries":[]}', 'utf8')
   private readonly _inFlightRemote = new Map<string, Promise<MediaDimension | null>>()
   private _activeRemoteCount = 0
   private readonly _remoteWaitQueue: Array<() => void> = []
@@ -293,8 +295,15 @@ export class MediaDimensionCache {
     const key = normalizeMediaUrl(rawUrl)
     if (!key || !isValidDim(width, height)) return false
     const dim: MediaDimension = { width: Math.round(width), height: Math.round(height) }
+    const prevBytes = this._urlEntryBytes.get(key)
+    if (prevBytes !== undefined) {
+      this._urlTotalBytes -= prevBytes
+    }
+    const nextBytes = Buffer.byteLength(JSON.stringify([key, dim]), 'utf8') + 1
     this._urlLru.delete(key)
     this._urlLru.set(key, dim)
+    this._urlEntryBytes.set(key, nextBytes)
+    this._urlTotalBytes += nextBytes
     this._evictOverflow()
     this._dirty = true
     this._schedulePersist()
@@ -535,13 +544,21 @@ export class MediaDimensionCache {
       const oldest = this._urlLru.keys().next().value
       if (oldest === undefined) break
       this._urlLru.delete(oldest)
+      const removedBytes = this._urlEntryBytes.get(oldest)
+      if (removedBytes !== undefined) {
+        this._urlTotalBytes -= removedBytes
+        this._urlEntryBytes.delete(oldest)
+      }
     }
-    let serialized = this._serialize()
-    while (Buffer.byteLength(serialized, 'utf8') > this._maxStoreBytes && this._urlLru.size > 0) {
+    while (this._urlTotalBytes > this._maxStoreBytes && this._urlLru.size > 0) {
       const oldest = this._urlLru.keys().next().value
       if (oldest === undefined) break
       this._urlLru.delete(oldest)
-      serialized = this._serialize()
+      const removedBytes = this._urlEntryBytes.get(oldest)
+      if (removedBytes !== undefined) {
+        this._urlTotalBytes -= removedBytes
+        this._urlEntryBytes.delete(oldest)
+      }
     }
   }
 
@@ -567,7 +584,13 @@ export class MediaDimensionCache {
         const w = (dim as MediaDimension).width
         const h = (dim as MediaDimension).height
         if (key && isValidDim(w, h)) {
-          this._urlLru.set(key, { width: Math.round(w), height: Math.round(h) })
+          const dim = { width: Math.round(w), height: Math.round(h) }
+          const prevBytes = this._urlEntryBytes.get(key)
+          if (prevBytes !== undefined) this._urlTotalBytes -= prevBytes
+          const entryBytes = Buffer.byteLength(JSON.stringify([key, dim]), 'utf8') + 1
+          this._urlLru.set(key, dim)
+          this._urlEntryBytes.set(key, entryBytes)
+          this._urlTotalBytes += entryBytes
         }
       }
       this._evictOverflow()

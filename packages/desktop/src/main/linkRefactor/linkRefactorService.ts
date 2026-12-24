@@ -35,7 +35,7 @@ import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptio
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { guessEncoding } from '../filesystem/encoding'
 import { writeFile } from '../filesystem'
-import { isIgnoredByInkivaIgnore, loadInkivaIgnoreRules } from '../tagsTasks/tagsTasksService'
+import { isIgnoredByInkivaIgnore, loadInkivaIgnoreRules } from '../tagsTasks/inkivaIgnore'
 import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 
 export const LINK_REFACTOR_MAX_FILES = 5000

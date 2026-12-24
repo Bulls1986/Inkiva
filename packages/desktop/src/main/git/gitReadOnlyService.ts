@@ -14,9 +14,11 @@ export const GIT_READ_ONLY_SUBCOMMAND_WHITELIST = ['rev-parse', 'status', 'show'
 export const GIT_PROBE_TIMEOUT_MS = 3_000
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 export const GIT_MAX_STDOUT_BYTES = 2 * 1024 * 1024
+export const GIT_MAX_STDERR_BYTES = 64 * 1024
 export const GIT_STATUS_DEBOUNCE_MS = 500
 const GIT_META_MAX_BYTES = 4 * 1024
 const GIT_SIGKILL_GRACE_MS = 1_500
+const GIT_HEAD_REWATCH_DEBOUNCE_MS = 50
 
 const ALLOWED_SUBCOMMANDS = new Set<string>(GIT_READ_ONLY_SUBCOMMAND_WHITELIST)
 
@@ -189,6 +191,7 @@ export class GitReadOnlyService {
   private readonly inFlightProbes = new Map<string, Promise<GitRepoInfo>>()
   private readonly inFlightStatuses = new Map<string, Promise<GitStatusResult>>()
   private readonly headWatchers = new Map<string, fs.FSWatcher>()
+  private readonly headRewatchTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(options: GitReadOnlyServiceOptions = {}) {
     this.gitBin = options.gitBin ?? 'git'
@@ -439,6 +442,10 @@ export class GitReadOnlyService {
 
   dispose(): void {
     this.disposed = true
+    for (const timer of this.headRewatchTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.headRewatchTimers.clear()
     for (const watcher of this.headWatchers.values()) {
       try {
         watcher.close()
@@ -452,6 +459,21 @@ export class GitReadOnlyService {
     this.inFlightStatuses.clear()
   }
 
+  private _scheduleHeadRewatch(repoRoot: string): void {
+    if (this.disposed) return
+    const key = normalizeCacheKey(repoRoot)
+    const existing = this.headRewatchTimers.get(key)
+    if (existing) clearTimeout(existing)
+    const timer = setTimeout(() => {
+      this.headRewatchTimers.delete(key)
+      if (!this.disposed) {
+        void this._ensureHeadWatcher(repoRoot)
+      }
+    }, GIT_HEAD_REWATCH_DEBOUNCE_MS)
+    timer.unref?.()
+    this.headRewatchTimers.set(key, timer)
+  }
+
   private async _ensureHeadWatcher(repoRoot: string): Promise<void> {
     if (this.disposed) return
     const key = normalizeCacheKey(repoRoot)
@@ -463,7 +485,7 @@ export class GitReadOnlyService {
     try {
       // Zero polling: only subscribe to OS-native .git/HEAD updates so branch
       // switches or commits invalidate cached repo metadata without timers.
-      const watcher = fs.watch(headPath, () => {
+      const watcher = fs.watch(headPath, (eventType) => {
         if (this.disposed) return
         this.invalidateRepoCache(repoRoot)
         void readBranchFromGitDir(repoRoot).then((branch) => {
@@ -471,6 +493,15 @@ export class GitReadOnlyService {
             this.onHeadChanged?.({ repoRoot, branch })
           }
         })
+        if (eventType === 'rename') {
+          this.headWatchers.delete(key)
+          try {
+            watcher.close()
+          } catch {
+            // ignore
+          }
+          this._scheduleHeadRewatch(repoRoot)
+        }
       })
       watcher.on('error', () => {
         this.headWatchers.delete(key)
@@ -495,24 +526,34 @@ export class GitReadOnlyService {
       let truncated = false
       const stdoutChunks: Buffer[] = []
       let stdoutBytes = 0
-      const stderrChunks: string[] = []
+      const stderrChunks: Buffer[] = []
+      let stderrBytes = 0
       let child: ChildProcess | undefined
       let killTimer: ReturnType<typeof setTimeout> | null = null
 
-      const scheduleForceKill = (): void => {
-        if (killTimer !== null) return
+      const killChildTree = (signal: NodeJS.Signals): void => {
+        if (!child) return
+        if (process.platform !== 'win32' && typeof child.pid === 'number' && child.pid > 0) {
+          try {
+            process.kill(-child.pid, signal)
+            return
+          } catch {
+            // Fall back to killing the direct child if group kill fails.
+          }
+        }
         try {
-          child?.kill('SIGTERM')
+          child.kill(signal)
         } catch {
           // ignore
         }
+      }
+
+      const scheduleForceKill = (): void => {
+        if (killTimer !== null) return
+        killChildTree('SIGTERM')
         killTimer = setTimeout(() => {
           killTimer = null
-          try {
-            child?.kill('SIGKILL')
-          } catch {
-            // ignore
-          }
+          killChildTree('SIGKILL')
         }, GIT_SIGKILL_GRACE_MS)
         killTimer.unref?.()
       }
@@ -539,7 +580,7 @@ export class GitReadOnlyService {
         finish({
           exitCode: null,
           stdout: Buffer.concat(stdoutChunks),
-          stderr: stderrChunks.join(''),
+          stderr: Buffer.concat(stderrChunks).toString('utf8'),
           enoent: false,
           timedOut: true,
           truncated
@@ -564,15 +605,20 @@ export class GitReadOnlyService {
       }
 
       const onStderrData = (chunk: Buffer | string): void => {
-        if (stderrChunks.length < 16) {
-          stderrChunks.push(Buffer.isBuffer(chunk) ? chunk.toString('utf8') : chunk)
-        }
+        if (stderrChunks.length >= 16 || stderrBytes >= GIT_MAX_STDERR_BYTES) return
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')
+        const remaining = GIT_MAX_STDERR_BYTES - stderrBytes
+        if (remaining <= 0) return
+        const slice = buf.length > remaining ? buf.subarray(0, remaining) : buf
+        stderrChunks.push(slice)
+        stderrBytes += slice.length
       }
 
       try {
         child = this.spawnFn(this.gitBin, [...args], {
           cwd,
           shell: false,
+          detached: process.platform !== 'win32',
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (err) {
@@ -609,7 +655,7 @@ export class GitReadOnlyService {
         finish({
           exitCode: code,
           stdout: Buffer.concat(stdoutChunks),
-          stderr: stderrChunks.join(''),
+          stderr: Buffer.concat(stderrChunks).toString('utf8'),
           enoent: false,
           timedOut,
           truncated

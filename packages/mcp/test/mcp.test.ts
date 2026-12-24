@@ -55,9 +55,15 @@ test('MCP request handler supports initialize, tools/list, and all 5 read-only t
       'utf8'
     )
 
-    const handle = createMcpRequestHandler(root)
+    const handle = createMcpRequestHandler(root, {
+      lockFilePath: path.join(root, 'no-bridge.lock')
+    })
     const initRes = await handle({ jsonrpc: '2.0', id: 1, method: 'initialize' })
     assert.equal(initRes?.result && (initRes.result as { serverInfo: { name: string } }).serverInfo.name, 'inkiva-mcp')
+    assert.equal(
+      (initRes?.result as { serverInfo: { version: string } }).serverInfo.version,
+      JSON.parse(await (await import('node:fs/promises')).readFile(path.join(pkgDir, 'package.json'), 'utf8')).version
+    )
 
     const listRes = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools
@@ -182,7 +188,9 @@ test('MCP tools reject .env, .git/config, .git/ignored.md, and node_modules/dep.
     await writeFile(path.join(root, '.git', 'ignored.md'), '# Hidden', 'utf8')
     await writeFile(path.join(root, 'node_modules', 'dep.md'), '# Dep', 'utf8')
 
-    const handle = createMcpRequestHandler(root)
+    const handle = createMcpRequestHandler(root, {
+      lockFilePath: path.join(root, 'no-bridge.lock')
+    })
     const blockedPaths = ['.env', '.git/config', '.git/ignored.md', 'node_modules/dep.md']
 
     for (const targetPath of blockedPaths) {

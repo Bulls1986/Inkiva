@@ -1616,25 +1616,72 @@ export const useEditorStore = defineStore('editor', {
         const preferencesStore = usePreferencesStore()
 
         if (preferencesStore.hotExitEnabled === true) {
+          // Encrypted documents never persist plaintext into Hot Exit recovery or
+          // scratch files; force explicit Save / Discard / Cancel confirmation so
+          // edits to unlocked encrypted tabs cannot be silently lost.
+          const hasUnsavedEncrypted = unsavedFiles.some((file) => {
+            const tab = this.tabs.find((t) => t.id === file.id)
+            if (!tab) return false
+            return Boolean(tab.isEncrypted) || isEncryptedDocumentContent(snapshotMarkdownForFile(tab))
+          })
+          if (hasUnsavedEncrypted) {
+            window.electron.ipcRenderer.send('mt::close-window-confirm', unsavedFiles)
+            return
+          }
+
           if (closingWithoutConfirm) return
           closingWithoutConfirm = true
+          const withHotExitTimeout = <T>(promise: Promise<T>, label: string): Promise<T> => {
+            let timeoutId: ReturnType<typeof setTimeout> | undefined
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timeoutId = setTimeout(() => {
+                reject(new Error(`Timed out during Hot Exit ${label} after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
+              }, CLOSE_FLUSH_TIMEOUT_MS)
+            })
+            return Promise.race([promise, timeoutPromise]).finally(() => {
+              if (timeoutId !== undefined) clearTimeout(timeoutId)
+            })
+          }
+
           void (async() => {
+            let didFlushDrafts = false
+            let needsConfirm = false
             try {
+              // Persist recovery state first before mutating any untitled draft
+              // into a scratch file on disk, so a failed/cancelled close never
+              // leaves an untitled tab irreversibly bound to a temp file.
+              const persisted = await withHotExitTimeout(sendBufferedState(), 'buffer state')
+              if (persisted !== true) {
+                const remainingUnsaved = this.GET_UNSAVED_FILES()
+                if (remainingUnsaved.length > 0) {
+                  window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
+                } else {
+                  window.electron.ipcRenderer.send('mt::close-window')
+                }
+                return
+              }
+
               const scratchDir =
                 typeof preferencesStore.hotExitScratchDirectory === 'string'
                   ? preferencesStore.hotExitScratchDirectory.trim()
                   : ''
               if (scratchDir) {
+                const revisionById = new Map<string, number>()
                 const eligibleDrafts = this.tabs
                   .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked)
-                  .map((tab) => ({
-                    id: tab.id,
-                    filename: tab.filename,
-                    pathname: tab.pathname,
-                    markdown: snapshotMarkdownForFile(tab),
-                    isEncrypted: Boolean(tab.isEncrypted),
-                    isLocked: Boolean(tab.isLocked)
-                  }))
+                  .map((tab) => {
+                    const rev = getDocumentRevision(tab.id)
+                    revisionById.set(tab.id, rev)
+                    return {
+                      id: tab.id,
+                      filename: tab.filename,
+                      pathname: tab.pathname,
+                      markdown:
+                        documentRevisionSnapshots.readMarkdown(tab.id, rev) ?? tab.markdown,
+                      isEncrypted: Boolean(tab.isEncrypted),
+                      isLocked: Boolean(tab.isLocked)
+                    }
+                  })
                   .filter(
                     (draft) =>
                       typeof draft.markdown === 'string' &&
@@ -1643,42 +1690,83 @@ export const useEditorStore = defineStore('editor', {
                   )
                 if (eligibleDrafts.length > 0) {
                   try {
-                    const flushResult = (await window.electron.ipcRenderer.invoke(
-                      'mt::hot-exit-flush-untitled-drafts',
-                      { drafts: eligibleDrafts }
+                    const flushResult = (await withHotExitTimeout(
+                      window.electron.ipcRenderer.invoke(
+                        'mt::hot-exit-flush-untitled-drafts',
+                        { drafts: eligibleDrafts }
+                      ),
+                      'untitled draft flush'
                     )) as {
                       saved?: Array<{ id: string; pathname: string; filename: string }>
+                      errors?: Array<{ id: string; reason: string; error: string }>
                     } | null
+                    if (Array.isArray(flushResult?.errors) && flushResult.errors.length > 0) {
+                      needsConfirm = true
+                      console.error('Hot Exit scratch draft flush reported errors', flushResult.errors)
+                      try {
+                        notice.notify({
+                          title: t('preferences.general.autoSave.hotExitScratchDirectory'),
+                          message: flushResult.errors
+                            .map((entry) => entry.error || entry.reason)
+                            .join('; '),
+                          type: 'warning',
+                          time: 6000
+                        })
+                      } catch {
+                        // Headless environments without notification DOM still fall back to confirm.
+                      }
+                    }
                     if (Array.isArray(flushResult?.saved)) {
                       for (const saved of flushResult.saved) {
                         const tab = this.tabs.find((f) => f.id === saved.id)
-                        if (!tab || tab.isEncrypted || tab.isLocked) continue
+                        if (!tab || tab.pathname || tab.isEncrypted || tab.isLocked) continue
+                        const snapshotRev = revisionById.get(tab.id)
+                        const currentRev = getDocumentRevision(tab.id)
+                        // If the user typed more while disk flush was in flight,
+                        // keep the draft dirty and fall back to confirmation.
+                        if (snapshotRev === undefined || currentRev !== snapshotRev) {
+                          needsConfirm = true
+                          continue
+                        }
                         tab.pathname = saved.pathname
                         tab.filename = saved.filename
                         tab.isSaved = true
-                        const rev = getDocumentRevision(tab.id)
                         this.durabilityByTabId[tab.id] = markFileSaved(
                           this.ENSURE_DOCUMENT_DURABILITY(tab.id),
-                          rev
+                          snapshotRev
                         )
+                        didFlushDrafts = true
                       }
                     }
                   } catch (error) {
+                    needsConfirm = true
                     console.error('Failed to flush Hot Exit untitled drafts to scratch dir', error)
                   }
                 }
               }
 
-              const persisted = await sendBufferedState()
-              if (persisted === true) {
-                window.electron.ipcRenderer.send('mt::close-window')
-              } else {
+              if (didFlushDrafts) {
+                const updatedPersisted = await withHotExitTimeout(
+                  sendBufferedState(),
+                  'updated buffer state'
+                )
+                if (updatedPersisted !== true) {
+                  needsConfirm = true
+                }
+              }
+
+              if (needsConfirm) {
                 const remainingUnsaved = this.GET_UNSAVED_FILES()
                 if (remainingUnsaved.length > 0) {
                   window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
-                } else {
-                  window.electron.ipcRenderer.send('mt::close-window')
+                  return
                 }
+              }
+
+              if (didFlushDrafts) {
+                window.electron.ipcRenderer.send('mt::close-window', { hotExitPreserve: true })
+              } else {
+                window.electron.ipcRenderer.send('mt::close-window')
               }
             } catch (err) {
               console.error('Failed to persist Hot Exit recovery state', err)

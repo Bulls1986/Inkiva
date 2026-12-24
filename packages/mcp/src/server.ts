@@ -1,6 +1,14 @@
+import { createRequire } from 'node:module'
 import { createBridgeClient, type BridgeClient } from './bridgeClient'
 import { executeMcpTool, McpToolResultError, MCP_TOOLS } from './tools'
 import { loadWorkspaceScope, type WorkspaceScope, type WorkspaceScopeOptions } from './scope'
+
+const require = createRequire(import.meta.url)
+const mcpPackageJson = require('../package.json') as { version?: string }
+const MCP_SERVER_VERSION =
+  typeof mcpPackageJson.version === 'string' && mcpPackageJson.version.length > 0
+    ? mcpPackageJson.version
+    : '0.1.0'
 
 export interface JsonRpcRequest {
   jsonrpc?: string
@@ -87,7 +95,7 @@ export const createMcpRequestHandler = (
               },
               serverInfo: {
                 name: 'inkiva-mcp',
-                version: '0.1.0'
+                version: MCP_SERVER_VERSION
               }
             }
           }
@@ -176,11 +184,18 @@ export const runStdioServer = (options: McpServerOptions): Promise<void> => {
   const stdin = options.stdin ?? process.stdin
   const stdout = options.stdout ?? process.stdout
   const stderr = options.stderr ?? process.stderr
+  const ownsBridgeClient = !options.bridgeClient
+  const bridgeClient =
+    options.bridgeClient ??
+    createBridgeClient({
+      lockFilePath: options.lockFilePath,
+      userDataPath: options.userDataPath
+    })
   const handleRequest = createMcpRequestHandler(options.rootDir, {
     allow: options.allow,
     deny: options.deny,
     scope: options.scope,
-    bridgeClient: options.bridgeClient,
+    bridgeClient,
     lockFilePath: options.lockFilePath,
     userDataPath: options.userDataPath,
     clientId: options.clientId
@@ -257,8 +272,14 @@ export const runStdioServer = (options: McpServerOptions): Promise<void> => {
   }
 
   return new Promise<void>((resolve) => {
+    let finished = false
     const finish = (): void => {
-      void inFlight.finally(() => resolve())
+      if (finished) return
+      finished = true
+      void inFlight.finally(() => {
+        if (ownsBridgeClient) bridgeClient.close()
+        resolve()
+      })
     }
 
     stdin.on('data', (chunk: Buffer | string) => {

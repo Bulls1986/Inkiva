@@ -107,7 +107,7 @@ const decodeDecryptedMarkdown = (
 }
 
 export const registerEncryptionHandlers = (): void => {
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
     documentEncryptionSessions.clearAll()
   })
 

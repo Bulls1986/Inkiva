@@ -142,11 +142,45 @@ class Keybindings {
     windows: BrowserWindow[] = []
   ): Promise<boolean> {
     const nextUserKeybindings = new Map(userKeybindings)
+    if (!this._validateUserKeybindings(nextUserKeybindings, this.getDefaultKeybindings())) {
+      return false
+    }
     const saved = await this._saveUserKeybindings(nextUserKeybindings)
     if (!saved) {
       return false
     }
     this._reloadKeybindings(windows)
+    return true
+  }
+
+  private _validateUserKeybindings(
+    rawUserKeybindings: Map<string, string>,
+    candidateKeys: Map<string, string>
+  ): boolean {
+    const userAccelerators: Map<string, string> = new Map()
+    for (const [key, value] of rawUserKeybindings) {
+      if (!candidateKeys.has(key)) continue
+      if (typeof value !== 'string') continue
+      if (value.length === 0) {
+        userAccelerators.set(key, '')
+      } else if (isValidElectronAccelerator(value)) {
+        userAccelerators.set(key, value)
+      } else {
+        log.error(`Invalid keybindings configuration: "${value}" is not a valid accelerator.`)
+        return false
+      }
+    }
+
+    for (const [keyA, valueA] of userAccelerators) {
+      for (const [keyB, valueB] of userAccelerators) {
+        if (valueA !== '' && keyA !== keyB && isEqualAccelerator(valueA, valueB)) {
+          const err = `Invalid keybindings.json configuration: Duplicate value for "${keyA}" and "${keyB}"!`
+          console.log(err)
+          log.error(err)
+          return false
+        }
+      }
+    }
     return true
   }
 

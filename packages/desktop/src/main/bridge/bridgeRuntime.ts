@@ -49,6 +49,7 @@ export interface MainBridgeRuntimeOptions {
   readonly getWorkspaces: () => readonly string[]
   readonly resolveLiveTabTarget: (fileReal: string) => LiveTabTarget | undefined
   readonly isTrustedEditorSender: (senderWebContentsId: number) => boolean
+  readonly isEncryptedPath?: (fileReal: string) => boolean
   readonly readTimeoutMs?: number
   readonly writeTimeoutMs?: number
   readonly authTimeoutMs?: number
@@ -97,10 +98,20 @@ export class MainBridgeRuntime {
   private _startPromise: Promise<void> | null = null
   private _disposePromise: Promise<void> | null = null
   private _ipcCleanup: (() => void) | null = null
+  private _pendingStartReject: ((err: unknown) => void) | null = null
 
   constructor(options: MainBridgeRuntimeOptions) {
     this._options = options
-    this.ctx = new Context(options.onError ? { onError: options.onError } : undefined)
+    this.ctx = new Context({
+      onError: (err, source) => {
+        if (source === `service(${BRIDGE_SERVICE_NAME}).start` && this._pendingStartReject) {
+          const reject = this._pendingStartReject
+          this._pendingStartReject = null
+          reject(err)
+        }
+        options.onError?.(err, source)
+      }
+    })
     this.proposals = new StagingProposalStore()
     this.fileMutex = new PerFileMutex()
     this.workspaceScope = new BridgeWorkspaceScope(options.getWorkspaces)
@@ -113,7 +124,8 @@ export class MainBridgeRuntime {
       workspaceScope: this.workspaceScope,
       fileMutex: this.fileMutex,
       proposals: this.proposals,
-      liveTabRouter: this.liveTabRouter
+      liveTabRouter: this.liveTabRouter,
+      ...(options.isEncryptedPath ? { isEncryptedPath: options.isEncryptedPath } : {})
     })
   }
 
@@ -222,31 +234,51 @@ export class MainBridgeRuntime {
     if (this._startPromise) return this._startPromise
 
     this._startPromise = (async() => {
-      const handle = this.ctx.plugin(BridgeService, {
-        userDataPath: this._options.userDataPath,
-        getWorkspaces: this._options.getWorkspaces,
-        dispatcher: this.dispatcher,
-        ...(this._options.authTimeoutMs !== undefined ? { authTimeoutMs: this._options.authTimeoutMs } : {}),
-        ...(this._options.maxFrameBytes !== undefined ? { maxFrameBytes: this._options.maxFrameBytes } : {})
+      let handle: ForkHandle | null = null
+      let service: BridgeService | null = null
+      let unsubscribeService: () => void = () => {}
+      const serviceReady = new Promise<BridgeService>((resolve, reject) => {
+        this._pendingStartReject = reject
+        unsubscribeService = this.ctx.on('internal/service', (name, value) => {
+          if (name === BRIDGE_SERVICE_NAME && value) {
+            this._pendingStartReject = null
+            resolve(value as BridgeService)
+          }
+        })
       })
-      const service = this.ctx.get<BridgeService>(BRIDGE_SERVICE_NAME) ?? null
-      this._handle = handle
-      this._service = service
 
       try {
-        if (!service) {
-          throw new Error('Failed to register ai.bridge service in @inkiva/kernel')
+        handle = this.ctx.plugin(BridgeService, {
+          userDataPath: this._options.userDataPath,
+          getWorkspaces: this._options.getWorkspaces,
+          dispatcher: this.dispatcher,
+          ...(this._options.authTimeoutMs !== undefined ? { authTimeoutMs: this._options.authTimeoutMs } : {}),
+          ...(this._options.maxFrameBytes !== undefined ? { maxFrameBytes: this._options.maxFrameBytes } : {})
+        })
+        this._handle = handle
+
+        const immediate = this.ctx.get<BridgeService>(BRIDGE_SERVICE_NAME)
+        if (immediate) {
+          this._pendingStartReject = null
+          service = immediate
+        } else {
+          service = await serviceReady
         }
+        this._service = service
         await service.ready()
       } catch (err) {
+        this._pendingStartReject = null
         this._handle = null
         this._service = null
         this._startPromise = null
-        handle.dispose()
+        handle?.dispose()
         if (service) {
           await service.waitForStop()
         }
         throw err
+      } finally {
+        unsubscribeService()
+        this._pendingStartReject = null
       }
     })()
 

@@ -52,6 +52,13 @@ describe('R5-4-1 IPC fs channel removal and path validation guards', () => {
       await expect(invoke('mt::fs::move', '/tmp/src.md', badPath)).rejects.toThrow(/path/i)
       await expect(invoke('mt::fs::copy', badPath, '/tmp/dest.md')).rejects.toThrow(/path/i)
       await expect(invoke('mt::fs::copy-new', '/tmp/src.md', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::is-file', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::is-directory', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::stat', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::read-file', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::path-exists', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::readdir', badPath)).rejects.toThrow(/path/i)
+      await expect(invoke('mt::fs::is-executable', badPath)).rejects.toThrow(/path/i)
     }
   })
 })

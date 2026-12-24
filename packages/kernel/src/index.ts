@@ -32,9 +32,7 @@ const defaultErrorHandler: ErrorHandler = (err, source) => {
   g.console?.error?.(`[inkiva/kernel] ${source}:`, err)
 }
 
-/**
- * Helper to attach required service dependencies to a plugin function.
- */
+/** Attach required service dependencies to a plugin function. */
 export function inject<C = unknown>(
   deps: readonly string[],
   plugin: PluginFunction<C>
@@ -43,9 +41,7 @@ export function inject<C = unknown>(
   return plugin
 }
 
-/**
- * LIFO resource & child-scope lifecycle container.
- */
+/** LIFO resource & child-scope lifecycle container. */
 export class EffectScope {
   private readonly disposers: Disposer[] = []
   private readonly children = new Set<EffectScope>()
@@ -56,10 +52,7 @@ export class EffectScope {
     private readonly parent: EffectScope | null = null,
     onError?: ErrorHandler
   ) {
-    this.onError =
-      onError ??
-      parent?.onError ??
-      defaultErrorHandler
+    this.onError = onError ?? parent?.onError ?? defaultErrorHandler
     parent?.children.add(this)
   }
 
@@ -125,9 +118,7 @@ export class EffectScope {
   }
 }
 
-/**
- * Base class for kernel-managed services with automatic registration & cleanup.
- */
+/** Base class for kernel-managed services with auto registration & cleanup. */
 export abstract class Service<C = unknown> {
   static inject?: readonly string[]
   readonly ctx: Context
@@ -149,10 +140,7 @@ interface ListenerEntry {
   once: boolean
 }
 
-/**
- * Control-plane context managing services, plugins, events, and EffectScopes.
- * Never intended for keystroke, editing, or virtual-scroll hot paths.
- */
+/** Control-plane context for services, plugins, events, and EffectScopes. */
 export class Context {
   readonly root: Context
   readonly parent: Context | null
@@ -164,9 +152,7 @@ export class Context {
   constructor(options: { onError?: ErrorHandler } = {}) {
     this.root = this
     this.parent = null
-    this.onError =
-      options.onError ??
-      defaultErrorHandler
+    this.onError = options.onError ?? defaultErrorHandler
     this.scope = new EffectScope(null, this.onError)
     this.registry = new Map()
     this.listeners = new Map()
@@ -243,9 +229,7 @@ export class Context {
         this.onError(err, `event(${event})`)
       }
     }
-    if (set.size === 0) {
-      this.listeners.delete(event)
-    }
+    if (set.size === 0) this.listeners.delete(event)
   }
 
   bail<T = unknown>(event: string, ...args: unknown[]): T | undefined {
@@ -288,16 +272,22 @@ export class Context {
             return
           }
           let startFailed = false
-          if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
+          if (startResult && typeof (startResult as Promise<void>).then === 'function') {
             const s = activeScope
-            ;(startResult as Promise<void>).catch((err) => {
-              startFailed = true
-              childCtx.reportError(err, `service(${serviceInstance.name}).start`)
-              s.dispose()
-              if (activeScope === s) activeScope = null
-            })
+            ;(startResult as Promise<void>).then(
+              () => {
+                if (!startFailed && !s.disposed) childCtx.provide(serviceInstance.name, serviceInstance)
+              },
+              (err) => {
+                startFailed = true
+                childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+                s.dispose()
+                if (activeScope === s) activeScope = null
+              }
+            )
+          } else {
+            childCtx.provide(serviceInstance.name, serviceInstance)
           }
-          childCtx.provide(serviceInstance.name, serviceInstance)
           childCtx.effect(() => {
             if (startFailed) return
             try {

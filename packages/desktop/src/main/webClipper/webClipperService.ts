@@ -59,15 +59,21 @@ const NAMED_ENTITIES: Record<string, string> = {
   trade: '™'
 }
 
+const isValidUnicodeScalar = (code: number): boolean =>
+  Number.isFinite(code) &&
+  code > 0 &&
+  code <= 0x10ffff &&
+  (code < 0xd800 || code > 0xdfff)
+
 export const decodeHtmlEntities = (raw: string): string =>
   raw.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (full, entity: string) => {
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
       const code = Number.parseInt(entity.slice(2), 16)
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full
+      return isValidUnicodeScalar(code) ? String.fromCodePoint(code) : full
     }
     if (entity.startsWith('#')) {
       const code = Number.parseInt(entity.slice(1), 10)
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full
+      return isValidUnicodeScalar(code) ? String.fromCodePoint(code) : full
     }
     return NAMED_ENTITIES[entity.toLowerCase()] ?? full
   })

@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import {
   AI_BRIDGE_PROTOCOL_VERSION,
   AI_STREAM_IDLE_GC_MS,
@@ -56,6 +56,7 @@ export interface DualStateDispatcherOptions {
   readonly liveTabRouter?: LiveTabRouter
   readonly idempotencyCache?: IdempotencyCache
   readonly streamIdleGcMs?: number
+  readonly isEncryptedPath?: (fileReal: string) => boolean
 }
 
 interface StreamSessionState {
@@ -95,13 +96,41 @@ function makeRejectedResult(
   }
 }
 
+const hasEncryptedHeaderOnDisk = async(filePath: string): Promise<boolean> => {
+  if (!filePath || typeof filePath !== 'string' || filePath.includes('\0')) return false
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    handle = await open(filePath, 'r')
+    const buf = Buffer.alloc(512)
+    const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
+    if (bytesRead <= 0) return false
+    return isEncryptedDocumentContent(buf.subarray(0, bytesRead).toString('utf8'))
+  } catch {
+    return false
+  } finally {
+    await handle?.close().catch(() => undefined)
+  }
+}
+
 export function createDualStateDispatcher(
   options: DualStateDispatcherOptions
 ): BridgeRequestDispatcher {
   const { workspaceScope, fileMutex, proposals, liveTabRouter } = options
   const idempotencyCache = options.idempotencyCache ?? new IdempotencyCache()
   const streamIdleGcMs = options.streamIdleGcMs ?? AI_STREAM_IDLE_GC_MS
+  const isEncryptedPath = options.isEncryptedPath ?? (() => false)
   const streams = new Map<string, StreamSessionState>()
+
+  const isFileEncrypted = async(fileReal: string): Promise<boolean> => {
+    if (isEncryptedPath(fileReal)) return true
+    return hasEncryptedHeaderOnDisk(fileReal)
+  }
+
+  const assertNotEncryptedFile = async(fileReal: string, docPath: string): Promise<void> => {
+    if (await isFileEncrypted(fileReal)) {
+      throw new Error(`ENCRYPTED_DOCUMENT_BLOCKED: ${ENCRYPTED_DOCUMENT_MESSAGE} (${docPath})`)
+    }
+  }
 
   const dropStream = (sessionId: string): StreamSessionState | undefined => {
     const existing = streams.get(sessionId)
@@ -245,6 +274,9 @@ export function createDualStateDispatcher(
     }
 
     if (decision === 'reject' || decision === 'withdraw') {
+      if (await isFileEncrypted(fileReal)) {
+        return makeRejectedResult(envelope, 'DOCUMENT_READONLY', ENCRYPTED_DOCUMENT_MESSAGE)
+      }
       const currentMd = await readFile(fileReal, 'utf8').catch(() => '')
       if (isEncryptedDocumentContent(currentMd)) {
         return makeRejectedResult(envelope, 'DOCUMENT_READONLY', ENCRYPTED_DOCUMENT_MESSAGE)
@@ -259,6 +291,10 @@ export function createDualStateDispatcher(
         docFingerprint: computeDocFingerprint(currentMd),
         proposalId
       }
+    }
+
+    if (await isFileEncrypted(fileReal)) {
+      return makeRejectedResult(envelope, 'DOCUMENT_READONLY', ENCRYPTED_DOCUMENT_MESSAGE)
     }
 
     // human-ui accept: replay the staged write envelope against live or cold disk
@@ -291,6 +327,7 @@ export function createDualStateDispatcher(
   return {
     async getOutline(input: { readonly path: string }): Promise<GetOutlineResponse> {
       const resolved = await workspaceScope.resolveInScope(input.path)
+      await assertNotEncryptedFile(resolved.fileReal, resolved.relativePath)
       if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
         return liveTabRouter.getOutline(resolved.fileReal, resolved.relativePath)
       }
@@ -306,6 +343,7 @@ export function createDualStateDispatcher(
 
     async readSection(input: ReadSectionInput): Promise<ReadSectionResponse> {
       const resolved = await workspaceScope.resolveInScope(input.path)
+      await assertNotEncryptedFile(resolved.fileReal, resolved.relativePath)
       if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
         return liveTabRouter.readSection(resolved.fileReal, { ...input, path: resolved.relativePath })
       }
@@ -336,6 +374,10 @@ export function createDualStateDispatcher(
           return executeResolveProposal(resolved.fileReal, resolved.relativePath, envelope)
         }
 
+        if (await isFileEncrypted(resolved.fileReal)) {
+          return makeRejectedResult(envelope, 'DOCUMENT_READONLY', ENCRYPTED_DOCUMENT_MESSAGE)
+        }
+
         if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
           const normalizedEnvelope: StructuredWriteEnvelope = {
             ...envelope,
@@ -360,62 +402,71 @@ export function createDualStateDispatcher(
 
     async streamStart(params: StreamStartParams): Promise<void> {
       const resolved = await workspaceScope.resolveInScope(params.docPath)
-      if (streams.has(params.streamSessionId)) {
-        throw new Error(`DUPLICATE_STREAM_SESSION: Stream session already exists: ${params.streamSessionId}`)
-      }
-      try {
-        const diskContent = await readFile(resolved.fileReal, 'utf8')
-        assertNotEncryptedEnvelope(diskContent, resolved.relativePath)
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
-      }
-      let activeForDoc = 0
-      for (const s of streams.values()) {
-        if (s.fileReal === resolved.fileReal) activeForDoc++
-      }
-      if (activeForDoc >= AI_STREAM_MAX_CONCURRENT_PER_DOC) {
-        throw new Error(`QUEUE_FULL: Max concurrent streams (${AI_STREAM_MAX_CONCURRENT_PER_DOC}) reached for ${resolved.relativePath}`)
-      }
-      const session: StreamSessionState = {
-        params: { ...params, docPath: resolved.relativePath },
-        fileReal: resolved.fileReal,
-        lastSeq: -1,
-        text: '',
-        byteLength: 0,
-        timer: null
-      }
-      streams.set(params.streamSessionId, session)
-      refreshStreamTimer(session)
-      if (liveTabRouter?.streamStart && liveTabRouter.hasLiveTab(resolved.fileReal)) {
-        try {
-          await liveTabRouter.streamStart(resolved.fileReal, session.params)
-        } catch (err) {
-          dropStream(params.streamSessionId)
-          throw err
+      return fileMutex.run(resolved.fileReal, async() => {
+        if (streams.has(params.streamSessionId)) {
+          throw new Error(`DUPLICATE_STREAM_SESSION: Stream session already exists: ${params.streamSessionId}`)
         }
-      }
+        await assertNotEncryptedFile(resolved.fileReal, resolved.relativePath)
+        let activeForDoc = 0
+        for (const s of streams.values()) {
+          if (s.fileReal === resolved.fileReal) activeForDoc++
+        }
+        if (activeForDoc >= AI_STREAM_MAX_CONCURRENT_PER_DOC) {
+          throw new Error(`QUEUE_FULL: Max concurrent streams (${AI_STREAM_MAX_CONCURRENT_PER_DOC}) reached for ${resolved.relativePath}`)
+        }
+        const session: StreamSessionState = {
+          params: { ...params, docPath: resolved.relativePath },
+          fileReal: resolved.fileReal,
+          lastSeq: -1,
+          text: '',
+          byteLength: 0,
+          timer: null
+        }
+        streams.set(params.streamSessionId, session)
+        refreshStreamTimer(session)
+        if (liveTabRouter?.streamStart && liveTabRouter.hasLiveTab(resolved.fileReal)) {
+          try {
+            await liveTabRouter.streamStart(resolved.fileReal, session.params)
+          } catch (err) {
+            dropStream(params.streamSessionId)
+            throw err
+          }
+        }
+      })
     },
 
     async streamChunk(params: StreamChunkParams): Promise<void> {
-      const session = streams.get(params.streamSessionId)
-      if (!session) {
+      const existing = streams.get(params.streamSessionId)
+      if (!existing) {
         throw new Error(`Unknown stream session: ${params.streamSessionId}`)
       }
-      if (params.seq <= session.lastSeq) {
-        return
-      }
-      const deltaBytes = Buffer.byteLength(params.deltaText, 'utf8')
-      if (session.byteLength + deltaBytes > MAX_DOC_BYTES) {
-        dropStream(params.streamSessionId)
-        throw new Error(`STREAM_TOO_LARGE: Stream session exceeds ${MAX_DOC_BYTES} bytes`)
-      }
-      session.lastSeq = params.seq
-      session.text += params.deltaText
-      session.byteLength += deltaBytes
-      refreshStreamTimer(session)
-      if (liveTabRouter?.streamChunk && liveTabRouter.hasLiveTab(session.fileReal)) {
-        await liveTabRouter.streamChunk(session.fileReal, params)
-      }
+      return fileMutex.run(existing.fileReal, async() => {
+        const session = streams.get(params.streamSessionId)
+        if (!session) {
+          throw new Error(`Unknown stream session: ${params.streamSessionId}`)
+        }
+        if (params.seq <= session.lastSeq) {
+          return
+        }
+        const deltaBytes = Buffer.byteLength(params.deltaText, 'utf8')
+        if (session.byteLength + deltaBytes > MAX_DOC_BYTES) {
+          const removed = dropStream(params.streamSessionId)
+          if (removed && liveTabRouter?.streamAbort && liveTabRouter.hasLiveTab(removed.fileReal)) {
+            await liveTabRouter.streamAbort(removed.fileReal, {
+              streamSessionId: removed.params.streamSessionId,
+              reason: 'stream_too_large'
+            }).catch(() => {})
+          }
+          throw new Error(`STREAM_TOO_LARGE: Stream session exceeds ${MAX_DOC_BYTES} bytes`)
+        }
+        session.lastSeq = params.seq
+        session.text += params.deltaText
+        session.byteLength += deltaBytes
+        refreshStreamTimer(session)
+        if (liveTabRouter?.streamChunk && liveTabRouter.hasLiveTab(session.fileReal)) {
+          await liveTabRouter.streamChunk(session.fileReal, params)
+        }
+      })
     },
 
     async streamFinish(params: StreamFinishParams): Promise<StructuredWriteResult> {
@@ -440,6 +491,9 @@ export function createDualStateDispatcher(
             'INVALID_ENVELOPE',
             `Unknown or expired stream session: ${params.streamSessionId}`
           )
+        }
+        if (await isFileEncrypted(session.fileReal)) {
+          return makeRejectedResult(finishEnvelope, 'DOCUMENT_READONLY', ENCRYPTED_DOCUMENT_MESSAGE)
         }
         if (liveTabRouter?.streamFinish && liveTabRouter.hasLiveTab(session.fileReal)) {
           const liveResult = await liveTabRouter.streamFinish(session.fileReal, params)
