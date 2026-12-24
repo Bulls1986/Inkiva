@@ -118,4 +118,67 @@ describe('Keybindings.setUserKeybindings live re-registration (#3681)', () => {
     expect(kb.getAccelerator('format.hyperlink')).toBe(customAccelerator)
     expect(kb.getUserKeybindings().get('format.hyperlink')).toBe(customAccelerator)
   })
+
+  it('R5-5-1: keeps in-memory keybindings unchanged and cleans temp file when atomic save fails', async() => {
+    const kb = makeKeybindings('marktext')
+    const win = { isDestroyed: () => false } as unknown as WinArg
+    const initialAccel = 'Ctrl+Alt+Shift+K'
+    expect(await kb.setUserKeybindings(new Map([['format.hyperlink', initialAccel]]), [win])).toBe(true)
+    expect(kb.getAccelerator('format.hyperlink')).toBe(initialAccel)
+
+    const fsPromises = await import('fs/promises')
+    const writeFileSpy = vi.spyOn(fsPromises.default, 'writeFile')
+    const renameSpy = vi.spyOn(fsPromises.default, 'rename').mockRejectedValueOnce(new Error('EACCES'))
+    register.mockClear()
+    unregister.mockClear()
+
+    try {
+      const ok = await kb.setUserKeybindings(new Map([['format.hyperlink', 'Ctrl+Alt+Shift+J']]), [win])
+      expect(ok).toBe(false)
+      expect(renameSpy).toHaveBeenCalledTimes(1)
+      expect(writeFileSpy).toHaveBeenCalled()
+      // Memory state and live registrations remain at the previous valid binding.
+      expect(kb.getUserKeybindings().get('format.hyperlink')).toBe(initialAccel)
+      expect(kb.getAccelerator('format.hyperlink')).toBe(initialAccel)
+      expect(register).not.toHaveBeenCalled()
+      expect(unregister).not.toHaveBeenCalled()
+      // No leftover .tmp file in config dir.
+      const entries = fs.readdirSync(path.dirname(kb.configPath))
+      expect(entries.filter((name) => name.endsWith('.tmp'))).toEqual([])
+    } finally {
+      writeFileSpy.mockRestore()
+      renameSpy.mockRestore()
+    }
+  })
+
+  it('R5-5-1: rejects null and array payloads in _loadUserKeybindingsFromDisk', () => {
+    const kb = makeKeybindings('marktext')
+    fs.writeFileSync(kb.configPath, 'null', 'utf8')
+    expect(kb._loadUserKeybindingsFromDisk()).toBeNull()
+
+    fs.writeFileSync(kb.configPath, '["CmdOrCtrl+S"]', 'utf8')
+    expect(kb._loadUserKeybindingsFromDisk()).toBeNull()
+  })
+
+  it('R5-5-1: preserves existing keys and userKeybindings when disk keybindings.json contains duplicates', async() => {
+    const kb = makeKeybindings('marktext')
+    const win = { isDestroyed: () => false } as unknown as WinArg
+    const initialAccel = 'Ctrl+Alt+Shift+K'
+    expect(await kb.setUserKeybindings(new Map([['format.hyperlink', initialAccel]]), [win])).toBe(true)
+
+    const dupPayload = JSON.stringify({
+      'file.save': 'Ctrl+Alt+Shift+D',
+      'file.save-as': 'Ctrl+Alt+Shift+D'
+    })
+    fs.writeFileSync(kb.configPath, dupPayload, 'utf8')
+    register.mockClear()
+    unregister.mockClear()
+
+    kb._reloadKeybindings([win])
+
+    expect(kb.getAccelerator('format.hyperlink')).toBe(initialAccel)
+    expect(kb.getUserKeybindings().get('format.hyperlink')).toBe(initialAccel)
+    expect(register).not.toHaveBeenCalled()
+    expect(unregister).not.toHaveBeenCalled()
+  })
 })

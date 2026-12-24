@@ -2,8 +2,14 @@ import { defineStore } from 'pinia'
 import bus from '../bus'
 import { setLanguage } from '../i18n'
 import { normalizeCustomSnippets } from '@shared/snippets/snippetEngine'
+import type { BusEvents } from '@shared/types/bus'
 import type { CustomSnippet } from '@shared/types/snippets'
 import type { PreferenceMutationResult } from '@shared/types/ipc'
+
+let unbindUserPreference: (() => void) | null = null
+let unbindShowCommandPalette: (() => void) | null = null
+let unbindToggleViewModeEntry: (() => void) | null = null
+let toggleViewEntryHandler: ((entryName: BusEvents['view:toggle-view-entry']) => void) | null = null
 
 // Finite-value unions where the runtime currently constrains the field.
 // We keep these as plain strings everywhere else to avoid forcing prematurely
@@ -407,9 +413,11 @@ export const usePreferencesStore = defineStore('preferences', {
       window.electron.ipcRenderer.send('mt::ask-for-user-preference')
       window.electron.ipcRenderer.send('mt::ask-for-user-data')
 
-      window.electron.ipcRenderer.on('mt::user-preference', (_e, preferences) => {
-        this.SET_USER_PREFERENCE(preferences as Partial<PreferencesState>)
-      })
+      unbindUserPreference?.()
+      unbindUserPreference =
+        window.electron.ipcRenderer.on('mt::user-preference', (_e, preferences) => {
+          this.SET_USER_PREFERENCE(preferences as Partial<PreferencesState>)
+        }) ?? null
     },
 
     async SET_SINGLE_PREFERENCE({
@@ -469,23 +477,30 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     LISTEN_FOR_VIEW(): void {
-      window.electron.ipcRenderer.on('mt::show-command-palette', () => {
-        bus.emit('show-command-palette')
-      })
-      window.electron.ipcRenderer.on('mt::toggle-view-mode-entry', (_event, entryName) => {
-        if (entryName === 'sourceCode') {
-          bus.emit('view:request-source-code-toggle')
-          return
-        }
-        this.TOGGLE_VIEW_MODE(entryName)
-        const target = this as unknown as Record<string, unknown>
-        this.DISPATCH_EDITOR_VIEW_STATE({ [entryName]: target[entryName] })
-      })
+      unbindShowCommandPalette?.()
+      unbindShowCommandPalette =
+        window.electron.ipcRenderer.on('mt::show-command-palette', () => {
+          bus.emit('show-command-palette')
+        }) ?? null
+      unbindToggleViewModeEntry?.()
+      unbindToggleViewModeEntry =
+        window.electron.ipcRenderer.on('mt::toggle-view-mode-entry', (_event, entryName) => {
+          if (entryName === 'sourceCode') {
+            bus.emit('view:request-source-code-toggle')
+            return
+          }
+          this.TOGGLE_VIEW_MODE(entryName)
+          const target = this as unknown as Record<string, unknown>
+          this.DISPATCH_EDITOR_VIEW_STATE({ [entryName]: target[entryName] })
+        }) ?? null
     },
 
     // Toggle a view option and notify main process to toggle menu item.
     LISTEN_TOGGLE_VIEW(): void {
-      bus.on('view:toggle-view-entry', (entryName) => {
+      if (toggleViewEntryHandler) {
+        bus.off('view:toggle-view-entry', toggleViewEntryHandler)
+      }
+      toggleViewEntryHandler = (entryName) => {
         const name = entryName as string
         if (name === 'sourceCode') {
           bus.emit('view:request-source-code-toggle')
@@ -494,7 +509,8 @@ export const usePreferencesStore = defineStore('preferences', {
         this.TOGGLE_VIEW_MODE(name)
         const target = this as unknown as Record<string, unknown>
         this.DISPATCH_EDITOR_VIEW_STATE({ [name]: target[name] })
-      })
+      }
+      bus.on('view:toggle-view-entry', toggleViewEntryHandler)
     },
 
     DISPATCH_EDITOR_VIEW_STATE(viewState: Record<string, unknown>): void {
