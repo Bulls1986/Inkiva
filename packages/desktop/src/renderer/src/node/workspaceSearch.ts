@@ -23,6 +23,85 @@ const DEFAULT_LIMIT = 100
 // while avoiding hundreds of timer turns for a 50K workspace scan.
 export const DEFAULT_FUZZY_SEARCH_CHUNK_SIZE = 2048
 
+const BASENAME_BOOST_WEIGHT = 0.5
+
+/** Split a search query into non-empty whitespace-delimited tokens. */
+export const tokenizeSearchQuery = (query: string): string[] => {
+  const trimmed = query.trim()
+  return trimmed ? trimmed.split(/\s+/).filter(Boolean) : []
+}
+
+const extractBasename = (searchText: string): string => {
+  const slashIdx = Math.max(searchText.lastIndexOf('/'), searchText.lastIndexOf('\\'))
+  return slashIdx >= 0 ? searchText.slice(slashIdx + 1) : searchText
+}
+
+/**
+ * Score a candidate against pre-tokenized query terms using unordered AND intersection.
+ * - Single token: delegates directly to fuzzaldrin `score`.
+ * - Multi token: every token must match; sums token scores with a basename hit boost.
+ * Zero per-candidate regex compilation and zero disk I/O.
+ */
+export const scoreMultiTokenMatch = (
+  searchText: string,
+  tokens: readonly string[],
+  basename?: string
+): number | null => {
+  if (tokens.length === 0) return 0
+  if (tokens.length === 1) {
+    const single = score(searchText, tokens[0])
+    return single > 0 ? single : null
+  }
+  const base = basename ?? extractBasename(searchText)
+  let total = 0
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    const fullScore = score(searchText, token)
+    if (fullScore <= 0) return null
+    const baseScore = base ? score(base, token) : 0
+    total += fullScore + (baseScore > 0 ? baseScore * BASENAME_BOOST_WEIGHT : 0)
+  }
+  return total
+}
+
+export interface RankMultiTokenOptions<T> {
+  limit?: number
+  getBasename?: (item: T, searchText: string) => string
+}
+
+/**
+ * Shared unordered multi-token ranking contract used by Quick Open and inline
+ * link autocomplete (file / image / heading).
+ */
+export const rankMultiTokenCandidates = <T>(
+  items: readonly T[],
+  query: string,
+  getSearchText: (item: T) => string,
+  options: RankMultiTokenOptions<T> = {}
+): T[] => {
+  const limit = Math.max(0, options.limit ?? items.length)
+  if (limit === 0 || items.length === 0) return []
+  const tokens = tokenizeSearchQuery(query)
+  if (tokens.length === 0) return items.slice(0, limit)
+
+  const ranked: Array<{ item: T; textLen: number; score: number; order: number }> = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    const text = getSearchText(item)
+    const base = options.getBasename ? options.getBasename(item, text) : undefined
+    const matchedScore = scoreMultiTokenMatch(text, tokens, base)
+    if (matchedScore === null) continue
+    ranked.push({ item, textLen: text.length, score: matchedScore, order: i })
+  }
+
+  ranked.sort((left, right) => {
+    if (right.score !== left.score) return right.score - left.score
+    if (left.textLen !== right.textLen) return left.textLen - right.textLen
+    return left.order - right.order
+  })
+  return ranked.slice(0, limit).map((entry) => entry.item)
+}
+
 export class SearchAbortError extends Error {
   constructor() {
     super('Search was cancelled')
@@ -106,6 +185,8 @@ export const fuzzySearchPaths = (
       return
     }
 
+    const tokens = tokenizeSearchQuery(trimmedQuery)
+    const singleToken = tokens.length === 1 ? tokens[0] : null
     const ranked: RankedPath[] = []
     let offset = 0
 
@@ -120,12 +201,26 @@ export const fuzzySearchPaths = (
       }))
       offset += chunk.length
 
-      const matching = filter(chunk, trimmedQuery, { key: 'searchText' })
-      for (const candidate of matching) {
-        ranked.push({
-          ...candidate,
-          score: score(candidate.searchText, trimmedQuery)
-        })
+      if (singleToken !== null) {
+        // Single-token fast path preserves fuzzaldrin filter + score behavior.
+        const matching = filter(chunk, singleToken, { key: 'searchText' })
+        for (const candidate of matching) {
+          ranked.push({
+            ...candidate,
+            score: score(candidate.searchText, singleToken)
+          })
+        }
+      } else {
+        for (let i = 0; i < chunk.length; i++) {
+          const candidate = chunk[i]
+          const matchedScore = scoreMultiTokenMatch(candidate.searchText, tokens)
+          if (matchedScore !== null) {
+            ranked.push({
+              ...candidate,
+              score: matchedScore
+            })
+          }
+        }
       }
 
       if (offset < pathnames.length) {

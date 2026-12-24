@@ -1,3 +1,5 @@
+import { rankMultiTokenCandidates } from '../node/workspaceSearch'
+
 export type InlineLinkMode = 'file' | 'image' | 'heading'
 
 export interface InlineLinkContext {
@@ -118,9 +120,8 @@ export const collectHeadingAnchors = (
 ): InlineLinkCandidate[] => {
   if (!markdown) return []
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  const lowerQuery = query.trim().toLowerCase()
   const seenSlugs = new Map<string, number>()
-  const results: InlineLinkCandidate[] = []
+  const collected: Array<{ candidate: InlineLinkCandidate; searchText: string }> = []
   let fence: { char: string; len: number } | null = null
 
   for (let i = 0; i < lines.length; i++) {
@@ -150,25 +151,22 @@ export const collectHeadingAnchors = (
     const slug = count === 0 ? baseSlug : `${baseSlug}-${count}`
     const anchor = `#${slug}`
 
-    if (
-      lowerQuery &&
-      !title.toLowerCase().includes(lowerQuery) &&
-      !slug.toLowerCase().includes(lowerQuery)
-    ) {
-      continue
-    }
-
-    results.push({
-      id: `heading:${i + 1}:${slug}`,
-      kind: 'heading',
-      label: title,
-      detail: `H${level} · L${i + 1} · ${anchor}`,
-      insertText: anchor
+    collected.push({
+      candidate: {
+        id: `heading:${i + 1}:${slug}`,
+        kind: 'heading',
+        label: title,
+        detail: `H${level} · L${i + 1} · ${anchor}`,
+        insertText: anchor
+      },
+      searchText: `${title} ${slug}`
     })
-    if (results.length >= limit) break
   }
 
-  return results
+  return rankMultiTokenCandidates(collected, query, (entry) => entry.searchText, {
+    limit,
+    getBasename: (entry) => entry.candidate.label
+  }).map((entry) => entry.candidate)
 }
 
 export const computePosixRelativePath = (fromDir: string, targetPath: string): string => {
@@ -237,7 +235,6 @@ export const lookupInlineLinkCandidates = async(
   const sourcePath = params.sourcePath?.trim()
   if (!sourcePath) return []
   const sourceDir = dirnamePosix(sourcePath)
-  const lowerQuery = params.query.trim().toLowerCase()
 
   const readdir =
     deps.readdir ??
@@ -264,7 +261,6 @@ export const lookupInlineLinkCandidates = async(
             const absTarget = joinPosix(wsRoot, entry.relativePath)
             if (absTarget === sourcePath.replace(/\\/g, '/')) continue
             const rel = computePosixRelativePath(sourceDir, absTarget)
-            if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
             candidates.push({
               id: `file:${rel}`,
               kind: 'file',
@@ -272,9 +268,13 @@ export const lookupInlineLinkCandidates = async(
               detail: rel,
               insertText: rel
             })
-            if (candidates.length >= limit) break
           }
-          if (candidates.length > 0) return candidates
+          if (candidates.length > 0) {
+            return rankMultiTokenCandidates(candidates, params.query, (c) => c.detail, {
+              limit,
+              getBasename: (c) => c.label
+            })
+          }
         }
       } catch {
         // Fall through to current directory scan when workspaceRead is unavailable
@@ -289,7 +289,6 @@ export const lookupInlineLinkCandidates = async(
           const absTarget = joinPosix(sourceDir, name)
           if (absTarget === sourcePath.replace(/\\/g, '/')) continue
           const rel = `./${name}`
-          if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
           candidates.push({
             id: `file:${rel}`,
             kind: 'file',
@@ -297,13 +296,15 @@ export const lookupInlineLinkCandidates = async(
             detail: rel,
             insertText: rel
           })
-          if (candidates.length >= limit) break
         }
       } catch {
         return []
       }
     }
-    return candidates
+    return rankMultiTokenCandidates(candidates, params.query, (c) => c.detail, {
+      limit,
+      getBasename: (c) => c.label
+    })
   }
 
   // Image mode: lightweight on-demand scan of current directory and common assets/images folders
@@ -312,13 +313,11 @@ export const lookupInlineLinkCandidates = async(
   const candidates: InlineLinkCandidate[] = []
 
   for (const dir of dirsToScan) {
-    if (candidates.length >= limit) break
     try {
       const entries = await readdir(dir)
       for (const name of entries.sort()) {
         if (!hasExtension(name, IMAGE_EXTENSIONS)) continue
         const rel = computePosixRelativePath(sourceDir, joinPosix(dir, name))
-        if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
         candidates.push({
           id: `image:${rel}`,
           kind: 'image',
@@ -326,12 +325,14 @@ export const lookupInlineLinkCandidates = async(
           detail: rel,
           insertText: rel
         })
-        if (candidates.length >= limit) break
       }
     } catch {
       continue
     }
   }
 
-  return candidates
+  return rankMultiTokenCandidates(candidates, params.query, (c) => c.detail, {
+    limit,
+    getBasename: (c) => c.label
+  })
 }

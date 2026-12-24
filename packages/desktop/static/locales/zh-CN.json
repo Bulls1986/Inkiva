@@ -797,7 +797,8 @@
     "pandocReady": "Pandoc 已就绪，支持全部 5 种格式导入",
     "pandocMissing": "未检测到 Pandoc：.md / .html 可直接导入；导入 .docx / .tex / .wiki 需先安装 Pandoc",
     "pandocGuideLink": "查看说明 ↗",
-    "textBundleButton": "TextBundle / TextPack..."
+    "textBundleButton": "TextBundle / TextPack...",
+    "cleanNotionExport": "清理 Notion 导出"
   },
   "preferences": {
     "title": "偏好设置",
@@ -2989,6 +2990,16 @@
     "deleteNode": "删除节点",
     "canvasRegionLabel": "工作区视图变形画布",
     "batchRefactorSub": "修改磁盘前强制创建目录级原子回滚快照。",
+    "batchRefactor": {
+      "presetLabel": "快捷预设",
+      "presetCustom": "自定义规则",
+      "presetNotion": "Notion 导出清理",
+      "ruleNotionStripHexId": "剥离文件名/目录名及内部链接尾部 32 位 Notion hex ID 后缀",
+      "ruleFixDoubleEncodedLinks": "修复 %25 双重编码断链（仅当解码后本地文件存在时重写）",
+      "ruleRepairBrokenImages": "体检并修复本地断链/移动的图片引用",
+      "previewSummaryDetailed": "将更新 {changed} 个文件（{fixes} 处修复），自动跳过 {skipped} 个加密/只读文件",
+      "undoAll": "一键撤销"
+    },
     "ruleWikilinkToMarkdown": "将 Obsidian [[wikilink]] / ![[embed]] 批量转为标准相对路径",
     "ruleRenameFrontmatterKey": "全目录批量重命名 Frontmatter 键名",
     "fromKeyPlaceholder": "原键名",

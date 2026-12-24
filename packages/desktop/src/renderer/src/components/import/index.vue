@@ -54,6 +54,14 @@
           >
             {{ t('menu.file.clipWebPage') }}
           </button>
+          <button
+            type="button"
+            class="clip-url-btn"
+            data-testid="import-clean-notion"
+            @click="openNotionCleanup"
+          >
+            {{ t('import.cleanNotionExport') }}
+          </button>
         </div>
       </div>
 
@@ -122,6 +130,7 @@ import bus from '@/bus'
 import importIconUrl from '@/assets/icons/import_file.svg?url'
 import { extractDroppedFilePaths } from '@/util/fileDrop'
 import InkModal from '@/components/common/InkModal.vue'
+import { useViewMorphStore } from '@/store/viewMorph'
 
 const PANDOC_INSTALL_URL = 'https://pandoc.org/installing.html'
 
@@ -178,6 +187,11 @@ const openPandocGuide = () => {
 const openWebClipper = () => {
   showImport.value = false
   bus.emit('open-web-clipper')
+}
+
+const openNotionCleanup = () => {
+  showImport.value = false
+  useViewMorphStore().openBatchRefactor('notion')
 }
 
 const importTextBundle = async () => {
