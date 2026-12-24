@@ -68,7 +68,7 @@ describe('M3-Stream B-3t: host autoPair passthrough & external reload undo parit
     const hostBranch = src.slice(start, end)
     expect(hostBranch).toMatch(/if\s*\(\s*isBatchReplace\s*\|\|\s*isHostSourceModeHandoff\s*\|\|\s*isReload\s*\)\s*\{/)
     const resetPos = hostBranch.indexOf('resetSyntheticHistory(id, newMarkdown)')
-    const applyPos = hostBranch.indexOf('applyHostMarkdown(host, null, newMarkdown)')
+    const applyPos = hostBranch.search(/applyHostMarkdown\(\s*host,\s*null,\s*newMarkdown\b/)
     expect(resetPos).toBeGreaterThan(-1)
     expect(applyPos).toBeGreaterThan(-1)
     expect(resetPos).toBeLessThan(applyPos)

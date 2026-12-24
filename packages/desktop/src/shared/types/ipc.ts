@@ -1171,7 +1171,7 @@ export interface IpcSendChannels {
   [BOOK_EXPORT_CHANNELS.renderResponse]: [response: BookExportRenderResponse]
   'mt::app-try-quit': []
   'mt::check-for-update': []
-  'mt::ask-for-image-auto-path': [payload: unknown]
+  'mt::ask-for-image-auto-path': [payload: { pathname: string; src: string; id: string }]
   'mt::ask-for-modify-image-folder-path': [imagePath?: string]
   'mt::ask-for-open-project-in-sidebar': []
   'mt::ask-for-user-data': []
@@ -1206,7 +1206,7 @@ export interface IpcSendChannels {
   'mt::open-keybindings-config': []
   'mt::open-setting-window': [category?: string]
   'mt::rename': [
-    payload: { id: string; pathname: string; newPathname: string; currentFile?: unknown }
+    payload: { id: string; pathname: string; newPathname: string }
   ]
   'mt::request-keybindings': []
   'mt::set-editor-format-menus-enabled': [windowId: number, enabled: boolean]

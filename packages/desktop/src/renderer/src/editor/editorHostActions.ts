@@ -102,14 +102,24 @@ function collectHostMatches(markdown: string, regex: RegExp): HostSearchMatch[] 
   regex.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = regex.exec(markdown)) !== null) {
+    if (m[0].length === 0) {
+      // Align with kernel searchRegexImmediate(): skip zero-width matches and step over surrogate pairs.
+      const code = markdown.charCodeAt(regex.lastIndex)
+      const isSurrogatePair =
+        code >= 0xd800 &&
+        code <= 0xdbff &&
+        regex.lastIndex + 1 < markdown.length &&
+        markdown.charCodeAt(regex.lastIndex + 1) >= 0xdc00 &&
+        markdown.charCodeAt(regex.lastIndex + 1) <= 0xdfff
+      regex.lastIndex += isSurrogatePair ? 2 : 1
+      if (regex.lastIndex > markdown.length) break
+      continue
+    }
     matches.push({
       start: m.index,
       end: m.index + m[0].length,
       match: m[0]
     })
-    if (m[0].length === 0) {
-      regex.lastIndex += 1
-    }
   }
   return matches
 }
@@ -692,7 +702,8 @@ export function runHostCopyPaste(
 export function applyHostMarkdown(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
-  markdown: string
+  markdown: string,
+  options?: { readonly allowReadOnly?: boolean }
 ): boolean {
   if (legacy) {
     if (typeof legacy.replaceContent === 'function') {
@@ -705,7 +716,11 @@ export function applyHostMarkdown(
     }
   }
   if (host) {
-    host.replaceContent(markdown)
+    if (options) {
+      host.replaceContent(markdown, options)
+    } else {
+      host.replaceContent(markdown)
+    }
     return true
   }
   return false

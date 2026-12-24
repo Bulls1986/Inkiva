@@ -10,6 +10,7 @@ export interface ReplaceContentOptions {
   readonly origin?: TransactionOrigin
   readonly undoGroupId?: string
   readonly undoLabel?: string
+  readonly allowReadOnly?: boolean
 }
 import type {
   ColdTabHandle,
@@ -922,12 +923,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return this.editor.captureSnapshot()
   }
 
-  setContent(markdown: string, options?: { operationId?: string }): void {
+  setContent(markdown: string, options?: { operationId?: string; allowReadOnly?: boolean }): void {
     if (this.delegated) {
       this.delegated.setContent(markdown, options)
       return
     }
-    if (this.options.readOnly) {
+    const bypassReadOnly = Boolean(options?.allowReadOnly && this.options.readOnly)
+    if (this.options.readOnly && !bypassReadOnly) {
       this.emit('readonly-blocked', undefined)
       return
     }
@@ -942,7 +944,16 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.hadCollapsedHiddenDom = false
     this.hadEmptyHintDom = false
     this.collapsibleDirty = true
-    this.editor?.setContent(markdown)
+    if (bypassReadOnly) {
+      this.editor?.setReadOnly(false)
+    }
+    try {
+      this.editor?.setContent(markdown)
+    } finally {
+      if (bypassReadOnly) {
+        this.editor?.setReadOnly(true)
+      }
+    }
     this.lastKnownBlockCount = this.readBlockCount()
     this.syncHeadingDomAndCollapse()
   }
@@ -981,10 +992,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   replaceContent(markdown: string, options?: ReplaceContentOptions): void {
     if (this.delegated) {
-      this.delegated.replaceContent(markdown)
+      this.delegated.replaceContent(markdown, options)
       return
     }
-    if (this.options.readOnly) {
+    const bypassReadOnly = Boolean(options?.allowReadOnly && this.options.readOnly)
+    if (this.options.readOnly && !bypassReadOnly) {
       this.emit('readonly-blocked', undefined)
       return
     }
@@ -1001,13 +1013,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (current === markdown) return
     // Replace via an isolated transaction on InkivayaEditor's history stack so
     // undo/redo cleanly restores the prior document state (instead of attachTab).
-    editor.selectAll()
-    editor.insertTextAtSelection(markdown, {
-      isolate: options?.isolate ?? true,
-      ...(options?.origin !== undefined ? { origin: options.origin } : {}),
-      ...(options?.undoGroupId !== undefined ? { undoGroupId: options.undoGroupId } : {}),
-      ...(options?.undoLabel !== undefined ? { undoLabel: options.undoLabel } : {})
-    })
+    if (bypassReadOnly) {
+      editor.setReadOnly(false)
+    }
+    try {
+      editor.selectAll()
+      editor.insertTextAtSelection(markdown, {
+        isolate: options?.isolate ?? true,
+        ...(options?.origin !== undefined ? { origin: options.origin } : {}),
+        ...(options?.undoGroupId !== undefined ? { undoGroupId: options.undoGroupId } : {}),
+        ...(options?.undoLabel !== undefined ? { undoLabel: options.undoLabel } : {})
+      })
+    } finally {
+      if (bypassReadOnly) {
+        editor.setReadOnly(true)
+      }
+    }
   }
 
   undo(): void {

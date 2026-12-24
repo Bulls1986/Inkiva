@@ -159,8 +159,8 @@ export interface EditorHostPort {
 
   // 2. Snapshots and content (G3)
   captureSnapshot(): EditorSnapshotHandle
-  setContent(markdown: string, options?: { operationId?: string }): void
-  replaceContent(markdown: string): void
+  setContent(markdown: string, options?: { operationId?: string; allowReadOnly?: boolean }): void
+  replaceContent(markdown: string, options?: { allowReadOnly?: boolean }): void
 
   // 3. Editing, history, search (G1 / G7)
   undo(): void
