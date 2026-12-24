@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { readFile, stat, unlink } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { access, readFile, stat, unlink } from 'node:fs/promises'
 import writeFileAtomic from 'write-file-atomic'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 
 import type EditorBufferStore from '../editorBufferStore'
 import {
@@ -187,6 +189,26 @@ export class RecoveryCenterSession {
         reason: 'unavailable',
         message: '原文件已不存在，请将恢复稿另存为新文档。'
       }
+    }
+    if (isEncryptedDocumentContent(currentDisk)) {
+      return {
+        ok: false,
+        reason: 'unavailable',
+        message: '加密文档不能通过恢复中心直接替换，请另存为新文档或解锁后手动合并。'
+      }
+    }
+    try {
+      await access(item.pathname, fsConstants.W_OK)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EACCES' || code === 'EPERM') {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: '目标文件为只读或无写入权限，请另存为新文档。'
+        }
+      }
+      throw error
     }
     const currentRevision = hashContent(currentDisk)
     if (currentRevision !== expectedDiskRevision) {
