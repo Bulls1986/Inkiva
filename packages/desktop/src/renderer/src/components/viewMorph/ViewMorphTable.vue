@@ -482,7 +482,7 @@ const handleGenerateMoc = async (): Promise<void> => {
 .vm-btn-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
 }
 
 .vm-btn-primary:hover:not(:disabled) {

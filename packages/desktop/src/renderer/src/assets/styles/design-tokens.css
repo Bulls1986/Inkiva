@@ -24,6 +24,8 @@
   --color-warning-text: #9a4d0c;
   --color-warning-soft: rgb(183 121 31 / 10%);
   --color-danger: #d64545;
+  --color-danger-solid: #B91C1C;
+  --color-danger-solid-hover: #991B1B;
   --color-danger-text: #b91c1c;
   --color-danger-soft: rgb(214 69 69 / 10%);
   --color-important: #6B46C1;
@@ -219,6 +221,7 @@
   --z-chrome: 10;
   --z-floating: 100;
   --z-update-card: 120;
+  --z-toast: 180;
   --z-modal: 200;
   --status-bar-height: 26px;
 
@@ -270,6 +273,8 @@
   --color-warning-text: #fbbf24;
   --color-warning-soft: rgb(183 121 31 / 16%);
   --color-danger-text: #f87171;
+  --color-danger-solid: #B91C1C;
+  --color-danger-solid-hover: #991B1B;
   --color-danger-soft: rgb(214 69 69 / 16%);
   --color-important: #B899F0;
   --color-important-text: #C9B2F6;

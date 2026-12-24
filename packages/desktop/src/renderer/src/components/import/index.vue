@@ -6,7 +6,6 @@
     :close-aria-label="t('dialog.close')"
     close-test-id="import-dialog-close"
     data-testid="import-dialog"
-    @update:open="handleOpenUpdate"
     @close="showImport = false"
   >
     <div class="import-body">
@@ -140,10 +139,6 @@ const showImport = ref(false)
 const isOver = ref(false)
 const isPickingFiles = ref(false)
 const pandocState = ref<'checking' | 'ready' | 'missing'>('checking')
-
-const handleOpenUpdate = (open: boolean) => {
-  showImport.value = open
-}
 
 const checkPandocAvailability = async () => {
   pandocState.value = 'checking'

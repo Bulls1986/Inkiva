@@ -8,7 +8,6 @@
     :show-close="!fetching"
     :close-aria-label="t('webClipper.cancel')"
     data-testid="web-clipper-dialog"
-    @update:open="handleOpenUpdate"
     @close="handleClosed"
   >
     <div class="web-clipper-body">
@@ -27,7 +26,7 @@
           autofocus
           :disabled="fetching"
           placeholder="https://example.com/article"
-          @keydown.enter.prevent="submitClip(false)"
+          @keydown.enter="onEnterKey"
         >
         <p class="web-clipper-hint">
           {{ t('webClipper.urlHint') }}
@@ -176,9 +175,10 @@ const open = (): void => {
   errorState.value = null
 }
 
-const handleOpenUpdate = (nextOpen: boolean): void => {
-  if (!nextOpen && fetching.value) return
-  visible.value = nextOpen
+const onEnterKey = (event: KeyboardEvent): void => {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  submitClip(false)
 }
 
 const cancelClip = (): void => {
@@ -259,6 +259,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  activeClipNonce += 1
+  fetching.value = false
   bus.off('open-web-clipper', open)
 })
 </script>

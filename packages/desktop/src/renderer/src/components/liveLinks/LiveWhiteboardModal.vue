@@ -441,7 +441,7 @@ onBeforeUnmount(() => {
 .wb-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--capsule-text, #ffffff);
+  color: var(--text-on-accent);
 }
 
 .wb-btn:disabled {

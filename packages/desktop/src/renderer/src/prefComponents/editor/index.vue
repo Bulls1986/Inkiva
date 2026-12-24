@@ -153,6 +153,7 @@
                 type="text"
                 class="auto-replace-input auto-replace-mono"
                 data-testid="pref-auto-replace-trigger-input"
+                :aria-label="t('preferences.editor.writingBehavior.autoReplaceTriggerPlaceholder')"
                 :placeholder="t('preferences.editor.writingBehavior.autoReplaceTriggerPlaceholder')"
               >
               <span class="auto-replace-arrow">→</span>
@@ -160,7 +161,9 @@
                 v-model="draftReplaceTarget"
                 type="text"
                 class="auto-replace-input"
+                maxlength="64"
                 data-testid="pref-auto-replace-target-input"
+                :aria-label="t('preferences.editor.writingBehavior.autoReplaceReplacementPlaceholder')"
                 :placeholder="t('preferences.editor.writingBehavior.autoReplaceReplacementPlaceholder')"
               >
               <button
@@ -381,22 +384,34 @@ const normalizedCustomRules = computed<AutoReplaceRule[]>(() =>
 const draftReplaceTrigger = ref('')
 const draftReplaceTarget = ref('')
 
+const MAX_AUTO_REPLACE_REPLACEMENT_LEN = 64
+
 const autoReplaceTriggerError = computed(() => {
   if (!draftReplaceTrigger.value) return null
   return validateAutoReplaceTrigger(draftReplaceTrigger.value, normalizedCustomRules.value)
 })
 
+const autoReplaceReplacementTooLong = computed(
+  () => draftReplaceTarget.value.length > MAX_AUTO_REPLACE_REPLACEMENT_LEN
+)
+
 const autoReplaceTriggerErrorMessage = computed(() => {
   const err = autoReplaceTriggerError.value
-  if (!err || err === 'empty') return ''
-  return t(`preferences.editor.writingBehavior.autoReplaceErrors.${err}`)
+  if (err && err !== 'empty') {
+    return t(`preferences.editor.writingBehavior.autoReplaceErrors.${err}`)
+  }
+  if (autoReplaceReplacementTooLong.value) {
+    return t('preferences.editor.writingBehavior.autoReplaceErrors.replacement-too-long')
+  }
+  return ''
 })
 
 const canAddAutoReplaceRule = computed(
   () =>
     draftReplaceTrigger.value.trim().length > 0 &&
     autoReplaceTriggerError.value === null &&
-    draftReplaceTarget.value.length > 0
+    draftReplaceTarget.value.length > 0 &&
+    !autoReplaceReplacementTooLong.value
 )
 
 const toggleAutoReplacePreset = (presetId: AutoReplacePresetId): void => {

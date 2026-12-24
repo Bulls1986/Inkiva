@@ -568,7 +568,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--surface-editor);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 12px;
   line-height: 1.5;
   user-select: text;

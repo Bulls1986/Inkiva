@@ -486,7 +486,7 @@ onBeforeUnmount(() => {
 .lt-rule-id {
   font-size: 11px;
   color: var(--text-tertiary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-family-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

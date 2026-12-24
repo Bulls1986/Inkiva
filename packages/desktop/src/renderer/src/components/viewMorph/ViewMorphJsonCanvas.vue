@@ -492,7 +492,7 @@ onBeforeUnmount(() => {
 .vm-canvas-btn-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
 }
 
 .vm-canvas-empty {

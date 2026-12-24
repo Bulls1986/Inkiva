@@ -184,7 +184,7 @@ const { t } = useI18n()
 .ocr-capsule-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
 }
 
 .ocr-capsule-btn.is-primary:hover:not(:disabled) {

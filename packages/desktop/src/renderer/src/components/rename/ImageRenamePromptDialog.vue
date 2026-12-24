@@ -67,7 +67,7 @@
       class="image-rename-prompt-input"
       autofocus
       data-testid="image-rename-prompt-input"
-      @keydown.enter.prevent="onConfirm"
+      @keydown.enter="onEnterKey"
     >
 
     <div class="image-rename-prompt-preview-row">
@@ -139,6 +139,12 @@ watch(
     })
   }
 )
+
+const onEnterKey = (event: KeyboardEvent) => {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  onConfirm()
+}
 
 const onConfirm = () => {
   resolveImageRenamePrompt(draftName.value.trim() || state.value.defaultBaseName)

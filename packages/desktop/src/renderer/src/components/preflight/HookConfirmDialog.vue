@@ -274,7 +274,7 @@ const { t } = useI18n()
 .hook-btn-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
 }
 
 .hook-btn-primary:hover:not(:disabled) {

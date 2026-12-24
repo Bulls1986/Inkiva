@@ -5,7 +5,6 @@
     :title="t('menu.file.rename')"
     :close-aria-label="t('dialog.close')"
     data-testid="rename-dialog"
-    @update:open="handleOpenUpdate"
     @close="showRename = false"
   >
     <div class="rename-field">
@@ -16,7 +15,7 @@
         class="rename-input"
         autofocus
         :aria-label="t('menu.file.rename')"
-        @keydown.enter.prevent="confirm"
+        @keydown.enter="onEnterKey"
       >
       <button
         type="button"
@@ -49,8 +48,10 @@ const editorStore = useEditorStore()
 
 const filename = computed(() => editorStore.currentFile?.filename ?? '')
 
-const handleOpenUpdate = (open: boolean): void => {
-  showRename.value = open
+const onEnterKey = (event: KeyboardEvent): void => {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  confirm()
 }
 
 const handleRename = () => {

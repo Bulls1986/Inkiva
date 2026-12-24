@@ -19,7 +19,7 @@
           :aria-labelledby="title || $slots.header ? titleId : undefined"
           :aria-label="!title && !$slots.header ? ariaLabel : undefined"
           tabindex="-1"
-          @keydown.esc.stop="!modal && props.closeOnEsc && requestClose()"
+          @keydown.esc="handleNonModalEsc"
         >
           <header
             v-if="title || showClose || $slots.header || $slots['header-actions']"
@@ -140,6 +140,13 @@ const resolvedWidth = computed(() =>
 const requestClose = (): void => {
   emit('update:open', false)
   emit('close')
+}
+
+const handleNonModalEsc = (event: KeyboardEvent): void => {
+  if (!props.modal && props.closeOnEsc) {
+    event.stopPropagation()
+    requestClose()
+  }
 }
 
 const handleBackdropClick = (): void => {

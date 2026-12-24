@@ -12,10 +12,10 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 
 - **Hot Exit with optional scratch directory (`BL-134`, PR #634)**: Keeps unsaved drafts and dirty changes in internal recovery storage on exit without blocking save prompts when `hotExitEnabled` is turned on (default `false`). Optional `hotExitScratchDirectory` (default `""`) saves untitled drafts as Markdown files on exit.
 - **Bulk heading shift (`BL-135`, PR #634)**: Promote or demote heading levels across a selection or the entire document from the Outline (TOC) context menu or Command Palette (`paragraph.bulk-shift-headings`; no default shortcut) in both WYSIWYG and Source Code modes.
-- **Multi-token unordered fuzzy search (`BL-140`, PR #635)**: Matches multiple whitespace-separated tokens regardless of order across workspace search and inline link autocomplete.
-- **Notion export cleanup preset (`BL-138`, PR #635)**: Added the **Clean Notion Export** entry and **Notion Export Cleanup** batch-refactor preset (including stripping Notion hex ID suffixes) to clean exported Markdown vaults.
+- **Multi-token unordered fuzzy search (`BL-140`, PR #635)**: Matches multiple whitespace-separated tokens regardless of order across **Quick Open** and inline link autocomplete.
+- **Notion export cleanup preset (`BL-138`, PR #635)**: Added the **Clean Notion Export** entry and **Notion Export Cleanup** batch-refactor preset (requires an open workspace folder; strips Notion hex ID suffixes and repairs links/paths).
 - **Strict double-tilde strikethrough toggle (`BL-139`, PR #637)**: Added `strictDoubleTildeStrikethrough` (default `false`). When enabled, only `~~...~~` renders as strikethrough and single tildes (`~...~`) stay plain text across editing and export.
-- **Smart typography auto-replace while typing (`BL-137`, PR #637)**: Added `autoReplaceEnabled` (default `false`) with built-in presets `autoReplaceEnabledPresets` (default `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`) and custom space-triggered rules (`customAutoReplaceRules`, default `[]`). Skips code, math, frontmatter, and URLs, and reverts cleanly with a single Undo.
+- **Smart typography auto-replace while typing (`BL-137`, PR #637)**: Added `autoReplaceEnabled` (default `false`) with built-in presets `autoReplaceEnabledPresets` (default `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`) and custom rules (`customAutoReplaceRules`, default `[]`). Both built-in presets and custom rules trigger on **Space** in **WYSIWYG mode only**, skip code, math, frontmatter, and URLs, and revert cleanly with a single Undo.
 
 **Changed**
 
@@ -49,10 +49,10 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 
 - **Hot Exit 热退出与可选草稿目录（`BL-134`，PR #634）**：开启 `hotExitEnabled`（默认 `false`）后，退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不再弹出保存提示；可选设置 `hotExitScratchDirectory`（默认 `""`），在退出时将未命名草稿另存为 Markdown 文件。
 - **批量标题升降级（`BL-135`，PR #634）**：在所见即所得与源码模式下，支持通过大纲（TOC）右键菜单或命令面板（`paragraph.bulk-shift-headings`，无默认快捷键）对选区或全文批量升降级标题。
-- **多词无序模糊搜索（`BL-140`，PR #635）**：工作区搜索与行内链接补全支持多个空格分词的无序模糊匹配。
-- **Notion 导出清理预设（`BL-138`，PR #635）**：新增**清理 Notion 导出**入口及**Notion 导出清理**批量重构预设（含剥离 Notion 十六进制 ID 后缀）。
+- **多词无序模糊搜索（`BL-140`，PR #635）**：**快速打开（Quick Open）**与行内链接补全支持多个空格分词的无序模糊匹配。
+- **Notion 导出清理预设（`BL-138`，PR #635）**：新增**清理 Notion 导出**入口及**Notion 导出清理**批量重构预设（需先打开工作区文件夹，可自动去除 Notion 编号后缀并修复链接与图片路径）。
 - **仅双波浪号删除线开关（`BL-139`，PR #637）**：新增 `strictDoubleTildeStrikethrough`（默认 `false`）。开启后仅 `~~...~~` 渲染为删除线，单波浪号 `~...~` 在编辑与导出中均保持纯文本。
-- **输入态智能符号自动替换（`BL-137`，PR #637）**：新增 `autoReplaceEnabled`（默认 `false`）、内置预设 `autoReplaceEnabledPresets`（默认 `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`）及空格触发自定义规则 `customAutoReplaceRules`（默认 `[]`）。自动跳过代码块、公式、Frontmatter 与 URL，按一次撤销即可还原原符号。
+- **输入态智能符号自动替换（`BL-137`，PR #637）**：新增 `autoReplaceEnabled`（默认 `false`）、内置预设 `autoReplaceEnabledPresets`（默认 `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`）及自定义规则 `customAutoReplaceRules`（默认 `[]`）。内置预设与自定义规则均需按**空格**触发且仅限**所见即所得（WYSIWYG）模式**，自动跳过代码块、公式、Frontmatter 与 URL，按一次撤销即可还原原符号。
 
 **变更**
 

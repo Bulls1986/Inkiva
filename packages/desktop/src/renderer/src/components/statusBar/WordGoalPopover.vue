@@ -449,7 +449,7 @@ const handleClear = (): void => {
 .wg-save-btn {
   border: 0;
   background: var(--color-accent-solid);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
 }
 
 .wg-save-btn:hover:not(:disabled) {

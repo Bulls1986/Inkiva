@@ -127,6 +127,8 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
   const recentWorkspaces = ref<WorkspaceSwitchRecordSummary[]>([])
   const batchRefactorOpen = ref(false)
   const batchRefactorPreset = ref<'custom' | 'notion'>('custom')
+  const lastBatchRefactorSnapshotId = ref<string | null>(null)
+  const lastBatchRefactorModifiedCount = ref(0)
   const portableBundleOpen = ref(false)
   const workspaceSwitcherOpen = ref(false)
   const relationVeinExpanded = ref(false)
@@ -680,6 +682,10 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
       }
     }
     const res = await window.workspaceExt.executeBatchRefactor({ rules })
+    if (res.snapshotId) {
+      lastBatchRefactorSnapshotId.value = res.snapshotId
+      lastBatchRefactorModifiedCount.value = res.modifiedFiles.length
+    }
     if (res.ok && res.modifiedFiles.length > 0) {
       await refreshIndex()
     }
@@ -690,6 +696,10 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     if (!window.workspaceExt?.rollbackBatchRefactor) return { ok: false, snapshotId, restoredFiles: [] }
     const res = await window.workspaceExt.rollbackBatchRefactor({ snapshotId })
     if (res.ok) {
+      if (lastBatchRefactorSnapshotId.value === snapshotId) {
+        lastBatchRefactorSnapshotId.value = null
+        lastBatchRefactorModifiedCount.value = 0
+      }
       await refreshIndex()
     }
     return res
@@ -757,6 +767,8 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     recentWorkspaces,
     batchRefactorOpen,
     batchRefactorPreset,
+    lastBatchRefactorSnapshotId,
+    lastBatchRefactorModifiedCount,
     portableBundleOpen,
     workspaceSwitcherOpen,
     relationVeinExpanded,

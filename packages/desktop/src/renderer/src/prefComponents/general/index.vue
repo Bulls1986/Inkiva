@@ -414,6 +414,14 @@ const selectDefaultDirectoryToOpen = (): void => {
 
 const hotExitScratchError = ref('')
 
+const SCRATCH_DIR_ERROR_CODES = new Set([
+  'empty',
+  'relative',
+  'not-found',
+  'not-directory',
+  'not-writable'
+])
+
 const selectHotExitScratchDirectory = async (): Promise<void> => {
   hotExitScratchError.value = ''
   const result = (await window.electron.ipcRenderer.invoke(
@@ -421,7 +429,10 @@ const selectHotExitScratchDirectory = async (): Promise<void> => {
   )) as { ok: boolean; path?: string; canceled?: boolean; reason?: string } | null
   if (!result || result.canceled) return
   if (!result.ok) {
-    hotExitScratchError.value = t('preferences.general.autoSave.hotExitScratchNotWritable')
+    const code = result.reason && SCRATCH_DIR_ERROR_CODES.has(result.reason)
+      ? result.reason
+      : 'not-writable'
+    hotExitScratchError.value = t(`preferences.general.autoSave.hotExitScratchErrors.${code}`)
     return
   }
   if (result.path) {

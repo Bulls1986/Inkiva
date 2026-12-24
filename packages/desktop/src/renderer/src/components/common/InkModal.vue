@@ -22,6 +22,7 @@
           <header
             v-if="title || subtitle || showClose || $slots.header"
             class="ink-modal__header"
+            :class="{ 'is-empty-header': !title && !subtitle && !$slots.header }"
           >
             <div class="ink-modal__titles">
               <slot
@@ -86,8 +87,31 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+
+// Ref-counted body scroll lock shared across all open InkModal instances.
+let activeModalScrollLockCount = 0
+let savedBodyOverflow = ''
+
+const lockBodyScroll = (): void => {
+  if (typeof document === 'undefined' || !document.body) return
+  if (activeModalScrollLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+  activeModalScrollLockCount += 1
+}
+
+const unlockBodyScroll = (): void => {
+  if (typeof document === 'undefined' || !document.body) return
+  if (activeModalScrollLockCount <= 0) return
+  activeModalScrollLockCount -= 1
+  if (activeModalScrollLockCount === 0) {
+    document.body.style.overflow = savedBodyOverflow
+    savedBodyOverflow = ''
+  }
+}
 
 defineOptions({
   inheritAttrs: false
@@ -148,6 +172,28 @@ useFocusTrap(dialogRef, isOpen, {
   closeOnEsc: () => props.closeOnEsc,
   restoreFocus: true,
   onEscape: requestClose
+})
+
+let holdsScrollLock = false
+watch(
+  isOpen,
+  (open) => {
+    if (open && !holdsScrollLock) {
+      lockBodyScroll()
+      holdsScrollLock = true
+    } else if (!open && holdsScrollLock) {
+      unlockBodyScroll()
+      holdsScrollLock = false
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  if (holdsScrollLock) {
+    unlockBodyScroll()
+    holdsScrollLock = false
+  }
 })
 </script>
 
@@ -221,6 +267,12 @@ useFocusTrap(dialogRef, isOpen, {
   gap: 12px;
   padding: 20px 20px 12px;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.ink-modal__header.is-empty-header {
+  padding: 12px 12px 0;
+  border-bottom: 0;
+  justify-content: flex-end;
 }
 
 .ink-modal__titles {

@@ -263,7 +263,9 @@
       "expandAllWithShortcut": "Alle ausklappen ({shortcut})",
       "collapseAllWithShortcut": "Alle einklappen ({shortcut})",
       "collapsedDescendantsPill": "{count} Unterüberschriften und Text eingeklappt — zum Ausklappen klicken",
-      "collapsedBodyPill": "Abschnittstext eingeklappt — zum Ausklappen klicken"
+      "collapsedBodyPill": "Abschnittstext eingeklappt — zum Ausklappen klicken",
+      "promoteAllHeadings": "Promote all headings (one level up)",
+      "demoteAllHeadings": "Demote all headings (one level down)"
     },
     "icons": {
       "files": "Dateien",
@@ -452,7 +454,8 @@
   "import": {
     "title": "Importieren oder öffnen",
     "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren",
-    "textBundleButton": "TextBundle / TextPack..."
+    "textBundleButton": "TextBundle / TextPack...",
+    "cleanNotionExport": "Clean Notion Export"
   },
   "preferences": {
     "title": "Einstellungen",
@@ -555,7 +558,22 @@
       "autoSave": {
         "title": "Automatisches Speichern",
         "description": "Automatisches Speichern",
-        "delayDescription": "Verzögerung beim automatischen Speichern"
+        "delayDescription": "Verzögerung beim automatischen Speichern",
+        "hotExitEnabled": "Quietly keep unsaved drafts on exit (Hot Exit)",
+        "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders.",
+        "hotExitScratchDirectory": "Optional folder for saving untitled drafts on exit",
+        "hotExitScratchDirectoryNotes": "Only when set, closing untitled notes saves them as standard .md files here using timestamp and title. Encrypted notes are never written as plain text.",
+        "hotExitScratchChoose": "Choose folder",
+        "hotExitScratchClear": "Clear",
+        "hotExitScratchUnset": "Not set (keep inside Inkiva only)",
+        "hotExitScratchNotWritable": "This folder cannot be written to. Choose another folder.",
+        "hotExitScratchErrors": {
+          "empty": "Please choose a valid folder.",
+          "relative": "Please choose an absolute folder path.",
+          "not-found": "The selected folder does not exist.",
+          "not-directory": "The selected path is not a folder.",
+          "not-writable": "This folder cannot be written to. Choose another folder."
+        }
       },
       "window": {
         "title": "Fenster",
@@ -641,7 +659,28 @@
         "title": "Schreibverhalten",
         "autoCloseBrackets": "Klammern automatisch schließen",
         "autoCompleteMarkdown": "Markdown automatisch vervollständigen",
-        "autoCloseQuotes": "Anführungszeichen automatisch schließen"
+        "autoCloseQuotes": "Anführungszeichen automatisch schließen",
+        "autoReplaceEnabled": "Smart typography replacements while typing",
+        "autoReplaceEnabledNotes": "Automatically convert sequences like --, ->, and ... into typographic symbols. Skipped in code and math blocks; press Undo once to revert.",
+        "autoReplacePresets": {
+          "dash": "Em dash",
+          "arrow": "Arrow",
+          "notEqual": "Not equal",
+          "ellipsis": "Ellipsis",
+          "smartQuotes": "Smart quotes"
+        },
+        "autoReplaceCustomTitle": "Custom replacement rules",
+        "autoReplaceTriggerPlaceholder": "Trigger (e.g. (c))",
+        "autoReplaceReplacementPlaceholder": "Replacement (e.g. ©)",
+        "autoReplaceAdd": "Add",
+        "autoReplaceRemove": "Remove",
+        "autoReplaceErrors": {
+          "empty": "Trigger cannot be empty",
+          "whitespace": "Trigger cannot contain spaces",
+          "too-long": "Trigger is too long (max 24 characters)",
+          "duplicate": "Trigger already exists",
+          "replacement-too-long": "Replacement is too long (max 64 characters)"
+        }
       },
       "fileRepresentation": {
         "title": "Dateidarstellung",
@@ -811,7 +850,9 @@
           "jsonBrace": "JSON-Klammer",
           "jsonSemicolon": "JSON-Semikolon",
           "title": "Front Matter Typ"
-        }
+        },
+        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
+        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough."
       },
       "diagrams": {
         "title": "Diagramme",
@@ -1049,7 +1090,10 @@
       "frontMatter": "Front Matter",
       "resetParagraph": "Absatz zurücksetzen",
       "mathBlock": "Mathe-Block",
-      "horizontalRule": "Horizontale Linie"
+      "horizontalRule": "Horizontale Linie",
+      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
+      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
+      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)"
     },
     "format": {
       "strong": "Fett",
@@ -2146,6 +2190,20 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
+    },
+    "batchRefactor": {
+      "presetLabel": "Cleanup presets",
+      "presetCustom": "Custom Rules",
+      "presetNotion": "Notion Export Cleanup",
+      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
+      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
+      "ruleRepairBrokenImages": "Audit and repair broken local image links",
+      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
+      "undoAll": "Undo all",
+      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
+      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
+      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
+      "rollbackFailed": "Failed to undo batch cleanup changes."
     }
   },
   "ocr": {

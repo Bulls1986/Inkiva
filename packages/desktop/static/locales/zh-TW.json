@@ -263,7 +263,9 @@
       "expandAllWithShortcut": "全部展開 ({shortcut})",
       "collapseAllWithShortcut": "全部摺疊 ({shortcut})",
       "collapsedDescendantsPill": "已收合 {count} 個子標題與內文，點擊展開",
-      "collapsedBodyPill": "內文已摺疊，點擊展開"
+      "collapsedBodyPill": "內文已摺疊，點擊展開",
+      "promoteAllHeadings": "全部标题升一级",
+      "demoteAllHeadings": "全部标题降一级"
     },
     "icons": {
       "files": "檔案",
@@ -452,7 +454,8 @@
   "import": {
     "title": "匯入或開啟",
     "description": "拖放到這裡將您的內容匯入 Inkiva",
-    "textBundleButton": "TextBundle / TextPack..."
+    "textBundleButton": "TextBundle / TextPack...",
+    "cleanNotionExport": "清理 Notion 导出"
   },
   "preferences": {
     "title": "偏好設定",
@@ -555,7 +558,22 @@
       "autoSave": {
         "title": "自動儲存",
         "description": "自動儲存",
-        "delayDescription": "自動儲存延遲"
+        "delayDescription": "自動儲存延遲",
+        "hotExitEnabled": "退出时静默保留未保存内容（热退出）",
+        "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在 Inkiva 内，下次打开自动接续，不会写入或污染你的项目目录。",
+        "hotExitScratchDirectory": "未命名草稿自动保存目录（可选）",
+        "hotExitScratchDirectoryNotes": "仅在你主动选择目录后生效：关闭未命名草稿时，会自动按时间戳和标题保存为标准 .md 文件，不覆盖同名文件。已加密文档绝不会以明文写入该目录。",
+        "hotExitScratchChoose": "选择目录",
+        "hotExitScratchClear": "清空",
+        "hotExitScratchUnset": "未设置（仅留在 Inkiva 内）",
+        "hotExitScratchNotWritable": "所选目录不可写，请重新选择有写入权限的文件夹。",
+        "hotExitScratchErrors": {
+          "empty": "请选择一个有效的文件夹。",
+          "relative": "请选择绝对路径的文件夹。",
+          "not-found": "所选文件夹不存在，请重新选择。",
+          "not-directory": "所选路径不是文件夹，请重新选择。",
+          "not-writable": "所选目录不可写，请重新选择有写入权限的文件夹。"
+        }
       },
       "window": {
         "title": "視窗",
@@ -641,7 +659,28 @@
         "title": "寫作行為",
         "autoCloseBrackets": "自動關閉括號",
         "autoCompleteMarkdown": "自動完成 Markdown",
-        "autoCloseQuotes": "自動關閉引號"
+        "autoCloseQuotes": "自動關閉引號",
+        "autoReplaceEnabled": "输入时自动替换智能符号",
+        "autoReplaceEnabledNotes": "输入 --、->、... 等组合时自动转为排印符号；代码块与公式内自动跳过，按一次撤销即可恢复原符号。",
+        "autoReplacePresets": {
+          "dash": "破折号",
+          "arrow": "箭头",
+          "notEqual": "不等号",
+          "ellipsis": "省略号",
+          "smartQuotes": "智能弯引号"
+        },
+        "autoReplaceCustomTitle": "自定义替换规则",
+        "autoReplaceTriggerPlaceholder": "输入触发符（如 (c)）",
+        "autoReplaceReplacementPlaceholder": "替换为（如 ©）",
+        "autoReplaceAdd": "添加",
+        "autoReplaceRemove": "移除",
+        "autoReplaceErrors": {
+          "empty": "触发符不能为空",
+          "whitespace": "触发符不能包含空白字符",
+          "too-long": "触发符过长（最多 24 个字符）",
+          "duplicate": "该触发符已存在",
+          "replacement-too-long": "替换内容过长（最多 64 个字符）"
+        }
       },
       "fileRepresentation": {
         "title": "檔案表示",
@@ -811,7 +850,9 @@
           "jsonBrace": "JSON 大括號",
           "jsonSemicolon": "JSON 分號",
           "title": "前置資料類型"
-        }
+        },
+        "strictDoubleTildeStrikethrough": "仅双波浪号（~~）触发删除线",
+        "strictDoubleTildeStrikethroughNotes": "开启后，单个波浪号（如 ~100）会保留为普通符号，避免价格或约数误变成删除线。"
       },
       "diagrams": {
         "title": "圖表",
@@ -1049,7 +1090,10 @@
       "frontMatter": "前置資料",
       "resetParagraph": "重設段落",
       "mathBlock": "數學區塊",
-      "horizontalRule": "水平線"
+      "horizontalRule": "水平線",
+      "bulkShiftHeadings": "批量升降级标题（选区或全文）",
+      "bulkPromoteHeadings": "批量升级标题（选区或全文）",
+      "bulkDemoteHeadings": "批量降级标题（选区或全文）"
     },
     "format": {
       "strong": "粗體",
@@ -2146,6 +2190,20 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
+    },
+    "batchRefactor": {
+      "presetLabel": "快捷预设",
+      "presetCustom": "自定义规则",
+      "presetNotion": "Notion 导出清理",
+      "ruleNotionStripHexId": "去除文件名、文件夹名及内部链接末尾的 Notion 编号后缀",
+      "ruleFixDoubleEncodedLinks": "修复双重编码导致的本地断链（仅当目标文件存在时更新）",
+      "ruleRepairBrokenImages": "检查并修复路径失效或已移动的本地图片引用",
+      "previewSummaryDetailed": "将更新 {changed} 个文件（{fixes} 处修复），自动跳过 {skipped} 个加密/只读文件",
+      "undoAll": "一键撤销",
+      "noWorkspaceError": "请先打开一个工作区文件夹，再执行批量清理。",
+      "truncatedWarning": "工作区文件超过 2,000 个扫描上限；为避免产生断链，已自动跳过文件与文件夹重命名。",
+      "refactorFailed": "批量清理失败；如已写入部分更改，可通过下方撤销按钮恢复快照。",
+      "rollbackFailed": "撤销批量清理失败，请检查快照与文件权限。"
     }
   },
   "ocr": {

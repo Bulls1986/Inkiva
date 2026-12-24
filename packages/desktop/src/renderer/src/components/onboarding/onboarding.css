@@ -48,7 +48,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-modal, 200);
-  background: rgb(15 23 42 / 35%);
+  background: var(--overlay-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -447,7 +447,7 @@
 .sb-cta {
   border: none;
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 .sb-sec {
   border: 1px solid var(--border-default);

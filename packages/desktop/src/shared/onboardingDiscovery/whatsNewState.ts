@@ -7,32 +7,32 @@ import type {
 
 export const WHATS_NEW_RELEASE_HIGHLIGHTS: readonly WhatsNewReleaseHighlight[] = [
   {
-    id: 'faster-launch-long-docs',
-    titleZh: '打开更快，切大文档更跟手',
-    titleEn: 'Faster launch, snappier long documents',
-    summaryZh: '启动阶段瘦身首屏样式并后置非关键后台任务，大文档编辑、搜索与目录联动更顺滑。',
-    summaryEn: 'Slimmer startup styles and deferred non-critical work keep launches brisk and large documents responsive.'
+    id: 'hot-exit-and-scratch',
+    titleZh: '退出保留未保存内容（热退出）',
+    titleEn: 'Hot Exit with optional draft folder',
+    summaryZh: '默认关闭、按需开启：关闭或重启不弹保存确认，未保存草稿自动保留并在下次打开接续；可选将未命名草稿另存为标准 Markdown。',
+    summaryEn: 'Opt-in recovery without save prompts: keep unsaved drafts across restarts, with an optional folder for untitled Markdown drafts.'
   },
   {
-    id: 'featherweight-multi-tab',
-    titleZh: '多开标签也轻盈，告别内存焦虑',
-    titleEn: 'Featherweight multi-tab memory',
-    summaryZh: '后台标签驻留更省内存，同时打开多篇长文依然保持轻量跟手。',
-    summaryEn: 'Background tabs stay ultra-light in memory so juggling multiple long documents feels effortless.'
+    id: 'bulk-heading-shift',
+    titleZh: '批量升降级标题（选区或全文）',
+    titleEn: 'Bulk heading shift (selection or document)',
+    summaryZh: '在大纲右键菜单或命令面板一键将选区或整篇文档的标题升一级或降一级，所见即所得与源码模式均可用。',
+    summaryEn: 'Promote or demote headings across a selection or entire document from the Outline menu or Command Palette in both modes.'
   },
   {
-    id: 'zero-jank-media-scroll',
-    titleZh: '图文与图表混排滚读不跳行',
-    titleEn: 'Zero-jank scrolling for images & diagrams',
-    summaryZh: '本地图片、网络图片与异步图表提前锁定占位高度，滚读时视口稳如磐石。',
-    summaryEn: 'Local images, remote URLs, and diagrams reserve layout space ahead of time so reading never jumps.'
+    id: 'auto-replace-and-strict-tilde',
+    titleZh: '智能符号替换与严谨删除线',
+    titleEn: 'Smart auto-replace & strict double-tilde',
+    summaryZh: '输入 --、->、... 等组合按空格转为排印符号（仅所见即所得模式，单步撤销）；支持仅双波浪号（~~）触发删除线。',
+    summaryEn: 'Space-triggered typography replacements (WYSIWYG only, single Undo) plus an optional strict double-tilde (~~) strikethrough toggle.'
   },
   {
-    id: 'zero-load-plugins',
-    titleZh: '插件随用随醒，用完自动释放',
-    titleEn: 'Zero-load plugins, ready when you are',
-    summaryZh: '可选插件默认零启动开销，需要时自动唤醒，闲置后自动回收资源。',
-    summaryEn: 'Optional plugins cost zero at startup, wake automatically when needed, and release idle resources.'
+    id: 'search-notion-mermaid',
+    titleZh: '多词快搜、Notion 清理与三主题图表',
+    titleEn: 'Multi-token search, Notion cleanup & adaptive Mermaid',
+    summaryZh: '快速打开与行内链接补全支持多词无序模糊匹配；内置 Notion 导出清理预设（需打开工作区文件夹）；Mermaid 图表适配亮/暗/纸张三主题。',
+    summaryEn: 'Unordered multi-token fuzzy matching in Quick Open & link completion, Notion export cleanup preset, and light/dark/paper Mermaid themes.'
   }
 ]
 
