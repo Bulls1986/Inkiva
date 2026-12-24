@@ -675,6 +675,16 @@ export const nonPaletteCommands: CommandDescriptor[] = [
     execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'degrade heading'))
   },
   {
+    id: 'paragraph.bulk-promote-headings',
+    execute: async() =>
+      focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction: 'promote' }))
+  },
+  {
+    id: 'paragraph.bulk-demote-headings',
+    execute: async() =>
+      focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction: 'demote' }))
+  },
+  {
     id: 'paragraph.alert-note',
     execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-note'))
   },

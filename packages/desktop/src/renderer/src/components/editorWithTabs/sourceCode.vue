@@ -36,6 +36,12 @@ interface MuyaIndexCursorLike {
 }
 
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { lineChToUtf16Offset } from '@/editor/inkivayaEditorCommands'
+import {
+  shiftHeadingsInRange,
+  shiftMarkdownHeadings,
+  type HeadingShiftDirection
+} from '@shared/markdown/headingShift'
 import { transformSelectedText } from '@shared/snippets/textTransform'
 import type { TextTransformKind } from '@shared/types/snippets'
 import { useI18n } from 'vue-i18n'
@@ -599,6 +605,52 @@ const handleTransformText = (kind: unknown) => {
   })
 }
 
+const handleShiftHeadings = (payload: unknown) => {
+  if (!isSourceSurface() || !editor.value || currentTab.value?.isReadOnly) {
+    return
+  }
+  const req = payload as { direction?: HeadingShiftDirection; scope?: string } | undefined
+  const direction = req?.direction
+  if (direction !== 'promote' && direction !== 'demote') {
+    return
+  }
+  const cm = editor.value
+  const current = cm.getValue() as string
+  const forceDocument = req?.scope === 'document'
+  const fromPos = cm.getCursor('from') as CMCursor
+  const toPos = cm.getCursor('to') as CMCursor
+  const startOffset = forceDocument ? 0 : lineChToUtf16Offset(current, fromPos.line, fromPos.ch)
+  const endOffset = forceDocument ? 0 : lineChToUtf16Offset(current, toPos.line, toPos.ch)
+  const rangeRes =
+    !forceDocument && startOffset !== endOffset
+      ? shiftHeadingsInRange(current, startOffset, endOffset, direction)
+      : null
+  const res = rangeRes ?? shiftMarkdownHeadings(current, direction)
+  if (!res.changed) {
+    return
+  }
+  const scrollInfo = cm.getScrollInfo()
+  const lastLine = cm.lastLine()
+  const lastCh = cm.getLine(lastLine)?.length ?? 0
+  cm.operation(() => {
+    cm.replaceRange(
+      res.markdown,
+      { line: 0, ch: 0 },
+      { line: lastLine, ch: lastCh },
+      '+shiftHeadings'
+    )
+    if (rangeRes) {
+      cm.setSelection(cm.posFromIndex(rangeRes.nextStartOffset), cm.posFromIndex(rangeRes.nextEndOffset))
+    } else {
+      const nextLastLine = cm.lastLine()
+      const targetLine = Math.min(fromPos.line, nextLastLine)
+      const targetCh = Math.min(fromPos.ch, cm.getLine(targetLine)?.length ?? 0)
+      cm.setCursor({ line: targetLine, ch: targetCh })
+    }
+    cm.scrollTo(scrollInfo.left, scrollInfo.top)
+  })
+}
+
 const handleFormatCjkMarkdown = () => {
   if (!isSourceSurface() || !editor.value) {
     return
@@ -832,6 +884,7 @@ onMounted(() => {
   bus.on('renumberFootnotes', handleRenumberFootnotes)
   bus.on('formatCjkMarkdown', handleFormatCjkMarkdown)
   bus.on('editor:transform-text', handleTransformText)
+  bus.on('editor:shift-headings', handleShiftHeadings)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
@@ -924,6 +977,7 @@ onBeforeUnmount(() => {
   bus.off('renumberFootnotes', handleRenumberFootnotes)
   bus.off('formatCjkMarkdown', handleFormatCjkMarkdown)
   bus.off('editor:transform-text', handleTransformText)
+  bus.off('editor:shift-headings', handleShiftHeadings)
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)

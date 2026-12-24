@@ -42,6 +42,8 @@ export interface PreferencesState {
   autoSaveDelay: number
   autoReloadOnExternalChange: boolean
   openFilesReadOnlyByDefault: boolean
+  hotExitEnabled: boolean
+  hotExitScratchDirectory: string
   blockRemoteImages: boolean
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
@@ -215,6 +217,8 @@ export const usePreferencesStore = defineStore('preferences', {
     autoSaveDelay: 5000,
     autoReloadOnExternalChange: true,
     openFilesReadOnlyByDefault: false,
+    hotExitEnabled: false,
+    hotExitScratchDirectory: '',
     blockRemoteImages: false,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,

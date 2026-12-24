@@ -13,6 +13,8 @@ export interface IUserPreferences {
   autoSaveDelay?: number
   autoReloadOnExternalChange?: boolean
   openFilesReadOnlyByDefault?: boolean
+  hotExitEnabled?: boolean
+  hotExitScratchDirectory?: string
   blockRemoteImages?: boolean
   editorBottomOverscroll?: boolean
   editorAutoNumberingHeadings?: boolean

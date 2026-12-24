@@ -3,6 +3,8 @@
   "autoSaveDelay": 5000,
   "autoReloadOnExternalChange": true,
   "openFilesReadOnlyByDefault": false,
+  "hotExitEnabled": false,
+  "hotExitScratchDirectory": "",
   "blockRemoteImages": false,
   "titleBarStyle": "custom",
   "openFilesInNewWindow": false,

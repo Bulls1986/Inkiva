@@ -37,6 +37,54 @@
           :bool="openFilesReadOnlyByDefault"
           :on-change="(value) => onSelectChange('openFilesReadOnlyByDefault', value)"
         />
+        <bool
+          :description="t('preferences.general.autoSave.hotExitEnabled')"
+          :notes="t('preferences.general.autoSave.hotExitEnabledNotes')"
+          :bool="hotExitEnabled"
+          data-testid="pref-hot-exit-toggle"
+          :on-change="(value) => onSelectChange('hotExitEnabled', value)"
+        />
+        <div
+          v-if="hotExitEnabled"
+          class="hot-exit-scratch-row"
+        >
+          <div class="hot-exit-scratch-label">
+            <span>{{ t('preferences.general.autoSave.hotExitScratchDirectory') }}</span>
+            <p class="autosave-protection-note">
+              {{ t('preferences.general.autoSave.hotExitScratchDirectoryNotes') }}
+            </p>
+          </div>
+          <div class="hot-exit-scratch-controls">
+            <span
+              class="hot-exit-scratch-path"
+              data-testid="pref-hot-exit-scratch-dir"
+            >
+              {{ hotExitScratchDirectory || t('preferences.general.autoSave.hotExitScratchUnset') }}
+            </span>
+            <el-button
+              size="small"
+              data-testid="pref-hot-exit-scratch-select"
+              @click="selectHotExitScratchDirectory"
+            >
+              {{ t('preferences.general.autoSave.hotExitScratchChoose') }}
+            </el-button>
+            <el-button
+              v-if="hotExitScratchDirectory"
+              size="small"
+              data-testid="pref-hot-exit-scratch-clear"
+              @click="clearHotExitScratchDirectory"
+            >
+              {{ t('preferences.general.autoSave.hotExitScratchClear') }}
+            </el-button>
+          </div>
+          <p
+            v-if="hotExitScratchError"
+            class="hot-exit-scratch-error"
+            role="alert"
+          >
+            {{ hotExitScratchError }}
+          </p>
+        </div>
       </template>
     </compound>
 
@@ -264,7 +312,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { usePreferencesStore } from '@/store/preferences'
@@ -297,6 +345,8 @@ const {
   autoSaveDelay,
   autoReloadOnExternalChange,
   openFilesReadOnlyByDefault,
+  hotExitEnabled,
+  hotExitScratchDirectory,
   blockRemoteImages,
   titleBarStyle,
   defaultDirectoryToOpen,
@@ -361,6 +411,28 @@ const onExternalOpenModeChange = (value: unknown) => {
 const selectDefaultDirectoryToOpen = (): void => {
   preferenceStore.SELECT_DEFAULT_DIRECTORY_TO_OPEN()
 }
+
+const hotExitScratchError = ref('')
+
+const selectHotExitScratchDirectory = async (): Promise<void> => {
+  hotExitScratchError.value = ''
+  const result = (await window.electron.ipcRenderer.invoke(
+    'mt::select-hot-exit-scratch-directory'
+  )) as { ok: boolean; path?: string; canceled?: boolean; reason?: string } | null
+  if (!result || result.canceled) return
+  if (!result.ok) {
+    hotExitScratchError.value = t('preferences.general.autoSave.hotExitScratchNotWritable')
+    return
+  }
+  if (result.path) {
+    preferenceStore.SET_USER_PREFERENCE({ hotExitScratchDirectory: result.path })
+  }
+}
+
+const clearHotExitScratchDirectory = (): void => {
+  hotExitScratchError.value = ''
+  preferenceStore.SET_SINGLE_PREFERENCE({ type: 'hotExitScratchDirectory', value: '' })
+}
 </script>
 
 <style scoped>
@@ -389,5 +461,31 @@ const selectDefaultDirectoryToOpen = (): void => {
   color: var(--text-secondary);
   font-size: var(--font-size-secondary);
   line-height: 1.5;
+}
+.hot-exit-scratch-row {
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-subtle);
+}
+.hot-exit-scratch-label {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.hot-exit-scratch-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.hot-exit-scratch-path {
+  font-size: 12px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+.hot-exit-scratch-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--color-danger, #d9534f);
 }
 </style>

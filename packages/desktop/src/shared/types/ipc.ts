@@ -903,6 +903,29 @@ export interface IpcInvokeChannels {
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
   // no need to pass windowId. Payload is the editor+project+layout snapshot.
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
+  'mt::hot-exit-flush-untitled-drafts': {
+    args: [
+      payload: {
+        drafts: Array<{
+          id: string
+          filename: string
+          pathname?: string
+          markdown: string
+          isEncrypted?: boolean
+          isLocked?: boolean
+        }>
+      }
+    ]
+    ret: {
+      saved: Array<{ id: string; pathname: string; filename: string }>
+      skipped: Array<{ id: string; reason: string }>
+      errors: Array<{ id: string; reason: string; error: string }>
+    }
+  }
+  'mt::select-hot-exit-scratch-directory': {
+    args: []
+    ret: { ok: boolean; path?: string; canceled?: boolean; reason?: string }
+  }
   [AUTHORSHIP_CHANNELS.load]: { args: [pathname: string | null]; ret: AuthorshipSidecarRecord | null }
   [AUTHORSHIP_CHANNELS.save]: {
     args: [pathname: string | null, input: AuthorshipSaveInput]

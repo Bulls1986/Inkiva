@@ -780,7 +780,9 @@ class EditorWindow extends BaseWindow {
   applyRestorePlan(plan: RestorePlan): Promise<void> {
     if (!this._contentDeferred) return Promise.resolve()
 
-    const hasPendingRecovery = plan.pendingTabs.length > 0
+    const hotExitAutoRestore =
+      this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
+    const hasPendingRecovery = !hotExitAutoRestore && plan.pendingTabs.length > 0
     const stateToApply = hasPendingRecovery ? plan.automaticState : plan.state
     this._deferredRestorePlan = stateToApply
       ? { ...plan, state: stateToApply }

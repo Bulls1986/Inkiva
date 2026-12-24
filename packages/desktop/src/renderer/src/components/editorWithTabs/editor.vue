@@ -717,6 +717,11 @@ import {
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import {
+  shiftHeadingsInRange,
+  shiftMarkdownHeadings,
+  type HeadingShiftDirection
+} from '@shared/markdown/headingShift'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { pluginHost } from '@/services/pluginHost/pluginHost'
 import type { DiagramCliService } from '@/services/diagramCli/diagramCliPlugin'
@@ -4569,6 +4574,33 @@ const handleTransformText = (kind: unknown) => {
   }
 }
 
+const handleShiftHeadings = (payload: unknown) => {
+  if (sourceCode.value || (!editor.value && !editorHostPort.value)) {
+    return
+  }
+  if (editor.value?.options?.readOnly || currentFile.value?.isReadOnly) {
+    return
+  }
+  const req = payload as { direction?: HeadingShiftDirection; scope?: string } | undefined
+  const direction = req?.direction
+  if (direction !== 'promote' && direction !== 'demote') {
+    return
+  }
+  const current = getCurrentRevisionMarkdownSnapshot()
+  const forceDocument = req?.scope === 'document'
+  const host = getInkivayaCommandHost()
+  const cursor = forceDocument ? null : (host?.getCursorOffset?.() ?? null)
+  const startRaw = cursor ? lineChToUtf16Offset(current, cursor.anchor.line, cursor.anchor.ch) : 0
+  const endRaw = cursor ? lineChToUtf16Offset(current, cursor.focus.line, cursor.focus.ch) : 0
+  const res =
+    !forceDocument && cursor && startRaw !== endRaw
+      ? shiftHeadingsInRange(current, startRaw, endRaw, direction)
+      : shiftMarkdownHeadings(current, direction)
+  if (res.changed) {
+    applyHostMarkdown(editorHostPort.value, editor.value, res.markdown)
+  }
+}
+
 const handleFormatCjkMarkdown = () => {
   if (sourceCode.value || (!editor.value && !editorHostPort.value)) {
     return
@@ -7660,6 +7692,7 @@ onMounted(() => {
     registerBusHandler('invalidate-image-cache', handleInvalidateImageCache)
     registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
     registerBusHandler('editor:transform-text', handleTransformText)
+    registerBusHandler('editor:shift-headings', handleShiftHeadings)
     registerBusHandler('insert-image', insertImage)
     registerBusHandler('image-uploaded', handleUploadedImage)
     registerBusHandler('switch-spellchecker-language', switchSpellcheckLanguage)
