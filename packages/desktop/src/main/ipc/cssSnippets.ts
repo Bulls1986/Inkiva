@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { CssSnippetsService, assertSafeSnippetFileName } from '../cssSnippets/cssSnippetsService'
+import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 import type { CssSnippetSaveInput } from '@shared/types/cssSnippets'
 
 let cachedService: CssSnippetsService | null = null
@@ -56,8 +57,18 @@ export const registerCssSnippetsHandlers = (): void => {
     const safeName = assertSafeSnippetFileName(fileName)
     const dir = getCssSnippetsService().getSnippetsDir()
     const target = path.join(dir, safeName)
-    await shell.openPath(target)
-    return target
+    const linkStat = await fs.lstat(target)
+    if (linkStat.isSymbolicLink()) {
+      throw new Error(`Refusing to open symlinked CSS snippet: ${safeName}`)
+    }
+    const [rootReal, targetReal] = await Promise.all([fs.realpath(dir), fs.realpath(target)])
+    const rootCmp = process.platform === 'win32' ? rootReal.toLowerCase() : rootReal
+    const targetCmp = process.platform === 'win32' ? targetReal.toLowerCase() : targetReal
+    if (!isPathWithinRealRoot(rootCmp, targetCmp)) {
+      throw new Error(`CSS snippet path escapes snippets directory: ${safeName}`)
+    }
+    await shell.openPath(targetReal)
+    return targetReal
   })
 
   ipcMain.handle('mt::css-snippets::import-typora', async(event) => {

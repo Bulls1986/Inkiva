@@ -95,14 +95,14 @@ function decodeBasicEntities(s: string): string {
         }
         if (ent.startsWith('#x') || ent.startsWith('#X')) {
           const cp = parseInt(ent.slice(2), 16)
-          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)) {
             out += String.fromCodePoint(cp)
             i = semi + 1
             continue
           }
         } else if (ent.startsWith('#')) {
           const cp = parseInt(ent.slice(1), 10)
-          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)) {
             out += String.fromCodePoint(cp)
             i = semi + 1
             continue
