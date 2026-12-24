@@ -992,8 +992,7 @@ export const useEditorStore = defineStore('editor', {
         window.electron.ipcRenderer.send('mt::ask-for-image-auto-path', {
           pathname,
           src,
-          id,
-          currentFile: deepClone(this.currentFile)
+          id
         })
         return promise
       } else {
@@ -1652,7 +1651,7 @@ export const useEditorStore = defineStore('editor', {
         window.electron.ipcRenderer.send(
           'mt::update-preflight-response',
           requestId,
-          deepClone(this.GET_UNSAVED_FILES())
+          this.GET_UNSAVED_FILES()
         )
       })
     },
@@ -1751,7 +1750,7 @@ export const useEditorStore = defineStore('editor', {
         .filter((file) => !(file.isSaved && /[^\n]/.test(file.markdown)))
         .map((file) => {
           const { id, filename, pathname } = file
-          const options = getOptionsFromState(file)
+          const options = deepClone(getOptionsFromState(file))
           return {
             id,
             filename,
@@ -1766,12 +1765,12 @@ export const useEditorStore = defineStore('editor', {
       if (closeTabs) {
         if (unsavedFiles.length) {
           this.CLOSE_TABS(tabs.filter((f) => f.isSaved).map((f) => f.id))
-          window.electron.ipcRenderer.send('mt::save-and-close-tabs', deepClone(unsavedFiles))
+          window.electron.ipcRenderer.send('mt::save-and-close-tabs', unsavedFiles)
         } else {
           this.CLOSE_TABS(tabs.map((f) => f.id))
         }
       } else {
-        window.electron.ipcRenderer.send('mt::save-tabs', deepClone(unsavedFiles))
+        window.electron.ipcRenderer.send('mt::save-tabs', unsavedFiles)
       }
     },
 
@@ -1972,8 +1971,7 @@ export const useEditorStore = defineStore('editor', {
             window.electron.ipcRenderer.send('mt::rename', {
               id,
               pathname,
-              newPathname,
-              currentFile: deepClone(this.currentFile)
+              newPathname
             })
           },
           onExecuted: (result) => {

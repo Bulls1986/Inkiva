@@ -41,6 +41,58 @@ function isWordByte(b: number): boolean {
   )
 }
 
+type SearchChunk = { buf: Uint8Array; start: number; end: number; docStart: number }
+
+function readByteAtDocOffset(chunks: readonly SearchChunk[], docByte: number, hintChunkIdx: number): number {
+  if (docByte < 0) return -1
+  // Fast check on hint chunk and immediate neighbors (common case at chunk boundaries)
+  for (let d = 0; d <= 1; d++) {
+    const k = d === 0 ? hintChunkIdx : hintChunkIdx + 1
+    if (k >= 0 && k < chunks.length) {
+      const c = chunks[k]
+      const len = c.end - c.start
+      if (docByte >= c.docStart && docByte < c.docStart + len) {
+        return c.buf[c.start + (docByte - c.docStart)]
+      }
+    }
+  }
+  if (hintChunkIdx > 0) {
+    const c = chunks[hintChunkIdx - 1]
+    const len = c.end - c.start
+    if (docByte >= c.docStart && docByte < c.docStart + len) {
+      return c.buf[c.start + (docByte - c.docStart)]
+    }
+  }
+  let lo = 0
+  let hi = chunks.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1
+    const c = chunks[mid]
+    const len = c.end - c.start
+    if (docByte < c.docStart) {
+      hi = mid - 1
+    } else if (docByte >= c.docStart + len) {
+      lo = mid + 1
+    } else {
+      return c.buf[c.start + (docByte - c.docStart)]
+    }
+  }
+  return -1
+}
+
+function isWordBoundaryAt(
+  chunks: readonly SearchChunk[],
+  byteStart: number,
+  byteEnd: number,
+  hintChunkIdx: number
+): boolean {
+  const prevByte = readByteAtDocOffset(chunks, byteStart - 1, hintChunkIdx)
+  if (prevByte !== -1 && isWordByte(prevByte)) return false
+  const nextByte = readByteAtDocOffset(chunks, byteEnd, hintChunkIdx)
+  if (nextByte !== -1 && isWordByte(nextByte)) return false
+  return true
+}
+
 function collectChunksInOrder(
   node: PieceTreeNode,
   origBuf: Uint8Array,
@@ -179,6 +231,9 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
           if (matched) {
             const byteStart = state.overlapDocStart + b
             const byteEnd = byteStart + patLen
+            if (state.wholeWord && !isWordBoundaryAt(state.chunks, byteStart, byteEnd, state.chunkIdx)) {
+              continue
+            }
             // Back-adjust utf16/line from chunk start using overlap slice
             const tailUtf16 = measureUtf8Range(state.overlap, b, ovLen, mScratch)
             const utf16Start = state.runningUtf16 - tailUtf16[0]
@@ -245,13 +300,14 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
           }
         }
         if (matched) {
+          const byteStart = chunk.docStart + rel
           const okWord =
             !state.wholeWord ||
-            ((foundAbs === cStart || !isWordByte(buf[foundAbs - 1])) &&
-              (foundAbs + patLen === cEnd || !isWordByte(buf[foundAbs + patLen])))
+            (rel > 0 && rel + patLen < cLen
+              ? !isWordByte(buf[foundAbs - 1]) && !isWordByte(buf[foundAbs + patLen])
+              : isWordBoundaryAt(state.chunks, byteStart, byteStart + patLen, state.chunkIdx))
           if (okWord) {
             advanceCountersTo(rel)
-            const byteStart = chunk.docStart + rel
             hits.push({
               byteStart,
               byteEnd: byteStart + patLen,
@@ -296,13 +352,14 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
             }
           }
           if (matched) {
+            const byteStart = chunk.docStart + pos
             const okWord =
               !state.wholeWord ||
-              ((abs === cStart || !isWordByte(buf[abs - 1])) &&
-                (abs + patLen === cEnd || !isWordByte(buf[abs + patLen])))
+              (pos > 0 && pos + patLen < cLen
+                ? !isWordByte(buf[abs - 1]) && !isWordByte(buf[abs + patLen])
+                : isWordBoundaryAt(state.chunks, byteStart, byteStart + patLen, state.chunkIdx))
             if (okWord) {
               advanceCountersTo(pos)
-              const byteStart = chunk.docStart + pos
               hits.push({
                 byteStart,
                 byteEnd: byteStart + patLen,

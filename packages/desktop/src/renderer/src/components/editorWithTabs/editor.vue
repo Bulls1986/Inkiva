@@ -6500,7 +6500,12 @@ const handleFileChange = (payload: unknown) => {
         resetSyntheticHistory(id, newMarkdown)
       }
       if (isBatchReplace || isHostSourceModeHandoff || isReload) {
-        applyHostMarkdown(host, null, newMarkdown)
+        applyHostMarkdown(
+          host,
+          null,
+          newMarkdown,
+          isReload || isBatchReplace ? { allowReadOnly: true } : undefined
+        )
       } else {
         recordEditorSetContent('markdown')
         measureEditorActivationPhase('set-content-markdown', () =>
