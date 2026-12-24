@@ -149,7 +149,7 @@ export const isEncryptedFileOnDisk = async(filePath: string): Promise<boolean> =
   let handle: fsPromises.FileHandle | null = null
   try {
     handle = await fsPromises.open(filePath, 'r')
-    const buf = Buffer.alloc(256)
+    const buf = Buffer.alloc(512)
     const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
     if (bytesRead <= 0) return false
     const prefix = buf.subarray(0, bytesRead).toString('utf8')

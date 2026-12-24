@@ -23,6 +23,7 @@ export type EmbedBlockStatus =
   | 'ok'
   | 'missing'
   | 'outside-workspace'
+  | 'encrypted-blocked'
   | 'cycle'
   | 'max-depth'
   | 'too-large'

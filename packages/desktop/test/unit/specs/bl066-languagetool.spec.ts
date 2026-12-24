@@ -424,4 +424,88 @@ describe('BL-066 LanguageTool plugin', () => {
     expect(res.code).toBe('TIMEOUT')
     expect(() => structuredClone(res)).not.toThrow()
   })
+
+  it('uses redirect: manual, blocks 3xx redirects, and enforces 2 MB streaming limit without content-length (R5-1-3)', async() => {
+    let seenRedirect: RequestRedirect | undefined
+    const redirectFetch = vi.fn().mockImplementation((_url, init: RequestInit) => {
+      seenRedirect = init.redirect
+      return Promise.resolve({
+        ok: false,
+        status: 302,
+        headers: new Headers({ location: 'https://evil.example.com/v2/check' })
+      })
+    })
+    const redirectRes = await checkWithLanguageTool(
+      { endpoint: 'http://127.0.0.1:8081/v2/check', language: 'auto', text: 'Redirect check.' },
+      { blockRemoteImages: true, fetchImpl: redirectFetch as unknown as typeof fetch }
+    )
+    expect(seenRedirect).toBe('manual')
+    expect(redirectRes.ok).toBe(false)
+    expect(redirectRes.code).toBe('OFFLINE_BLOCKED')
+
+    const cancelMock = vi.fn(async() => {})
+    const bigChunk = new Uint8Array(1024 * 1024 + 1024)
+    let readCount = 0
+    const streamFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: {
+        getReader: () => ({
+          read: async() => {
+            readCount += 1
+            if (readCount <= 3) return { done: false, value: bigChunk }
+            return { done: true, value: undefined }
+          },
+          cancel: cancelMock
+        })
+      }
+    })
+    const bigRes = await checkWithLanguageTool(
+      { endpoint: 'http://127.0.0.1:8081/v2/check', language: 'auto', text: 'Stream cap.' },
+      { fetchImpl: streamFetch as unknown as typeof fetch }
+    )
+    expect(bigRes.ok).toBe(false)
+    expect(bigRes.code).toBe('INVALID_RESPONSE')
+    expect(bigRes.error).toMatch(/2 MB/i)
+    expect(cancelMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips LanguageTool checks for encrypted tabs and encrypted envelopes (R5-1-3)', async() => {
+    const checkTextSpy = vi.fn(async() => ({ ok: true, latencyMs: 1, matches: [] }))
+    Object.defineProperty(window, 'languagetool', {
+      configurable: true,
+      value: { checkText: checkTextSpy }
+    })
+
+    const prefs = usePreferencesStore()
+    const editor = useEditorStore()
+    const ltStore = useLanguagetoolStore()
+    prefs.SET_USER_PREFERENCE({ languagetoolPluginEnabled: true })
+
+    try {
+      editor.currentFile = {
+        id: 'enc-tab',
+        pathname: '/tmp/secret.md',
+        filename: 'secret.md',
+        markdown: 'Some unlocked encrypted text with a typo.',
+        isEncrypted: true
+      } as never
+      await ltStore.runCheckForActiveDocument()
+      expect(checkTextSpy).not.toHaveBeenCalled()
+      expect(ltStore.diagnostics).toEqual([])
+
+      editor.currentFile = {
+        id: 'env-tab',
+        pathname: '/tmp/env.md',
+        filename: 'env.md',
+        markdown: '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----\nVersion: INKIVA-ENC-v1\nPayload: AAAA\n-----END INKIVA ENCRYPTED DOCUMENT-----',
+        isEncrypted: false
+      } as never
+      await ltStore.runCheckForActiveDocument()
+      expect(checkTextSpy).not.toHaveBeenCalled()
+    } finally {
+      prefs.SET_USER_PREFERENCE({ languagetoolPluginEnabled: false })
+    }
+  })
 })

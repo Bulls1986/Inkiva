@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import type { LocalHookRunRequest, LocalHookRunResult } from '@shared/types/preflightExt'
+import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
   EXTERNAL_CLI_DEFAULT_TIMEOUT_MS,
@@ -51,8 +51,7 @@ export class LocalHookService {
     try {
       const realDoc = await fs.realpath(documentPath)
       if (documentEncryptionSessions.isEncryptedPath(realDoc)) return true
-      const raw = await fs.readFile(realDoc, 'utf8')
-      return isEncryptedDocumentContent(raw)
+      return await isEncryptedFileOnDisk(realDoc)
     } catch {
       return false
     }
