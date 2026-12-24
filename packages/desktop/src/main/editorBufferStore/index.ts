@@ -237,7 +237,11 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     }
   }
 
-  handleClose(restoreBufferId: string | undefined, editorWindows: EditorWindow[]): void {
+  handleClose(
+    restoreBufferId: string | undefined,
+    editorWindows: EditorWindow[],
+    options?: { preserveSecondary?: boolean }
+  ): void {
     // If a recovery write is still in flight, keep the recovery file. Deleting
     // it while an async atomic write is pending can race the final state write;
     // retaining a fully-saved buffer is harmless and it will be cleaned later.
@@ -272,7 +276,11 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       const hasRetainedRecoveryTabs =
         Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
       const shouldRemoveEmpty = buffer.tabs.length === 0 && !hasRetainedRecoveryTabs
-      const shouldRemoveSecondarySaved = editorWindows.length > 1 && allSaved
+      const shouldRemoveSecondarySaved =
+        editorWindows.length > 1 &&
+        allSaved &&
+        !hasRetainedRecoveryTabs &&
+        !options?.preserveSecondary
       if (shouldRemoveEmpty || shouldRemoveSecondarySaved) {
         fs.unlinkSync(filePath)
         delete this.bufferStores[restoreBufferId]

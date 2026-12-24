@@ -1,11 +1,11 @@
 {
-  "version": "0.10.0",
+  "version": "0.17.0",
   "description": "A free, open-source WYSIWYG Markdown editor.",
   "homepage": "https://www.inkiva.net",
   "license": "GPL-3.0-only",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Bulls1986/Inkiva/releases/download/v0.10.0/inkiva-win-x64-0.10.0.zip",
+      "url": "https://github.com/Bulls1986/Inkiva/releases/download/v0.17.0/inkiva-win-x64-0.17.0.zip",
       "hash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   },

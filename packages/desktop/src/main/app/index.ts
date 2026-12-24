@@ -78,6 +78,7 @@ import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setMediaDimensionRemoteImageGuard } from '../media/mediaDimensionCache'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
 import { setPublishCopyContext } from '../ipc/publishCopy'
@@ -169,6 +170,7 @@ class App {
       getWorkspaces: () => this._getActiveBridgeWorkspaces(),
       resolveLiveTabTarget: (fileReal) => this._resolveLiveTabTarget(fileReal),
       isTrustedEditorSender: (wcId) => this._isTrustedEditorSender(wcId),
+      isEncryptedPath: (fileReal) => documentEncryptionSessions.isEncryptedPath(fileReal),
       onError: (err, source) => {
         log.error(`[ai.bridge] ${source}:`, err)
       }
@@ -387,17 +389,19 @@ class App {
     // We should NOT restore the previous buffer or open a folder if the user just wants to double click to open a file
     let isRestorePathway = false
     if (!this._openRequestCoordinator.hasPendingPaths() && !hasInitialDraft && !initialFromClipboard) {
+      const hotExitEnabled =
+        this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
       if (startUpAction === 'restoreAll') {
         // Restore based off the previous buffer
         isRestorePathway = true
-      } else if (
-        startUpAction === 'blank' &&
-        this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
-      ) {
+      } else if (startUpAction === 'blank' && hotExitEnabled) {
         // Hot Exit keeps unsaved drafts inside internal recovery storage; resume
         // them on launch even if the startup action was set to blank.
         isRestorePathway = true
       } else if (startUpAction === 'folder' && defaultDirectoryToOpen) {
+        if (hotExitEnabled) {
+          isRestorePathway = true
+        }
         const info = normalizeMarkdownPath(defaultDirectoryToOpen)
         if (info) {
           this._openRequestCoordinator.enqueue({
@@ -407,6 +411,9 @@ class App {
           })
         }
       } else if (startUpAction === 'openLastFolder' && lastOpenedFolder) {
+        if (hotExitEnabled) {
+          isRestorePathway = true
+        }
         const info = normalizeMarkdownPath(lastOpenedFolder)
         if (info) {
           this._openRequestCoordinator.enqueue({
@@ -415,6 +422,8 @@ class App {
             paths: [info as PathInfo]
           })
         }
+      } else if (hotExitEnabled) {
+        isRestorePathway = true
       }
     }
 

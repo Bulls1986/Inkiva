@@ -396,7 +396,7 @@ const requestOncePinned = (
         lookup: createPinnedLookup(connectIp, connectFamily),
         ...(isHttps ? { servername: parsedUrl.hostname } : {}),
         headers: {
-          'User-Agent': 'Inkiva/0.15',
+          'User-Agent': 'Inkiva/0.17',
           Accept: 'image/*,*/*;q=0.8',
           ...headers
         }

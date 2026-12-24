@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
@@ -68,22 +69,34 @@ const formatLocalTimestamp = (now: Date): string =>
   `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
 
 const sanitizeFilenameSlug = (raw: string): string => {
-  const cleaned = stripControlChars(raw)
+  const normalized = stripControlChars(raw)
     .replace(/\.\.+/g, ' ')
     .replace(UNSAFE_FILENAME_CHARS_RE, ' ')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
+  const cleaned = Array.from(normalized)
     .slice(0, MAX_SLUG_LENGTH)
+    .join('')
     .replace(/[-.]+$/g, '')
   if (!cleaned) return ''
   return WINDOWS_RESERVED_BASENAME_RE.test(cleaned) ? `draft-${cleaned}` : cleaned
 }
 
 const extractTitleCandidate = (markdown: string): string => {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
-  for (const line of lines) {
-    const trimmed = line.trim()
+  const lines = markdown.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n')
+  let startIndex = 0
+  if (lines[0]?.trim() === '---') {
+    for (let i = 1; i < lines.length; i++) {
+      const marker = lines[i].trim()
+      if (marker === '---' || marker === '...') {
+        startIndex = i + 1
+        break
+      }
+    }
+  }
+  for (let i = startIndex; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
     if (!trimmed) continue
     const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*$/.exec(trimmed)
     if (heading && heading[1].trim()) {
@@ -187,8 +200,18 @@ export async function writeScratchDraftFile(
   const baseFilename = deriveScratchDraftFilename(draft.markdown, draft.filename, options.now)
   const stem = baseFilename.slice(0, -3)
 
-  for (let attempt = 1; attempt <= MAX_COLLISION_ATTEMPTS; attempt++) {
-    const filename = attempt === 1 ? baseFilename : `${stem}-${attempt}.md`
+  const totalAttempts = MAX_COLLISION_ATTEMPTS + 16
+  for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+    let filename: string
+    if (attempt === 1) {
+      filename = baseFilename
+    } else if (attempt <= MAX_COLLISION_ATTEMPTS) {
+      filename = `${stem}-${attempt}.md`
+    } else {
+      const ms = String((options.now ?? new Date()).getMilliseconds()).padStart(3, '0')
+      const suffix = crypto.randomBytes(3).toString('hex')
+      filename = `${stem}-${ms}-${suffix}.md`
+    }
     if (path.basename(filename) !== filename || filename.includes('\0')) {
       return {
         ok: false,

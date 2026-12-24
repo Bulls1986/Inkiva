@@ -90,6 +90,7 @@ export interface LiveTabBridgeConsumerOptions {
   readonly stagingStore?: StagingStore
   readonly onStagedProposal?: (record: ProposalRecord) => void
   readonly isReadOnly?: () => boolean
+  readonly isEncrypted?: () => boolean
   readonly activeTypingWindowMs?: number
   readonly now?: () => number
   readonly normalizePath?: (pathname: string) => string
@@ -253,6 +254,13 @@ export function createLiveTabBridgeConsumer(
     writeOptions?: LiveTabBridgeWriteOptions,
     fromImeDrain = false
   ): Promise<StructuredWriteResult> => {
+    if (options.isEncrypted?.()) {
+      return makeRejectedWriteResult(
+        envelope,
+        'DOCUMENT_READONLY',
+        'Encrypted document is blocked from AI bridge access'
+      )
+    }
     if (options.isReadOnly?.()) {
       return makeRejectedWriteResult(envelope, 'DOCUMENT_READONLY', 'Document is read-only')
     }
@@ -345,6 +353,10 @@ export function createLiveTabBridgeConsumer(
       const matched = resolveMatchingHost(payload.fileReal, payload.tabPath)
       if (!matched) {
         replyErr('BRIDGE_OFFLINE', `Live tab is not active for ${payload.fileReal}`)
+        return
+      }
+      if (payload.method !== 'streamAbort' && options.isEncrypted?.()) {
+        replyErr('DOCUMENT_READONLY', 'Encrypted document is blocked from AI bridge access')
         return
       }
       const { host, docPath } = matched
@@ -450,7 +462,7 @@ export function createLiveTabBridgeConsumer(
 
   return {
     flushImeQueue(): StructuredWriteResult[] {
-      if (disposed || options.isReadOnly?.()) return []
+      if (disposed || options.isReadOnly?.() || options.isEncrypted?.()) return []
       const activePath = options.getActiveDocPath()
       const host = options.getHost()
       if (!activePath || !host || host.isImeBusy?.()) return []

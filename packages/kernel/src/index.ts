@@ -288,16 +288,30 @@ export class Context {
             return
           }
           let startFailed = false
-          if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
-            const s = activeScope
-            ;(startResult as Promise<void>).catch((err) => {
-              startFailed = true
-              childCtx.reportError(err, `service(${serviceInstance.name}).start`)
-              s.dispose()
-              if (activeScope === s) activeScope = null
-            })
+          const isAsyncStart = Boolean(
+            startResult && typeof (startResult as Promise<void>).then === 'function'
+          )
+          const provideService = () => {
+            if (startFailed || activeScope?.disposed) return
+            childCtx.provide(serviceInstance.name, serviceInstance)
           }
-          childCtx.provide(serviceInstance.name, serviceInstance)
+          if (isAsyncStart) {
+            const s = activeScope
+            ;(startResult as Promise<void>).then(
+              () => {
+                if (startFailed || s.disposed) return
+                childCtx.provide(serviceInstance.name, serviceInstance)
+              },
+              (err) => {
+                startFailed = true
+                childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+                s.dispose()
+                if (activeScope === s) activeScope = null
+              }
+            )
+          } else {
+            provideService()
+          }
           childCtx.effect(() => {
             if (startFailed) return
             try {

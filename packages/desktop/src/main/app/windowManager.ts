@@ -89,7 +89,11 @@ interface AppMenuLike {
 }
 
 interface EditorBufferStoreLike {
-  handleClose(restoreBufferId: string | undefined, windows: { id: number; win: BaseWindow }[]): void
+  handleClose(
+    restoreBufferId: string | undefined,
+    windows: { id: number; win: BaseWindow }[],
+    options?: { preserveSecondary?: boolean }
+  ): void
 }
 
 class WindowManager extends TypedEmitter<WindowManagerEvents> {
@@ -410,12 +414,13 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
 
   private _listenForIpcMain(): void {
     // Force close a BrowserWindow
-    ipcMain.on('mt::close-window', (e) => {
+    ipcMain.on('mt::close-window', (e, options?: { hotExitPreserve?: boolean }) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       // Before closing, update the buffer store if needed
       this.editorBufferStore.handleClose(
         (win as unknown as { restoreBufferId?: string })?.restoreBufferId,
-        this.getWindowsByType('editor')
+        this.getWindowsByType('editor'),
+        options?.hotExitPreserve === true ? { preserveSecondary: true } : undefined
       )
       this.forceClose(win)
     })

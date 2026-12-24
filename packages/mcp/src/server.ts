@@ -1,6 +1,14 @@
+import { createRequire } from 'node:module'
 import { createBridgeClient, type BridgeClient } from './bridgeClient'
 import { executeMcpTool, McpToolResultError, MCP_TOOLS } from './tools'
 import { loadWorkspaceScope, type WorkspaceScope, type WorkspaceScopeOptions } from './scope'
+
+const require = createRequire(import.meta.url)
+const mcpPackageJson = require('../package.json') as { version?: string }
+const MCP_SERVER_VERSION =
+  typeof mcpPackageJson.version === 'string' && mcpPackageJson.version.length > 0
+    ? mcpPackageJson.version
+    : '0.1.0'
 
 export interface JsonRpcRequest {
   jsonrpc?: string
@@ -87,7 +95,7 @@ export const createMcpRequestHandler = (
               },
               serverInfo: {
                 name: 'inkiva-mcp',
-                version: '0.1.0'
+                version: MCP_SERVER_VERSION
               }
             }
           }

@@ -77,8 +77,12 @@ const toBuffer = (data: unknown): unknown => {
 }
 
 export const registerFsHandlers = (): void => {
-  ipcMain.handle('mt::fs::is-file', (_e, p: string) => commonIsFile(p))
-  ipcMain.handle('mt::fs::is-directory', (_e, p: string) => commonIsDirectory(p))
+  ipcMain.handle('mt::fs::is-file', (_e, p: string) =>
+    commonIsFile(assertValidFsPath(p, 'file path'))
+  )
+  ipcMain.handle('mt::fs::is-directory', (_e, p: string) =>
+    commonIsDirectory(assertValidFsPath(p, 'directory path'))
+  )
   ipcMain.handle('mt::fs::copy', async(_e, src: string, dest: string) =>
     fs.copy(assertValidFsPath(src, 'source path'), assertValidFsPath(dest, 'destination path'))
   )
@@ -104,7 +108,9 @@ export const registerFsHandlers = (): void => {
       overwrite: false
     })
   )
-  ipcMain.handle('mt::fs::stat', async(_e, p: string) => serializeStat(await fs.stat(p)))
+  ipcMain.handle('mt::fs::stat', async(_e, p: string) =>
+    serializeStat(await fs.stat(assertValidFsPath(p, 'path')))
+  )
 
   ipcMain.handle('mt::fs::write-file', async(_e, p: string, data: unknown) =>
     fs.writeFile(
@@ -126,7 +132,7 @@ export const registerFsHandlers = (): void => {
     copyImageUniqueToDir(input)
   )
   ipcMain.handle('mt::fs::read-file', async(_e, p: string, encoding?: BufferEncoding) => {
-    const buf = await fs.readFile(p, encoding)
+    const buf = await fs.readFile(assertValidFsPath(p, 'file path'), encoding)
     return buf
   })
   ipcMain.handle('mt::fs::read-compare-file', (_e, filePath: string) =>
@@ -159,14 +165,19 @@ export const registerFsHandlers = (): void => {
     }
     return filePaths[0] ?? null
   })
-  ipcMain.handle('mt::fs::path-exists', (_e, p: string) => fs.pathExists(p))
+  ipcMain.handle('mt::fs::path-exists', (_e, p: string) =>
+    fs.pathExists(assertValidFsPath(p, 'path'))
+  )
   ipcMain.handle('mt::fs::unlink', async(_e, p: string) =>
     fs.unlink(assertValidFsPath(p, 'file path'))
   )
-  ipcMain.handle('mt::fs::readdir', (_e, p: string) => fs.readdir(p))
+  ipcMain.handle('mt::fs::readdir', (_e, p: string) =>
+    fs.readdir(assertValidFsPath(p, 'directory path'))
+  )
   ipcMain.handle('mt::fs::is-executable', (_e, p: string) => {
+    const validPath = assertValidFsPath(p, 'file path')
     try {
-      const stat = statSync(p)
+      const stat = statSync(validPath)
       if (process.platform === 'win32') return stat.isFile()
       return (
         stat.isFile() &&

@@ -201,6 +201,7 @@ export async function checkWithLanguageTool(
 
     const latencyMs = Math.max(1, Date.now() - startedAt)
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel?.().catch(() => {})
       const location = response.headers?.get?.('location') ?? ''
       let redirectBlocked = false
       if (location) {

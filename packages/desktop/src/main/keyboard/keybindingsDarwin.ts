@@ -60,6 +60,8 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.heading-6', 'Command+6'],
   ['paragraph.upgrade-heading', 'Command+='],
   ['paragraph.degrade-heading', 'Command+-'],
+  ['paragraph.bulk-promote-headings', ''],
+  ['paragraph.bulk-demote-headings', ''],
   ['paragraph.table', 'Command+Option+T'],
   ['paragraph.code-fence', 'Command+Option+C'],
   ['paragraph.quote-block', 'Command+Option+Q'],

@@ -312,7 +312,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
         filename: 'Untitled-2',
         pathname: '',
         markdown: '# Secret',
-        isSaved: false,
+        isSaved: true,
         isEncrypted: true
       } as never,
       {
@@ -331,7 +331,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     expect(editor.tabs[0].pathname).toBe('/tmp/scratch/20261224-110000-idea.md')
     expect(editor.tabs[0].isSaved).toBe(true)
     expect(editor.tabs[2].isSaved).toBe(false)
-    expect(send).toHaveBeenCalledWith('mt::close-window')
+    expect(send).toHaveBeenCalledWith('mt::close-window', { hotExitPreserve: true })
   })
 
   it('falls back to close-window-confirm if recovery cache persistence fails during Hot Exit', async() => {
@@ -422,12 +422,12 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     listeners.get('mt::ask-for-close')?.()
     await new Promise((resolve) => setTimeout(resolve, 25))
 
-    expect(flushedIds).toEqual(['tab-snap-only'])
+    expect(flushedIds).toEqual([])
     expect(send).not.toHaveBeenCalledWith('mt::close-window')
     const confirmCall = send.mock.calls.find(([ch]) => ch === 'mt::close-window-confirm')
     expect(confirmCall).toBeTruthy()
     const remainingIds = (confirmCall?.[1] as Array<{ id: string }>).map((f) => f.id)
-    expect(remainingIds).not.toContain('tab-snap-only')
+    expect(remainingIds).toContain('tab-snap-only')
     expect(remainingIds).toContain('tab-disk-dirty')
     documentRevisionSnapshots.release('tab-snap-only')
   })

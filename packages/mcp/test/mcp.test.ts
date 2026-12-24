@@ -58,6 +58,10 @@ test('MCP request handler supports initialize, tools/list, and all 5 read-only t
     const handle = createMcpRequestHandler(root)
     const initRes = await handle({ jsonrpc: '2.0', id: 1, method: 'initialize' })
     assert.equal(initRes?.result && (initRes.result as { serverInfo: { name: string } }).serverInfo.name, 'inkiva-mcp')
+    assert.equal(
+      (initRes?.result as { serverInfo: { version: string } }).serverInfo.version,
+      JSON.parse(await (await import('node:fs/promises')).readFile(path.join(pkgDir, 'package.json'), 'utf8')).version
+    )
 
     const listRes = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools

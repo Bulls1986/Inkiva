@@ -104,6 +104,7 @@ export const fetchWithValidatedRedirects = async(
       options.assertAllowedDownloadUrl(response.url)
     }
     if (REDIRECT_STATUS_CODES.has(response.status)) {
+      await (response as { body?: { cancel?: () => Promise<unknown> } }).body?.cancel?.().catch(() => {})
       const location =
         response.headers?.get('location') ?? response.headers?.get('Location')
       if (!location) {
@@ -265,6 +266,10 @@ export const inspectDeltaZipEntries = async(zipPath: string): Promise<void> => {
   if (eocdOffset < 0 || eocdOffset + 22 > bytes.length) {
     throw new Error('Invalid macOS delta ZIP: missing end-of-central-directory')
   }
+  const eocdCommentLen = bytes.readUInt16LE(eocdOffset + 20)
+  if (eocdOffset + 22 + eocdCommentLen !== bytes.length) {
+    throw new Error('Invalid macOS delta ZIP: invalid end-of-central-directory comment length')
+  }
 
   const totalEntries = bytes.readUInt16LE(eocdOffset + 10)
   const cdSize = bytes.readUInt32LE(eocdOffset + 12)
@@ -273,6 +278,7 @@ export const inspectDeltaZipEntries = async(zipPath: string): Promise<void> => {
     throw new Error('Invalid macOS delta ZIP: truncated central directory')
   }
 
+  const seenEntries = new Set<string>()
   let cursor = cdOffset
   for (let index = 0; index < totalEntries; index += 1) {
     if (cursor + 46 > eocdOffset || bytes.readUInt32LE(cursor) !== 0x02014b50) {
@@ -290,9 +296,17 @@ export const inspectDeltaZipEntries = async(zipPath: string): Promise<void> => {
     }
 
     const rawName = bytes.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8')
+    const normalizedKey = rawName.replace(/\/+$/, '')
+    if (seenEntries.has(normalizedKey)) {
+      throw new Error(`Duplicate entry in delta ZIP: ${rawName}`)
+    }
+    seenEntries.add(normalizedKey)
     const fileType = (externalAttrs >>> 16) & 0o170000
     if (fileType === 0o120000) {
       throw new Error(`Disallowed symlink entry in delta ZIP: ${rawName}`)
+    }
+    if (fileType !== 0 && fileType !== 0o100000 && fileType !== 0o040000) {
+      throw new Error(`Disallowed special file entry in delta ZIP: ${rawName}`)
     }
     if ((flags & 0x0001) !== 0) {
       throw new Error(`Disallowed encrypted entry in delta ZIP: ${rawName}`)
@@ -620,6 +634,10 @@ export const tryPrepareMacDeltaUpdate = async(
     const destPath = path.posix.join(stagedAppPath, fileEntry.path)
     await fs.mkdir(path.posix.dirname(destPath), { recursive: true })
     const srcStat = await fs.lstat(srcPath)
+    const existingDestStat = await fs.lstat(destPath).catch(() => null)
+    if (existingDestStat?.isSymbolicLink()) {
+      await fs.unlink(destPath)
+    }
     await fs.copyFile(srcPath, destPath)
     await fs.chmod(destPath, srcStat.mode & 0o777)
     const destDigest = await hashFile(destPath)

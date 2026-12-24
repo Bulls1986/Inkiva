@@ -1,3 +1,5 @@
+import fsPromises from 'node:fs/promises'
+import path from 'node:path'
 import { ipcMain, shell, clipboard } from 'electron'
 import log from 'electron-log'
 import { isDangerousExecutableFile } from 'common/filesystem/paths'
@@ -44,16 +46,27 @@ export const registerShellHandlers = (): void => {
     }
   })
   ipcMain.handle('mt::shell::open-path', async(_e, fullPath: unknown) => {
-    if (typeof fullPath !== 'string' || !fullPath.trim()) {
+    if (
+      typeof fullPath !== 'string' ||
+      !fullPath.trim() ||
+      fullPath.includes('\0') ||
+      !path.isAbsolute(fullPath)
+    ) {
       log.warn('Blocked invalid shell.openPath target')
       return 'Invalid path'
     }
-    if (isDangerousExecutableFile(fullPath)) {
+    const resolvedPath = path.resolve(fullPath)
+    const realPath = await fsPromises.realpath(resolvedPath).catch(() => resolvedPath)
+    if (
+      isDangerousExecutableFile(fullPath) ||
+      isDangerousExecutableFile(resolvedPath) ||
+      isDangerousExecutableFile(realPath)
+    ) {
       log.warn('Blocked dangerous executable shell.openPath target:', fullPath)
       return 'Blocked executable file'
     }
     try {
-      return await shell.openPath(fullPath)
+      return await shell.openPath(realPath)
     } catch (err) {
       log.error('shell.openPath failed:', err)
       return String(err instanceof Error ? err.message : err)

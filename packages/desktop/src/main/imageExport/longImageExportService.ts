@@ -247,24 +247,31 @@ export const estimateLongPngDimensions = async(
   }
 ): Promise<ImageExportEstimate> => {
   const htmlPath = await prepareTempHtml(deps, input.html, input.options, input.baseDir)
-  const win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
+  let win: IsolatedCaptureWindow | null = null
+  const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
   try {
+    win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
     await withCaptureTimeout(
       win.loadFile(htmlPath),
       deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
       'Long PNG loadFile'
     )
     win.attachDebugger()
-    const heightPx = await measureLoadedDocumentHeight(win, input.options)
+    const heightPx = await withCaptureTimeout(
+      measureLoadedDocumentHeight(win, input.options),
+      deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS,
+      'Long PNG measureLoadedDocumentHeight'
+    )
     return computeImageExportMetrics(heightPx, input.options)
   } finally {
-    try {
-      win.detachDebugger()
-    } catch {
-      // Ignore cleanup errors
+    if (win) {
+      try {
+        win.detachDebugger()
+      } catch {
+        // Ignore cleanup errors
+      }
+      win.destroy()
     }
-    win.destroy()
-    const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
     await rm(htmlPath).catch(() => {})
   }
 }
@@ -279,22 +286,29 @@ export const captureLongPng = async(
   }
 ): Promise<ImageExportResult> => {
   const htmlPath = await prepareTempHtml(deps, input.html, input.options, input.baseDir)
-  const win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
   const writeBinary =
     deps.writeAtomicFile ?? ((targetPath: string, data: Buffer) => writeFileAtomic(targetPath, data))
+  const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
+  let win: IsolatedCaptureWindow | null = null
+  const tilePaths: string[] = []
+  let succeeded = false
 
   try {
+    win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
     await withCaptureTimeout(
       win.loadFile(htmlPath),
       deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
       'Long PNG loadFile'
     )
     win.attachDebugger()
-    const heightPx = await measureLoadedDocumentHeight(win, input.options)
+    const heightPx = await withCaptureTimeout(
+      measureLoadedDocumentHeight(win, input.options),
+      deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS,
+      'Long PNG measureLoadedDocumentHeight'
+    )
     const dpr = Math.max(1, input.options.dpr ?? 2)
     const maxCssSliceHeight = Math.max(1, Math.floor(MAX_SAFE_CAPTURE_HEIGHT_PX / dpr))
     const slices = computeCaptureTileSlices(heightPx, maxCssSliceHeight)
-    const tilePaths: string[] = []
 
     for (let i = 0; i < slices.length; i++) {
       const slice = slices[i]
@@ -321,6 +335,7 @@ export const captureLongPng = async(
       tilePaths.push(targetPath)
     }
 
+    succeeded = true
     return {
       filePath: tilePaths[0] ?? input.filePath,
       widthPx: input.options.widthPreset,
@@ -330,13 +345,17 @@ export const captureLongPng = async(
       tilePaths
     }
   } finally {
-    try {
-      win.detachDebugger()
-    } catch {
-      // Ignore cleanup errors
+    if (win) {
+      try {
+        win.detachDebugger()
+      } catch {
+        // Ignore cleanup errors
+      }
+      win.destroy()
     }
-    win.destroy()
-    const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
+    if (!succeeded && tilePaths.length > 0) {
+      await Promise.all(tilePaths.map((p) => rm(p).catch(() => {})))
+    }
     await rm(htmlPath).catch(() => {})
   }
 }

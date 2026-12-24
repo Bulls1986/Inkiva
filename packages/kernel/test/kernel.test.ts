@@ -237,3 +237,28 @@ test('Context.bail deletes listener map entry once its last once listener runs (
   assert.equal(listeners.has('dynamic:ephemeral'), false)
   ctx.dispose()
 })
+
+test('service with async start() is not provided until start() resolves (v0.17 hardening)', async() => {
+  let resolveStart!: () => void
+  const ctx = new Context()
+  class SlowAsyncService extends Service {
+    constructor(serviceCtx: Context) {
+      super(serviceCtx, 'slow-async-svc', {})
+    }
+
+    override start(): Promise<void> {
+      return new Promise((resolve) => {
+        resolveStart = resolve
+      })
+    }
+  }
+
+  ctx.plugin(SlowAsyncService, {})
+  assert.equal(ctx.has('slow-async-svc'), false)
+  assert.equal(ctx.get('slow-async-svc'), undefined)
+
+  resolveStart()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(ctx.has('slow-async-svc'), true)
+  ctx.dispose()
+})
