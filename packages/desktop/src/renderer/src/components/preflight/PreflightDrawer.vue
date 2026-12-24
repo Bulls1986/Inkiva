@@ -250,7 +250,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import type { PreflightIssue } from '@shared/types/preflight'
@@ -410,20 +410,6 @@ const handleToggleStyleLinter = (): void => {
 const handleIgnoreStyle = (issue: PreflightIssue): void => {
   preflightStore.ignoreStyleIssue(issue).catch(() => undefined)
 }
-
-const handleKeydown = (event: KeyboardEvent): void => {
-  if (event.key === 'Escape') {
-    preflightStore.closeDrawer()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeydown, false)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown, false)
-})
 </script>
 
 <style scoped>
@@ -755,7 +741,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--color-danger);
+  background: var(--color-danger-solid);
   color: var(--text-on-accent);
   font: inherit;
   font-size: 11px;

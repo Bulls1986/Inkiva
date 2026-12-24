@@ -398,7 +398,7 @@ function openPluginSettings (): void {
 .pcd-btn.is-primary {
   border-color: var(--color-accent-solid);
   background: var(--color-accent-solid);
-  color: var(--capsule-text, #ffffff);
+  color: var(--text-on-accent);
 }
 
 .pcd-btn:disabled {

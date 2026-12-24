@@ -77,7 +77,7 @@ Use **Paragraph → Insert Page Break** or type `/pagebreak` in an empty paragra
 
 Choose **File → Import → Import Document…** (or **TextBundle / TextPack…** / **Clip Web Page…**) to bring external documents into Inkiva. Built-in importers handle HTML, plain text, and TextBundle files natively; additional formats such as `.docx`, `.epub`, `.tex`, and `.rst` use Pandoc when installed. If Pandoc is not found on your system, the import dialog displays Pandoc setup guidance without modifying existing files.
 
-For vaults exported from Notion, choose **Clean Notion Export** in the Import dialog to open the **Notion Export Cleanup** batch-refactor preset (`BL-138`), which strips Notion hex ID suffixes and repairs exported Markdown links/paths.
+For vaults exported from Notion, open the workspace folder first and then choose **Clean Notion Export** in the Import dialog to launch the **Notion Export Cleanup** batch-refactor preset (`BL-138`), which strips Notion hex ID suffixes and repairs exported Markdown links and image paths.
 
 ## Missing images in PDF export
 

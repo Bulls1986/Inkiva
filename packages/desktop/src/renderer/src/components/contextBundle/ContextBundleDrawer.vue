@@ -96,6 +96,7 @@
         type="search"
         class="context-bundle-drawer__search"
         data-testid="context-bundle-search"
+        :aria-label="t('contextBundle.searchPlaceholder')"
         :placeholder="t('contextBundle.searchPlaceholder')"
       >
       <div class="context-bundle-drawer__quick-actions">
@@ -577,23 +578,9 @@ async function copyContextBundle (): Promise<void> {
   }, 2000)
 }
 
-function handleWindowKeydown (event: KeyboardEvent): void {
-  if (props.visible && event.key === 'Escape') {
-    event.preventDefault()
-    emit('close')
-  }
-}
-
 watch(
   () => props.visible,
   (visible) => {
-    if (typeof window !== 'undefined') {
-      if (visible) {
-        window.addEventListener('keydown', handleWindowKeydown)
-      } else {
-        window.removeEventListener('keydown', handleWindowKeydown)
-      }
-    }
     if (visible) {
       if (Array.isArray(props.preselectedPaths) && props.preselectedPaths.length > 0) {
         for (const key of Object.keys(selectionByPath)) {
@@ -627,9 +614,6 @@ watch([stripFrontmatter, stripHtmlComments, outputFormat], () => {
 })
 
 onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', handleWindowKeydown)
-  }
   if (searchTimer) clearTimeout(searchTimer)
   if (bundleTimer) clearTimeout(bundleTimer)
   if (toastTimer) clearTimeout(toastTimer)

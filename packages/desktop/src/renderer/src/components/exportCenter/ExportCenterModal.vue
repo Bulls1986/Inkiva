@@ -9,7 +9,6 @@
     :show-close="canClose"
     :close-aria-label="t('dialog.close')"
     data-testid="export-center-modal"
-    @update:open="handleModalOpenUpdate"
     @close="handleRequestClose"
   >
     <template #header="{ titleId }">
@@ -598,12 +597,6 @@ const handleRequestClose = (): void => {
   if (!canClose.value) return
   pdfPaneRef.value?.onCancelAndClose?.()
   emit('update:open', false)
-}
-
-const handleModalOpenUpdate = (nextOpen: boolean): void => {
-  if (!nextOpen) {
-    handleRequestClose()
-  }
 }
 
 const handleExecutePrimary = (): void => {

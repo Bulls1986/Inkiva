@@ -27,6 +27,8 @@ const isElementFocusable = (el: HTMLElement): boolean => {
 export const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
   Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isElementFocusable)
 
+const activeTrapStack: symbol[] = []
+
 /**
  * Traps Tab/Shift+Tab keyboard focus inside `containerRef` while `active` is true,
  * forwards Escape when `closeOnEsc` is enabled, and restores focus on close.
@@ -37,18 +39,25 @@ export function useFocusTrap(
   options: UseFocusTrapOptions = {}
 ): void {
   const { closeOnEsc = true, restoreFocus = true, onEscape } = options
+  const trapId = Symbol('focus-trap')
   let previousFocus: HTMLElement | null = null
-  let boundEl: HTMLElement | null = null
+  let isListening = false
 
   const handleKeydown = (event: KeyboardEvent): void => {
     if (!active.value) return
+    if (activeTrapStack[activeTrapStack.length - 1] !== trapId) return
     const container = containerRef.value
     if (!container) return
 
-    if (event.key === 'Escape' && toValue(closeOnEsc)) {
+    if (event.key === 'Escape') {
+      // Always block Escape from leaking to underlying drawers/windows while a
+      // trapped modal is active, even when closeOnEsc is false (locked state).
       event.stopPropagation()
+      event.stopImmediatePropagation()
       event.preventDefault()
-      onEscape?.()
+      if (toValue(closeOnEsc)) {
+        onEscape?.()
+      }
       return
     }
 
@@ -80,9 +89,13 @@ export function useFocusTrap(
   }
 
   const detach = (): void => {
-    if (boundEl) {
-      boundEl.removeEventListener('keydown', handleKeydown)
-      boundEl = null
+    const idx = activeTrapStack.indexOf(trapId)
+    if (idx !== -1) {
+      activeTrapStack.splice(idx, 1)
+    }
+    if (isListening) {
+      document.removeEventListener('keydown', handleKeydown)
+      isListening = false
     }
   }
 
@@ -91,10 +104,12 @@ export function useFocusTrap(
     const container = containerRef.value
     if (!container || !active.value) return
 
-    if (boundEl !== container) {
-      detach()
-      boundEl = container
-      boundEl.addEventListener('keydown', handleKeydown)
+    if (!activeTrapStack.includes(trapId)) {
+      activeTrapStack.push(trapId)
+    }
+    if (!isListening) {
+      document.addEventListener('keydown', handleKeydown)
+      isListening = true
     }
 
     if (!container.contains(document.activeElement)) {

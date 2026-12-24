@@ -39,8 +39,8 @@ describe('BL-134: Hot Exit preferences & i18n defaults', () => {
   })
 
   it('ships complete en and zh-CN copy for Hot Exit without missing keys', () => {
-    const enAutoSave = enLocale.preferences.general.autoSave as Record<string, string>
-    const zhAutoSave = zhLocale.preferences.general.autoSave as Record<string, string>
+    const enAutoSave = enLocale.preferences.general.autoSave as unknown as Record<string, unknown>
+    const zhAutoSave = zhLocale.preferences.general.autoSave as unknown as Record<string, unknown>
     for (const key of [
       'hotExitEnabled',
       'hotExitEnabledNotes',

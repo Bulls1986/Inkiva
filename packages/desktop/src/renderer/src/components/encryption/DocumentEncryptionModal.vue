@@ -614,7 +614,7 @@ defineExpose({
 }
 
 .enc-btn--danger {
-  background: var(--color-danger);
+  background: var(--color-danger-solid);
   color: var(--text-on-accent);
 }
 </style>

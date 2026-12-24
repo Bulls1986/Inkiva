@@ -919,7 +919,14 @@
         "hotExitScratchChoose": "Choose folder",
         "hotExitScratchClear": "Clear",
         "hotExitScratchUnset": "Not set (keep inside Inkiva only)",
-        "hotExitScratchNotWritable": "This folder cannot be written to. Choose another folder."
+        "hotExitScratchNotWritable": "This folder cannot be written to. Choose another folder.",
+        "hotExitScratchErrors": {
+          "empty": "Please choose a valid folder.",
+          "relative": "Please choose an absolute folder path.",
+          "not-found": "The selected folder does not exist.",
+          "not-directory": "The selected path is not a folder.",
+          "not-writable": "This folder cannot be written to. Choose another folder."
+        }
       },
       "privacy": {
         "title": "Privacy & Security",
@@ -1058,7 +1065,8 @@
           "empty": "Trigger cannot be empty",
           "whitespace": "Trigger cannot contain spaces",
           "too-long": "Trigger is too long (max 24 characters)",
-          "duplicate": "Trigger already exists"
+          "duplicate": "Trigger already exists",
+          "replacement-too-long": "Replacement is too long (max 64 characters)"
         }
       },
       "fileRepresentation": {
@@ -3020,7 +3028,11 @@
       "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
       "ruleRepairBrokenImages": "Audit and repair broken local image links",
       "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
-      "undoAll": "Undo all"
+      "undoAll": "Undo all",
+      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
+      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
+      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
+      "rollbackFailed": "Failed to undo batch cleanup changes."
     },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",

@@ -103,7 +103,6 @@
       :title="t('documentExport.failure.title', { format: formatLabel(failureModal.format) })"
       :subtitle="failureSummaryText"
       :close-aria-label="t('dialog.close')"
-      @update:open="(val) => { if (!val) controller.closeFailureModal() }"
       @close="controller.closeFailureModal()"
     >
       <div class="ec-failure-body">
@@ -337,7 +336,7 @@ onBeforeUnmount(() => {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 400;
+  z-index: var(--z-toast, 180);
   width: 356px;
   max-width: calc(100vw - 32px);
   background: var(--surface-elevated);

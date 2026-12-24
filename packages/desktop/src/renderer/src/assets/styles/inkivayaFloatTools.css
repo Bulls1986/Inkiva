@@ -8,7 +8,7 @@
 .mu-float-wrapper.mu-footnote-tool-container,
 .mu-float-wrapper.mu-table-chessboard {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-floating, 100);
   opacity: 1;
   pointer-events: auto;
   background: var(--surface-elevated, var(--float-bg-color, #ffffff));
@@ -119,7 +119,7 @@
   pointer-events: none;
   box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
   transition: opacity 110ms ease, transform 110ms ease;
-  z-index: 10002;
+  z-index: calc(var(--z-floating, 100) + 2);
 }
 
 .mu-tb-btn[data-tip]:hover::before,
@@ -375,12 +375,12 @@
 
 .mu-float-btn-primary {
   border: 0;
-  background: var(--color-accent, #0b63e5);
+  background: var(--color-accent-solid, #0b63e5);
   color: var(--text-on-accent, #ffffff);
 }
 
 .mu-float-btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover, #0959d0);
+  background: var(--color-accent-solid-hover, #0959d0);
 }
 
 .mu-float-btn-primary:disabled {
@@ -530,7 +530,7 @@
 /* ── Paragraph Front Button & Menu (P1) ─────────────────────────────────── */
 .mu-paragraph-front-btn {
   position: fixed;
-  z-index: 9990;
+  z-index: calc(var(--z-floating, 100) - 10);
   width: 20px;
   height: 22px;
   padding: 0;

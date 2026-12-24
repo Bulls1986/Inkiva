@@ -49,7 +49,7 @@ Inkiva follows CommonMark and GitHub Flavored Markdown behavior for the supporte
 
 The editor can close brackets, quotes, and Markdown delimiters as you type. These behaviors are enabled by default and can be configured independently with `autoPairBracket`, `autoPairMarkdownSyntax`, and `autoPairQuote`.
 
-Optional smart typography replacements (`autoReplaceEnabled`, default `false`, `BL-137`) convert sequences such as `--`, `->`, and `...` while typing, with built-in presets (`autoReplaceEnabledPresets`) and custom space-triggered rules (`customAutoReplaceRules`). Replacements are skipped inside code, math, frontmatter, and URLs, and a single **Undo** restores the original characters.
+Optional smart typography replacements (`autoReplaceEnabled`, default `false`, `BL-137`) convert sequences such as `--`, `->`, and `...` into typographic symbols, with built-in presets (`autoReplaceEnabledPresets`) and custom rules (`customAutoReplaceRules`). Both built-in presets and custom rules trigger on **Space** in **WYSIWYG mode only**, skip code, math, frontmatter, and URLs, and revert cleanly with a single **Undo**.
 
 ## Bulk heading shift (`BL-135`)
 
@@ -93,7 +93,7 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 **Inside the document:** press <kbd>CmdOrCtrl</kbd>+<kbd>F</kbd> to search the current document and use the replace controls when needed.
 
-**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped. Workspace search and inline link autocomplete also support multi-token unordered fuzzy matching (`BL-140`), matching multiple space-separated keywords regardless of order.
+**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped. **Quick Open** (<kbd>CmdOrCtrl</kbd>+<kbd>P</kbd>) and inline link autocomplete also support multi-token unordered fuzzy matching (`BL-140`), matching multiple space-separated keywords regardless of order.
 
 ## External file changes, Read-Only Mode & Diff review
 

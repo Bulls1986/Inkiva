@@ -1812,7 +1812,7 @@ figure.mu-active.mu-diagram-block > div.mu-diagram-preview {
     position: absolute;
     top: calc(100% + 20px);
     left: 50%;
-    z-index: 10000;
+    z-index: var(--z-floating, 100);
 
     box-sizing: border-box;
     width: 100%;

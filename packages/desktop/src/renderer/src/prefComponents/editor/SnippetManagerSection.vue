@@ -436,8 +436,8 @@ const importExamples = async (): Promise<void> => {
   padding: 6px 12px;
   border: none;
   border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--capsule-text);
+  background: var(--color-accent-solid);
+  color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -445,7 +445,7 @@ const importExamples = async (): Promise<void> => {
 }
 
 .snippet-primary-btn:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
 }
 
 .snippet-primary-btn:disabled {

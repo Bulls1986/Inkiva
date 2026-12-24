@@ -176,6 +176,7 @@ export interface BatchRefactorExecuteResult {
   skippedReadOnly: string[]
   skippedSymlinks: string[]
   previews: BatchRefactorPreviewEntry[]
+  truncated?: boolean
   errorCode?: 'INVALID_WORKSPACE' | 'SNAPSHOT_FAILED' | 'IO_ERROR'
   message?: string
 }

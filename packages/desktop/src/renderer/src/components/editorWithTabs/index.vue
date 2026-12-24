@@ -1252,6 +1252,6 @@ const activateSecondary = (): void => {
 }
 .as-fail b { color: var(--color-danger-text); font-weight: 500; }
 .as-fail__s { color: var(--text-secondary); font-size: 11.5px; margin-left: 6px; }
-.as-fail__cta { background: var(--color-danger); border: 1px solid var(--color-danger); color: #fff; }
+.as-fail__cta { background: var(--color-danger-solid); border: 1px solid var(--color-danger-solid); color: var(--text-on-accent); }
 .as-fail__cta:hover { filter: brightness(0.95); }
 </style>

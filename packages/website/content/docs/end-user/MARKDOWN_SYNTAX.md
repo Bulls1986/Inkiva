@@ -163,7 +163,7 @@ Which renders to:
 
 ~~Strike through this text.~~
 
-To require double tildes (`~~...~~`) and keep single tildes (`~...~`) as plain text across both the editor and exports, enable `strictDoubleTildeStrikethrough` in **Preferences → Markdown** (default `false`, `BL-139`).
+To require double tildes (`~~...~~`) and keep single tildes (`~...~`) as plain text across both the editor and exports, enable `strictDoubleTildeStrikethrough` in **Preferences → Markdown** (default `false`, `BL-139`). Optional smart typography auto-replace (`autoReplaceEnabled`, `BL-137`) applies to both built-in presets and custom rules when pressing **Space** in **WYSIWYG mode only**.
 
 <br>
 

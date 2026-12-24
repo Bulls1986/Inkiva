@@ -919,7 +919,14 @@
         "hotExitScratchChoose": "选择目录",
         "hotExitScratchClear": "清空",
         "hotExitScratchUnset": "未设置（仅留在 Inkiva 内）",
-        "hotExitScratchNotWritable": "所选目录不可写，请重新选择有写入权限的文件夹。"
+        "hotExitScratchNotWritable": "所选目录不可写，请重新选择有写入权限的文件夹。",
+        "hotExitScratchErrors": {
+          "empty": "请选择一个有效的文件夹。",
+          "relative": "请选择绝对路径的文件夹。",
+          "not-found": "所选文件夹不存在，请重新选择。",
+          "not-directory": "所选路径不是文件夹，请重新选择。",
+          "not-writable": "所选目录不可写，请重新选择有写入权限的文件夹。"
+        }
       },
       "privacy": {
         "title": "隐私与安全",
@@ -1058,7 +1065,8 @@
           "empty": "触发符不能为空",
           "whitespace": "触发符不能包含空白字符",
           "too-long": "触发符过长（最多 24 个字符）",
-          "duplicate": "该触发符已存在"
+          "duplicate": "该触发符已存在",
+          "replacement-too-long": "替换内容过长（最多 64 个字符）"
         }
       },
       "fileRepresentation": {
@@ -3016,11 +3024,15 @@
       "presetLabel": "快捷预设",
       "presetCustom": "自定义规则",
       "presetNotion": "Notion 导出清理",
-      "ruleNotionStripHexId": "剥离文件名/目录名及内部链接尾部 32 位 Notion hex ID 后缀",
-      "ruleFixDoubleEncodedLinks": "修复 %25 双重编码断链（仅当解码后本地文件存在时重写）",
-      "ruleRepairBrokenImages": "体检并修复本地断链/移动的图片引用",
+      "ruleNotionStripHexId": "去除文件名、文件夹名及内部链接末尾的 Notion 编号后缀",
+      "ruleFixDoubleEncodedLinks": "修复双重编码导致的本地断链（仅当目标文件存在时更新）",
+      "ruleRepairBrokenImages": "检查并修复路径失效或已移动的本地图片引用",
       "previewSummaryDetailed": "将更新 {changed} 个文件（{fixes} 处修复），自动跳过 {skipped} 个加密/只读文件",
-      "undoAll": "一键撤销"
+      "undoAll": "一键撤销",
+      "noWorkspaceError": "请先打开一个工作区文件夹，再执行批量清理。",
+      "truncatedWarning": "工作区文件超过 2,000 个扫描上限；为避免产生断链，已自动跳过文件与文件夹重命名。",
+      "refactorFailed": "批量清理失败；如已写入部分更改，可通过下方撤销按钮恢复快照。",
+      "rollbackFailed": "撤销批量清理失败，请检查快照与文件权限。"
     },
     "ruleWikilinkToMarkdown": "将 Obsidian [[wikilink]] / ![[embed]] 批量转为标准相对路径",
     "ruleRenameFrontmatterKey": "全目录批量重命名 Frontmatter 键名",

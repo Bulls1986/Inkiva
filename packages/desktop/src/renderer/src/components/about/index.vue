@@ -6,7 +6,6 @@
     :aria-label="name"
     :close-aria-label="t('dialog.close')"
     data-testid="about-dialog"
-    @update:open="handleOpenUpdate"
     @close="showAboutDialog = false"
   >
     <div class="about-content">
@@ -50,10 +49,6 @@ const showAboutDialog = ref(false)
 
 const store = useMainStore()
 
-const handleOpenUpdate = (open: boolean): void => {
-  showAboutDialog.value = open
-}
-
 const showDialog = () => {
   showAboutDialog.value = true
   bus.emit('editor-blur')
@@ -86,7 +81,7 @@ onBeforeUnmount(() => {
 
 .about-title {
   margin: 4px 0 0;
-  font-size: var(--font-size-title);
+  font-size: var(--font-size-section);
   font-weight: var(--font-weight-emphasis);
   color: var(--text-primary);
 }
