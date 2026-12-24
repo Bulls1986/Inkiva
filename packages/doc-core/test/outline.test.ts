@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { parseOutlineWithLines, sliceSections } from '../src/outline.ts'
-import { estimateTokensHeuristic } from '../src/tokens.ts'
+import { estimateTokensHeuristic, lineTokenPrefix } from '../src/tokens.ts'
 
 const SAMPLE = [
   '---',
@@ -108,5 +108,32 @@ describe('parseOutlineWithLines & sliceSections', () => {
     ).tokens
     assert.equal(bigOutline[750].tokenEstimate, expectedMid)
     assert.ok(elapsedMs < 500, `Expected O(N) outline parsing < 500ms, got ${elapsedMs.toFixed(1)}ms`)
+  })
+
+  test('lineTokenPrefix matches estimateTokensHeuristic for every (a, b) range across separator edge cases (R5-4-4)', () => {
+    const simple = ['# A', 'foo', '# B', 'bar']
+    const simpleOutline = parseOutlineWithLines(simple.join('\n'))
+    assert.equal(simpleOutline[1].tokenEstimate, estimateTokensHeuristic('# B\nbar').tokens)
+    const simpleEst = lineTokenPrefix(simple)
+    assert.equal(simpleEst(2, 3), estimateTokensHeuristic('# B\nbar').tokens)
+
+    const cases: string[][] = [
+      ['# A', 'foo', '# B', 'bar'],
+      ['', '# A', 'foo', '', '  ', '# B', '  bar', ''],
+      ['', '', ''],
+      ['a', '', 'b', ' ', 'c', '\t', 'd'],
+      ['   ', '  x', 'y  ', '   z   ', ''],
+      ['# H1', '中文', '## H2', 'end!', '  # H3  ', 'tail'],
+      ['line\r', 'next', '', 'final']
+    ]
+    for (const lines of cases) {
+      const est = lineTokenPrefix(lines)
+      for (let a = 0; a < lines.length; a++) {
+        for (let b = a; b < lines.length; b++) {
+          const expected = estimateTokensHeuristic(lines.slice(a, b + 1).join('\n')).tokens
+          assert.equal(est(a, b), expected, `mismatch on ${JSON.stringify(lines)} range (${a}, ${b})`)
+        }
+      }
+    }
   })
 })

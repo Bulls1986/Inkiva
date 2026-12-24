@@ -23,15 +23,16 @@ export function lineTokenPrefix(lines: readonly string[]): (a: number, b: number
   const n = lines.length
   const pq = new Int32Array(n + 1)
   const sw = new Uint8Array(n)
+  const sep = new Uint8Array(n)
   const st = [0, 0, 0, 0, 0, 1]
   for (let i = 0; i < n; i++) {
-    if (i && !st[4]) { st[3]++; st[4] = 1 }
+    if (i && !st[4]) { st[3]++; st[4] = 1; sep[i] = 1 }
     const s = lines[i]
     const c0 = s.charCodeAt(0)
     if (s.length && c0 < 128 && K[c0] >= 2) sw[i] = 1
     pq[i + 1] = scan(s, st)
   }
-  return (a, b) => a > b || (a === b && !lines[a].length) ? 0 : Math.ceil((pq[b + 1] - pq[a] + (a && (sw[a] || (!lines[a].length && a < b)) ? 1 : 0)) / 4)
+  return (a, b) => a > b || (a === b && !lines[a].length) ? 0 : Math.ceil((pq[b + 1] - pq[a] - sep[a] + (a && (sw[a] || (!lines[a].length && a < b)) ? 1 : 0)) / 4)
 }
 
 export function estimateTokensHeuristic(text: string): TokenEstimateResult {
