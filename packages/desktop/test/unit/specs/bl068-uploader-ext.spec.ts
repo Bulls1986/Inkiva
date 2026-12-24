@@ -51,6 +51,32 @@ vi.mock('electron', () => ({
   }
 }))
 
+vi.mock('electron-log', () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}))
+
+vi.mock('electron-store', () => ({
+  default: class MockElectronStore {
+    private data: Record<string, unknown> = {}
+    get(key: string) {
+      return this.data[key]
+    }
+
+    set(key: string | Record<string, unknown>, value?: unknown) {
+      if (typeof key === 'string') this.data[key] = value
+      else Object.assign(this.data, key)
+    }
+
+    get store() {
+      return this.data
+    }
+
+    set store(next: Record<string, unknown>) {
+      this.data = { ...next }
+    }
+  }
+}))
+
 interface FakeChildProcess extends EventEmitter {
   stdout: EventEmitter
   stderr: EventEmitter

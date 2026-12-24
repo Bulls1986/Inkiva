@@ -95,6 +95,32 @@ vi.mock('electron-log', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }))
 
+vi.mock('ced', () => ({
+  default: vi.fn(() => 'UTF-8')
+}))
+
+vi.mock('electron-store', () => ({
+  default: class MockElectronStore {
+    private data: Record<string, unknown> = {}
+    get(key: string) {
+      return this.data[key]
+    }
+
+    set(key: string | Record<string, unknown>, value?: unknown) {
+      if (typeof key === 'string') this.data[key] = value
+      else Object.assign(this.data, key)
+    }
+
+    get store() {
+      return this.data
+    }
+
+    set store(next: Record<string, unknown>) {
+      this.data = { ...next }
+    }
+  }
+}))
+
 import {
   DEFAULT_SCRYPT_PARAMS,
   INKIVA_ENCRYPTION_BEGIN,
@@ -350,14 +376,88 @@ describe('v0.17.0 R3 Stream A: Electron security P1 (cmd, git, cssSnippets, imag
     expect(style).not.toContain('-50px')
   })
 
-  it('preload enforces runtime IPC channel allowlists', () => {
-    const preloadSrc = fs.readFileSync(
-      path.resolve(__dirname, '../../../src/preload/index.ts'),
-      'utf8'
+  it('preload enforces runtime IPC channel allowlists', async() => {
+    vi.resetModules()
+    const exposed = new Map<string, unknown>()
+    const rawInvoke = vi.fn(async() => 'ok')
+    const rawSend = vi.fn()
+    const rawSendSync = vi.fn((channel: string) => {
+      if (channel === 'mt::boot-info') {
+        return {
+          platform: 'linux',
+          arch: 'x64',
+          versions: { electron: '45.6.1' },
+          env: {},
+          paths: { ripgrepBinary: '/tmp/rg', resources: '/tmp/res', cwd: '/tmp' },
+          MARKDOWN_INCLUSIONS: ['.md'],
+          performance: { enabled: false, traceId: '', mainTimeOriginEpochMs: 0 }
+        }
+      }
+      return 'sync-ok'
+    })
+
+    vi.doMock('electron', () => ({
+      contextBridge: {
+        exposeInMainWorld: vi.fn((key: string, api: unknown) => {
+          exposed.set(key, api)
+        })
+      },
+      ipcRenderer: {
+        invoke: rawInvoke,
+        send: rawSend,
+        sendSync: rawSendSync,
+        on: vi.fn(),
+        once: vi.fn(),
+        removeListener: vi.fn(),
+        removeAllListeners: vi.fn()
+      },
+      webFrame: { setZoomFactor: vi.fn(), setZoomLevel: vi.fn() },
+      webUtils: { getPathForFile: vi.fn() }
+    }))
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await import('../../../src/preload/index')
+    } finally {
+      errorSpy.mockRestore()
+    }
+
+    const electronApi = exposed.get('electron') as {
+      ipcRenderer: {
+        invoke: (ch: string, ...args: unknown[]) => Promise<unknown>
+        send: (ch: string, ...args: unknown[]) => void
+        sendSync: (ch: string, ...args: unknown[]) => unknown
+      }
+    }
+    expect(electronApi).toBeDefined()
+
+    // Non-allowlisted channels must be blocked before reaching ipcRenderer
+    await expect(
+      electronApi.ipcRenderer.invoke('mt::evil::channel')
+    ).rejects.toThrow(/Blocked disallowed IPC invoke channel/i)
+    expect(rawInvoke).not.toHaveBeenCalled()
+
+    expect(() => electronApi.ipcRenderer.send('mt::evil::send')).toThrow(
+      /Blocked disallowed IPC send channel/i
     )
-    expect(preloadSrc).toContain('ALLOWED_INVOKE_CHANNELS')
-    expect(preloadSrc).toContain('ALLOWED_SEND_CHANNELS')
-    expect(preloadSrc).toContain('ALLOWED_SYNC_CHANNELS')
+    expect(rawSend).not.toHaveBeenCalledWith('mt::evil::send')
+
+    expect(() => electronApi.ipcRenderer.sendSync('mt::evil::sync')).toThrow(
+      /Blocked disallowed IPC sendSync channel/i
+    )
+    expect(rawSendSync).not.toHaveBeenCalledWith('mt::evil::sync')
+
+    // Allowlisted channels must pass through
+    await expect(electronApi.ipcRenderer.invoke('mt::cmd::exists', 'pandoc')).resolves.toBe('ok')
+    expect(rawInvoke).toHaveBeenCalledWith('mt::cmd::exists', 'pandoc')
+
+    rawSend.mockClear()
+    expect(() => electronApi.ipcRenderer.send('mt::win::close')).not.toThrow()
+    expect(rawSend).toHaveBeenCalledWith('mt::win::close')
+
+    rawSendSync.mockClear()
+    expect(electronApi.ipcRenderer.sendSync('mt::paths::is-same-sync', '/a', '/b')).toBe('sync-ok')
+    expect(rawSendSync).toHaveBeenCalledWith('mt::paths::is-same-sync', '/a', '/b')
   })
 })
 
