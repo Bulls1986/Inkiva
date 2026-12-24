@@ -231,7 +231,7 @@ class App {
       void this._handleSecondInstance(argv, workingDirectory, additionalData)
     })
 
-    app.on('before-quit', () => {
+    app.on('will-quit', () => {
       disposeGitReadOnlyService()
       void this._bridgeRuntime.dispose()
       void sharedLightboxRedactService.clearAllBackups()

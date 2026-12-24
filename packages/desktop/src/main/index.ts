@@ -209,16 +209,16 @@ const bootstrap = async(): Promise<void> => {
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
   let shutdownFlushInProgress = false
   let staticShutdownFlushed = false
+  let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
   app.on('before-quit', (event) => {
     const shouldFlushPerformance =
       !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
     const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
-    const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive
     const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
     if (
       shutdownFlushInProgress ||
-      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks && !shouldDisposeBridge)
+      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
     ) {
       return
     }
@@ -229,14 +229,6 @@ const bootstrap = async(): Promise<void> => {
     if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
       const coordinator = accessor.shutdownCoordinator
       tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
-    }
-    if (shouldDisposeBridge) {
-      bridgeShutdownFlushed = true
-      tasks.push(() =>
-        appController.disposeBridge().catch((error: unknown) => {
-          log.error('Unable to dispose ai.bridge cleanly:', error)
-        })
-      )
     }
     if (shouldFlushDimensions) {
       tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
@@ -258,6 +250,28 @@ const bootstrap = async(): Promise<void> => {
     }
     void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => {
       shutdownFlushInProgress = false
+      app.quit()
+    })
+  })
+  app.on('will-quit', (event) => {
+    const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive
+    if (bridgeShutdownInProgress || !shouldDisposeBridge) {
+      return
+    }
+
+    event.preventDefault()
+    bridgeShutdownInProgress = true
+    bridgeShutdownFlushed = true
+    void flushShutdownWithBudget(
+      [
+        () =>
+          appController.disposeBridge().catch((error: unknown) => {
+            log.error('Unable to dispose ai.bridge cleanly:', error)
+          })
+      ],
+      SHUTDOWN_FLUSH_BUDGET_MS
+    ).finally(() => {
+      bridgeShutdownInProgress = false
       app.quit()
     })
   })
