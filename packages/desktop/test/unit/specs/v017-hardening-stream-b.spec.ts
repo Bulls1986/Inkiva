@@ -145,17 +145,117 @@ describe('v0.17.0 hardening Stream B: inkivayaFloatTools', () => {
   })
 
   it('clears copy-link timer on dispose and listens to window resize', () => {
-    const src = readSrc('packages/desktop/src/renderer/src/editor/inkivayaFloatTools.ts')
-    expect(src).toContain("addEventListener('resize'")
-    expect(src).toContain("removeEventListener('resize'")
-    expect(src).toContain('copyHide')
+    vi.useFakeTimers()
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const writeText = vi.fn(async() => undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    })
+
+    const container = document.createElement('div')
+    const link = document.createElement('a')
+    link.className = 'mu-link'
+    link.setAttribute('href', 'https://inkiva.net')
+    link.textContent = 'Inkiva'
+    container.appendChild(link)
+    document.body.appendChild(container)
+
+    const host = {
+      captureSnapshot: () => ({ toMarkdownString: () => '[Inkiva](https://inkiva.net)', release: () => {} })
+    } as unknown as EditorHostPort
+
+    const handle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getLocale: () => 'en'
+    })
+
+    try {
+      expect(addSpy.mock.calls.some(([type]) => type === 'resize')).toBe(true)
+
+      // 1. Copy schedules 450ms auto-hide
+      link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      const copyBtn = document.querySelector('.mu-link-tools .item.copy') as HTMLElement | null
+      expect(copyBtn).not.toBeNull()
+      copyBtn!.click()
+      expect(writeText).toHaveBeenCalledWith('https://inkiva.net')
+      expect(copyBtn!.classList.contains('is-ok')).toBe(true)
+
+      vi.advanceTimersByTime(440)
+      expect(document.querySelector('.mu-link-tools')).not.toBeNull()
+      vi.advanceTimersByTime(20)
+      expect(document.querySelector('.mu-link-tools')).toBeNull()
+
+      // 2. Re-hovering before 450ms cancels stale copyHide timer so popover stays open
+      link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      ;(document.querySelector('.mu-link-tools .item.copy') as HTMLElement).click()
+      vi.advanceTimersByTime(200)
+      link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      vi.advanceTimersByTime(400)
+      expect(document.querySelector('.mu-link-tools')).not.toBeNull()
+
+      // 3. Clicking copy then disposing clears timer and detaches resize listener
+      ;(document.querySelector('.mu-link-tools .item.copy') as HTMLElement).click()
+      handle.dispose()
+      expect(removeSpy.mock.calls.some(([type]) => type === 'resize')).toBe(true)
+      vi.advanceTimersByTime(500)
+      expect(document.querySelector('.mu-link-tools')).toBeNull()
+    } finally {
+      handle.dispose()
+    }
   })
 
-  it('does not silently fall back to findFirstMarkdownLinkSpan inside commit()', () => {
-    const src = readSrc('packages/desktop/src/renderer/src/editor/inkivayaFloatTools.ts')
-    const commitIdx = src.indexOf('const commit = ()')
-    const commitBody = src.slice(commitIdx, commitIdx + 1200)
-    expect(commitBody).not.toContain('findFirstMarkdownLinkSpan')
+  it('does not silently rewrite the first duplicate link when commit() lacks an exact span', () => {
+    const container = document.createElement('div')
+    const link1 = document.createElement('a')
+    link1.className = 'mu-link'
+    link1.setAttribute('href', 'https://dup.example')
+    link1.textContent = 'dup'
+    const link2 = document.createElement('a')
+    link2.className = 'mu-link'
+    link2.setAttribute('href', 'https://dup.example')
+    link2.textContent = 'dup'
+    container.append(link1, document.createTextNode(' '), link2)
+    document.body.appendChild(container)
+
+    const applyEdit = vi.fn()
+    const host = {
+      captureSnapshot: () => ({
+        toMarkdownString: () => '[dup](https://dup.example) [dup](https://dup.example)',
+        release: () => {}
+      }),
+      applyGlobalEdit: applyEdit
+    } as unknown as EditorHostPort
+
+    const handle = attachInkivayaFloatTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getLocale: () => 'en'
+    })
+
+    try {
+      link2.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      const editBtn = document.querySelector('.mu-link-tools .item.edit') as HTMLElement | null
+      expect(editBtn).not.toBeNull()
+      editBtn!.click()
+
+      const inputs = [...document.querySelectorAll('.mu-link-edit-panel input')] as HTMLInputElement[]
+      expect(inputs.length).toBeGreaterThanOrEqual(2)
+      const urlInput = inputs[1]
+      urlInput.value = ''
+      urlInput.dispatchEvent(new Event('input', { bubbles: true }))
+      urlInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+
+      // Without an exact span, commit must close cleanly without mutating the document.
+      expect(applyEdit).not.toHaveBeenCalled()
+      expect(document.querySelector('.mu-link-edit-panel')).toBeNull()
+    } finally {
+      handle.dispose()
+    }
   })
 })
 
@@ -163,6 +263,71 @@ describe('v0.17.0 hardening Stream B: wiring & propagation contracts', () => {
   it('SplitSecondaryPaneController exposes setOptions', () => {
     const ctrl = createSplitSecondaryPaneController({} as Parameters<typeof createSplitSecondaryPaneController>[0])
     expect(typeof (ctrl as unknown as { setOptions?: unknown }).setOptions).toBe('function')
+  })
+
+  it('exportRenderer honors strictDoubleTildeStrikethrough for 3~5 and ~~done~~', async() => {
+    const { loadMarkdownToHtml } = await import('@/util/exportRenderer')
+    const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
+    const sample = 'range 3~5 and ~single~ and ~~done~~'
+
+    const articleStrict = emitMarkdownArticleHtml(sample, { strictDoubleTildeStrikethrough: true })
+    expect(articleStrict).toContain('3~5')
+    expect(articleStrict).toContain('~single~')
+    expect(articleStrict).toContain('<del>done</del>')
+    expect(articleStrict).not.toContain('<del>single</del>')
+
+    const MarkdownToHtml = await loadMarkdownToHtml()
+    const exporter = new MarkdownToHtml(sample)
+    const rendered = await exporter.renderHtml({ strictDoubleTildeStrikethrough: true })
+    expect(rendered).toContain('3~5')
+    expect(rendered).toContain('~single~')
+    expect(rendered).toContain('<del>done</del>')
+    expect(rendered).not.toContain('<del>single</del>')
+
+    const generated = await exporter.generate({
+      title: 'Strict Tilde',
+      strictDoubleTildeStrikethrough: true
+    })
+    expect(generated).toContain('3~5')
+    expect(generated).toContain('<del>done</del>')
+    expect(generated).not.toContain('<del>single</del>')
+  })
+
+  it('runHostCopyPaste suppresses single tilde strikethrough for 3~5 ~single~ ~~done~~', async() => {
+    const { runHostCopyPaste } = await import('@/editor/editorHostActions')
+    let capturedHtml = ''
+    let capturedRichHtml = ''
+    const host = {
+      getSelectedText: () => '3~5 ~single~ ~~double~~',
+      captureSnapshot: () => ({ toMarkdownString: () => '3~5 ~single~ ~~double~~', release: () => {} })
+    } as unknown as EditorHostPort
+
+    runHostCopyPaste(
+      host,
+      null,
+      'copyAsHtml',
+      (payload) => {
+        capturedHtml = payload.plainText
+      },
+      { strictDoubleTildeStrikethrough: true }
+    )
+    expect(capturedHtml).toContain('<del>double</del>')
+    expect(capturedHtml).not.toContain('<del>single</del>')
+    expect(capturedHtml).toContain('3~5')
+    expect(capturedHtml).toContain('~single~')
+
+    runHostCopyPaste(
+      host,
+      null,
+      'copyAsRich',
+      (payload) => {
+        capturedRichHtml = payload.html
+      },
+      { strictDoubleTildeStrikethrough: true }
+    )
+    expect(capturedRichHtml).toContain('<del>double</del>')
+    expect(capturedRichHtml).not.toContain('<del>single</del>')
+    expect(capturedRichHtml).toContain('3~5')
   })
 
   it('editor.vue wires isEncrypted to createLiveTabBridgeConsumer and hideLinkPopup to float tools', () => {
@@ -223,28 +388,6 @@ describe('v0.17.0 hardening Stream B: wiring & propagation contracts', () => {
     const publishCopy = readSrc('packages/desktop/src/renderer/src/store/publishCopy.ts')
     const publishCalls = publishCopy.match(/strictDoubleTildeStrikethrough:\s*preferencesStore\.strictDoubleTildeStrikethrough/g) ?? []
     expect(publishCalls.length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('runHostCopyPaste honors strictDoubleTildeStrikethrough option', async() => {
-    const { runHostCopyPaste } = await import('@/editor/editorHostActions')
-    let capturedHtml = ''
-    const host = {
-      getSelectedText: () => '~single~ ~~double~~',
-      captureSnapshot: () => ({ toMarkdownString: () => '~single~ ~~double~~', release: () => {} })
-    } as unknown as EditorHostPort
-
-    runHostCopyPaste(
-      host,
-      null,
-      'copyAsHtml',
-      (payload) => {
-        capturedHtml = payload.plainText
-      },
-      { strictDoubleTildeStrikethrough: true }
-    )
-    expect(capturedHtml).toContain('<del>double</del>')
-    expect(capturedHtml).not.toContain('<del>single</del>')
-    expect(capturedHtml).toContain('~single~')
   })
 
   it('suppresses link hover micro-move right after Escape while allowing re-entry hover', () => {
