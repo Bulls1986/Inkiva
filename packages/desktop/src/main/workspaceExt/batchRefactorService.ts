@@ -1088,6 +1088,19 @@ async function executeBatchRefactorLocked(
       renamedPaths.push(rename)
     }
   } catch (err) {
+    // Reconcile manifest.json to only the renames that actually completed so rollback
+    // can undo preceding renames and rewritten files instead of aborting on unexecuted entries.
+    const reconciledManifest: BatchRefactorSnapshotManifest = {
+      snapshotId: manifest.snapshotId,
+      workspaceRoot: manifest.workspaceRoot,
+      createdAt: manifest.createdAt,
+      files: manifest.files,
+      ...(renamedPaths.length > 0 ? { renames: renamedPaths } : {})
+    }
+    await atomicWriteFile(
+      path.join(snapshotDir, 'manifest.json'),
+      JSON.stringify(reconciledManifest, null, 2)
+    ).catch(() => undefined)
     return {
       ok: false,
       snapshotId,

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   executeBatchRefactor,
   rollbackBatchRefactor
@@ -209,6 +209,134 @@ describe('v0.17.0 Hardening Stream C (TDD Red -> Green)', () => {
     })
     expect(colRes.ok).toBe(false)
     expect(await fs.readFile(fromP, 'utf8')).toBe('existing-content')
+  })
+
+  it('BL-138 backend: mid-flight rename IO_ERROR reconciles manifest.renames so rollback restores modified files and preceding renames', async() => {
+    const { root, snapDir } = await makeTempWorkspace()
+    const realRoot = await fs.realpath(root)
+    const idA = '0123456789abcdef0123456789abcdef'
+    const idB = 'fedcba9876543210fedcba9876543210'
+    const alphaOld = path.join(realRoot, `Alpha ${idA}.md`)
+    const betaOld = path.join(realRoot, `Beta ${idB}.md`)
+    const alphaNew = path.join(realRoot, 'Alpha.md')
+    const betaNew = path.join(realRoot, 'Beta.md')
+
+    const alphaOrig = `# Alpha\n\nSee [Beta](./Beta%20${idB}.md).\n`
+    const betaOrig = `# Beta\n\nSee [Alpha](./Alpha%20${idA}.md).\n`
+    await fs.writeFile(alphaOld, alphaOrig, 'utf8')
+    await fs.writeFile(betaOld, betaOrig, 'utf8')
+
+    // Simulate a TOCTOU destination appearing immediately after the first workspace rename succeeds.
+    const realRename = fs.rename.bind(fs)
+    let workspaceRenameCount = 0
+    const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async(oldPath, newPath) => {
+      await realRename(oldPath, newPath)
+      const oldStr = String(oldPath)
+      if (!oldStr.endsWith('.tmp')) {
+        workspaceRenameCount += 1
+        if (workspaceRenameCount === 1) {
+          const conflictingDest = String(newPath) === betaNew ? alphaNew : betaNew
+          await fs.writeFile(conflictingDest, '# Unexpected TOCTOU file\n', 'utf8')
+        }
+      }
+    })
+
+    let execRes
+    try {
+      execRes = await executeBatchRefactor({
+        workspaceRoot: root,
+        rules: [{ kind: 'notion-strip-hex-id' }],
+        snapshotBaseDir: snapDir
+      })
+    } finally {
+      renameSpy.mockRestore()
+    }
+
+    expect(execRes.ok).toBe(false)
+    expect(execRes.errorCode).toBe('IO_ERROR')
+    expect(execRes.snapshotId).toBeTruthy()
+    expect(execRes.renamedPaths).toHaveLength(1)
+    const snapshotId = execRes.snapshotId ?? ''
+    const completedRename = execRes.renamedPaths?.[0]
+    if (!completedRename) throw new Error('Expected one completed rename')
+
+    const manifestPath = path.join(snapDir, snapshotId, 'manifest.json')
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as {
+      renames?: Array<{ fromPath: string; toPath: string; kind: 'file' | 'directory' }>
+    }
+    expect(manifest.renames).toEqual(execRes.renamedPaths)
+
+    const rbRes = await rollbackBatchRefactor({
+      workspaceRoot: root,
+      snapshotId,
+      snapshotBaseDir: snapDir
+    })
+    expect(rbRes.ok).toBe(true)
+
+    const conflictingDest = completedRename.toPath === betaNew ? alphaNew : betaNew
+
+    expect(await fs.readFile(alphaOld, 'utf8')).toBe(alphaOrig)
+    expect(await fs.readFile(betaOld, 'utf8')).toBe(betaOrig)
+    expect(await fs.access(completedRename.toPath).then(() => true, () => false)).toBe(false)
+    expect(await fs.readFile(conflictingDest, 'utf8')).toBe('# Unexpected TOCTOU file\n')
+  })
+
+  it('BL-138 backend: mid-flight rename EACCES (missing toPath) reconciles manifest so rollback does not hit missing-target error', async() => {
+    const { root, snapDir } = await makeTempWorkspace()
+    const realRoot = await fs.realpath(root)
+    const idA = '0123456789abcdef0123456789abcdef'
+    const idB = 'fedcba9876543210fedcba9876543210'
+    const alphaOld = path.join(realRoot, `Alpha ${idA}.md`)
+    const betaOld = path.join(realRoot, `Beta ${idB}.md`)
+
+    const alphaOrig = `# Alpha\n\nSee [Beta](./Beta%20${idB}.md).\n`
+    const betaOrig = `# Beta\n\nSee [Alpha](./Alpha%20${idA}.md).\n`
+    await fs.writeFile(alphaOld, alphaOrig, 'utf8')
+    await fs.writeFile(betaOld, betaOrig, 'utf8')
+
+    const realRename = fs.rename.bind(fs)
+    let workspaceRenameCount = 0
+    const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async(oldPath, newPath) => {
+      const oldStr = String(oldPath)
+      if (!oldStr.endsWith('.tmp')) {
+        workspaceRenameCount += 1
+        if (workspaceRenameCount === 2) {
+          const eacces = new Error('EACCES: permission denied') as NodeJS.ErrnoException
+          eacces.code = 'EACCES'
+          throw eacces
+        }
+      }
+      await realRename(oldPath, newPath)
+    })
+
+    let execRes
+    try {
+      execRes = await executeBatchRefactor({
+        workspaceRoot: root,
+        rules: [{ kind: 'notion-strip-hex-id' }],
+        snapshotBaseDir: snapDir
+      })
+    } finally {
+      renameSpy.mockRestore()
+    }
+
+    expect(execRes.ok).toBe(false)
+    expect(execRes.errorCode).toBe('IO_ERROR')
+    expect(execRes.snapshotId).toBeTruthy()
+    expect(execRes.renamedPaths).toHaveLength(1)
+    const snapshotId = execRes.snapshotId ?? ''
+    const completedRename = execRes.renamedPaths?.[0]
+    if (!completedRename) throw new Error('Expected one completed rename')
+
+    const rbRes = await rollbackBatchRefactor({
+      workspaceRoot: root,
+      snapshotId,
+      snapshotBaseDir: snapDir
+    })
+    expect(rbRes.ok).toBe(true)
+    expect(await fs.readFile(alphaOld, 'utf8')).toBe(alphaOrig)
+    expect(await fs.readFile(betaOld, 'utf8')).toBe(betaOrig)
+    expect(await fs.access(completedRename.toPath).then(() => true, () => false)).toBe(false)
   })
 
   it('UI contrast, danger solid tokens, z-index layering, mono font reuse, and onboarding token cleanup', () => {
