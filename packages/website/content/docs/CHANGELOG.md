@@ -1,3 +1,81 @@
+## [0.17.0] - 2026-12-24
+
+Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethrough, Multi-Token Fuzzy Search, Notion Export Cleanup, Adaptive Mermaid Themes, Non-Exploding Link Hover Card & R1–R5 Hardening — release preparation based on `develop@ba36d419`.
+
+### English
+
+**Breaking Changes**
+
+- **None**: All opt-in v0.17.0 preferences (`hotExitEnabled`, `strictDoubleTildeStrikethrough`, `autoReplaceEnabled`) default to `false`. Existing Markdown files and user `preferences.json` require no manual migration.
+
+**Added**
+
+- **Hot Exit with optional scratch directory (`BL-134`, PR #634)**: Keeps unsaved drafts and dirty changes in internal recovery storage on exit without blocking save prompts when `hotExitEnabled` is turned on (default `false`). Optional `hotExitScratchDirectory` (default `""`) saves untitled drafts as Markdown files on exit.
+- **Bulk heading shift (`BL-135`, PR #634)**: Promote or demote heading levels across a selection or the entire document from the Outline (TOC) context menu or Command Palette (`paragraph.bulk-shift-headings`; no default shortcut) in both WYSIWYG and Source Code modes.
+- **Multi-token unordered fuzzy search (`BL-140`, PR #635)**: Matches multiple whitespace-separated tokens regardless of order across workspace search and inline link autocomplete.
+- **Notion export cleanup preset (`BL-138`, PR #635)**: Added the **Clean Notion Export** entry and **Notion Export Cleanup** batch-refactor preset (including stripping Notion hex ID suffixes) to clean exported Markdown vaults.
+- **Strict double-tilde strikethrough toggle (`BL-139`, PR #637)**: Added `strictDoubleTildeStrikethrough` (default `false`). When enabled, only `~~...~~` renders as strikethrough and single tildes (`~...~`) stay plain text across editing and export.
+- **Smart typography auto-replace while typing (`BL-137`, PR #637)**: Added `autoReplaceEnabled` (default `false`) with built-in presets `autoReplaceEnabledPresets` (default `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`) and custom space-triggered rules (`customAutoReplaceRules`, default `[]`). Skips code, math, frontmatter, and URLs, and reverts cleanly with a single Undo.
+
+**Changed**
+
+- **Mermaid three-theme adaptive palette & export consistency (`BL-141`, PR #636)**: Mermaid diagrams now adapt across `light`, `dark`, and `paper` appearances through a shared serial renderer (`mermaidTheme.ts`) for consistent output across editor preview, HTML, PDF, and Book exports.
+- **Non-exploding WYSIWYG link hover card & cross-syntax selection guard (`BL-136`, PR #632)**: Improved inline link hover editing so inspecting links no longer expands raw Markdown unexpectedly, and hardened cross-syntax selection guards.
+- **Shared modal and drawer primitives (`TD-019 PR 3A-2`, PR #633)**: Migrated 10 P0 modals and 2 drawers to the shared `<InkModal>` and `<InkDrawer>` base components.
+
+**Fixed & Security**
+
+- **R1–R5 security, data-integrity, and stability hardening (PR #601–#631)**:
+  - **macOS `EditContext` Chinese IME P0 (PR #624)**: Fixed preedit rendering, caret placement, and candidate bounds for Chinese IME input on macOS; follow-up IME commit and selection sync fixes landed in PR #621 and #605.
+  - **Encrypted document isolation (PR #608, #613, #618, #620, #623, #628)**: Deferred encrypted session path updates and ciphertext watcher comparisons, filtered encrypted envelopes from MCP/CLI search, token counts, and direct reads, blocked encrypted bridge access, and hardened symlink and LanguageTool guards.
+  - **IPC, filesystem, SSRF, web clipper, and updater boundaries (PR #619, #627)**: Removed PicGo `exec` command injection, allowlisted EPUB link schemes, enforced Base64 magic bytes, and hardened IPC filesystem checks, SSRF protections, web clipper handling, and updater boundaries.
+  - **Save queue, recovery, and store durability (PR #601, #603, #606, #611, #615, #631)**: Flushed buffer state before window close, fixed close-confirm discard/save edges, scoped write queue revisions per tab, guarded external reload races, prevented empty buffer writes and corrupt snapshots, and hardened keybinding atomic save, save-all flush, image `src` schemes, and store guards.
+  - **Editor, export, Git watcher, and core runtime fixes (PR #602, #604, #607, #609, #610, #612, #614, #616, #617, #622, #625, #626, #629, #630)**: Fixed grouped block `.mu-active`, HTML preview visibility, fold-jump focus and table caret sync, table pastes and escaped pipes, inline formatting and list keys, export angle-bracket/fence/asset-path handling, slideshow sanitization, TOML escaping, cross-chunk `wholeWord` and zero-width regex parity, fence info backticks and height re-estimation, HEAD watcher/symlink and `.inkivaignore` guards, and kernel/CLI/perf-monitor lifecycle bounds.
+
+**Distribution & Honesty Notes**
+
+- **Unsigned desktop builds**: Release installers are currently unsigned. Verify downloads against `SHA256SUMS.txt`. On macOS, if Gatekeeper blocks first launch, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after verifying the checksum.
+- **Release status**: This entry is prepared on `develop` for the `v0.17.0` release-prep PR; no `v0.17.0` tag or GitHub Release has been published yet. No unscheduled future version numbers are claimed.
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更**
+
+- **无（None）**：`v0.17.0` 新增的可选偏好项（`hotExitEnabled`、`strictDoubleTildeStrikethrough`、`autoReplaceEnabled`）默认均为 `false`。现有 Markdown 文件与用户 `preferences.json` 无需任何手动迁移。
+
+**新增**
+
+- **Hot Exit 热退出与可选草稿目录（`BL-134`，PR #634）**：开启 `hotExitEnabled`（默认 `false`）后，退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不再弹出保存提示；可选设置 `hotExitScratchDirectory`（默认 `""`），在退出时将未命名草稿另存为 Markdown 文件。
+- **批量标题升降级（`BL-135`，PR #634）**：在所见即所得与源码模式下，支持通过大纲（TOC）右键菜单或命令面板（`paragraph.bulk-shift-headings`，无默认快捷键）对选区或全文批量升降级标题。
+- **多词无序模糊搜索（`BL-140`，PR #635）**：工作区搜索与行内链接补全支持多个空格分词的无序模糊匹配。
+- **Notion 导出清理预设（`BL-138`，PR #635）**：新增**清理 Notion 导出**入口及**Notion 导出清理**批量重构预设（含剥离 Notion 十六进制 ID 后缀）。
+- **仅双波浪号删除线开关（`BL-139`，PR #637）**：新增 `strictDoubleTildeStrikethrough`（默认 `false`）。开启后仅 `~~...~~` 渲染为删除线，单波浪号 `~...~` 在编辑与导出中均保持纯文本。
+- **输入态智能符号自动替换（`BL-137`，PR #637）**：新增 `autoReplaceEnabled`（默认 `false`）、内置预设 `autoReplaceEnabledPresets`（默认 `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`）及空格触发自定义规则 `customAutoReplaceRules`（默认 `[]`）。自动跳过代码块、公式、Frontmatter 与 URL，按一次撤销即可还原原符号。
+
+**变更**
+
+- **Mermaid 三主题自适应配色与导出一致性（`BL-141`，PR #636）**：Mermaid 图表通过共享串行渲染器（`mermaidTheme.ts`）随 `light`、`dark`、`paper` 三种主题自适应配色，并保持编辑器预览、HTML、PDF 与成书导出一致。
+- **所见即所得防炸开链接悬停卡与跨语法选区防误触（`BL-136`，PR #632）**：优化行内链接悬停交互以避免查看/悬停时意外展开原始 Markdown，并加固跨语法选区防误触守卫。
+- **弹窗与抽屉底座迁移（`TD-019 PR 3A-2`，PR #633）**：将 10 个 P0 弹窗与 2 个抽屉迁移至统一的 `<InkModal>` / `<InkDrawer>` 底座组件。
+
+**修复与安全**
+
+- **R1–R5 安全、数据完整性与稳定性加固（PR #601–#631）**：
+  - **macOS `EditContext` 中文输入法 P0（PR #624）**：修复 macOS 中文 IME 预编辑、光标定位与候选框边界问题；后续提交态选区替换与同步修复见 PR #621、#605。
+  - **加密文档隔离（PR #608、#613、#618、#620、#623、#628）**：延期更新加密会话路径并对比密文变更，在 MCP/CLI 搜索、token 计数与直读中过滤加密信封，阻断加密文档桥接访问，并加固符号链接与 LanguageTool 边界检查。
+  - **IPC、文件系统、SSRF、网页剪藏与更新器边界（PR #619、#627）**：消除 PicGo `exec` 命令注入，对 EPUB 链接协议启用白名单，校验 Base64 图片魔数，并加固 IPC 文件系统、SSRF、网页剪藏与更新器安全边界。
+  - **保存队列、恢复存储与设置持久化（PR #601、#603、#606、#611、#615、#631）**：关闭窗口前刷盘缓冲状态，修复关闭确认丢弃/保存边界，按标签隔离写队列修订号，拦截外部重载竞态，避免空缓冲写入与损坏快照，并加固快捷键原子保存、全部保存刷盘、图片 `src` 协议与存储守卫。
+  - **编辑内核、导出、Git 监听与核心运行时修复（PR #602、#604、#607、#609、#610、#612、#614、#616、#617、#622、#625、#626、#629、#630）**：修复分组块 `.mu-active`、HTML 预览可见性、折叠跳转焦点与表格光标同步、表格粘贴与转义竖线、行内格式与列表快捷键、导出尖括号/围栏/资源路径处理、幻灯片 HTML 清洗、TOML 转义、跨块 `wholeWord` 与零宽正则一致性、围栏反引号与高度重估、Git HEAD 监听/符号链接/`.inkivaignore` 守卫以及内核/CLI/性能监控生命周期边界。
+
+**分发与诚实说明**
+
+- **未签名构建说明**：当前发布安装包未进行代码签名。下载后请核对 `SHA256SUMS.txt`；在 macOS 上若首次启动被 Gatekeeper 拦截，请在校验哈希无误后执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app`。
+- **发版状态说明**：本条目随 `v0.17.0` 发版准备 PR 提交至 `develop`，尚未打 `v0.17.0` tag 或发布 GitHub Release；不包含任何未规划的后续版本号。
+
+---
+
 ## [0.16.0] - 2026-12-23
 
 Inkivaya Sole Editor Kernel, Performance Leap, Zero-Jank Media, Lazy Zero-Load Plugins, macOS Delta v2 & Visual/A11y/Diagram Polish — Unified `v0.16.0` release consolidating the previous `0.16.0`/`0.16.1` candidates and post-candidate desktop fixes through `develop@41b0a495`.

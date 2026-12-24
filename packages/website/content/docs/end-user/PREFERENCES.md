@@ -12,6 +12,8 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | autoSaveDelay          | Number  | `5000`        | Delay in milliseconds before an automatic save. Minimum `1000`.                                                  |
 | autoReloadOnExternalChange | Boolean | `true`    | Automatically hot-reload clean documents when modified externally (decoupled from `autoSave`).                   |
 | openFilesReadOnlyByDefault | Boolean | `false`   | Open existing files in Read-Only Mode by default (new untitled drafts remain editable).                          |
+| hotExitEnabled             | Boolean | `false`   | Keep unsaved drafts and dirty changes in internal recovery storage on exit without save prompts (`BL-134`).      |
+| hotExitScratchDirectory    | String  | `""`      | Optional folder where untitled drafts are saved as Markdown files on exit when `hotExitEnabled` is enabled.      |
 | blockRemoteImages          | Boolean | `false`   | Block loading of remote http(s) images (offline privacy mode, Preferences → General → **Privacy & Security**): cancels outbound requests for remote images and shows lightweight placeholders; local images are unaffected. See [Image support](IMAGES.md). |
 | titleBarStyle          | String  | `custom`      | Windows titlebar style: `custom` or `native`.                                                                    |
 | openFilesInNewWindow   | Boolean | `false`       | Open a file in a new window instead of the current window.                                                       |
@@ -51,6 +53,9 @@ On Windows and macOS, **Preferences → General** also includes a **Command Line
 | autoPairBracket                    | Boolean | `true`             | Auto-close brackets while editing.                                                                               |
 | autoPairMarkdownSyntax             | Boolean | `true`             | Auto-close Markdown delimiters while editing.                                                                    |
 | autoPairQuote                      | Boolean | `true`             | Auto-close quotation marks while editing.                                                                       |
+| autoReplaceEnabled                 | Boolean | `false`            | Enable smart typography replacements while typing (skipped in code, math, frontmatter, and URLs; `BL-137`).     |
+| autoReplaceEnabledPresets          | Array of Strings | `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]` | Enabled built-in smart typography replacement presets.                                   |
+| customAutoReplaceRules             | Array of Objects | `[]`               | Custom space-triggered auto-replace rules (`id`, `trigger`, `replacement`, optional `enabled`).                 |
 | endOfLine                          | String  | `default`          | Newline style: `default`, `lf`, or `crlf`.                                                                       |
 | defaultEncoding                    | String  | `utf8`             | Default file encoding.                                                                                            |
 | autoGuessEncoding                  | Boolean | `true`             | Guess a file's encoding when opening it.                                                                         |
@@ -80,6 +85,7 @@ The Editor page exposes the writing-surface controls described above:
 | frontmatterType              | String  | `-`     | Front matter delimiter: `-` (YAML), `+` (TOML), `;` (JSON), or `{` (JSON).                              |
 | superSubScript               | Boolean | `false` | Enable pandoc-style superscript and subscript syntax.                                                   |
 | footnote                     | Boolean | `true`  | Enable footnote syntax (existing profiles keep their saved value).                                      |
+| strictDoubleTildeStrikethrough | Boolean | `false` | Require double tildes (`~~`) for strikethrough and keep single tildes as plain text (`BL-139`).       |
 | isHtmlEnabled                | Boolean | `true`  | Render inline HTML.                                                                                      |
 | isGitlabCompatibilityEnabled | Boolean | `false` | Enable GitLab compatibility mode.                                                                        |
 | sequenceTheme                | String  | `hand`  | Sequence-diagram style: `hand` or `simple`.                                                              |

@@ -6,6 +6,8 @@ Inkiva 支持 CommonMark 和 GitHub Flavored Markdown（GFM），文档始终保
 
 `#` 到 `######` 分别表示一至六级标题；`**加粗**`、`*斜体*`、`~~删除线~~` 表示文字强调。
 
+若希望严格要求双波浪号 `~~...~~` 才渲染为删除线并将单波浪号 `~...~` 保持为纯文本（编辑与导出一致），可在 **Preferences → Markdown** 中开启 `strictDoubleTildeStrikethrough`（默认 `false`，`BL-139`）。
+
 ~~~markdown
 # 文档标题
 ## 小节

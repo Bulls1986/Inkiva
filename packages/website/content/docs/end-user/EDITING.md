@@ -49,6 +49,12 @@ Inkiva follows CommonMark and GitHub Flavored Markdown behavior for the supporte
 
 The editor can close brackets, quotes, and Markdown delimiters as you type. These behaviors are enabled by default and can be configured independently with `autoPairBracket`, `autoPairMarkdownSyntax`, and `autoPairQuote`.
 
+Optional smart typography replacements (`autoReplaceEnabled`, default `false`, `BL-137`) convert sequences such as `--`, `->`, and `...` while typing, with built-in presets (`autoReplaceEnabledPresets`) and custom space-triggered rules (`customAutoReplaceRules`). Replacements are skipped inside code, math, frontmatter, and URLs, and a single **Undo** restores the original characters.
+
+## Bulk heading shift (`BL-135`)
+
+Promote or demote heading levels across a selection or the entire document in both WYSIWYG and Source Code modes using the **Outline (TOC)** context menu or **View → Command Palette** (`paragraph.bulk-shift-headings`; no default keyboard shortcut).
+
 ## Tables
 
 Use the quick-insert menu or **Paragraph → Table** to create a Markdown table. Edit its cells directly; use the context menu or the table controls for deliberate row/column operations and alignment. Inkiva is a Markdown editor, not a spreadsheet: selecting content and deleting it is not an implicit request to remove rows or columns. Pasting multi-line Excel TSV, HTML `<table>` markup, or strict plain CSV into an empty paragraph creates a GFM table automatically, and pasting tabular data into an existing table fills a rectangular selection with single-step **Undo**; unescaped `|` and `||` pipes inside cell KaTeX math (`$...$` / `$$...$$`) remain intact. The built-in table editing behavior preserves standard Markdown, Undo/Redo and Source/WYSIWYG round-trips. If you need a hard line break inside a cell, use <kbd>Shift</kbd>+<kbd>Enter</kbd>; the saved Markdown uses an HTML `<br>` break.
@@ -87,7 +93,7 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 **Inside the document:** press <kbd>CmdOrCtrl</kbd>+<kbd>F</kbd> to search the current document and use the replace controls when needed.
 
-**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped.
+**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped. Workspace search and inline link autocomplete also support multi-token unordered fuzzy matching (`BL-140`), matching multiple space-separated keywords regardless of order.
 
 ## External file changes, Read-Only Mode & Diff review
 
