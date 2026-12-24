@@ -24,7 +24,7 @@ import {
   type StructuredWriteEnvelope,
   type StructuredWriteResult
 } from '@inkiva/inkivaya/headless'
-import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { isEncryptedDocumentContent } from '../../shared/encryption/documentEncryptionFormat'
 import { atomicWriteFileWithMode } from './bridgeLock'
 import type { PerFileMutex } from './fileMutex'
 import type { StagingProposalStore } from './proposalStore'
