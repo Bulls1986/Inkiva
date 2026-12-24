@@ -518,3 +518,17 @@
 .editor-component[data-inkiva-kernel='inkivaya'][data-hide-frontmatter='true'] [data-block-kind='frontmatter'] {
   display: none;
 }
+
+/* IME composition preedit highlights (Light, Dark & Paper via design tokens). */
+::highlight(inkivaya-ime-preedit) {
+  background-color: var(--color-accent-soft);
+  text-decoration: underline solid var(--color-accent-text, var(--color-accent));
+  text-underline-offset: 2px;
+}
+
+::highlight(inkivaya-ime-preedit-active) {
+  background-color: var(--color-accent-selected);
+  text-decoration: underline solid var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}

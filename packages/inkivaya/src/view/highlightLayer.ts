@@ -11,13 +11,21 @@ export type InkivayaHighlightName =
   | 'inkivaya-search-match'
   | 'inkivaya-search-active'
   | 'inkivaya-ime-preedit'
+  | 'inkivaya-ime-preedit-active'
 
 export const ALL_HIGHLIGHT_NAMES: readonly InkivayaHighlightName[] = [
   'inkivaya-selection',
   'inkivaya-search-match',
   'inkivaya-search-active',
-  'inkivaya-ime-preedit'
+  'inkivaya-ime-preedit',
+  'inkivaya-ime-preedit-active'
 ]
+
+export interface PreeditFormatRange {
+  readonly startUtf16: number
+  readonly endUtf16: number
+  readonly active?: boolean
+}
 
 export interface StaticRangeInitLike {
   readonly startContainer: unknown
@@ -87,7 +95,8 @@ export interface VirtualHighlightLayer {
     blockIndex: number,
     startUtf16: number,
     endUtf16: number,
-    mountedBlocks: ReadonlyMap<number, MountedBlockView>
+    mountedBlocks: ReadonlyMap<number, MountedBlockView>,
+    formats?: readonly PreeditFormatRange[]
   ): number
   syncPluginDecorations(
     providers: readonly HighlightDecorationProvider[],
@@ -393,10 +402,36 @@ export function createVirtualHighlightLayer(
       return matchRanges.length + activeRanges.length
     },
 
-    syncImePreedit(blockIndex, startUtf16, endUtf16, mountedBlocks): number {
+    syncImePreedit(blockIndex, startUtf16, endUtf16, mountedBlocks, formats): number {
       if (!activeDriver) return 0
       const view = mountedBlocks.get(blockIndex)
-      if (!view || endUtf16 <= startUtf16) {
+      if (!view) {
+        activeDriver.registry.delete('inkivaya-ime-preedit')
+        activeDriver.registry.delete('inkivaya-ime-preedit-active')
+        return 0
+      }
+      if (formats && formats.length > 0) {
+        const baseRanges: StaticRangeLike[] = []
+        const activeRanges: StaticRangeLike[] = []
+        for (let i = 0; i < formats.length; i++) {
+          const fmt = formats[i]
+          if (fmt.endUtf16 <= fmt.startUtf16) continue
+          const sr = resolveStaticRange(activeDriver, view, fmt.startUtf16, fmt.endUtf16)
+          if (!sr) continue
+          if (fmt.active) {
+            activeRanges.push(sr)
+          } else {
+            baseRanges.push(sr)
+          }
+        }
+        if (baseRanges.length > 0 || activeRanges.length > 0) {
+          setHighlightOrDelete(activeDriver, 'inkivaya-ime-preedit', baseRanges)
+          setHighlightOrDelete(activeDriver, 'inkivaya-ime-preedit-active', activeRanges)
+          return baseRanges.length + activeRanges.length
+        }
+      }
+      activeDriver.registry.delete('inkivaya-ime-preedit-active')
+      if (endUtf16 <= startUtf16) {
         activeDriver.registry.delete('inkivaya-ime-preedit')
         return 0
       }

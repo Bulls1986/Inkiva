@@ -69,6 +69,7 @@ export interface EditContextLike extends DomEventTargetLike {
   updateSelection(selectionStart: number, selectionEnd: number): void
   updateControlBounds?(bounds: BoundsRectLike): void
   updateSelectionBounds?(bounds: BoundsRectLike): void
+  updateCharacterBounds?(rangeStart: number, characterBounds: readonly BoundsRectLike[]): void
 }
 
 export interface ImeBridgeCallbacks {
@@ -81,6 +82,7 @@ export interface ImeBridgeCallbacks {
   onDeferredReflow?(): void
   getSelectionBounds?(): BoundsRectLike | null
   getControlBounds?(): BoundsRectLike | null
+  getCharacterBounds?(rangeStart: number, rangeEnd: number): readonly BoundsRectLike[] | null
   onBeforeInput?(inputType: string, data: string | null): boolean | void
   onStructuralKey?(key: string): boolean | void
 }
@@ -120,6 +122,7 @@ export class ImeBridge {
 
   private _editContext: EditContextLike | null = null
   private _editContextListeners: Array<[string, (ev: unknown) => void]> = []
+  private _handlingEditContextTextUpdate = false
 
   private _domTarget: DomEventTargetLike | null = null
   private _domListeners: Array<[string, (ev: unknown) => void]> = []
@@ -171,6 +174,14 @@ export class ImeBridge {
 
   get baseGlobalUtf16(): number {
     return this._baseGlobalUtf16
+  }
+
+  get isHandlingEditContextUpdate(): boolean {
+    return this._handlingEditContextTextUpdate
+  }
+
+  setBaseGlobalUtf16(baseGlobalUtf16: number): void {
+    this._baseGlobalUtf16 = Math.max(0, baseGlobalUtf16)
   }
 
   handleCompositionStart(anchorUtf16?: number): void {
@@ -279,7 +290,13 @@ export class ImeBridge {
       text,
       nextCaretUtf16: base + nextCaret
     }
-    this._callbacks.onCommit(event)
+    const prevHandling = this._handlingEditContextTextUpdate
+    this._handlingEditContextTextUpdate = true
+    try {
+      this._callbacks.onCommit(event)
+    } finally {
+      this._handlingEditContextTextUpdate = prevHandling
+    }
     return event
   }
 
@@ -312,7 +329,7 @@ export class ImeBridge {
     }
 
     bind('compositionstart', () => {
-      if (this._readOnly) return
+      if (this._readOnly || this._composing) return
       this.handleCompositionStart()
     })
 
@@ -349,8 +366,17 @@ export class ImeBridge {
       }
     })
 
-    bind('characterboundsupdate', () => {
+    bind('characterboundsupdate', (raw) => {
+      const ev = raw as CharacterBoundsUpdateEventLike | null
       this.updateEditContextBounds()
+      if (
+        ev &&
+        typeof ev.rangeStart === 'number' &&
+        typeof ev.rangeEnd === 'number' &&
+        ev.rangeEnd > ev.rangeStart
+      ) {
+        this.updateEditContextCharacterBounds(ev.rangeStart, ev.rangeEnd)
+      }
     })
   }
 
@@ -393,6 +419,18 @@ export class ImeBridge {
     const ctrl = controlBounds ?? this._callbacks.getControlBounds?.() ?? null
     if (ctrl && typeof ec.updateControlBounds === 'function') {
       ec.updateControlBounds(ctrl)
+    }
+  }
+
+  updateEditContextCharacterBounds(rangeStart: number, rangeEnd: number): void {
+    const ec = this._editContext
+    if (!ec || typeof ec.updateCharacterBounds !== 'function') return
+    const start = Math.max(0, Math.floor(rangeStart))
+    const end = Math.max(start, Math.floor(rangeEnd))
+    if (end <= start) return
+    const rects = this._callbacks.getCharacterBounds?.(start, end)
+    if (rects && rects.length > 0) {
+      ec.updateCharacterBounds(start, rects)
     }
   }
 
