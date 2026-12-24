@@ -2,6 +2,7 @@ import fsPromises from 'node:fs/promises'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { BrowserWindow as IBrowserWindow } from 'electron'
 import log from 'electron-log'
+import { isOsx } from '../config'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { TypedEmitter } from '@shared/types/typedEmitter'
 import Watcher, {
@@ -37,6 +38,10 @@ class WindowActivityList {
       return _buf[_buf.length - 2]
     }
     return null
+  }
+
+  getNewestOrder(): number[] {
+    return [...this._buf].reverse()
   }
 
   setNewest(id: number | null): void {
@@ -217,16 +222,17 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
    * Returns the (last) active editor window or undefined if no editor is registered.
    */
   getActiveEditor(): BaseWindow | undefined {
-    let win = this.getActiveWindow()
-    if (win && win.type !== WindowType.EDITOR) {
-      const secondNewest = this._windowActivity.getSecondNewest()
-      win = secondNewest != null ? this._windows.get(secondNewest) : undefined
-      if (win && win.type === WindowType.EDITOR) {
-        return win
-      }
-      return undefined
+    const win = this.getActiveWindow()
+    if (win && win.type === WindowType.EDITOR) {
+      return win
     }
-    return win
+    for (const id of this._windowActivity.getNewestOrder()) {
+      const candidate = this._windows.get(id)
+      if (candidate && candidate.type === WindowType.EDITOR) {
+        return candidate
+      }
+    }
+    return undefined
   }
 
   /**
@@ -315,10 +321,14 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       }
     }
 
+    if (!filePathScores) {
+      return [{ windowId: lastActiveEditorId, fileList }]
+    }
+
     const buf: { windowId: number | null; fileList: string[] }[] = []
-    const len = filePathScores!.length
+    const len = filePathScores.length
     for (let i = 0; i < len; ++i) {
-      let { id: windowId, score } = filePathScores![i]
+      let { id: windowId, score } = filePathScores[i]
 
       if (score === -1) {
         // Skip files that already opened.
@@ -378,8 +388,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       browserWindow.destroy()
     }
 
-    // Quit application on macOS if not windows are opened.
-    if (_windows.size === 0) {
+    // Quit application on non-macOS if no windows are opened.
+    if (_windows.size === 0 && !isOsx) {
       app.quit()
     }
     return true
@@ -413,12 +423,12 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     ipcMain.on('mt::open-file', (e, filePath: string, options: TabOptions = {}) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
-      const editor = this.get(win.id) as EditorWindow | undefined
-      if (!editor) {
-        log.error(`Cannot find window id "${win.id}" to open file.`)
+      const editor = this.get(win.id)
+      if (!editor || editor.type !== WindowType.EDITOR) {
+        log.error(`Cannot find editor window id "${win.id}" to open file.`)
         return
       }
-      editor.openTab(filePath, options, true)
+      ;(editor as EditorWindow).openTab(filePath, options, true)
     })
 
     ipcMain.on('mt::window-tab-closed', (e, pathname: string) => {
@@ -530,12 +540,13 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         this._watcher.rewatchDirectories()
       }
       // We can not dynamic change the title bar style, so do not need to send it to renderer.
-      if (typeof prefs.titleBarStyle !== 'undefined') {
-        delete prefs.titleBarStyle
+      const nextPrefs = { ...prefs }
+      if (typeof nextPrefs.titleBarStyle !== 'undefined') {
+        delete nextPrefs.titleBarStyle
       }
-      if (Object.keys(prefs).length > 0) {
+      if (Object.keys(nextPrefs).length > 0) {
         for (const { browserWindow } of this._windows.values()) {
-          browserWindow?.webContents.send('mt::user-preference', prefs)
+          browserWindow?.webContents.send('mt::user-preference', nextPrefs)
         }
       }
     })

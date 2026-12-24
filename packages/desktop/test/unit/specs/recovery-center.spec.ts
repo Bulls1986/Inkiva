@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { RecoveryCenterSession } from 'main_renderer/session/recoveryCenter'
+import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
 import type { RestorePlan } from 'main_renderer/session/restorePlan'
 
 const tempDirs: string[] = []
@@ -275,5 +276,46 @@ describe('recovery center', () => {
     await expect(session.discard(item.id)).resolves.toBe(true)
 
     expect(writeBufferStoreFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to replace encrypted or read-only disk targets in replaceFile (A-5)', async() => {
+    const dir = await createTempDir()
+    const encPath = path.join(dir, 'secret.md')
+    const roPath = path.join(dir, 'readonly.md')
+    const recoverySource = path.join(dir, 'buffer.json')
+    const { envelope } = await encryptDocumentEnvelope('# Secret', 'pw-rec')
+    await writeFile(encPath, envelope, 'utf8')
+    await writeFile(roPath, '# Read only', 'utf8')
+    await chmod(roPath, 0o444)
+    await writeFile(recoverySource, '{}', 'utf8')
+
+    const createSnapshot = vi.fn(async() => undefined)
+    const encSession = new RecoveryCenterSession(() => ({ createSnapshot }))
+    encSession.setRestorePlan(createPlan(encPath, recoverySource, '# Plaintext overwrite'), {
+      safeMode: false,
+      bufferStore: { writeBufferStoreFile: vi.fn(async() => undefined) } as never,
+      userDataPath: dir
+    })
+    const encItem = (await encSession.getState()).items[0]!
+    const encRes = await encSession.replaceFile(encItem.id, encItem.diskRevision)
+    expect(encRes).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(createSnapshot).not.toHaveBeenCalled()
+    await expect(readFile(encPath, 'utf8')).resolves.toBe(envelope)
+
+    // Skip read-only assertion if running as root where W_OK always passes.
+    if (process.getuid?.() !== 0) {
+      const roSession = new RecoveryCenterSession(() => ({ createSnapshot }))
+      roSession.setRestorePlan(createPlan(roPath, recoverySource, '# Overwrite RO'), {
+        safeMode: false,
+        bufferStore: { writeBufferStoreFile: vi.fn(async() => undefined) } as never,
+        userDataPath: dir
+      })
+      const roItem = (await roSession.getState()).items[0]!
+      const roRes = await roSession.replaceFile(roItem.id, roItem.diskRevision)
+      expect(roRes).toMatchObject({ ok: false, reason: 'unavailable' })
+      expect(createSnapshot).not.toHaveBeenCalled()
+      await expect(readFile(roPath, 'utf8')).resolves.toBe('# Read only')
+    }
+    await chmod(roPath, 0o644)
   })
 })
