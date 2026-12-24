@@ -204,12 +204,11 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   })
 
   test('captures the preferences surface', async() => {
-    // UX-71-04 intentionally removes immediate-effect text noise, switches
-    // delayed labels to pills, normalizes range typography, and updates switch
-    // track/knob styling; regenerate the Linux baseline without relaxing tolerances.
+    // UX-71-04 polished preferences styling; BL-134 adds the default-off Hot Exit
+    // toggle under Auto Save. Regenerate the Linux baseline without relaxing tolerances.
     test.info().annotations.push({
       type: 'visual-baseline',
-      description: 'UX-71-04 preferences polish (pill status, tabular range, solid switch track)'
+      description: 'UX-71-04 preferences polish + BL-134 default-off Hot Exit toggle'
     })
     const settingsPage = await openPreferences(app, page)
     try {

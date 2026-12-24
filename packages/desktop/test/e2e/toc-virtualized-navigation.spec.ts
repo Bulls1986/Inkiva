@@ -99,10 +99,15 @@ test.describe('TOC: unified fold', () => {
       await expect(leafRow.getByTestId('toc-node-folded-pill')).toHaveCount(0)
       await expect(page.getByText('Leaf body paragraph.', { exact: true })).toBeVisible()
 
-      // Context menu does NOT open for empty heading
+      // Context menu on empty heading omits fold toggle but still exposes document-level heading shift actions (BL-135)
       await tocRowByText(page, 'Empty Heading')
         .locator('[data-testid="toc-node-label"]')
         .click({ button: 'right' })
+      await expect(page.getByTestId('toc-node-context-menu')).toBeVisible()
+      await expect(page.getByTestId('toc-context-fold-toggle')).toHaveCount(0)
+      await expect(page.getByTestId('toc-context-promote-headings')).toBeVisible()
+      await expect(page.getByTestId('toc-context-demote-headings')).toBeVisible()
+      await page.keyboard.press('Escape')
       await expect(page.getByTestId('toc-node-context-menu')).toHaveCount(0)
 
       // 5. Collapse Core Architecture (4 descendants: Rendering Pipeline, State Machine, Leaf With Body, Empty Heading)
