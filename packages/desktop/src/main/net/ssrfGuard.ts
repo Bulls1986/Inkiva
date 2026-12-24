@@ -178,8 +178,23 @@ export const isPrivateOrReservedIp = (rawIp: string): boolean => {
     return isPrivateIpv4Parts(v4Parts)
   }
 
-  // NAT64 local-use `64:ff9b:1::/48`
-  if (hextets[0] === 0x0064 && hextets[1] === 0xff9b && hextets[2] === 0x0001) {
+  // NAT64 well-known prefix `64:ff9b::/96` and local-use `64:ff9b:1::/48`
+  if (
+    hextets[0] === 0x0064 &&
+    hextets[1] === 0xff9b &&
+    (hextets[2] === 0x0001 ||
+      (hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0))
+  ) {
+    return true
+  }
+
+  // 6to4 `2002::/16`
+  if (hextets[0] === 0x2002) {
+    return true
+  }
+
+  // Teredo `2001::/32`
+  if (hextets[0] === 0x2001 && hextets[1] === 0x0000) {
     return true
   }
 
@@ -302,6 +317,30 @@ export const validatePublicHttpUrl = async(
 
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
 
+export const createPinnedLookup = (
+  connectIp: string,
+  connectFamily: 4 | 6
+): http.ClientRequestArgs['lookup'] => (_hostname, opts, cb) => {
+  const callback = typeof opts === 'function' ? opts : cb
+  if (!callback) return
+  if (typeof opts === 'object' && opts !== null && opts.all) {
+    ;(
+      callback as unknown as (
+        err: NodeJS.ErrnoException | null,
+        addresses: Array<{ address: string; family: number }>
+      ) => void
+    )(null, [{ address: connectIp, family: connectFamily }])
+    return
+  }
+  ;(
+    callback as unknown as (
+      err: NodeJS.ErrnoException | null,
+      address: string,
+      family: number
+    ) => void
+  )(null, connectIp, connectFamily)
+}
+
 const requestOncePinned = (
   validated: ValidatedPublicUrl,
   remainingTimeoutMs: number,
@@ -350,32 +389,11 @@ const requestOncePinned = (
       finishError(new SsrfGuardError('TIMEOUT', 'Request timed out'))
     }, Math.max(1, remainingTimeoutMs))
 
-    const pinnedLookup: http.ClientRequestArgs['lookup'] = (_hostname, opts, cb) => {
-      const callback = typeof opts === 'function' ? opts : cb
-      if (!callback) return
-      if (typeof opts === 'object' && opts !== null && opts.all) {
-        ;(
-          callback as unknown as (
-            err: NodeJS.ErrnoException | null,
-            addresses: Array<{ address: string; family: number }>
-          ) => void
-        )(null, [{ address: connectIp, family: connectFamily }])
-        return
-      }
-      ;(
-        callback as unknown as (
-          err: NodeJS.ErrnoException | null,
-          address: string,
-          family: number
-        ) => void
-      )(null, connectIp, connectFamily)
-    }
-
     req = client.request(
       parsedUrl,
       {
         method: 'GET',
-        lookup: pinnedLookup,
+        lookup: createPinnedLookup(connectIp, connectFamily),
         ...(isHttps ? { servername: parsedUrl.hostname } : {}),
         headers: {
           'User-Agent': 'Inkiva/0.15',
@@ -487,7 +505,11 @@ export const safeFetchWithSsrfGuard = async(
       if (hop >= maxRedirects) {
         throw new SsrfGuardError('REDIRECT_LIMIT', `Exceeded maximum redirects (${maxRedirects})`)
       }
-      currentUrl = new URL(response.location, validated.parsedUrl).toString()
+      try {
+        currentUrl = new URL(response.location, validated.parsedUrl).toString()
+      } catch {
+        throw new SsrfGuardError('INVALID_URL', `Invalid redirect URL: ${response.location}`)
+      }
       continue
     }
 

@@ -129,7 +129,10 @@ export class ShutdownCoordinator {
     this.mode = 'normal'
 
     if (this.hasActiveCriticalTasks()) {
-      await this.drainActiveCriticalTasks()
+      const drained = await this.drainActiveCriticalTasks()
+      if (!drained) {
+        return false
+      }
     } else {
       this.requestShutdownCancellation()
     }

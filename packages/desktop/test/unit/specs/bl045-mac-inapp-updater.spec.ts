@@ -1273,6 +1273,137 @@ describe('BL-045 macOS in-app updater core', () => {
       }
     })
   }
+
+  it('validates releaseUrl strictly in MacReleaseChecker.checkForUpdates and openRelease (R5-1-4)', async() => {
+    const electron = await import('electron')
+    vi.mocked(electron.shell.openExternal).mockClear()
+
+    for (const badUrl of [
+      'https://evil.example.com/Bulls1986/Inkiva/releases/tag/v0.16.0',
+      'https://github.com/other/Inkiva/releases/tag/v0.16.0',
+      'http://github.com/Bulls1986/Inkiva/releases/tag/v0.16.0',
+      'https://github.com/Bulls1986/Inkiva/releases/../issues',
+      'javascript:alert(1)'
+    ]) {
+      const checker = new MacReleaseChecker({
+        fetchImpl: async() => ({
+          ok: true,
+          status: 200,
+          json: async() => ({
+            tag_name: 'v0.16.0',
+            draft: false,
+            prerelease: false,
+            html_url: badUrl,
+            assets: []
+          })
+        })
+      })
+      const checked = await checker.checkForUpdates()
+      expect(checked.candidates[0]?.releaseUrl).toBe('https://github.com/Bulls1986/Inkiva/releases/latest')
+      await expect(checker.openRelease(badUrl)).rejects.toThrow(/Disallowed release URL/i)
+    }
+
+    expect(electron.shell.openExternal).not.toHaveBeenCalled()
+  })
+
+  it('uses redirect manual and validates each 3xx hop before fetching in MacInAppUpdater and MacDeltaUpdater (R5-1-6)', async() => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-manual-redir-'))
+    try {
+      const assets = resolveMacReleaseAssets(
+        [
+          {
+            name: 'inkiva-mac-arm64-0.12.0.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.12.0.zip'
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            browser_download_url:
+              'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+          }
+        ],
+        'arm64',
+        '0.12.0'
+      )
+
+      const calls: Array<{ url: string; redirect?: RequestRedirect }> = []
+      const updater = new MacInAppUpdater({
+        tmpDir: () => tmpRoot,
+        fetchImpl: async(url, init) => {
+          calls.push({ url, redirect: init?.redirect })
+          return {
+            ok: false,
+            status: 302,
+            headers: {
+              get: (name: string) =>
+                name.toLowerCase() === 'location' ? 'https://evil.example.com/payload.zip' : null
+            }
+          }
+        }
+      })
+
+      await expect(
+        updater.prepareUpdate({
+          version: '0.12.0',
+          assets,
+          targetAppPath: path.join(tmpRoot, 'Applications', 'Inkiva.app'),
+          onProgress: () => {}
+        })
+      ).rejects.toMatchObject({ code: 'ERR_UPDATER_INVALID_UPDATE_INFO' })
+
+      expect(calls).toHaveLength(1)
+      expect(calls[0]?.redirect).toBe('manual')
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('uses redirect manual and blocks 3xx redirects before fetching in tryPrepareMacDeltaUpdate (R5-1-6)', async() => {
+    const { tryPrepareMacDeltaUpdate } = await import('../../../src/main/update/MacDeltaUpdater')
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-redir-'))
+    try {
+      const targetApp = path.join(tmpRoot, 'Inkiva.app')
+      await fs.mkdir(targetApp, { recursive: true })
+      const calls: Array<{ url: string; redirect?: RequestRedirect }> = []
+      await expect(
+        tryPrepareMacDeltaUpdate({
+          version: '0.15.0',
+          arch: 'arm64',
+          targetAppPath: targetApp,
+          workDir: path.join(tmpRoot, 'work'),
+          stagingDir: path.join(tmpRoot, 'stage'),
+          deltaManifestName: 'inkiva-mac-arm64-0.15.0-delta.json',
+          deltaManifestUrl: 'https://objects.githubusercontent.com/inkiva/delta.json',
+          deltaZipName: 'inkiva-mac-arm64-0.15.0-delta.zip',
+          deltaZipUrl: 'https://objects.githubusercontent.com/inkiva/delta.zip',
+          checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt',
+          signal: new AbortController().signal,
+          onProgress: () => {},
+          fetchImpl: async(url, init) => {
+            calls.push({ url, redirect: init?.redirect })
+            return {
+              ok: false,
+              status: 302,
+              headers: {
+                get: (name: string) =>
+                  name.toLowerCase() === 'location' ? 'https://evil.example.com/SHA256SUMS.txt' : null
+              }
+            }
+          },
+          execFileImpl: async() => ({ stdout: '', stderr: 'Signature=adhoc\n' }),
+          assertAllowedDownloadUrl,
+          parseSha256Sums: () => null,
+          downloadAndHash: async() => '',
+          verifyStagedAppBundle: async() => ''
+        })
+      ).rejects.toMatchObject({ code: 'ERR_UPDATER_INVALID_UPDATE_INFO' })
+
+      expect(calls).toHaveLength(1)
+      expect(calls[0]?.redirect).toBe('manual')
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
 })
 
 function createStoredZip(

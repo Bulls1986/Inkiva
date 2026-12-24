@@ -96,13 +96,13 @@ const extractHtmlTitle = (html: string): string => {
 const stripBoilerplateHtml = (html: string): string => {
   let out = html
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|template|iframe|object|embed|svg|canvas|nav|footer|aside|form|dialog|header)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(?:button|input|select|textarea)\b[^>]*>[\s\S]*?<\/(?:button|input|select|textarea)>/gi, '')
+    .replace(/<(script|style|noscript|template|iframe|object|embed|svg|canvas|nav|footer|aside|form|dialog|header)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(?:button|input|select|textarea)\b[^>]*>[\s\S]*?<\/(?:button|input|select|textarea)\s*>/gi, '')
     .replace(/<(?:input|meta|link|base)\b[^>]*>/gi, '')
 
   // Remove blocks explicitly hidden from assistive tech or marked as chrome/ads
   out = out.replace(
-    /<([a-z0-9]+)\b[^>]*(?:aria-hidden\s*=\s*["']true["']|hidden\b|class\s*=\s*["'][^"']*\b(?:cookie-banner|advertisement|ad-slot|sidebar|site-nav|navbar)\b[^"']*["'])[^>]*>[\s\S]*?<\/\1>/gi,
+    /<([a-z0-9]+)\b[^>]*(?:aria-hidden\s*=\s*["']true["']|hidden\b|class\s*=\s*["'][^"']*\b(?:cookie-banner|advertisement|ad-slot|sidebar|site-nav|navbar)\b[^"']*["'])[^>]*>[\s\S]*?<\/\1\s*>/gi,
     ''
   )
   return out
@@ -129,16 +129,64 @@ const pickPrimaryArticleFragment = (cleanedHtml: string): string => {
   return bodyMatch ? bodyMatch[1] : cleanedHtml
 }
 
-const resolveUrlAgainst = (rawHref: string, baseUrl: string): string => {
+const ALLOWED_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+const ALLOWED_IMAGE_PROTOCOLS = new Set(['http:', 'https:'])
+
+const resolveUrlAgainst = (
+  rawHref: string,
+  baseUrl: string,
+  mode: 'link' | 'image' = 'link'
+): string => {
   const trimmed = decodeHtmlEntities(rawHref).trim()
   if (!trimmed) return ''
-  if (/^(?:javascript|vbscript|data:text\/html):/i.test(trimmed)) return ''
-  if (trimmed.startsWith('#')) return trimmed
+  if (mode === 'link' && trimmed.startsWith('#')) return trimmed
   try {
-    return new URL(trimmed, baseUrl).toString()
+    const parsed = new URL(trimmed, baseUrl)
+    const allowed = mode === 'image' ? ALLOWED_IMAGE_PROTOCOLS : ALLOWED_LINK_PROTOCOLS
+    if (!allowed.has(parsed.protocol.toLowerCase())) {
+      return ''
+    }
+    return parsed.toString()
   } catch {
     return ''
   }
+}
+
+const replaceMarkdownImageTargets = (
+  markdown: string,
+  targetUrl: string,
+  replacementSrc: string
+): string => {
+  const lines = markdown.split('\n')
+  let activeFence: string | null = null
+  return lines
+    .map((line) => {
+      const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line)
+      if (fenceMatch) {
+        const marker = fenceMatch[1]
+        if (!activeFence) {
+          activeFence = marker
+        } else if (marker[0] === activeFence[0] && marker.length >= activeFence.length) {
+          activeFence = null
+        }
+        return line
+      }
+      if (activeFence) return line
+      return line.replace(
+        /(`+[^`]*`+)|(!\[[^\]]*\]\()([^)\s]+)(\))/g,
+        (
+          full,
+          codeSpan: string | undefined,
+          prefix: string | undefined,
+          url: string | undefined,
+          suffix: string | undefined
+        ) => {
+          if (codeSpan !== undefined) return full
+          return url === targetUrl ? `${prefix}${replacementSrc}${suffix}` : full
+        }
+      )
+    })
+    .join('\n')
 }
 
 const readAttr = (tag: string, attrName: string): string => {
@@ -162,8 +210,8 @@ const convertInlineFragment = (fragment: string, baseUrl: string): string => {
   // Images inside inline fragments
   out = out.replace(/<img\b[^>]*>/gi, (tag) => {
     const rawSrc = readAttr(tag, 'src') || readAttr(tag, 'data-src') || readAttr(tag, 'data-original')
-    const absUrl = resolveUrlAgainst(rawSrc, baseUrl)
-    if (!absUrl || /^data:image\/(?:gif|svg\+xml);base64,R0lGOD/i.test(absUrl)) {
+    const absUrl = resolveUrlAgainst(rawSrc, baseUrl, 'image')
+    if (!absUrl) {
       return ''
     }
     const alt = decodeHtmlEntities(readAttr(tag, 'alt')).replace(/[[\]\r\n]/g, ' ').trim()
@@ -172,7 +220,7 @@ const convertInlineFragment = (fragment: string, baseUrl: string): string => {
 
   // Links
   out = out.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_m, attrs: string, inner: string) => {
-    const href = resolveUrlAgainst(readAttr(`<a ${attrs}>`, 'href'), baseUrl)
+    const href = resolveUrlAgainst(readAttr(`<a ${attrs}>`, 'href'), baseUrl, 'link')
     const label = convertInlineFragment(inner, baseUrl).replace(/\s+/g, ' ').trim()
     if (!href) return label
     if (!label) return href
@@ -536,7 +584,7 @@ export const clipWebPageToMarkdown = async(
 
       if (localized.ok && localized.markdownSrc) {
         localizedImageCount += 1
-        markdownBody = markdownBody.split(imgUrl).join(localized.markdownSrc)
+        markdownBody = replaceMarkdownImageTargets(markdownBody, imgUrl, localized.markdownSrc)
       } else {
         failedImages.push(imgUrl)
       }

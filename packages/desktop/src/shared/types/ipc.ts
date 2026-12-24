@@ -807,7 +807,6 @@ export interface IpcInvokeChannels {
     args: [input: { outputDir: string; baseName: string; ext?: string; srcPath: string }]
     ret: { filePath: string; fileName: string }
   }
-  'mt::fs::empty-dir': { args: [path: string]; ret: void }
   'mt::fs::ensure-dir': { args: [path: string]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }

@@ -203,9 +203,15 @@ describe('MediaDimensionCache remote Range probe & RemoteImageGuard', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
     const { port } = server.address() as AddressInfo
 
-    const cache = new MediaDimensionCache({ storePath: path.join(dir, 'remote.json') })
-    const partialUrl = `http://127.0.0.1:${port}/partial.png`
-    const fullUrl = `http://127.0.0.1:${port}/full.png`
+    const cache = new MediaDimensionCache({
+      storePath: path.join(dir, 'remote.json'),
+      ssrfOptions: {
+        lookup: async() => [{ address: '93.184.216.34', family: 4 }],
+        connectAddressOverride: '127.0.0.1'
+      }
+    })
+    const partialUrl = `http://public.example.test:${port}/partial.png`
+    const fullUrl = `http://public.example.test:${port}/full.png`
 
     const dim1 = await cache.probeRemoteHeader(partialUrl)
     expect(dim1).toEqual({ width: 900, height: 600 })
@@ -248,6 +254,33 @@ describe('MediaDimensionCache remote Range probe & RemoteImageGuard', () => {
     })
     expect(res).toBeNull()
     expect(requestCount).toBe(0)
+    cache.dispose()
+  })
+
+  it('blocks loopback, link-local metadata, and private DNS targets via ssrfGuard (R5-1-1)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-media-ssrf-'))
+    tempDirs.push(dir)
+    let requestCount = 0
+    const server = http.createServer((_req, res) => {
+      requestCount += 1
+      res.writeHead(200, { 'Content-Type': 'image/png' })
+      res.end(makePng(100, 100))
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+    const { port } = server.address() as AddressInfo
+
+    const cache = new MediaDimensionCache({
+      storePath: path.join(dir, 'ssrf.json'),
+      remoteImageGuard: null
+    })
+
+    const loopbackRes = await cache.probeRemoteHeader(`http://127.0.0.1:${port}/internal.png`)
+    expect(loopbackRes).toBeNull()
+    expect(requestCount).toBe(0)
+
+    const metadataRes = await cache.probeRemoteHeader('http://169.254.169.254/latest/meta-data/image.png')
+    expect(metadataRes).toBeNull()
     cache.dispose()
   })
 })

@@ -266,6 +266,85 @@ console.log(x);</code></pre>
     expect(fm).toContain('source_url: "https://example.com/a"')
     expect(fm).toContain('clipped_at: "2026-12-17T09:41:00.000Z"')
   })
+
+  it('blocks obfuscated/unsafe link and image schemes and strips closing tags with whitespace (R5-1-2)', () => {
+    const html = `
+      <html>
+        <body>
+          <script>alert('whitespace-close')</script >
+          <article>
+            <p>
+              <a href="java&#x09;script:alert(1)">TabJs</a>
+              <a href="file:///etc/passwd">FileLink</a>
+              <a href="mailto:hi@inkiva.net">Mail</a>
+            </p>
+            <p>
+              <img src="data:image/svg+xml,<svg onload=alert(1)></svg>" alt="SvgXss" />
+              <img src="file:///etc/passwd" alt="LocalFile" />
+              <img src="mailto:hi@inkiva.net" alt="MailImg" />
+            </p>
+          </article>
+        </body>
+      </html>
+    `
+    const extracted = convertHtmlArticleToMarkdown(html, 'https://example.com/post')
+    expect(extracted.markdown).not.toContain('whitespace-close')
+    expect(extracted.markdown).not.toContain('javascript:')
+    expect(extracted.markdown).not.toContain('java\tscript:')
+    expect(extracted.markdown).not.toContain('file:///etc/passwd')
+    expect(extracted.markdown).not.toContain('data:image/svg+xml')
+    expect(extracted.markdown).not.toContain('![MailImg]')
+    expect(extracted.markdown).toContain('[Mail](mailto:hi@inkiva.net)')
+    expect(extracted.markdown).toContain('TabJs')
+    expect(extracted.markdown).toContain('FileLink')
+  })
+
+  it('replaces only Markdown image targets during localization without mutating code blocks or links (R5-1-2)', async() => {
+    const outDir = await makeTempDir()
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01])
+    const imgUrl = 'https://cdn.example.test/asset.png'
+    const html = `
+      <html>
+        <body>
+          <article>
+            <h1>Target Scoping</h1>
+            <p><img src="${imgUrl}" alt="Hero" /></p>
+            <p><a href="${imgUrl}">Original Link</a></p>
+            <p>Inline ref: <code>${imgUrl}</code></p>
+            <pre><code>const url = "${imgUrl}";\n![Sample](${imgUrl})</code></pre>
+          </article>
+        </body>
+      </html>
+    `
+
+    const res = await clipWebPageToMarkdown(
+      {
+        url: 'https://blog.example.test/scoping',
+        localizeImages: true,
+        includeFrontmatter: false,
+        outputDir: outDir
+      },
+      {
+        fetchUrl: async(targetUrl) => {
+          if (targetUrl === 'https://blog.example.test/scoping') {
+            return { status: 200, finalUrl: targetUrl, contentType: 'text/html', buffer: Buffer.from(html) }
+          }
+          return { status: 200, finalUrl: targetUrl, contentType: 'image/png', buffer: pngBytes }
+        }
+      }
+    )
+
+    expect(res.ok).toBe(true)
+    expect(res.localizedImageCount).toBe(1)
+    const files = await fs.readdir(outDir)
+    const savedName = files.find((f) => f.endsWith('.png'))
+    expect(savedName).toBeTruthy()
+    expect(res.markdown).toMatch(new RegExp(`!\\[Hero\\]\\([^)]*${savedName}\\)`))
+    expect(res.markdown).toContain(`[Original Link](${imgUrl})`)
+    expect(res.markdown).toContain(`\`${imgUrl}\``)
+    expect(res.markdown).toContain(`const url = "${imgUrl}";`)
+    expect(res.markdown).toContain(`![Sample](${imgUrl})`)
+  })
 })
 
 describe('BL-069 IPC contract & locale completeness', () => {

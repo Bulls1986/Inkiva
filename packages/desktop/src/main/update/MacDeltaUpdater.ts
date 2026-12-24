@@ -77,6 +77,68 @@ export interface TryPrepareMacDeltaParams {
   verifyStagedAppBundle: (stagingDir: string, expectedVersion: string) => Promise<string>
 }
 
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
+const MAX_UPDATE_REDIRECTS = 5
+
+export const fetchWithValidatedRedirects = async(
+  fetchImpl: (input: string, init?: RequestInit) => Promise<DeltaFetchResponseLike>,
+  rawUrl: string,
+  options: {
+    signal?: AbortSignal
+    assertAllowedDownloadUrl: (url: string) => URL
+    maxRedirects?: number
+  }
+): Promise<DeltaFetchResponseLike> => {
+  const maxRedirects = options.maxRedirects ?? MAX_UPDATE_REDIRECTS
+  let currentUrl = rawUrl
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    options.assertAllowedDownloadUrl(currentUrl)
+    if (options.signal?.aborted) {
+      throw Object.assign(new Error('Download cancelled'), { code: 'ERR_CANCELLED' })
+    }
+    const response = await fetchImpl(currentUrl, {
+      signal: options.signal,
+      redirect: 'manual'
+    })
+    if (response.url) {
+      options.assertAllowedDownloadUrl(response.url)
+    }
+    if (REDIRECT_STATUS_CODES.has(response.status)) {
+      const location =
+        response.headers?.get('location') ?? response.headers?.get('Location')
+      if (!location) {
+        throw Object.assign(
+          new Error(`Redirect response HTTP ${response.status} is missing Location header`),
+          { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }
+        )
+      }
+      if (hop >= maxRedirects) {
+        throw Object.assign(
+          new Error(`Exceeded maximum update download redirects (${maxRedirects})`),
+          { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }
+        )
+      }
+      let nextUrl: string
+      try {
+        nextUrl = new URL(location, currentUrl).toString()
+      } catch {
+        throw Object.assign(
+          new Error(`Invalid update redirect URL: ${location}`),
+          { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }
+        )
+      }
+      options.assertAllowedDownloadUrl(nextUrl)
+      currentUrl = nextUrl
+      continue
+    }
+    return response
+  }
+  throw Object.assign(
+    new Error(`Exceeded maximum update download redirects (${maxRedirects})`),
+    { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }
+  )
+}
+
 const HEX64_REGEXP = /^[a-f0-9]{64}$/i
 const ALLOWED_REPLACE_DIRS = new Set([
   'Contents/Resources/static',
@@ -429,10 +491,10 @@ export const tryPrepareMacDeltaUpdate = async(
 
   let checksumsText = params.prefetchedChecksumsText
   if (!checksumsText) {
-    const checksumsResponse = await fetchImpl(checksumsUrl, { signal })
-    if (checksumsResponse.url) {
-      assertAllowedDownloadUrl(checksumsResponse.url)
-    }
+    const checksumsResponse = await fetchWithValidatedRedirects(fetchImpl, checksumsUrl, {
+      signal,
+      assertAllowedDownloadUrl
+    })
     if (!checksumsResponse.ok || typeof checksumsResponse.text !== 'function') {
       throw new Error(`Failed to fetch SHA256SUMS.txt: HTTP ${checksumsResponse.status}`)
     }
@@ -445,10 +507,10 @@ export const tryPrepareMacDeltaUpdate = async(
     throw new Error(`SHA256SUMS.txt does not cover macOS delta assets (${deltaManifestName}, ${deltaZipName})`)
   }
 
-  const manifestResponse = await fetchImpl(deltaManifestUrl, { signal })
-  if (manifestResponse.url) {
-    assertAllowedDownloadUrl(manifestResponse.url)
-  }
+  const manifestResponse = await fetchWithValidatedRedirects(fetchImpl, deltaManifestUrl, {
+    signal,
+    assertAllowedDownloadUrl
+  })
   if (!manifestResponse.ok || typeof manifestResponse.text !== 'function') {
     throw new Error(`Failed to fetch macOS delta manifest: HTTP ${manifestResponse.status}`)
   }
