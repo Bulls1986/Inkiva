@@ -16,7 +16,7 @@ import type {
 } from '@shared/types/workspaceExt'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { extractMarkdownAssetReferences } from '../orphanImages/assetReferenceScanner'
-import { isIgnoredByInkivaIgnore, loadInkivaIgnoreRules } from '../tagsTasks/tagsTasksService'
+import { isIgnoredByInkivaIgnore, loadInkivaIgnoreRules } from '../tagsTasks/inkivaIgnore'
 import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 
 export const BATCH_REFACTOR_MAX_FILES = 2000
