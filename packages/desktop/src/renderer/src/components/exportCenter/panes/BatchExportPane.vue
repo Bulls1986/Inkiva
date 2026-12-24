@@ -98,6 +98,7 @@
               type="checkbox"
               :checked="selectedSet.has(file.path)"
               :disabled="running"
+              :aria-label="file.filename"
               @change="toggleFile(file.path)"
             >
             <span class="ec-row-name">{{ file.filename }}</span>

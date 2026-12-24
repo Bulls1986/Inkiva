@@ -362,6 +362,7 @@
                     type="checkbox"
                     :checked="selectedLangSet.has(item.code)"
                     :disabled="isLastSelected(item.code)"
+                    :aria-label="item.label"
                     @change="toggleDictionaryLanguage(item.code)"
                   >
                   <span class="spellcheck-lang-row__name">{{ item.label }}</span>

@@ -871,7 +871,7 @@ onBeforeUnmount(() => {
 .open-project .el-button.is-text.is-has-bg,
 .empty-project .el-button.is-text.is-has-bg {
   background-color: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
   border-color: transparent;
   box-shadow: none;
   transition: background-color var(--motion-fast), color var(--motion-fast);
@@ -881,7 +881,7 @@ onBeforeUnmount(() => {
 .empty-project .el-button.is-text.is-has-bg:hover,
 .empty-project .el-button.is-text.is-has-bg:focus-visible {
   background-color: var(--color-accent-solid-hover);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 .open-project .el-button.is-text.is-has-bg:active,
 .empty-project .el-button.is-text.is-has-bg:active {

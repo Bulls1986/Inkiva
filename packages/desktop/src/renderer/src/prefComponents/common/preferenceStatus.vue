@@ -99,20 +99,12 @@ const quitInkiva = (): void => window.electron.commands.tryQuit()
 
 .pref-status-pill.is-window-reopen {
   background: var(--color-info-soft);
-  color: #2563A8;
+  color: var(--color-info-text);
 }
 
 .pref-status-pill.is-error {
   background: var(--color-danger-soft);
-  color: #C23030;
-}
-
-:global(:root[data-inkiva-appearance='dark']) .pref-status-pill.is-window-reopen {
-  color: #7CB7FF;
-}
-
-:global(:root[data-inkiva-appearance='dark']) .pref-status-pill.is-error {
-  color: #F87171;
+  color: var(--color-danger-text);
 }
 
 .apply-action,
@@ -131,11 +123,7 @@ const quitInkiva = (): void => window.electron.commands.tryQuit()
 }
 
 .retry {
-  color: #C23030;
-}
-
-:global(:root[data-inkiva-appearance='dark']) .retry {
-  color: #F87171;
+  color: var(--color-danger-text);
 }
 
 .reason {

@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
 .batch-export-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .batch-export-btn.is-active:hover:not(:disabled),

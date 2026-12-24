@@ -1403,7 +1403,7 @@ onBeforeUnmount(() => {
   }
   & .no-data .el-button.is-text.is-has-bg {
     background-color: var(--color-accent-solid);
-    color: #ffffff;
+    color: var(--text-on-accent);
     border-color: transparent;
     box-shadow: none;
     transition:
@@ -1413,11 +1413,11 @@ onBeforeUnmount(() => {
   & .no-data .el-button.is-text.is-has-bg:hover,
   & .no-data .el-button.is-text.is-has-bg:focus-visible {
     background-color: var(--color-accent-solid-hover);
-    color: #ffffff;
+    color: var(--text-on-accent);
   }
   & .no-data .el-button.is-text.is-has-bg:active {
     background-color: var(--color-accent-solid-active);
-    color: #ffffff;
+    color: var(--text-on-accent);
   }
 }
 

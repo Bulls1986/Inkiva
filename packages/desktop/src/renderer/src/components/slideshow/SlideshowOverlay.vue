@@ -30,6 +30,8 @@
         <button
           type="button"
           class="slideshow-btn"
+          :aria-label="t('common.close')"
+          :title="t('common.close')"
           @click="showOutline = false"
         >
           ×

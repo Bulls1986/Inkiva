@@ -418,6 +418,12 @@ onBeforeUnmount(() => {
   100% { transform: translateX(260%); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .web-clipper-progress-fill {
+    animation: none;
+  }
+}
+
 .web-clipper-footer {
   width: 100%;
   display: flex;

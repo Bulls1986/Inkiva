@@ -9,7 +9,7 @@
       tabindex="-1"
       data-testid="hook-confirm-dialog"
       @click.self="emit('cancel')"
-      @keydown.esc.prevent.stop="emit('cancel')"
+      @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); emit('cancel') } }"
     >
       <div class="hook-confirm-card">
         <header class="hook-confirm-head">

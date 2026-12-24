@@ -7,7 +7,7 @@
       aria-modal="true"
       :aria-label="t('viewMorph.workspaceSwitcherTitle')"
       @click.self="close"
-      @keydown.esc.stop="close"
+      @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) close() }"
     >
       <div class="vm-switcher-card">
         <div class="vm-switcher-head">
@@ -21,9 +21,9 @@
             :aria-label="t('viewMorph.workspaceSwitcherPlaceholder')"
             @keydown.down.prevent="moveActive(1)"
             @keydown.up.prevent="moveActive(-1)"
-            @keydown.enter.exact.prevent="openSelected(false)"
-            @keydown.meta.enter.prevent="openSelected(true)"
-            @keydown.ctrl.enter.prevent="openSelected(true)"
+            @keydown.enter.exact="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); openSelected(false) } }"
+            @keydown.meta.enter="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); openSelected(true) } }"
+            @keydown.ctrl.enter="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); openSelected(true) } }"
           >
           <button
             type="button"
@@ -63,8 +63,11 @@
             :key="ws.realPath"
             class="vm-switcher-row"
             :class="{ active: idx === activeIndex }"
+            role="button"
+            tabindex="0"
             :data-testid="`workspace-switcher-row-${idx}`"
             @click="viewMorphStore.switchToWorkspace(ws.realPath, false)"
+            @keydown.enter.prevent="viewMorphStore.switchToWorkspace(ws.realPath, false)"
           >
             <div class="vm-switcher-row-main">
               <div class="vm-switcher-row-title">

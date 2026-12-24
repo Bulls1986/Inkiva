@@ -11,7 +11,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="link-refactor-dialog-title"
-        @keydown.escape.prevent="onMoveOnly"
+        @keydown.escape="onDialogEscape"
       >
         <div class="link-refactor-header">
           <div class="link-refactor-title-wrap">
@@ -70,6 +70,7 @@
                   type="checkbox"
                   :checked="isSelected(file.filePath)"
                   :disabled="store.applying"
+                  :aria-label="file.relativePath"
                   :data-testid="`link-refactor-checkbox-${file.relativePath}`"
                   @change="store.toggleFileSelection(file.filePath)"
                 >
@@ -162,6 +163,12 @@ const onMoveOnly = (): void => {
   store.moveOnly()
 }
 
+const onDialogEscape = (event: KeyboardEvent): void => {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  onMoveOnly()
+}
+
 const onConfirm = (): Promise<void> => {
   return store.confirmUpdateSelected()
 }
@@ -176,7 +183,7 @@ const onConfirm = (): Promise<void> => {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(15 23 42 / 44%);
+  background: var(--overlay-backdrop);
 }
 
 .link-refactor-dialog {

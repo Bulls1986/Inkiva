@@ -135,6 +135,20 @@ function toReviewItemFromSummary(summary: StagedProposalSummary): AiReviewItem {
   }
 }
 
+const REJECT_ERROR_MESSAGES: Record<string, string> = {
+  PROPOSAL_STALE: '提案已过期（文档已被修改），已阻止静默覆盖。',
+  PROPOSAL_NOT_FOUND: '未找到该提案，可能已被处理或清理。',
+  PROPOSAL_ALREADY_RESOLVED: '该提案已被处理，请刷新列表。',
+  READ_ONLY: '当前文档为只读模式，无法应用提案。',
+  ENCRYPTED_DOCUMENT: '已加密文档不支持直接应用 AI 提案。',
+  REJECTED: '操作未获允许，请稍后重试。'
+}
+
+const formatRejectError = (code: string | undefined, fallbackMessage?: string): string => {
+  if (code && REJECT_ERROR_MESSAGES[code]) return REJECT_ERROR_MESSAGES[code]
+  return fallbackMessage || '操作未完成，请稍后重试。'
+}
+
 export function useAiReviewState(options: UseAiReviewStateOptions) {
   const docPathRef = isRef(options.docPath) ? options.docPath : ref(options.docPath)
   const docFingerprintRef = isRef(options.currentDocFingerprint)
@@ -219,7 +233,7 @@ export function useAiReviewState(options: UseAiReviewStateOptions) {
           if (res.error?.code === 'PROPOSAL_STALE') {
             staleAlert.value = `提案 ${proposalId} 已过期（文档已被修改），已阻止静默覆盖。`
           } else {
-            errorMessage.value = `${res.error?.code ?? 'REJECTED'}: ${res.error?.message ?? 'Resolve rejected'}`
+            errorMessage.value = formatRejectError(res.error?.code, res.error?.message)
           }
           return false
         }
@@ -244,7 +258,7 @@ export function useAiReviewState(options: UseAiReviewStateOptions) {
         if (res.code === 'PROPOSAL_STALE') {
           staleAlert.value = `提案 ${proposalId} 已过期（文档已被修改），已阻止静默覆盖。`
         } else {
-          errorMessage.value = `${res.code}: ${res.message}`
+          errorMessage.value = formatRejectError(res.code, res.message)
         }
         return false
       }
@@ -280,7 +294,7 @@ export function useAiReviewState(options: UseAiReviewStateOptions) {
         })
         await refresh()
         if (res.status === 'rejected' && res.error) {
-          errorMessage.value = `${res.error.code}: ${res.error.message}`
+          errorMessage.value = formatRejectError(res.error.code, res.error.message)
           return false
         }
         options.onIpcResolved?.(res)

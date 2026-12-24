@@ -207,6 +207,7 @@
                 v-model="includeCover"
                 type="checkbox"
                 class="book-export-switch-input"
+                :aria-label="t('export.book.coverOption')"
                 :disabled="running"
               />
             </label>
@@ -216,6 +217,7 @@
                 v-model="includeToc"
                 type="checkbox"
                 class="book-export-switch-input"
+                :aria-label="t('export.book.toc')"
                 :disabled="running"
               />
             </label>
@@ -225,6 +227,7 @@
                 v-model="pageBreakBetweenChapters"
                 type="checkbox"
                 class="book-export-switch-input"
+                :aria-label="t('export.book.pageBreak')"
                 :disabled="running"
               />
             </label>

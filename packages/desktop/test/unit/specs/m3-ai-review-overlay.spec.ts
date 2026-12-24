@@ -39,6 +39,9 @@ function compileAiReviewOverlay(): Component {
 
   const fakeRequire = (specifier: string): unknown => {
     if (specifier === 'vue') return vueRuntime
+    if (specifier === 'vue-i18n') {
+      return { useI18n: () => ({ t: (k: string) => k, te: () => false }) }
+    }
     if (specifier === './useAiReviewState') return aiReviewStateModule
     throw new Error(`Unmocked SFC import "${specifier}" in ${relPath}`)
   }

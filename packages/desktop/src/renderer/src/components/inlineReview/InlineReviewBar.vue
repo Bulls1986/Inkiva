@@ -399,6 +399,7 @@
             type="range"
             min="0"
             :max="Math.max(0, timelineDiffs.length - 1)"
+            :aria-label="t('inlineReview.restoreSection')"
             class="ir-slider"
           >
           <pre
@@ -430,6 +431,7 @@
               type="text"
               class="ir-input"
               :placeholder="t('inlineReview.signoff.reviewerPlaceholder')"
+              :aria-label="t('inlineReview.signoff.reviewerPlaceholder')"
               data-testid="inline-review-reviewer-input"
             >
             <input
@@ -437,6 +439,7 @@
               type="text"
               class="ir-input"
               :placeholder="t('inlineReview.signoff.notePlaceholder')"
+              :aria-label="t('inlineReview.signoff.notePlaceholder')"
             >
             <button
               type="button"

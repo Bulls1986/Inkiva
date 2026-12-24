@@ -259,12 +259,15 @@
       v-show="imageViewerVisible"
       class="image-viewer"
     >
-      <span
+      <button
+        type="button"
         class="icon-close"
+        :aria-label="t('common.close')"
+        :title="t('common.close')"
         @click="setImageViewerVisible(false)"
       >
-        <CloseIcon />
-      </span>
+        <CloseIcon aria-hidden="true" />
+      </button>
       <div ref="imageViewerRef" />
     </div>
     <ImageLightbox
@@ -3291,8 +3294,11 @@ watch(isGitlabCompatibilityEnabled, (value, oldValue) => {
 })
 
 watch(hideQuickInsertHint, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ hideQuickInsertHint: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ hideQuickInsertHint: value })
+    }
+    editorHostPort.value?.setOptions({ hideQuickInsertHint: value })
   }
 })
 
@@ -8226,7 +8232,11 @@ onBeforeUnmount(() => {
   background: rgba(0, 0, 0, 0.8);
   z-index: 11;
   & .icon-close {
-    z-index: 1000;
+    z-index: 1;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
     width: 30px;
     height: 30px;
     position: absolute;

@@ -25,24 +25,30 @@
         </button>
       </div>
       <div v-else>
-        <span
+        <button
           v-if="currentNotification.showConfirm"
+          type="button"
           class="inline-button"
+          :aria-label="t('common.ok')"
           @click.stop="handleClick(true)"
         >
           {{ t('common.ok') }}
-        </span>
-        <span
+        </button>
+        <button
+          type="button"
           class="inline-button"
+          :aria-label="t('common.close')"
+          :title="t('common.close')"
           @click.stop="handleClick(false)"
         >
           <el-icon
             class="close-icon"
             :size="12"
+            aria-hidden="true"
           >
             <Close />
           </el-icon>
-        </span>
+        </button>
       </div>
     </div>
   </div>

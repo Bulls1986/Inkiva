@@ -702,11 +702,13 @@ const handleImageAction = (payload: unknown) => {
 
   if (index > -1) {
     const oldLine = lines[index]
-    lines[index] = oldLine.replace(new RegExp(`!\\[${id}\\]\\(.*\\)`), `![${alt}](${result})`)
+    const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const imagePattern = new RegExp(`!\\[${escapedId}\\]\\([^)]*\\)`)
+    lines[index] = oldLine.replace(imagePattern, `![${alt}](${result})`)
     const newValue = lines.join('\n')
     hasSourceEdits = true
     editor.value.setValue(newValue)
-    const match = /(!\[.*\]\(.*\))/.exec(oldLine)
+    const match = imagePattern.exec(oldLine)
     if (!match) {
       // t('editor.sourceCode.imageStructureDeletedComment')
       return

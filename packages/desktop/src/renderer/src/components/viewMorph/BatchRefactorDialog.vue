@@ -16,7 +16,15 @@
         role="alert"
         data-testid="batch-refactor-no-workspace"
       >
-        {{ t('viewMorph.batchRefactor.noWorkspaceError') }}
+        <span>{{ t('viewMorph.batchRefactor.noWorkspaceError') }}</span>
+        <button
+          type="button"
+          class="vm-modal-btn"
+          data-testid="batch-refactor-open-folder-btn"
+          @click="handleOpenFolder"
+        >
+          {{ t('viewMorph.browseFolder') }}
+        </button>
       </div>
 
       <div
@@ -379,6 +387,10 @@ const formatPreviewLabel = (entry: BatchRefactorPreviewEntry): string => {
 const close = (): void => {
   viewMorphStore.batchRefactorPreset = 'custom'
   viewMorphStore.batchRefactorOpen = false
+}
+
+const handleOpenFolder = (): void => {
+  window.electron?.commands?.openFolderDialog?.()
 }
 
 const handlePreview = async (): Promise<void> => {

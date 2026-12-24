@@ -258,6 +258,7 @@
             <input
               type="checkbox"
               :checked="selectedPaths.has(item.filePath)"
+              :aria-label="item.fileName || item.filePath"
               data-testid="orphan-images-item-checkbox"
               @change="toggleItem(item.filePath)"
             >
@@ -585,7 +586,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(15 23 42 / 42%);
+  background: var(--overlay-backdrop);
 }
 
 .orphan-images-dialog {

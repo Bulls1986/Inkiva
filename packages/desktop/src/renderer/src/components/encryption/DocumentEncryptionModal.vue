@@ -41,6 +41,13 @@
       >
         {{ t('encryption.warningIrreversible') }}
       </div>
+      <p
+        v-if="mode !== 'decrypt' && preferencesStore.hotExitEnabled === true"
+        class="enc-modal__hot-exit-note"
+        data-testid="encryption-hot-exit-note"
+      >
+        加密文档不参与热退出自动保留，退出前需手动保存。
+      </p>
 
       <form
         id="document-encryption-form"
@@ -252,6 +259,7 @@ import { useI18n } from 'vue-i18n'
 import { Hide, Lock, View } from '@element-plus/icons-vue'
 import { evaluatePasswordStrength } from '@shared/encryption/documentEncryptionFormat'
 import InkModal from '@/components/common/InkModal.vue'
+import { usePreferencesStore } from '@/store/preferences'
 
 export type EncryptionModalMode = 'encrypt' | 'change' | 'decrypt' | 'unlock'
 
@@ -274,6 +282,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const preferencesStore = usePreferencesStore()
 
 const unlockInputRef = ref<HTMLInputElement | null>(null)
 const currentInputRef = ref<HTMLInputElement | null>(null)

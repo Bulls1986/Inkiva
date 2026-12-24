@@ -2,7 +2,7 @@
   <aside
     class="pdf-split-drawer"
     data-testid="pdf-split-pane"
-    role="complementary"
+    role="dialog"
     :aria-label="t('liveLinks.pdfSplit.title')"
   >
     <header class="pdf-head">
@@ -52,6 +52,8 @@
           class="pdf-nav-btn"
           :disabled="session.pageNumber <= 1"
           data-testid="pdf-split-prev-page"
+          :aria-label="t('liveLinks.pdfSplit.prevPage')"
+          :title="t('liveLinks.pdfSplit.prevPage')"
           @click="liveStore.setPdfPage(session.pageNumber - 1)"
         >
           ←
@@ -69,6 +71,8 @@
           type="button"
           class="pdf-nav-btn"
           data-testid="pdf-split-next-page"
+          :aria-label="t('liveLinks.pdfSplit.nextPage')"
+          :title="t('liveLinks.pdfSplit.nextPage')"
           @click="liveStore.setPdfPage(session.pageNumber + 1)"
         >
           →
