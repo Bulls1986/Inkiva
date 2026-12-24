@@ -44,7 +44,7 @@ Inkiva 将全部文档导出统一收敛到**导出中心**（**文件 → 导�
 打印输出同时提升保真度：
 
 - **表头跨页重复**：表头与表尾行在每个打印页的顶部/底部重复。
-- **Mermaid 保真**：导出的 Mermaid SVG 保留箭头（marker）与 foreignObject 标签，不再被裁切。
+- **Mermaid 保真**：导出的 Mermaid SVG 保留箭头（marker）与 foreignObject 标签，不再被裁切；且编辑器预览、HTML、PDF 与合并成书导出统一采用 `light` / `dark` / `paper` 三主题自适应配色（`BL-141`）。
 - **隐藏编辑器 UI**：折叠/复制按钮、图示工具条、远端图片提示条等仅编辑器可见的控件在 PDF 与打印输出中隐藏。
 
 ## 自动页码
@@ -62,6 +62,8 @@ Inkiva 将全部文档导出统一收敛到**导出中心**（**文件 → 导�
 ## 文档导入与 Pandoc 引导
 
 通过 **文件 → 导入 → 导入文档…**（或 **打包文档（TextBundle / TextPack）…** / **网页剪藏为 Markdown…**）可将外部文档导入为 Markdown：HTML、纯文本与 TextBundle 由内置转换器原生处理；如需导入 `.docx`、`.epub`、`.tex`、`.rst` 等格式则依托本机 Pandoc，未检测到 Pandoc 时导入面板会展示安装与配置引导，且不改写源文件。
+
+对于从 Notion 导出的文档目录，可在导入窗口选择**清理 Notion 导出**，进入**Notion 导出清理**批量重构预设（`BL-138`），一键清理 Notion 十六进制 ID 后缀并修复导出链接与路径。
 
 ## 自包含单文件 HTML 导出
 

@@ -27,3 +27,15 @@
 - **项目规则与本地钩子（`BL-130`、`BL-131`）**：在工作区根目录放置 `.inkivarc.json`（上限 `256 KB`）可配置项目术语表、额外脱敏规则与 `Token-Diet`；本地自动化钩子需按目录信任且每次执行弹窗确认（禁用 `shell: true`），只读或加密文档下禁用。
 
 完整偏好键表见[英文偏好设置文档](https://www.inkiva.net/docs/preferences/)。
+
+## v0.17.0 新增偏好（全部可选）
+
+- **General（常规）**：
+  - `hotExitEnabled`（Boolean，默认 `false`）：开启 Hot Exit 热退出（`BL-134`），退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不弹出保存提示。
+  - `hotExitScratchDirectory`（String，默认 `""`）：可选草稿目录；开启 `hotExitEnabled` 后，退出时将未命名草稿另存为该目录下的 Markdown 文件。
+- **Editor（编辑器）**：
+  - `autoReplaceEnabled`（Boolean，默认 `false`）：开启输入态智能符号自动替换（`BL-137`），代码块、公式、Frontmatter 与 URL 内自动跳过，按一次撤销即可还原。
+  - `autoReplaceEnabledPresets`（Array，默认 `["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]`）：启用的内置智能替换预设。
+  - `customAutoReplaceRules`（Array，默认 `[]`）：自定义空格触发替换规则（字段：`id`、`trigger`、`replacement`、可选 `enabled`）。
+- **Markdown**：
+  - `strictDoubleTildeStrikethrough`（Boolean，默认 `false`）：开启后仅将双波浪号 `~~...~~` 渲染为删除线，单波浪号 `~...~` 保持纯文本（`BL-139`）。

@@ -163,6 +163,8 @@ Which renders to:
 
 ~~Strike through this text.~~
 
+To require double tildes (`~~...~~`) and keep single tildes (`~...~`) as plain text across both the editor and exports, enable `strictDoubleTildeStrikethrough` in **Preferences → Markdown** (default `false`, `BL-139`).
+
 <br>
 
 ## Links

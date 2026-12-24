@@ -48,7 +48,7 @@ For PDF export and printing, choose the page size, orientation, and margins befo
 Print output also improves fidelity:
 
 - **Repeating table headers**: table header and footer rows repeat at the top and bottom of every printed page.
-- **Mermaid fidelity**: exported Mermaid SVGs keep their arrowheads and foreignObject labels instead of clipping them.
+- **Mermaid fidelity**: exported Mermaid SVGs keep their arrowheads and foreignObject labels instead of clipping them, and use the same three-theme adaptive palette (`light`, `dark`, `paper`) as the editor across HTML, PDF, and Book exports (`BL-141`).
 - **No editor chrome**: editor-only UI (fold and copy buttons, diagram toolbars, remote-image banners, and other overlay controls) is hidden in PDF and print output.
 
 ## Style
@@ -76,6 +76,8 @@ Use **Paragraph → Insert Page Break** or type `/pagebreak` in an empty paragra
 ## Document import and Pandoc
 
 Choose **File → Import → Import Document…** (or **TextBundle / TextPack…** / **Clip Web Page…**) to bring external documents into Inkiva. Built-in importers handle HTML, plain text, and TextBundle files natively; additional formats such as `.docx`, `.epub`, `.tex`, and `.rst` use Pandoc when installed. If Pandoc is not found on your system, the import dialog displays Pandoc setup guidance without modifying existing files.
+
+For vaults exported from Notion, choose **Clean Notion Export** in the Import dialog to open the **Notion Export Cleanup** batch-refactor preset (`BL-138`), which strips Notion hex ID suffixes and repairs exported Markdown links/paths.
 
 ## Missing images in PDF export
 
