@@ -50,6 +50,7 @@ export function useFocusTrap(
     if (!container) return
 
     if (event.key === 'Escape') {
+      if (event.isComposing || event.keyCode === 229) return
       // Always block Escape from leaking to underlying drawers/windows while a
       // trapped modal is active, even when closeOnEsc is false (locked state).
       event.stopPropagation()

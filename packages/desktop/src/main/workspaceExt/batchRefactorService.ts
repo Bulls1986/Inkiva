@@ -201,7 +201,7 @@ function getDefaultSnapshotBaseDir(): string {
 }
 
 function fsKey(targetPath: string): string {
-  const normalized = path.resolve(targetPath)
+  const normalized = path.resolve(targetPath).normalize('NFC')
   return CASE_INSENSITIVE_FS ? normalized.toLowerCase() : normalized
 }
 
@@ -371,7 +371,7 @@ async function fixDoubleEncodedLinksInMarkdown(input: {
   let fence: { char: string; len: number } | null = null
   let changeCount = 0
 
-  const mdLinkDestRe = /(!?\[[^\]]*\]\()([^)\s]+)((?:\s+["'][^"']*["'])?\))/g
+  const mdLinkDestRe = /(!?\[[^\]]*\]\()((?:[^()\s]|\([^()\s]*\))+)((?:\s+["'][^"']*["'])?\))/g
 
   for (let i = bodyStart; i < lines.length; i += 1) {
     const line = lines[i] ?? ''
@@ -451,12 +451,12 @@ function buildImageLookupIndex(imagePaths: readonly string[]): {
   }
 
   for (const imgPath of imagePaths) {
-    const base = path.basename(imgPath)
+    const base = path.basename(imgPath).normalize('NFC')
     push(byExactBase, base, imgPath)
     push(byLowerBase, base.toLowerCase(), imgPath)
     const stripped = stripNotionHexFromBasename(base, 'file')
     if (stripped) {
-      push(byStrippedLowerBase, `${stripped.cleanStem}${stripped.ext}`.toLowerCase(), imgPath)
+      push(byStrippedLowerBase, `${stripped.cleanStem}${stripped.ext}`.normalize('NFC').toLowerCase(), imgPath)
     }
   }
 
@@ -542,10 +542,10 @@ async function repairBrokenImageLinksInMarkdown(input: {
     )
     if (existing) continue
 
-    const baseName = path.posix.basename(decoded.replace(/\\/g, '/'))
+    const baseName = path.posix.basename(decoded.replace(/\\/g, '/')).normalize('NFC')
     const strippedObj = stripNotionHexFromBasename(baseName, 'file')
     const strippedKey = strippedObj
-      ? `${strippedObj.cleanStem}${strippedObj.ext}`.toLowerCase()
+      ? `${strippedObj.cleanStem}${strippedObj.ext}`.normalize('NFC').toLowerCase()
       : baseName.toLowerCase()
 
     const exactMatches = input.imageIndex.byExactBase.get(baseName) ?? []
@@ -785,9 +785,14 @@ async function executeBatchRefactorLocked(
     const parentChildren: string[] = []
 
     for (const entry of entries) {
-      if (entry.name.startsWith('.') || IGNORED_DIRS.has(entry.name)) continue
-
       const candidate = path.join(dir, entry.name)
+      if (entry.name.startsWith('.') || IGNORED_DIRS.has(entry.name)) {
+        // Record hidden/ignored siblings for collision detection without blocking
+        // parent directory renames (e.g. `.DS_Store` inside a Notion export folder).
+        parentChildren.push(candidate)
+        continue
+      }
+
       const relPosix = path.relative(realRoot, candidate).replace(/\\/g, '/')
 
       let lstat: Awaited<ReturnType<typeof fs.lstat>>
