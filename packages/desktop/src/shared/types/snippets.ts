@@ -23,6 +23,15 @@ export interface ExpandedSnippetResult {
   cursorOffset: number
 }
 
+export type {
+  AutoReplaceMatch,
+  AutoReplacePresetDefinition,
+  AutoReplacePresetId,
+  AutoReplaceRule,
+  AutoReplaceTriggerValidationError,
+  CompiledAutoReplaceConfig
+} from '@inkiva/inkivaya'
+
 export type TextTransformKind =
   | 'uppercase'
   | 'lowercase'

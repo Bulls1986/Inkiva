@@ -193,6 +193,35 @@
     "type": "boolean",
     "default": true
   },
+  "autoReplaceEnabled": {
+    "description": "Editor--Smart typography replacements while typing (skipped in code/math/frontmatter/URLs).",
+    "type": "boolean",
+    "default": false
+  },
+  "autoReplaceEnabledPresets": {
+    "description": "Editor--Enabled built-in smart typography replacement presets.",
+    "type": "array",
+    "items": {
+      "enum": ["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]
+    },
+    "default": ["dash", "arrow", "notEqual", "ellipsis", "smartQuotes"]
+  },
+  "customAutoReplaceRules": {
+    "description": "Editor--Custom space-triggered auto-replace rules.",
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "trigger": { "type": "string" },
+        "replacement": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "trigger", "replacement"],
+      "additionalProperties": false
+    },
+    "default": []
+  },
   "customSnippets": {
     "description": "Editor--Custom text snippets with trigger keywords and templates.",
     "type": "array",
@@ -345,6 +374,11 @@
     "description": "Markdown-Enable pandoc's markdown extension footnote.",
     "type": "boolean",
     "default": true
+  },
+  "strictDoubleTildeStrikethrough": {
+    "description": "Markdown--Require double tildes (~~) for strikethrough and keep single tildes as plain text.",
+    "type": "boolean",
+    "default": false
   },
   "katexMacros": {
     "description": "Markdown-Global custom KaTeX LaTeX macros (JSON object).",

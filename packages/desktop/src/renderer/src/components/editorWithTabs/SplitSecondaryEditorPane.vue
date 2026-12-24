@@ -39,6 +39,10 @@ const controller = createSplitSecondaryPaneController({
     autoPairBracket: preferencesStore.autoPairBracket,
     autoPairMarkdownSyntax: preferencesStore.autoPairMarkdownSyntax,
     autoPairQuote: preferencesStore.autoPairQuote,
+    strictDoubleTildeStrikethrough: preferencesStore.strictDoubleTildeStrikethrough,
+    autoReplaceEnabled: preferencesStore.autoReplaceEnabled,
+    autoReplaceEnabledPresets: preferencesStore.autoReplaceEnabledPresets,
+    customAutoReplaceRules: preferencesStore.customAutoReplaceRules,
     showImageCaption: preferencesStore.showImageCaption,
     fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
   }),

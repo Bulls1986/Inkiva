@@ -5,6 +5,16 @@ import type {
   SnippetTriggerValidationError
 } from '../types/snippets'
 
+export {
+  AUTO_REPLACE_PRESETS,
+  DEFAULT_AUTO_REPLACE_PRESETS,
+  compileAutoReplaceConfig,
+  matchAutoReplaceBeforeSpace,
+  normalizeAutoReplacePresets,
+  normalizeAutoReplaceRules,
+  validateAutoReplaceTrigger
+} from '@inkiva/inkivaya'
+
 const MAX_TRIGGER_LENGTH = 48
 const CURSOR_PLACEHOLDER = '$0'
 

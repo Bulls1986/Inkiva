@@ -5,6 +5,7 @@ import { splitTableRowCells } from './tableCellSyntax'
 
 export interface ParseOptions {
   readonly gfm?: boolean
+  readonly strictDoubleTildeStrikethrough?: boolean
 }
 
 interface BlockNode {
@@ -1564,6 +1565,7 @@ interface BracketEntry {
 class InlineParser {
   private readonly linkRefs: LinkRefRegistry
   private readonly gfm: boolean
+  private readonly strictDoubleTilde: boolean
   private text = ''
   private pos = 0
   private delimHead: DelimEntry | null = null
@@ -1571,9 +1573,10 @@ class InlineParser {
   private nextDelimSeq = 0
   private bracket: BracketEntry | null = null
 
-  constructor(linkRefs: LinkRefRegistry, gfm: boolean) {
+  constructor(linkRefs: LinkRefRegistry, gfm: boolean, strictDoubleTilde = false) {
     this.linkRefs = linkRefs
     this.gfm = gfm
+    this.strictDoubleTilde = strictDoubleTilde
   }
 
   private pushNode(list: InlineList, node: InlineNode): InlineListNode {
@@ -1761,6 +1764,11 @@ class InlineParser {
     if (c === 0x2a || c === 0x5f || (this.gfm && c === 0x7e)) {
       let run = 0
       while (p + run < t.length && t.charCodeAt(p + run) === c) run++
+      if (c === 0x7e && this.strictDoubleTilde && run !== 2) {
+        this.appendText(out, t.slice(p, p + run))
+        this.pos = p + run
+        return
+      }
       const flags = this.computeFlankingFlags(p, run, c)
       const lit = t.slice(p, p + run)
       const node: InlineNode = { type: 'text', literal: lit }
@@ -2032,7 +2040,11 @@ class InlineParser {
         closer = closer.next
         continue
       }
-      if (this.gfm && closer.ch === 0x7e && closer.origdelims > 2) {
+      if (
+        this.gfm &&
+        closer.ch === 0x7e &&
+        (closer.origdelims > 2 || (this.strictDoubleTilde && closer.origdelims !== 2))
+      ) {
         closer = closer.next
         continue
       }
@@ -2045,7 +2057,10 @@ class InlineParser {
       while (opener && opener !== stackBottom && opener.seq > bottomSeq) {
         if (opener.ch === closer.ch && opener.canOpen && opener.numdelims > 0) {
           if (closer.ch === 0x7e) {
-            if (opener.origdelims === closer.origdelims && opener.origdelims <= 2) {
+            const validTildeCount = this.strictDoubleTilde
+              ? opener.origdelims === 2
+              : opener.origdelims <= 2
+            if (opener.origdelims === closer.origdelims && validTildeCount) {
               found = true
               break
             }
@@ -2556,6 +2571,7 @@ function renderBlock(node: BlockNode, inlineParser: InlineParser, gfm: boolean, 
  */
 export function renderCommonMarkToHtml(markdown: string, options?: ParseOptions): string {
   const gfm = options?.gfm ?? true
+  const strictDoubleTilde = options?.strictDoubleTildeStrikethrough ?? false
   const parser = new BlockParser(gfm)
   const normalized = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
   if (normalized.length > 0) {
@@ -2567,6 +2583,6 @@ export function renderCommonMarkToHtml(markdown: string, options?: ParseOptions)
     }
   }
   const doc = parser.finish()
-  const inlineParser = new InlineParser(parser.linkRefs, gfm)
+  const inlineParser = new InlineParser(parser.linkRefs, gfm, strictDoubleTilde)
   return renderBlock(doc, inlineParser, gfm)
 }

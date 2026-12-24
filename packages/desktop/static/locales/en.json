@@ -1039,7 +1039,27 @@
         "title": "Writing Behavior",
         "autoCloseBrackets": "Auto close brackets",
         "autoCompleteMarkdown": "Auto complete markdown",
-        "autoCloseQuotes": "Auto close quotes"
+        "autoCloseQuotes": "Auto close quotes",
+        "autoReplaceEnabled": "Smart typography replacements while typing",
+        "autoReplaceEnabledNotes": "Automatically convert sequences like --, ->, and ... into typographic symbols. Skipped in code and math blocks; press Undo once to revert.",
+        "autoReplacePresets": {
+          "dash": "Em dash",
+          "arrow": "Arrow",
+          "notEqual": "Not equal",
+          "ellipsis": "Ellipsis",
+          "smartQuotes": "Smart quotes"
+        },
+        "autoReplaceCustomTitle": "Custom replacement rules",
+        "autoReplaceTriggerPlaceholder": "Trigger (e.g. (c))",
+        "autoReplaceReplacementPlaceholder": "Replacement (e.g. ©)",
+        "autoReplaceAdd": "Add",
+        "autoReplaceRemove": "Remove",
+        "autoReplaceErrors": {
+          "empty": "Trigger cannot be empty",
+          "whitespace": "Trigger cannot contain spaces",
+          "too-long": "Trigger is too long (max 24 characters)",
+          "duplicate": "Trigger already exists"
+        }
       },
       "fileRepresentation": {
         "title": "File Representation",
@@ -1238,6 +1258,8 @@
         "superSubScript": "Super/Sub script",
         "footnote": "Footnote",
         "footnoteNotes": "Footnote notes",
+        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
+        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough.",
         "katexMacrosTitle": "Custom KaTeX Macros (JSON)",
         "katexMacrosNotes": "Define global LaTeX macros as a JSON object mapping macro names (starting with \\) to expansions.",
         "katexMacrosInvalid": "Invalid macros JSON: expected an object whose keys start with \\ and values are strings.",

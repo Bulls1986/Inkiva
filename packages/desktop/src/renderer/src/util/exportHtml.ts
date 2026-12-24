@@ -33,6 +33,8 @@ export interface ExportStyledHtmlOptions {
   dir?: string
   /** Optional base directory for resolving relative images/links (used by batch export). */
   baseDir?: string
+  /** Require double tildes (~~) for strikethrough; keep single tildes as plain text. */
+  strictDoubleTildeStrikethrough?: boolean
   /** Target appearance for Mermaid diagrams; printOptimization always forces 'light'. */
   appearance?: ApplicationAppearance
 }
@@ -86,7 +88,15 @@ export const exportStyledHTML = async(
   // Route rendering through the engine-agnostic headless export port so M1 can
   // swap in `@inkiva/inkivaya/headless` without changing export callers.
   const renderer = getHeadlessMarkdownRenderer()
-  const { title = '', toc = '', extraCss = '', dir, printOptimization, baseDir } = options
+  const {
+    title = '',
+    toc = '',
+    extraCss = '',
+    dir,
+    printOptimization,
+    baseDir,
+    strictDoubleTildeStrikethrough
+  } = options
   const resolvedAppearance: ApplicationAppearance = printOptimization
     ? 'light'
     : normalizeApplicationTheme(options.appearance)
@@ -98,6 +108,7 @@ export const exportStyledHTML = async(
     extraCss,
     dir,
     forceOpenCallouts: Boolean(printOptimization),
+    strictDoubleTildeStrikethrough,
     appearance: resolvedAppearance,
     engineContext
   })

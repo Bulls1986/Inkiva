@@ -61,7 +61,8 @@ export {
   isAsciiWhitespace,
   isAsciiPunctuation,
   isUnicodeWhitespaceCode,
-  isPunctuationChar
+  isPunctuationChar,
+  type ProcessEmphasisOptions
 } from './core/parser/delimiterStack'
 export {
   scanInlineTokens,

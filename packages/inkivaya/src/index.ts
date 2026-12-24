@@ -90,7 +90,8 @@ export {
   isAsciiWhitespace,
   isAsciiPunctuation,
   isUnicodeWhitespaceCode,
-  isPunctuationChar
+  isPunctuationChar,
+  type ProcessEmphasisOptions
 } from './core/parser/delimiterStack'
 export {
   scanInlineTokens,
@@ -99,6 +100,21 @@ export {
   type IncrementalScanRange,
   type InlineScanOptions
 } from './core/parser/inlineScanner'
+export {
+  AUTO_REPLACE_PRESETS,
+  DEFAULT_AUTO_REPLACE_PRESETS,
+  compileAutoReplaceConfig,
+  matchAutoReplaceBeforeSpace,
+  normalizeAutoReplacePresets,
+  normalizeAutoReplaceRules,
+  validateAutoReplaceTrigger,
+  type AutoReplaceMatch,
+  type AutoReplacePresetDefinition,
+  type AutoReplacePresetId,
+  type AutoReplaceRule,
+  type AutoReplaceTriggerValidationError,
+  type CompiledAutoReplaceConfig
+} from './core/input/autoReplace'
 export {
   renderCommonMarkToHtml,
   type ParseOptions

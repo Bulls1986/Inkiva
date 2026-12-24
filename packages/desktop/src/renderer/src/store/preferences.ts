@@ -1,9 +1,14 @@
 import { defineStore } from 'pinia'
 import bus from '../bus'
 import { setLanguage } from '../i18n'
-import { normalizeCustomSnippets } from '@shared/snippets/snippetEngine'
+import {
+  DEFAULT_AUTO_REPLACE_PRESETS,
+  normalizeAutoReplacePresets,
+  normalizeAutoReplaceRules,
+  normalizeCustomSnippets
+} from '@shared/snippets/snippetEngine'
 import type { BusEvents } from '@shared/types/bus'
-import type { CustomSnippet } from '@shared/types/snippets'
+import type { AutoReplacePresetId, AutoReplaceRule, CustomSnippet } from '@shared/types/snippets'
 import type { PreferenceMutationResult } from '@shared/types/ipc'
 
 let unbindUserPreference: (() => void) | null = null
@@ -85,6 +90,9 @@ export interface PreferencesState {
   autoPairBracket: boolean
   autoPairMarkdownSyntax: boolean
   autoPairQuote: boolean
+  autoReplaceEnabled: boolean
+  autoReplaceEnabledPresets: AutoReplacePresetId[]
+  customAutoReplaceRules: AutoReplaceRule[]
   endOfLine: EndOfLine | string
   defaultEncoding: string
   autoGuessEncoding: boolean
@@ -115,6 +123,7 @@ export interface PreferencesState {
   frontmatterType: FrontmatterType | string
   superSubScript: boolean
   footnote: boolean
+  strictDoubleTildeStrikethrough: boolean
   katexMacros: Record<string, string>
   wordCountExcludeFrontmatter: boolean
   isHtmlEnabled: boolean
@@ -258,6 +267,9 @@ export const usePreferencesStore = defineStore('preferences', {
     autoPairBracket: true,
     autoPairMarkdownSyntax: true,
     autoPairQuote: true,
+    autoReplaceEnabled: false,
+    autoReplaceEnabledPresets: [...DEFAULT_AUTO_REPLACE_PRESETS],
+    customAutoReplaceRules: [],
     endOfLine: 'default',
     defaultEncoding: 'utf8',
     autoGuessEncoding: true,
@@ -288,6 +300,7 @@ export const usePreferencesStore = defineStore('preferences', {
     frontmatterType: '-',
     superSubScript: false,
     footnote: true,
+    strictDoubleTildeStrikethrough: false,
     katexMacros: {},
     wordCountExcludeFrontmatter: true,
     isHtmlEnabled: true,
@@ -433,7 +446,13 @@ export const usePreferencesStore = defineStore('preferences', {
       const previousLanguage = this.language
 
       const nextValue =
-        type === 'customSnippets' ? normalizeCustomSnippets(value) : value
+        type === 'customSnippets'
+          ? normalizeCustomSnippets(value)
+          : type === 'autoReplaceEnabledPresets'
+            ? normalizeAutoReplacePresets(value)
+            : type === 'customAutoReplaceRules'
+              ? normalizeAutoReplaceRules(value)
+              : value
       target[type as string] = nextValue
       if (type === 'language' && typeof nextValue === 'string') {
         setLanguage(nextValue)

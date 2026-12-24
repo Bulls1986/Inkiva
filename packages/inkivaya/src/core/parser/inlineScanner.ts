@@ -22,6 +22,7 @@ export interface IncrementalScanRange {
 export interface InlineScanOptions {
   readonly aux?: BlockAuxTable
   readonly linkRefs?: LinkRefRegistry
+  readonly strictDoubleTildeStrikethrough?: boolean
 }
 
 function findNextByte(text: string, ch: number, from: number, end: number): number {
@@ -401,7 +402,16 @@ export function scanInlineTokens(
   options?: InlineScanOptions
 ): FlatTokenBuffer {
   out.count = 0
-  scanInlineSlice(text, 0, text.length, out, 0, options?.aux, options?.linkRefs)
+  scanInlineSlice(
+    text,
+    0,
+    text.length,
+    out,
+    0,
+    options?.aux,
+    options?.linkRefs,
+    options?.strictDoubleTildeStrikethrough === true
+  )
   return out
 }
 
@@ -412,7 +422,8 @@ function scanInlineSlice(
   out: FlatTokenBuffer,
   baseOffset: number,
   aux?: BlockAuxTable,
-  linkRefs?: LinkRefRegistry
+  linkRefs?: LinkRefRegistry,
+  strictDoubleTilde = false
 ): void {
   let i = start
   let textRunStart = start
@@ -795,8 +806,8 @@ function scanInlineSlice(
         i += 2
         continue
       }
-      // Single-tilde subscript: ~sub~ (no spaces inside)
-      if (i + 1 < end && text.charCodeAt(i + 1) !== 0x20 && text.charCodeAt(i + 1) !== 0x7e) {
+      // Single-tilde subscript: ~sub~ (no spaces inside), disabled in strict double-tilde mode
+      if (!strictDoubleTilde && i + 1 < end && text.charCodeAt(i + 1) !== 0x20 && text.charCodeAt(i + 1) !== 0x7e) {
         let close = -1
         for (let k = i + 1; k < Math.min(end, i + 64); k++) {
           const c = text.charCodeAt(k)
@@ -1316,7 +1327,16 @@ export function rescanInlineRegion(
   const windowStart = out.data[firstTok * TOKEN_STRIDE + 1]
   const windowEnd = out.data[lastTok * TOKEN_STRIDE + 2] + delta
   localScratch.count = 0
-  scanInlineSlice(nextText, windowStart, windowEnd, localScratch, 0, options?.aux, options?.linkRefs)
+  scanInlineSlice(
+    nextText,
+    windowStart,
+    windowEnd,
+    localScratch,
+    0,
+    options?.aux,
+    options?.linkRefs,
+    options?.strictDoubleTildeStrikethrough === true
+  )
 
   const removedCount = lastTok - firstTok + 1
   const addedCount = localScratch.count

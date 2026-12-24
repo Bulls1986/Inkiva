@@ -85,6 +85,10 @@ export interface EditorHostOptions {
   autoPairBracket?: boolean
   autoPairMarkdownSyntax?: boolean
   autoPairQuote?: boolean
+  strictDoubleTildeStrikethrough?: boolean
+  autoReplaceEnabled?: boolean
+  autoReplaceEnabledPresets?: readonly ('dash' | 'arrow' | 'notEqual' | 'ellipsis' | 'smartQuotes')[]
+  customAutoReplaceRules?: readonly { id: string; trigger: string; replacement: string; enabled?: boolean }[]
   showImageCaption?: boolean
   fallbackImageCaptionToAlt?: boolean
   fontSize?: number

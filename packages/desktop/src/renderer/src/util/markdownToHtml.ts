@@ -3,6 +3,7 @@ import { getHeadlessMarkdownRenderer } from './headlessMarkdownRenderer'
 export interface MarkdownToHtmlRenderOptions {
   forceOpenCallouts?: boolean
   fallbackImageCaptionToAlt?: boolean
+  strictDoubleTildeStrikethrough?: boolean
 }
 
 const markdownToHtml = async(
@@ -12,7 +13,8 @@ const markdownToHtml = async(
   // `renderFragment` wraps the output in `<article class="markdown-body">…</article>`.
   return getHeadlessMarkdownRenderer().renderFragment(markdown, {
     forceOpenCallouts: options.forceOpenCallouts,
-    fallbackImageCaptionToAlt: options.fallbackImageCaptionToAlt
+    fallbackImageCaptionToAlt: options.fallbackImageCaptionToAlt,
+    strictDoubleTildeStrikethrough: options.strictDoubleTildeStrikethrough
   })
 }
 
