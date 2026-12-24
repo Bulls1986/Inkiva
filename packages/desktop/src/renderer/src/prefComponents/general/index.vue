@@ -468,7 +468,7 @@ const clearHotExitScratchDirectory = (): void => {
   border-left: 2px solid var(--border-subtle);
 }
 .hot-exit-scratch-label {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
 }
 .hot-exit-scratch-controls {
@@ -486,6 +486,6 @@ const clearHotExitScratchDirectory = (): void => {
 .hot-exit-scratch-error {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--color-danger, #d9534f);
+  color: var(--color-danger-text);
 }
 </style>

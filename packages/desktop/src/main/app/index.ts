@@ -62,6 +62,7 @@ import { SafeRestoreGuard } from '../session/safeRestoreGuard'
 import { recoveryCenterSession } from '../session/recoveryCenter'
 import {
   flushHotExitUntitledDrafts,
+  resolveRecoveryCenterRestorePlan,
   validateScratchDirectory,
   type HotExitScratchDraft
 } from '../session/hotExitScratch'
@@ -589,11 +590,15 @@ class App {
                 restorePlan.state
               )
             }
-            recoveryCenterSession.setRestorePlan(restorePlan, {
-              safeMode: useSafeRestore,
-              bufferStore: editorBufferStore,
-              userDataPath: this._accessor.paths.userDataPath
-            })
+            const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            recoveryCenterSession.setRestorePlan(
+              resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
+              {
+                safeMode: useSafeRestore,
+                bufferStore: editorBufferStore,
+                userDataPath: this._accessor.paths.userDataPath
+              }
+            )
           } catch (error) {
             // Recovery is a best-effort feature. A scan, migration or merge
             // error must leave the already-visible shell usable.

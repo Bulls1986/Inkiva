@@ -9,13 +9,16 @@ import enLocale from '../../../static/locales/en.json'
 import zhLocale from '../../../static/locales/zh-CN.json'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
+import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import {
   deriveScratchDraftFilename,
   validateScratchDirectory,
   writeScratchDraftFile,
-  flushHotExitUntitledDrafts
+  flushHotExitUntitledDrafts,
+  resolveRecoveryCenterRestorePlan
 } from '../../../src/main/session/hotExitScratch'
 import { formatEncryptedEnvelope } from '@shared/encryption/documentEncryptionFormat'
+import type { RestorePlan } from '../../../src/main/session/restorePlan'
 
 const defaultEntries = preferenceSchema as Record<string, { default?: unknown }>
 
@@ -112,7 +115,56 @@ describe('BL-134: hotExitScratch safe filename, validation & anti-overwrite rule
       expect(first.pathname).not.toBe(second.pathname)
       expect(fs.readFileSync(first.pathname, 'utf8')).toBe('# Quick Note\nHello')
       expect(fs.readFileSync(second.pathname, 'utf8')).toBe('# Quick Note\nSecond')
+      if (process.platform !== 'win32') {
+        expect(fs.statSync(first.pathname).mode & 0o777).toBe(0o600)
+        expect(fs.statSync(second.pathname).mode & 0o777).toBe(0o600)
+      }
     }
+  })
+
+  it('rejects read-only unwritable scratch directories with not-writable', async() => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const readOnlyDir = path.join(tempDir, 'readonly')
+    fs.mkdirSync(readOnlyDir, { mode: 0o555 })
+    try {
+      const res = await validateScratchDirectory(readOnlyDir)
+      expect(res).toEqual({ ok: false, reason: 'not-writable' })
+    } finally {
+      fs.chmodSync(readOnlyDir, 0o755)
+    }
+  })
+
+  it('clears pendingTabs for Recovery Center when Hot Exit auto-restores (outside safe mode) while preserving skippedSources', () => {
+    const mockPlan: RestorePlan = {
+      kind: 'restore',
+      windows: [],
+      state: { version: 1, tabs: [{ id: 'd1', isSaved: false }] },
+      automaticState: { version: 1, tabs: [] },
+      pendingTabs: [{ id: 'd1', isSaved: false }],
+      primarySource: { id: 'win-1', filePath: '/tmp/win-1.json' },
+      sources: [{ id: 'win-1', filePath: '/tmp/win-1.json' }],
+      skippedSources: [
+        { id: 'bad', filePath: '/tmp/bad.json', reason: 'invalid-state', message: 'corrupt' }
+      ]
+    }
+    const hotExitPlan = resolveRecoveryCenterRestorePlan(mockPlan, {
+      hotExitEnabled: true,
+      useSafeRestore: false
+    })
+    expect(hotExitPlan.pendingTabs).toEqual([])
+    expect(hotExitPlan.skippedSources).toEqual(mockPlan.skippedSources)
+
+    const safeModePlan = resolveRecoveryCenterRestorePlan(mockPlan, {
+      hotExitEnabled: true,
+      useSafeRestore: true
+    })
+    expect(safeModePlan.pendingTabs).toEqual(mockPlan.pendingTabs)
+
+    const normalPlan = resolveRecoveryCenterRestorePlan(mockPlan, {
+      hotExitEnabled: false,
+      useSafeRestore: false
+    })
+    expect(normalPlan.pendingTabs).toEqual(mockPlan.pendingTabs)
   })
 
   it('refuses to write encrypted, locked, or envelope-encrypted drafts in plaintext', async() => {
@@ -305,5 +357,135 @@ describe('BL-134: editor store Hot Exit close flow', () => {
 
     expect(send).toHaveBeenCalledWith('mt::close-window-confirm', expect.any(Array))
     expect(send).not.toHaveBeenCalledWith('mt::close-window')
+  })
+
+  it('snapshots draft content before filtering, blocks envelope-encrypted untitled drafts, and recomputes remainingUnsaved on recovery write failure', async() => {
+    const envelope = formatEncryptedEnvelope({
+      salt: Buffer.alloc(16, 4),
+      iv: Buffer.alloc(12, 5),
+      tag: Buffer.alloc(16, 6),
+      ciphertext: Buffer.from('cipher')
+    })
+
+    const flushedIds: string[] = []
+    invoke.mockImplementation((channel: string, payload?: { drafts?: Array<{ id: string }> }) => {
+      if (channel === 'mt::hot-exit-flush-untitled-drafts') {
+        flushedIds.push(...(payload?.drafts?.map((d) => d.id) ?? []))
+        return Promise.resolve({
+          saved: [
+            {
+              id: 'tab-snap-only',
+              pathname: '/tmp/scratch/20261224-112000-snap.md',
+              filename: '20261224-112000-snap.md'
+            }
+          ],
+          skipped: [],
+          errors: []
+        })
+      }
+      if (channel === 'update-buffer-state') return Promise.resolve(false)
+      return Promise.resolve(undefined)
+    })
+
+    const prefs = usePreferencesStore()
+    prefs.hotExitEnabled = true
+    prefs.hotExitScratchDirectory = '/tmp/scratch'
+
+    const editor = useEditorStore()
+    editor.tabs = [
+      {
+        id: 'tab-snap-only',
+        filename: 'Untitled-1',
+        pathname: '',
+        markdown: '   ',
+        isSaved: false
+      } as never,
+      {
+        id: 'tab-envelope',
+        filename: 'Untitled-2',
+        pathname: '',
+        markdown: envelope,
+        isSaved: false
+      } as never,
+      {
+        id: 'tab-disk-dirty',
+        filename: 'project.md',
+        pathname: '/tmp/project/project.md',
+        markdown: '# Still dirty',
+        isSaved: false
+      } as never
+    ]
+    const rev = documentRevisionSnapshots.advanceContentRevision('tab-snap-only')
+    documentRevisionSnapshots.seedMarkdown('tab-snap-only', rev, '# Snapshot Draft\nLatest body')
+
+    editor.LISTEN_FOR_CLOSE()
+    listeners.get('mt::ask-for-close')?.()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+
+    expect(flushedIds).toEqual(['tab-snap-only'])
+    expect(send).not.toHaveBeenCalledWith('mt::close-window')
+    const confirmCall = send.mock.calls.find(([ch]) => ch === 'mt::close-window-confirm')
+    expect(confirmCall).toBeTruthy()
+    const remainingIds = (confirmCall?.[1] as Array<{ id: string }>).map((f) => f.id)
+    expect(remainingIds).not.toContain('tab-snap-only')
+    expect(remainingIds).toContain('tab-disk-dirty')
+    documentRevisionSnapshots.release('tab-snap-only')
+  })
+
+  it('EditorWindow.applyRestorePlan auto-restores dirty tabs when hotExitEnabled is true and keeps Recovery Center gating when false', async() => {
+    vi.doMock('ced', () => ({ default: () => null }))
+    vi.doMock('electron', () => ({
+      app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+      BrowserWindow: class {},
+      screen: { getAllDisplays: () => [] },
+      nativeTheme: { shouldUseDarkColors: false },
+      ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+    const plan: RestorePlan = {
+      kind: 'restore',
+      windows: [],
+      state: { version: 1, tabs: [{ id: 'dirty-1', isSaved: false, pathname: '', markdown: '# Draft' }] },
+      automaticState: { version: 1, tabs: [] },
+      pendingTabs: [{ id: 'dirty-1', isSaved: false, pathname: '', markdown: '# Draft' }],
+      primarySource: { id: 'win-src', filePath: '/tmp/win-src.json' },
+      sources: [{ id: 'win-src', filePath: '/tmp/win-src.json' }],
+      skippedSources: []
+    }
+
+    const makeStubWindow = (hotExitEnabled: boolean) => {
+      const stub = Object.create(EditorWindow.prototype) as {
+        _contentDeferred: boolean
+        _deferredRestorePlan: RestorePlan | null
+        _deferredContentReady: Promise<void>
+        _accessor: { preferences: { getItem: (k: string) => unknown } }
+        bufferStoreInfo: { id: string; filePath: string | null; restoredState?: unknown }
+        browserWindow: { restoreBufferId?: string }
+        _reserveInitialRestoreState: ReturnType<typeof vi.fn>
+        _applyDeferredRestorePlan: ReturnType<typeof vi.fn>
+      }
+      stub._contentDeferred = true
+      stub._deferredRestorePlan = null
+      stub._deferredContentReady = Promise.resolve()
+      stub._accessor = {
+        preferences: { getItem: (k: string) => (k === 'hotExitEnabled' ? hotExitEnabled : false) }
+      }
+      stub.bufferStoreInfo = { id: 'fresh', filePath: '/tmp/fresh.json' }
+      stub.browserWindow = {}
+      stub._reserveInitialRestoreState = vi.fn()
+      stub._applyDeferredRestorePlan = vi.fn()
+      return stub
+    }
+
+    const hotStub = makeStubWindow(true)
+    await (hotStub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }).applyRestorePlan(plan)
+    expect(hotStub.bufferStoreInfo.filePath).toBe('/tmp/win-src.json')
+    expect(hotStub.bufferStoreInfo.restoredState).toEqual(plan.state)
+    expect(hotStub.browserWindow.restoreBufferId).toBe('win-src')
+
+    const normalStub = makeStubWindow(false)
+    await (normalStub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }).applyRestorePlan(plan)
+    expect(normalStub.bufferStoreInfo.filePath).toBeNull()
+    expect(normalStub.bufferStoreInfo.restoredState).toEqual(plan.automaticState)
   })
 })

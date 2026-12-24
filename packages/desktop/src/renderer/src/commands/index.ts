@@ -423,6 +423,18 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'paragraph.bulk-shift-headings',
+    subcommands: [
+      { id: 'paragraph.bulk-promote-headings', value: 'promote' },
+      { id: 'paragraph.bulk-demote-headings', value: 'demote' }
+    ],
+    executeSubcommand: async(_, direction) => {
+      if (direction === 'promote' || direction === 'demote') {
+        await focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction }))
+      }
+    }
+  },
+  {
     id: 'format.strong',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('format', 'strong'))

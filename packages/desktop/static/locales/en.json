@@ -1506,6 +1506,7 @@
       "heading6": "Heading 6",
       "upgradeHeading": "Upgrade Heading",
       "degradeHeading": "Degrade Heading",
+      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
       "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
       "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)",
       "table": "Table",

@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import COMMANDS from 'common/commands/constants'
+import staticCommands from '@/commands'
 import { getCommandTranslationKeyById } from '@/commands/descriptions'
+import { useCommandCenterStore } from '@/store/commandCenter'
+import bus from '@/bus'
 import enLocale from '../../../static/locales/en.json'
 import zhLocale from '../../../static/locales/zh-CN.json'
 import { shiftMarkdownHeadings, shiftHeadingsInRange } from '@shared/markdown/headingShift'
@@ -131,16 +135,24 @@ describe('BL-135: shiftHeadingsInRange', () => {
 })
 
 describe('BL-135: commands and i18n registration', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('registers bulk heading shift commands and descriptions in en and zh-CN', () => {
+    expect(COMMANDS.PARAGRAPH_BULK_SHIFT_HEADINGS).toBe('paragraph.bulk-shift-headings')
     expect(COMMANDS.PARAGRAPH_BULK_PROMOTE_HEADINGS).toBe('paragraph.bulk-promote-headings')
     expect(COMMANDS.PARAGRAPH_BULK_DEMOTE_HEADINGS).toBe('paragraph.bulk-demote-headings')
+    expect(getCommandTranslationKeyById('paragraph.bulk-shift-headings')).toBeTruthy()
     expect(getCommandTranslationKeyById('paragraph.bulk-promote-headings')).toBeTruthy()
     expect(getCommandTranslationKeyById('paragraph.bulk-demote-headings')).toBeTruthy()
 
     const enCmd = (enLocale.commands as { paragraph: Record<string, string> }).paragraph
     const zhCmd = (zhLocale.commands as { paragraph: Record<string, string> }).paragraph
+    expect(enCmd.bulkShiftHeadings).toBeTruthy()
     expect(enCmd.bulkPromoteHeadings).toBeTruthy()
     expect(enCmd.bulkDemoteHeadings).toBeTruthy()
+    expect(zhCmd.bulkShiftHeadings).toBeTruthy()
     expect(zhCmd.bulkPromoteHeadings).toBeTruthy()
     expect(zhCmd.bulkDemoteHeadings).toBeTruthy()
 
@@ -150,5 +162,34 @@ describe('BL-135: commands and i18n registration', () => {
     expect(enToc.demoteAllHeadings).toBeTruthy()
     expect(zhToc.promoteAllHeadings).toBeTruthy()
     expect(zhToc.demoteAllHeadings).toBeTruthy()
+  })
+
+  it('exposes bulk heading shift in the Command Palette within the <= 70 command budget and executes both subcommands', async() => {
+    expect(staticCommands.length).toBeLessThanOrEqual(70)
+    const commandCenter = useCommandCenterStore()
+    const entry = commandCenter.rootCommand.subcommands.find(
+      (cmd) => cmd.id === 'paragraph.bulk-shift-headings'
+    )
+    expect(entry, 'paragraph.bulk-shift-headings must be visible in Command Palette').toBeTruthy()
+    const subIds = entry?.subcommands?.map((s) => s.id) ?? []
+    expect(subIds).toEqual(['paragraph.bulk-promote-headings', 'paragraph.bulk-demote-headings'])
+
+    const received: Array<{ direction: string }> = []
+    const handler = (payload: { direction: string }) => {
+      received.push(payload)
+    }
+    const readinessHandler = ({ resolve }: { resolve: (ready: boolean) => void }) => {
+      resolve(true)
+    }
+    bus.on('editor-command-readiness', readinessHandler)
+    bus.on('editor:shift-headings', handler)
+    try {
+      await entry?.executeSubcommand?.('paragraph.bulk-promote-headings', 'promote')
+      await entry?.executeSubcommand?.('paragraph.bulk-demote-headings', 'demote')
+      expect(received).toEqual([{ direction: 'promote' }, { direction: 'demote' }])
+    } finally {
+      bus.off('editor-command-readiness', readinessHandler)
+      bus.off('editor:shift-headings', handler)
+    }
   })
 })

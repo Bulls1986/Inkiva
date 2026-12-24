@@ -78,6 +78,7 @@ const COMMANDS = Object.freeze({
   PARAGRAPH_CODE_FENCE: 'paragraph.code-fence',
   PARAGRAPH_BULK_DEMOTE_HEADINGS: 'paragraph.bulk-demote-headings',
   PARAGRAPH_BULK_PROMOTE_HEADINGS: 'paragraph.bulk-promote-headings',
+  PARAGRAPH_BULK_SHIFT_HEADINGS: 'paragraph.bulk-shift-headings',
   PARAGRAPH_DEGRADE_HEADING: 'paragraph.degrade-heading',
   PARAGRAPH_FRONT_MATTER: 'paragraph.front-matter',
   PARAGRAPH_HEADING_1: 'paragraph.heading-1',

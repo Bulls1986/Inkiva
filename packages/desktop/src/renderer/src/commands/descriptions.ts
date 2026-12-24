@@ -122,6 +122,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.heading-6': 'commands.paragraph.heading6',
   'paragraph.upgrade-heading': 'commands.paragraph.upgradeHeading',
   'paragraph.degrade-heading': 'commands.paragraph.degradeHeading',
+  'paragraph.bulk-shift-headings': 'commands.paragraph.bulkShiftHeadings',
   'paragraph.bulk-promote-headings': 'commands.paragraph.bulkPromoteHeadings',
   'paragraph.bulk-demote-headings': 'commands.paragraph.bulkDemoteHeadings',
   'paragraph.table': 'commands.paragraph.table',

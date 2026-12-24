@@ -2,6 +2,7 @@ import { constants as fsConstants } from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import type { RestorePlan } from './restorePlan'
 
 export interface HotExitScratchDraft {
   id: string
@@ -286,4 +287,17 @@ export async function flushHotExitUntitledDrafts(
   }
 
   return { saved, skipped, errors }
+}
+
+export function resolveRecoveryCenterRestorePlan(
+  plan: RestorePlan,
+  options: { hotExitEnabled: boolean; useSafeRestore: boolean }
+): RestorePlan {
+  if (options.hotExitEnabled && !options.useSafeRestore) {
+    return {
+      ...plan,
+      pendingTabs: []
+    }
+  }
+  return plan
 }

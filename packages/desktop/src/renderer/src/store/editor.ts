@@ -15,6 +15,7 @@ import {
   TrailingNewlineCommand
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
 import { h, markRaw } from 'vue'
@@ -1625,14 +1626,7 @@ export const useEditorStore = defineStore('editor', {
                   : ''
               if (scratchDir) {
                 const eligibleDrafts = this.tabs
-                  .filter(
-                    (tab) =>
-                      !tab.pathname &&
-                      !tab.isEncrypted &&
-                      !tab.isLocked &&
-                      typeof tab.markdown === 'string' &&
-                      tab.markdown.trim().length > 0
-                  )
+                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked)
                   .map((tab) => ({
                     id: tab.id,
                     filename: tab.filename,
@@ -1641,6 +1635,12 @@ export const useEditorStore = defineStore('editor', {
                     isEncrypted: Boolean(tab.isEncrypted),
                     isLocked: Boolean(tab.isLocked)
                   }))
+                  .filter(
+                    (draft) =>
+                      typeof draft.markdown === 'string' &&
+                      draft.markdown.trim().length > 0 &&
+                      !isEncryptedDocumentContent(draft.markdown)
+                  )
                 if (eligibleDrafts.length > 0) {
                   try {
                     const flushResult = (await window.electron.ipcRenderer.invoke(
@@ -1672,15 +1672,19 @@ export const useEditorStore = defineStore('editor', {
               const persisted = await sendBufferedState()
               if (persisted === true) {
                 window.electron.ipcRenderer.send('mt::close-window')
-              } else if (unsavedFiles.length > 0) {
-                window.electron.ipcRenderer.send('mt::close-window-confirm', unsavedFiles)
               } else {
-                window.electron.ipcRenderer.send('mt::close-window')
+                const remainingUnsaved = this.GET_UNSAVED_FILES()
+                if (remainingUnsaved.length > 0) {
+                  window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
+                } else {
+                  window.electron.ipcRenderer.send('mt::close-window')
+                }
               }
             } catch (err) {
               console.error('Failed to persist Hot Exit recovery state', err)
-              if (unsavedFiles.length > 0) {
-                window.electron.ipcRenderer.send('mt::close-window-confirm', unsavedFiles)
+              const remainingUnsaved = this.GET_UNSAVED_FILES()
+              if (remainingUnsaved.length > 0) {
+                window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
               } else {
                 window.electron.ipcRenderer.send('mt::close-window')
               }

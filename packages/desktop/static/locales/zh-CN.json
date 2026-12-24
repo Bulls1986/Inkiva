@@ -912,12 +912,12 @@
         "openFilesReadOnlyByDefault": "默认以只读方式打开文件",
         "openFilesReadOnlyByDefaultNotes": "新打开的磁盘文档默认锁定为只读防误改，可随时在状态栏或标签页一键解锁。",
         "hotExitEnabled": "退出时静默保留未保存内容（热退出）",
-        "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在应用恢复缓存中，下次打开自动接续，不会写入或污染你的项目目录。",
+        "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在 Inkiva 内，下次打开自动接续，不会写入或污染你的项目目录。",
         "hotExitScratchDirectory": "未命名草稿自动保存目录（可选）",
         "hotExitScratchDirectoryNotes": "仅在你主动选择目录后生效：关闭未命名草稿时，会自动按时间戳和标题保存为标准 .md 文件，不覆盖同名文件。已加密文档绝不会以明文写入该目录。",
         "hotExitScratchChoose": "选择目录",
         "hotExitScratchClear": "清空",
-        "hotExitScratchUnset": "未设置（仅留在应用恢复缓存）",
+        "hotExitScratchUnset": "未设置（仅留在 Inkiva 内）",
         "hotExitScratchNotWritable": "所选目录不可写，请重新选择有写入权限的文件夹。"
       },
       "privacy": {
@@ -1506,6 +1506,7 @@
       "heading6": "标题 6",
       "upgradeHeading": "提升标题级别",
       "degradeHeading": "降低标题级别",
+      "bulkShiftHeadings": "批量升降级标题（选区或全文）",
       "bulkPromoteHeadings": "批量升级标题（选区或全文）",
       "bulkDemoteHeadings": "批量降级标题（选区或全文）",
       "table": "插入表格",

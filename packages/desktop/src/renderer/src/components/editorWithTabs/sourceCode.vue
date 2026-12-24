@@ -637,7 +637,7 @@ const handleShiftHeadings = (payload: unknown) => {
       res.markdown,
       { line: 0, ch: 0 },
       { line: lastLine, ch: lastCh },
-      '+shiftHeadings'
+      'shiftHeadings'
     )
     if (rangeRes) {
       cm.setSelection(cm.posFromIndex(rangeRes.nextStartOffset), cm.posFromIndex(rangeRes.nextEndOffset))
