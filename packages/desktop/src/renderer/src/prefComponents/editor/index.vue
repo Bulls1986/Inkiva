@@ -478,8 +478,13 @@ const removeCustomAutoReplaceRule = (id: string): void => {
   accent-color: var(--color-accent);
 }
 
+.auto-replace-preset-checkbox:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .auto-replace-preset-token {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 11px;
   color: var(--text-tertiary);
 }
@@ -524,7 +529,7 @@ const removeCustomAutoReplaceRule = (id: string): void => {
 }
 
 .auto-replace-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-family-mono);
 }
 
 .auto-replace-arrow {
@@ -536,11 +541,20 @@ const removeCustomAutoReplaceRule = (id: string): void => {
   padding: 4px 10px;
   border: none;
   border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--capsule-text);
+  background: var(--color-accent-solid);
+  color: var(--text-on-accent);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.auto-replace-add-btn:hover:not(:disabled) {
+  background: var(--color-accent-solid-hover);
+}
+
+.auto-replace-add-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .auto-replace-add-btn:disabled {
@@ -592,5 +606,10 @@ const removeCustomAutoReplaceRule = (id: string): void => {
 .auto-replace-remove-btn:hover {
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
+}
+
+.auto-replace-remove-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>
