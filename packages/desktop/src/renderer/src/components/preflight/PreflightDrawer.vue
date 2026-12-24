@@ -10,12 +10,14 @@
     :close-aria-label="t('preflight.close')"
     close-test-id="preflight-close-btn"
     data-testid="preflight-drawer"
-    @update:open="handleOpenUpdate"
     @close="preflightStore.closeDrawer()"
   >
-    <template #header>
+    <template #header="{ titleId }">
       <div class="pf-title-wrap">
-        <strong class="pf-title">{{ t('preflight.title') }}</strong>
+        <strong
+          :id="titleId"
+          class="pf-title"
+        >{{ t('preflight.title') }}</strong>
         <div class="pf-badges">
           <span
             v-if="errorCount > 0"
@@ -270,10 +272,6 @@ const {
   stats: styleStats
 } = storeToRefs(styleLinterStore)
 const isReadOnly = computed(() => Boolean(editorStore.currentFile?.isReadOnly))
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) preflightStore.closeDrawer()
-}
 
 const styleCategoryTabs = computed<Array<{ value: 'all' | StyleLintCategory; label: string }>>(() => [
   { value: 'all', label: `${t('styleLinter.all')} (${styleStats.value.total})` },

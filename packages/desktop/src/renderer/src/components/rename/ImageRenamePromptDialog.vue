@@ -4,7 +4,6 @@
     size="sm"
     :close-aria-label="t('editor.imageRenamePrompt.cancel')"
     data-testid="image-rename-prompt-dialog"
-    @update:open="handleOpenUpdate"
     @close="onCancel"
   >
     <template #header="{ titleId }">
@@ -140,10 +139,6 @@ watch(
     })
   }
 )
-
-const handleOpenUpdate = (open: boolean) => {
-  if (!open) onCancel()
-}
 
 const onConfirm = () => {
   resolveImageRenamePrompt(draftName.value.trim() || state.value.defaultBaseName)

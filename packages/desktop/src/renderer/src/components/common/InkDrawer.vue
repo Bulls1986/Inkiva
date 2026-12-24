@@ -26,7 +26,10 @@
             class="ink-drawer__header"
           >
             <div class="ink-drawer__title-wrap">
-              <slot name="header">
+              <slot
+                name="header"
+                :title-id="titleId"
+              >
                 <h2
                   v-if="title"
                   :id="titleId"

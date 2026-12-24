@@ -35,6 +35,17 @@ const P0_DRAWERS = [
   { path: 'components/contextBundle/ContextBundleDrawer.vue', width: 400 }
 ] as const
 
+const SINGLE_CLOSE_COMPONENTS = [
+  'components/sideBar/BatchReplaceConfirmModal.vue',
+  'components/contextBundle/ContextBundleDrawer.vue',
+  'components/encryption/DocumentEncryptionModal.vue',
+  'components/templates/TemplatePickerModal.vue',
+  'components/preflight/PreflightDrawer.vue',
+  'components/rename/AssetsRenameDialog.vue',
+  'components/rename/ImageRenamePromptDialog.vue',
+  'components/editorWithTabs/SaveFailureRecoveryModal.vue'
+] as const
+
 const LOCALE_FILES = [
   'de.json',
   'en.json',
@@ -51,7 +62,11 @@ const LOCALE_FILES = [
 const LEGACY_COLOR_RE =
   /#(?:fff(?:fff)?|303133|dcdfe6|2563eb|b45309|1f2329|e7e9ed|59636e|dadde3|3b82f6|f59e0b|ef4444|b91c1c|0959d0)\b|rgba?\(\s*(?:15[,\s]+23[,\s]+42|0[,\s]+0[,\s]+0|37[,\s]+99[,\s]+235|217[,\s]+119[,\s]+6|128[,\s]+128[,\s]+128)/i
 
-const loadSfcComponent = async(relPath: string, id: string): Promise<Component> => {
+const loadSfcComponent = async(
+  relPath: string,
+  id: string,
+  extraMocks: Record<string, unknown> = {}
+): Promise<Component> => {
   const focusTrapMod = await import('@/composables/useFocusTrap')
   const { descriptor } = parse(readRenderer(relPath))
   const compiled = compileScript(descriptor, { id, inlineTemplate: true })
@@ -60,6 +75,7 @@ const loadSfcComponent = async(relPath: string, id: string): Promise<Component> 
   }).outputText
   const mod = { exports: {} as { default?: Component } }
   const localRequire = (specifier: string): unknown => {
+    if (specifier in extraMocks) return extraMocks[specifier]
     if (specifier === 'vue') return vueRuntime
     if (specifier === '@/composables/useFocusTrap') return focusTrapMod
     throw new Error(`Unexpected import in ${relPath}: ${specifier}`)
@@ -290,5 +306,145 @@ describe('TD-019 PR 3A-2: P0 10 modals & 2 drawers migration to <InkModal> / <In
     dialogB.dispatchEvent(shiftTab)
     expect(shiftTab.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(lastBtn)
+  })
+
+  it('removes redundant @update:open bindings on the 8 externally-controlled modals/drawers', () => {
+    const doubleBindingHits: string[] = []
+    for (const rel of SINGLE_CLOSE_COMPONENTS) {
+      const src = readRenderer(rel)
+      if (/@update:open=/.test(src)) doubleBindingHits.push(`${rel}: still binds @update:open`)
+      if (!/@close=/.test(src)) doubleBindingHits.push(`${rel}: missing @close`)
+      if (/handleOpenUpdate/.test(src)) doubleBindingHits.push(`${rel}: leftover handleOpenUpdate`)
+    }
+    expect(doubleBindingHits).toEqual([])
+  })
+
+  it('closes only the active item in BatchReplaceConfirmModal when two requests are queued', async() => {
+    const batchReplaceDialog = await import('@/services/batchReplaceDialog')
+    const InkModal = await loadSfcComponent('components/common/InkModal.vue', 'td019-br-ink-modal')
+    const BatchReplaceConfirmModal = await loadSfcComponent(
+      'components/sideBar/BatchReplaceConfirmModal.vue',
+      'td019-br-confirm-modal',
+      {
+        'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+        '@/components/common/InkModal.vue': InkModal,
+        '@/services/batchReplaceDialog': batchReplaceDialog
+      }
+    )
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(BatchReplaceConfirmModal)
+    app.mount(host)
+    cleanups.push(() => {
+      while (batchReplaceDialog.batchReplaceDialogState.value) {
+        batchReplaceDialog.resolveBatchReplaceConfirmDialog({
+          confirmed: false,
+          createProtectionSnapshots: false,
+          snapshotLabel: ''
+        })
+      }
+      app.unmount()
+    })
+
+    const onFirstResolved = vi.fn()
+    const onSecondResolved = vi.fn()
+    const firstPromise = batchReplaceDialog.openBatchReplaceConfirmDialog({
+      query: 'first-query',
+      replacement: 'first-repl',
+      fileCount: 1,
+      matchCount: 2,
+      dirtyFiles: [],
+      dirtyOtherWindowFiles: [],
+      diskAndCleanFileCount: 1,
+      snapshotLabel: 'snap-1'
+    }).then((decision) => {
+      onFirstResolved(decision)
+      return decision
+    })
+    const secondPromise = batchReplaceDialog.openBatchReplaceConfirmDialog({
+      query: 'second-query',
+      replacement: 'second-repl',
+      fileCount: 2,
+      matchCount: 4,
+      dirtyFiles: [],
+      dirtyOtherWindowFiles: [],
+      diskAndCleanFileCount: 2,
+      snapshotLabel: 'snap-2'
+    }).then((decision) => {
+      onSecondResolved(decision)
+      return decision
+    })
+
+    await nextTick()
+    await nextTick()
+    expect(batchReplaceDialog.batchReplaceDialogState.value?.request.query).toBe('first-query')
+
+    const closeBtn = document.body.querySelector('button[data-testid="ink-modal-close"]') as HTMLButtonElement | null
+    expect(closeBtn).not.toBeNull()
+    closeBtn?.click()
+    await Promise.resolve()
+    await nextTick()
+    await nextTick()
+
+    expect(onFirstResolved).toHaveBeenCalledTimes(1)
+    expect(onFirstResolved).toHaveBeenCalledWith(expect.objectContaining({ confirmed: false }))
+    expect(onSecondResolved).not.toHaveBeenCalled()
+    expect(batchReplaceDialog.batchReplaceDialogState.value?.request.query).toBe('second-query')
+
+    const secondDialog = document.body.querySelector('section[data-testid="batch-replace-confirm-modal"]')
+    expect(secondDialog).not.toBeNull()
+    expect(secondDialog?.textContent).toContain('second-query')
+
+    // Cleanly close second queued item as well
+    const closeBtn2 = document.body.querySelector('button[data-testid="ink-modal-close"]') as HTMLButtonElement | null
+    closeBtn2?.click()
+    const [firstDecision, secondDecision] = await Promise.all([firstPromise, secondPromise])
+    expect(firstDecision.confirmed).toBe(false)
+    expect(secondDecision.confirmed).toBe(false)
+    expect(onSecondResolved).toHaveBeenCalledTimes(1)
+    expect(batchReplaceDialog.batchReplaceDialogState.value).toBeNull()
+  })
+
+  it('uses standard scrollable InkModal body in SaveFailureRecoveryModal without flush-body clipping or duplicate padding', () => {
+    const saveModal = readRenderer('components/editorWithTabs/SaveFailureRecoveryModal.vue')
+    expect(saveModal).not.toContain(':flush-body="true"')
+    expect(saveModal).not.toMatch(/\.sf-body\s*\{[^}]*padding\s*:/)
+  })
+
+  it('forwards titleId through InkDrawer #header slot and binds aria-labelledby targets in both drawers', async() => {
+    for (const drawer of P0_DRAWERS) {
+      const src = readRenderer(drawer.path)
+      expect(src, drawer.path).toContain('#header="{ titleId }"')
+      expect(src, drawer.path).toContain(':id="titleId"')
+    }
+
+    const InkDrawer = await loadSfcComponent('components/common/InkDrawer.vue', 'td019-ink-drawer-title-id')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(
+      defineComponent({
+        render: () =>
+          h(
+            InkDrawer,
+            { open: true, modal: false, 'data-testid': 'custom-header-drawer' },
+            {
+              header: ({ titleId }: { titleId: string }) =>
+                h('h2', { id: titleId, class: 'custom-drawer-title' }, 'Custom Drawer Title')
+            }
+          )
+      })
+    )
+    app.mount(host)
+    cleanups.push(() => app.unmount())
+    await nextTick()
+    await nextTick()
+
+    const aside = document.body.querySelector('aside[data-testid="custom-header-drawer"]')
+    const labelledBy = aside?.getAttribute('aria-labelledby')
+    expect(labelledBy).toBeTruthy()
+    const heading = labelledBy ? document.getElementById(labelledBy) : null
+    expect(heading).not.toBeNull()
+    expect(heading?.textContent).toBe('Custom Drawer Title')
   })
 })

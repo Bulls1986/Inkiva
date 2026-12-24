@@ -10,12 +10,14 @@
     :close-aria-label="t('contextBundle.close')"
     close-test-id="context-bundle-close"
     data-testid="context-bundle-drawer"
-    @update:open="handleOpenUpdate"
     @close="emit('close')"
   >
-    <template #header>
+    <template #header="{ titleId }">
       <div class="context-bundle-drawer__title-group">
-        <h2 class="context-bundle-drawer__title">
+        <h2
+          :id="titleId"
+          class="context-bundle-drawer__title"
+        >
           {{ t('contextBundle.title') }}
         </h2>
         <span class="context-bundle-drawer__subtitle">{{ t('contextBundle.subtitle') }}</span>
@@ -338,10 +340,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const resolvedBridge = computed(() => props.bridge ?? createWorkspaceCapabilityBridge())
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) emit('close')
-}
 
 const files = ref<WorkspaceMarkdownFileEntry[]>([])
 const loadingFiles = ref(false)

@@ -2,10 +2,8 @@
   <InkModal
     :open="Boolean(failure)"
     size="sm"
-    :flush-body="true"
     :close-aria-label="t('dialog.close')"
     data-testid="save-failure-recovery-modal"
-    @update:open="handleOpenUpdate"
     @close="close"
   >
     <template #header="{ titleId }">
@@ -115,10 +113,6 @@ const failure = computed(() =>
 const close = (): void => {
   if (failure.value) editorStore.DISMISS_SAVE_FAILURE_MODAL(failure.value.tabId)
 }
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) close()
-}
 </script>
 
 <style scoped>
@@ -157,10 +151,6 @@ const handleOpenUpdate = (open: boolean): void => {
   font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.5;
-}
-
-.sf-body {
-  padding: 16px 20px;
 }
 
 .sf-path,

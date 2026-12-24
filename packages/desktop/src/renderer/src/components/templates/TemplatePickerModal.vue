@@ -6,7 +6,6 @@
     :title="t('templates.dialogTitle')"
     :close-aria-label="t('common.cancel')"
     data-testid="template-picker-modal"
-    @update:open="handleOpenUpdate"
     @close="$emit('close')"
   >
     <div class="template-modal-shell">
@@ -136,10 +135,6 @@ const templates = ref<LocalTemplateEntry[]>([])
 const query = ref('')
 const documentTitle = ref('')
 const selectedFileName = ref('')
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) emit('close')
-}
 
 const filteredTemplates = computed(() => {
   const q = query.value.trim().toLowerCase()

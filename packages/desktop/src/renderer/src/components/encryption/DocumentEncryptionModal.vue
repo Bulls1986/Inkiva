@@ -4,7 +4,6 @@
     size="sm"
     :close-aria-label="t('dialog.cancel')"
     data-testid="document-encryption-modal"
-    @update:open="handleOpenUpdate"
     @close="handleCloseOrCancel"
   >
     <template #header="{ titleId }">
@@ -357,10 +356,6 @@ const focusPrimaryInput = async (): Promise<void> => {
 onMounted(() => {
   focusPrimaryInput().catch(() => undefined)
 })
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) handleCloseOrCancel()
-}
 
 const handleCloseOrCancel = (): void => {
   emit('close')

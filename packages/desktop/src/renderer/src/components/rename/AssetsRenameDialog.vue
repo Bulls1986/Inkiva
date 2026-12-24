@@ -4,7 +4,6 @@
     size="sm"
     :close-aria-label="t('editor.assetsRename.cancel')"
     data-testid="assets-rename-dialog"
-    @update:open="handleOpenUpdate"
     @close="onCancel"
   >
     <template #header="{ titleId }">
@@ -190,10 +189,6 @@ watch(
     renameAssetsDir.value = !isShared
   }
 )
-
-const handleOpenUpdate = (open: boolean) => {
-  if (!open) onCancel()
-}
 
 const onConfirm = () => {
   resolveAssetsRenameDialog({

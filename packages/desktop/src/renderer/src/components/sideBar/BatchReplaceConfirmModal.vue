@@ -4,7 +4,6 @@
     size="md"
     :close-aria-label="t('sideBar.search.cancel')"
     data-testid="batch-replace-confirm-modal"
-    @update:open="handleOpenUpdate"
     @close="cancel"
   >
     <template #header="{ titleId }">
@@ -180,10 +179,6 @@ watch(
   },
   { flush: 'post' }
 )
-
-const handleOpenUpdate = (open: boolean): void => {
-  if (!open) cancel()
-}
 
 const cancel = (): void => {
   resolveBatchReplaceConfirmDialog({
