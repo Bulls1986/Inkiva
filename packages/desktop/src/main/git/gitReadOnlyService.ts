@@ -15,6 +15,8 @@ export const GIT_PROBE_TIMEOUT_MS = 3_000
 export const GIT_COMMAND_TIMEOUT_MS = 5_000
 export const GIT_MAX_STDOUT_BYTES = 2 * 1024 * 1024
 export const GIT_STATUS_DEBOUNCE_MS = 500
+const GIT_META_MAX_BYTES = 4 * 1024
+const GIT_SIGKILL_GRACE_MS = 1_500
 
 const ALLOWED_SUBCOMMANDS = new Set<string>(GIT_READ_ONLY_SUBCOMMAND_WHITELIST)
 
@@ -83,19 +85,44 @@ const parseGitHeadBranch = (headRaw: string): string | null => {
   return trimmed.slice(0, 7)
 }
 
-const readBranchFromGitDir = async(repoRoot: string): Promise<string | null> => {
+const resolveSafeGitHeadPath = async(repoRoot: string): Promise<string | null> => {
   try {
     const dotGitPath = path.join(repoRoot, '.git')
     const stat = await fsPromises.lstat(dotGitPath)
+    if (stat.isSymbolicLink()) return null
     let gitDir = dotGitPath
     if (stat.isFile()) {
+      if (stat.size > GIT_META_MAX_BYTES) return null
       const pointer = await fsPromises.readFile(dotGitPath, 'utf8')
       const match = /^gitdir:\s*(.+)$/m.exec(pointer)
-      if (match?.[1]) {
-        gitDir = path.resolve(repoRoot, match[1].trim())
-      }
+      if (!match?.[1]) return null
+      gitDir = path.resolve(repoRoot, match[1].trim())
+      const gitDirStat = await fsPromises.lstat(gitDir)
+      if (gitDirStat.isSymbolicLink() || !gitDirStat.isDirectory()) return null
+    } else if (!stat.isDirectory()) {
+      return null
     }
-    const headRaw = await fsPromises.readFile(path.join(gitDir, 'HEAD'), 'utf8')
+    const headPath = path.join(gitDir, 'HEAD')
+    const headStat = await fsPromises.lstat(headPath)
+    if (headStat.isSymbolicLink() || !headStat.isFile() || headStat.size > GIT_META_MAX_BYTES) {
+      return null
+    }
+    const [realGitDir, realHeadPath] = await Promise.all([
+      fsPromises.realpath(gitDir),
+      fsPromises.realpath(headPath)
+    ])
+    if (!isContainedPath(realGitDir, realHeadPath)) return null
+    return headPath
+  } catch {
+    return null
+  }
+}
+
+const readBranchFromGitDir = async(repoRoot: string): Promise<string | null> => {
+  try {
+    const headPath = await resolveSafeGitHeadPath(repoRoot)
+    if (!headPath) return null
+    const headRaw = await fsPromises.readFile(headPath, 'utf8')
     return parseGitHeadBranch(headRaw)
   } catch {
     return null
@@ -104,17 +131,8 @@ const readBranchFromGitDir = async(repoRoot: string): Promise<string | null> => 
 
 const resolveGitHeadFilePath = async(repoRoot: string): Promise<string | null> => {
   try {
-    const dotGitPath = path.join(repoRoot, '.git')
-    const stat = await fsPromises.lstat(dotGitPath)
-    let gitDir = dotGitPath
-    if (stat.isFile()) {
-      const pointer = await fsPromises.readFile(dotGitPath, 'utf8')
-      const match = /^gitdir:\s*(.+)$/m.exec(pointer)
-      if (match?.[1]) {
-        gitDir = path.resolve(repoRoot, match[1].trim())
-      }
-    }
-    const headPath = path.join(gitDir, 'HEAD')
+    const headPath = await resolveSafeGitHeadPath(repoRoot)
+    if (!headPath) return null
     await fsPromises.access(headPath, fs.constants.R_OK)
     return headPath
   } catch {
@@ -166,6 +184,7 @@ export class GitReadOnlyService {
   private readonly onHeadChanged?: (event: GitHeadChangedEvent) => void
 
   private gitBinaryMissing = false
+  private disposed = false
   private readonly repoCache = new Map<string, GitRepoInfo>()
   private readonly inFlightProbes = new Map<string, Promise<GitRepoInfo>>()
   private readonly inFlightStatuses = new Map<string, Promise<GitStatusResult>>()
@@ -419,6 +438,7 @@ export class GitReadOnlyService {
   }
 
   dispose(): void {
+    this.disposed = true
     for (const watcher of this.headWatchers.values()) {
       try {
         watcher.close()
@@ -433,19 +453,23 @@ export class GitReadOnlyService {
   }
 
   private async _ensureHeadWatcher(repoRoot: string): Promise<void> {
+    if (this.disposed) return
     const key = normalizeCacheKey(repoRoot)
     if (this.headWatchers.has(key)) return
 
     const headPath = await resolveGitHeadFilePath(repoRoot)
-    if (!headPath || this.headWatchers.has(key)) return
+    if (this.disposed || !headPath || this.headWatchers.has(key)) return
 
     try {
       // Zero polling: only subscribe to OS-native .git/HEAD updates so branch
       // switches or commits invalidate cached repo metadata without timers.
       const watcher = fs.watch(headPath, () => {
+        if (this.disposed) return
         this.invalidateRepoCache(repoRoot)
         void readBranchFromGitDir(repoRoot).then((branch) => {
-          this.onHeadChanged?.({ repoRoot, branch })
+          if (!this.disposed) {
+            this.onHeadChanged?.({ repoRoot, branch })
+          }
         })
       })
       watcher.on('error', () => {
@@ -472,7 +496,35 @@ export class GitReadOnlyService {
       const stdoutChunks: Buffer[] = []
       let stdoutBytes = 0
       const stderrChunks: string[] = []
-      let child: ChildProcess
+      let child: ChildProcess | undefined
+      let killTimer: ReturnType<typeof setTimeout> | null = null
+
+      const scheduleForceKill = (): void => {
+        if (killTimer !== null) return
+        try {
+          child?.kill('SIGTERM')
+        } catch {
+          // ignore
+        }
+        killTimer = setTimeout(() => {
+          killTimer = null
+          try {
+            child?.kill('SIGKILL')
+          } catch {
+            // ignore
+          }
+        }, GIT_SIGKILL_GRACE_MS)
+        killTimer.unref?.()
+      }
+
+      const cleanupChild = (): void => {
+        if (killTimer !== null) {
+          clearTimeout(killTimer)
+          killTimer = null
+        }
+        child?.stdout?.removeListener('data', onStdoutData)
+        child?.stderr?.removeListener('data', onStderrData)
+      }
 
       const finish = (result: ExecResult): void => {
         if (settled) return
@@ -483,11 +535,7 @@ export class GitReadOnlyService {
 
       const timer = setTimeout(() => {
         timedOut = true
-        try {
-          child?.kill('SIGTERM')
-        } catch {
-          // ignore
-        }
+        scheduleForceKill()
         finish({
           exitCode: null,
           stdout: Buffer.concat(stdoutChunks),
@@ -498,6 +546,29 @@ export class GitReadOnlyService {
         })
       }, timeoutMs)
 
+      const onStdoutData = (chunk: Buffer | string): void => {
+        if (settled || truncated) return
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')
+        if (stdoutBytes + buf.length > this.maxStdoutBytes) {
+          const remaining = Math.max(0, this.maxStdoutBytes - stdoutBytes)
+          if (remaining > 0) {
+            stdoutChunks.push(buf.subarray(0, remaining))
+            stdoutBytes += remaining
+          }
+          truncated = true
+          scheduleForceKill()
+          return
+        }
+        stdoutChunks.push(buf)
+        stdoutBytes += buf.length
+      }
+
+      const onStderrData = (chunk: Buffer | string): void => {
+        if (stderrChunks.length < 16) {
+          stderrChunks.push(Buffer.isBuffer(chunk) ? chunk.toString('utf8') : chunk)
+        }
+      }
+
       try {
         child = this.spawnFn(this.gitBin, [...args], {
           cwd,
@@ -505,6 +576,7 @@ export class GitReadOnlyService {
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (err) {
+        cleanupChild()
         const enoent = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT'
         finish({
           exitCode: null,
@@ -517,34 +589,11 @@ export class GitReadOnlyService {
         return
       }
 
-      child.stdout?.on('data', (chunk: Buffer | string) => {
-        if (settled || truncated) return
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')
-        if (stdoutBytes + buf.length > this.maxStdoutBytes) {
-          const remaining = Math.max(0, this.maxStdoutBytes - stdoutBytes)
-          if (remaining > 0) {
-            stdoutChunks.push(buf.subarray(0, remaining))
-            stdoutBytes += remaining
-          }
-          truncated = true
-          try {
-            child.kill('SIGTERM')
-          } catch {
-            // ignore
-          }
-          return
-        }
-        stdoutChunks.push(buf)
-        stdoutBytes += buf.length
-      })
-
-      child.stderr?.on('data', (chunk: Buffer | string) => {
-        if (stderrChunks.length < 16) {
-          stderrChunks.push(Buffer.isBuffer(chunk) ? chunk.toString('utf8') : chunk)
-        }
-      })
+      child.stdout?.on('data', onStdoutData)
+      child.stderr?.on('data', onStderrData)
 
       child.on('error', (err: NodeJS.ErrnoException) => {
+        cleanupChild()
         finish({
           exitCode: null,
           stdout: Buffer.concat(stdoutChunks),
@@ -556,6 +605,7 @@ export class GitReadOnlyService {
       })
 
       child.on('close', (code) => {
+        cleanupChild()
         finish({
           exitCode: code,
           stdout: Buffer.concat(stdoutChunks),

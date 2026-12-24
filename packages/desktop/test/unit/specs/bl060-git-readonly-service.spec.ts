@@ -316,4 +316,154 @@ describe('BL-060 GitReadOnlyService', () => {
     expect(status.truncated).toBe(true)
     cappedService.dispose()
   })
+
+  it('does not leak fs.watch handle if dispose() runs before _ensureHeadWatcher resolves HEAD (R5-3-1)', async() => {
+    const { GitReadOnlyService } = await import('main_renderer/git/gitReadOnlyService')
+    const fsPromises = await import('node:fs/promises')
+    const repoDir = makeTempDir()
+    const realRepoDir = fs.realpathSync(repoDir)
+    fs.mkdirSync(path.join(realRepoDir, '.git'), { recursive: true })
+    fs.writeFileSync(path.join(realRepoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+
+    const watchSpy = vi.spyOn(fs, 'watch').mockReturnValue({
+      on: vi.fn(),
+      close: vi.fn()
+    } as never)
+    const origLstat = fsPromises.default.lstat.bind(fsPromises.default)
+    let releaseLstat!: () => void
+    let headWatcherLstatEntered!: () => void
+    const enteredPromise = new Promise<void>((resolve) => { headWatcherLstatEntered = resolve })
+    const gatePromise = new Promise<void>((resolve) => { releaseLstat = resolve })
+    let gatedOnce = false
+    const lstatSpy = vi.spyOn(fsPromises.default, 'lstat').mockImplementation(async(targetPath: fs.PathLike) => {
+      if (!gatedOnce && String(targetPath) === path.join(realRepoDir, '.git')) {
+        // Let readBranchFromGitDir run first; gate the second .git lstat inside _ensureHeadWatcher.
+        if (probeReturned) {
+          gatedOnce = true
+          headWatcherLstatEntered()
+          await gatePromise
+        }
+      }
+      return origLstat(targetPath)
+    })
+
+    let probeReturned = false
+    const { spawnFn } = createMockSpawn((_cmd, args) => {
+      if (args[0] === 'rev-parse') return { exitCode: 0, stdout: `${realRepoDir}\n` }
+      return { exitCode: 0 }
+    })
+
+    try {
+      const service = new GitReadOnlyService({ spawnFn: spawnFn as never })
+      await service.probeRepo(realRepoDir)
+      probeReturned = true
+      // Trigger watcher lookup asynchronously while lstat is paused
+      const ensurePromise = (service as unknown as { _ensureHeadWatcher: (r: string) => Promise<void> })._ensureHeadWatcher(realRepoDir)
+      await enteredPromise
+      service.dispose()
+      releaseLstat()
+      await ensurePromise
+      expect(watchSpy).not.toHaveBeenCalled()
+    } finally {
+      releaseLstat()
+      lstatSpy.mockRestore()
+      watchSpy.mockRestore()
+    }
+  })
+
+  it('rejects symlink .git, symlink HEAD, and oversized .git/HEAD files (R5-3-2)', async() => {
+    const { GitReadOnlyService } = await import('main_renderer/git/gitReadOnlyService')
+    const outsideDir = makeTempDir()
+    const outsideGitDir = path.join(outsideDir, 'outside-git')
+    fs.mkdirSync(outsideGitDir, { recursive: true })
+    const outsideHead = path.join(outsideGitDir, 'HEAD')
+    fs.writeFileSync(outsideHead, 'ref: refs/heads/leaked-branch\n')
+
+    // Case 1: .git is a symlink to outside dir
+    const symlinkDotGitRepo = fs.realpathSync(makeTempDir())
+    try {
+      fs.symlinkSync(outsideGitDir, path.join(symlinkDotGitRepo, '.git'))
+    } catch {
+      return
+    }
+
+    // Case 2: .git/HEAD is a symlink to outside file
+    const symlinkHeadRepo = fs.realpathSync(makeTempDir())
+    fs.mkdirSync(path.join(symlinkHeadRepo, '.git'), { recursive: true })
+    fs.symlinkSync(outsideHead, path.join(symlinkHeadRepo, '.git', 'HEAD'))
+
+    // Case 3: .git/HEAD exceeds 4 KB limit
+    const hugeHeadRepo = fs.realpathSync(makeTempDir())
+    fs.mkdirSync(path.join(hugeHeadRepo, '.git'), { recursive: true })
+    fs.writeFileSync(path.join(hugeHeadRepo, '.git', 'HEAD'), `ref: refs/heads/${'a'.repeat(5000)}\n`)
+
+    const watchSpy = vi.spyOn(fs, 'watch').mockReturnValue({
+      on: vi.fn(),
+      close: vi.fn()
+    } as never)
+
+    try {
+      for (const dir of [symlinkDotGitRepo, symlinkHeadRepo, hugeHeadRepo]) {
+        const { spawnFn } = createMockSpawn((_cmd, args) => {
+          if (args[0] === 'rev-parse') return { exitCode: 0, stdout: `${dir}\n` }
+          return { exitCode: 0 }
+        })
+        const service = new GitReadOnlyService({ spawnFn: spawnFn as never })
+        const info = await service.probeRepo(dir)
+        expect(info.branch).toBeNull()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        service.dispose()
+      }
+      expect(watchSpy).not.toHaveBeenCalled()
+    } finally {
+      watchSpy.mockRestore()
+    }
+  })
+
+  it('escalates SIGTERM to SIGKILL after grace period on hung child and removes data listeners on close (R5-3-6)', async() => {
+    vi.useFakeTimers()
+    try {
+      const { GitReadOnlyService } = await import('main_renderer/git/gitReadOnlyService')
+      const dir = makeTempDir()
+      const killSignals: Array<string | undefined> = []
+      let lastChild!: EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: ReturnType<typeof vi.fn> }
+
+      const spawnFn = vi.fn(() => {
+        const child = new EventEmitter() as EventEmitter & {
+          stdout: EventEmitter
+          stderr: EventEmitter
+          kill: ReturnType<typeof vi.fn>
+        }
+        child.stdout = new EventEmitter()
+        child.stderr = new EventEmitter()
+        child.kill = vi.fn((signal?: string) => {
+          killSignals.push(signal)
+          return true
+        })
+        lastChild = child
+        return child
+      })
+
+      const service = new GitReadOnlyService({
+        spawnFn: spawnFn as never,
+        probeTimeoutMs: 20
+      })
+
+      const probePromise = service.probeRepo(dir)
+      await vi.advanceTimersByTimeAsync(25)
+      const res = await probePromise
+      expect(res.isGitRepo).toBe(false)
+      expect(killSignals).toEqual(['SIGTERM'])
+
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(killSignals).toEqual(['SIGTERM', 'SIGKILL'])
+
+      lastChild.emit('close', null, 'SIGKILL')
+      expect(lastChild.stdout.listenerCount('data')).toBe(0)
+      expect(lastChild.stderr.listenerCount('data')).toBe(0)
+      service.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
