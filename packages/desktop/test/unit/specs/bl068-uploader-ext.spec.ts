@@ -9,10 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const FILE_PATH = '$' + '{filePath}'
 
-const { httpRequestMock, spawnMock, fsExistsMock, ipcHandleMock } = vi.hoisted(() => ({
+const { httpRequestMock, spawnMock, execMock, fsExistsMock, ipcHandleMock } = vi.hoisted(() => ({
   httpRequestMock: vi.fn(),
   spawnMock: vi.fn(),
-  fsExistsMock: vi.fn(() => false),
+  execMock: vi.fn(),
+  fsExistsMock: vi.fn((_p: string) => false),
   ipcHandleMock: vi.fn()
 }))
 
@@ -23,8 +24,9 @@ vi.mock('child_process', async(importOriginal) => {
   const mod = (actual as unknown as { default?: typeof childProcessType }).default ?? actual
   return {
     ...mod,
-    default: { ...mod, spawn: spawnMock },
-    spawn: spawnMock
+    default: { ...mod, spawn: spawnMock, exec: execMock },
+    spawn: spawnMock,
+    exec: execMock
   }
 })
 vi.mock('fs-extra', async(importOriginal) => {
@@ -81,6 +83,7 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
   beforeEach(() => {
     httpRequestMock.mockReset()
     spawnMock.mockReset()
+    execMock.mockReset()
     fsExistsMock.mockReset()
     fsExistsMock.mockReturnValue(false)
     ipcHandleMock.mockReset()
@@ -314,7 +317,8 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
       const uploader = await import('main_renderer/ipc/uploader')
       uploader.registerUploaderHandlers()
       const uploadCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::upload')
-      const handler = uploadCall![1] as (_e: unknown, req: unknown) => Promise<string>
+      expect(uploadCall).toBeDefined()
+      const handler = uploadCall?.[1] as (_e: unknown, req: unknown) => Promise<string>
 
       const url = await handler({}, {
         pathname: resolve(tmpDir, 'a.md'),
@@ -330,6 +334,53 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
       expect(spawnMock).toHaveBeenCalledWith(
         '/usr/local/bin/legacy-upload.sh',
         [imgPath],
+        expect.objectContaining({ shell: false })
+      )
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('spawns picgo CLI with shell: false and never invokes exec for filenames with shell metacharacters', async() => {
+    const tmpDir = fs.mkdtempSync(resolve('/tmp', 'inkiva-picgo-safe-'))
+    const imgPath = resolve(tmpDir, 'photo$(echo pwn)`id`.png')
+    fs.writeFileSync(imgPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+
+    execMock.mockImplementation((_cmd: string, _opts: unknown, cb: (err: Error | null) => void) => {
+      cb(new Error('exec must not be used for picgo uploads'))
+    })
+    fsExistsMock.mockImplementation((p: string) => p === '/usr/local/bin/picgo')
+    spawnMock.mockImplementation(() => {
+      const child = createFakeChild()
+      queueMicrotask(() => {
+        child.stdout.emit('data', Buffer.from('[PicGo SUCCESS]: https://cdn.example/safe.png\n'))
+        child.emit('close', 0)
+      })
+      return child
+    })
+
+    try {
+      const uploader = await import('main_renderer/ipc/uploader')
+      uploader.registerUploaderHandlers()
+      const uploadCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::upload')
+      expect(uploadCall).toBeDefined()
+      const handler = uploadCall?.[1] as (_e: unknown, req: unknown) => Promise<string>
+
+      const url = await handler({}, {
+        pathname: resolve(tmpDir, 'doc.md'),
+        image: imgPath,
+        isPath: true,
+        preferences: {
+          currentUploader: 'picgo',
+          cliScript: ''
+        }
+      })
+
+      expect(url).toBe('https://cdn.example/safe.png')
+      expect(execMock).not.toHaveBeenCalled()
+      expect(spawnMock).toHaveBeenCalledWith(
+        expect.any(String),
+        ['u', imgPath],
         expect.objectContaining({ shell: false })
       )
     } finally {
