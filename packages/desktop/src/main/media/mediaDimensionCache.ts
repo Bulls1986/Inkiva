@@ -2,10 +2,16 @@ import { existsSync, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
+import net from 'node:net'
 import path from 'node:path'
 import { app } from 'electron'
 import writeFileAtomic from 'write-file-atomic'
 import type { MediaDimension } from '@shared/types/mediaDimension'
+import {
+  createPinnedLookup,
+  validatePublicHttpUrl,
+  type SafeFetchOptions
+} from '../net/ssrfGuard'
 import type { RemoteImageGuard } from '../remoteImageGuard'
 
 const LOCAL_HEADER_READ_BYTES = 64 * 1024
@@ -45,6 +51,7 @@ export interface MediaDimensionCacheOptions {
   readonly debounceMs?: number
   readonly maxConcurrency?: number
   readonly writeFileAtomicFn?: (filePath: string, data: string) => Promise<void>
+  readonly ssrfOptions?: Pick<SafeFetchOptions, 'lookup' | 'connectAddressOverride'>
 }
 
 const isValidDim = (w: number, h: number): boolean =>
@@ -242,6 +249,7 @@ export class MediaDimensionCache {
   private readonly _debounceMs: number
   private readonly _maxConcurrency: number
   private readonly _writeFileAtomic: (filePath: string, data: string) => Promise<void>
+  private readonly _ssrfOptions?: Pick<SafeFetchOptions, 'lookup' | 'connectAddressOverride'>
   private _remoteImageGuard: Pick<RemoteImageGuard, 'shouldCancelRequest'> | null
   private readonly _localCache = new Map<string, LocalCacheEntry>()
   private readonly _urlLru = new Map<string, MediaDimension>()
@@ -262,6 +270,7 @@ export class MediaDimensionCache {
     this._maxConcurrency = Math.max(1, options.maxConcurrency ?? REMOTE_MAX_CONCURRENCY)
     this._writeFileAtomic =
       options.writeFileAtomicFn ?? ((filePath, data) => writeFileAtomic(filePath, data, 'utf8'))
+    this._ssrfOptions = options.ssrfOptions
     this._loadFromDiskSync()
   }
 
@@ -416,7 +425,25 @@ export class MediaDimensionCache {
     }
   }
 
-  private _fetchRemoteHeaderDimension(url: string, timeoutMs: number): Promise<MediaDimension | null> {
+  private async _fetchRemoteHeaderDimension(
+    url: string,
+    timeoutMs: number
+  ): Promise<MediaDimension | null> {
+    let validated: Awaited<ReturnType<typeof validatePublicHttpUrl>>
+    try {
+      validated = await validatePublicHttpUrl(url, { lookup: this._ssrfOptions?.lookup })
+    } catch {
+      return null
+    }
+
+    const connectIp = this._ssrfOptions?.connectAddressOverride ?? validated.resolvedAddress
+    const connectFamily: 4 | 6 = net.isIPv6(connectIp)
+      ? 6
+      : net.isIPv4(connectIp)
+        ? 4
+        : validated.family
+    const isHttps = validated.parsedUrl.protocol === 'https:'
+
     return new Promise((resolve) => {
       let settled = false
       const finish = (value: MediaDimension | null): void => {
@@ -425,10 +452,12 @@ export class MediaDimensionCache {
         resolve(value)
       }
 
-      const client = url.startsWith('https:') ? https : http
+      const client = isHttps ? https : http
       const req = client.get(
-        url,
+        validated.parsedUrl,
         {
+          lookup: createPinnedLookup(connectIp, connectFamily),
+          ...(isHttps ? { servername: validated.parsedUrl.hostname } : {}),
           headers: {
             Range: `bytes=0-${REMOTE_RANGE_END_BYTE}`
           },

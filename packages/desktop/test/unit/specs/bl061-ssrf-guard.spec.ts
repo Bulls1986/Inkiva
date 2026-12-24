@@ -42,7 +42,11 @@ describe('BL-061 shared ssrfGuard', () => {
       '::ffff:127.0.0.1',
       '::ffff:10.0.0.5',
       '::ffff:169.254.169.254',
-      '::ffff:7f00:1'
+      '::ffff:7f00:1',
+      '64:ff9b::127.0.0.1',
+      '64:ff9b::93.184.216.34',
+      '2002:7f00:0001::1',
+      '2001:0000:4136:e378:8000:63bf:3fff:fdd2'
     ]
     for (const ip of blocked) {
       expect(isPrivateOrReservedIp(ip), `expected ${ip} to be blocked`).toBe(true)
@@ -118,6 +122,24 @@ describe('BL-061 shared ssrfGuard', () => {
         connectAddressOverride: '127.0.0.1'
       })
     ).rejects.toThrow(SsrfGuardError)
+  })
+
+  it('throws SsrfGuardError(INVALID_URL) when a redirect Location header is malformed (R5-1-5)', async() => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(302, { Location: 'http://[::1' })
+      res.end()
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+    const addr = server.address() as { port: number }
+    const lookup = createMockLookup([{ address: '93.184.216.34', family: 4 }])
+
+    await expect(
+      safeFetchWithSsrfGuard(`http://public.example.test:${addr.port}/bad-redirect`, {
+        lookup,
+        connectAddressOverride: '127.0.0.1'
+      })
+    ).rejects.toMatchObject({ code: 'INVALID_URL' })
   })
 
   it('enforces maxBytes and timeout limits and returns validated bytes for safe responses', async() => {

@@ -80,4 +80,29 @@ describe('ShutdownCoordinator', () => {
     expect(coordinator.isUpdateInstallApproved()).toBe(false)
     expect(coordinator.mode).toBe('normal')
   })
+
+  it('aborts prepareUpdateInstall when drainActiveCriticalTasks times out (R5-1-6)', async() => {
+    vi.useFakeTimers()
+    try {
+      const requestUnsavedFiles = vi.fn(async() => [])
+      const coordinator = new ShutdownCoordinator({
+        getEditorWindows: () => [{ id: 1 }],
+        getActiveEditorId: () => 1,
+        requestUnsavedFiles,
+        saveDirtyFiles: async() => true
+      })
+
+      const task = coordinator.beginCriticalTask('stuck-save')
+      const preparePromise = coordinator.prepareUpdateInstall()
+      await vi.advanceTimersByTimeAsync(1600)
+
+      await expect(preparePromise).resolves.toBe(false)
+      expect(coordinator.isUpdateInstallApproved()).toBe(false)
+      expect(coordinator.mode).toBe('normal')
+      expect(requestUnsavedFiles).not.toHaveBeenCalled()
+      task.finish()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -20,6 +20,22 @@ import type {
 } from './types'
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/Bulls1986/Inkiva/releases/latest'
+const OFFICIAL_RELEASES_PAGE_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest'
+const ALLOWED_RELEASE_PATH_PREFIX = '/Bulls1986/Inkiva/releases/'
+
+export const isAllowedReleaseUrl = (rawUrl: unknown): rawUrl is string => {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
+  try {
+    const parsed = new URL(rawUrl)
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'github.com' &&
+      parsed.pathname.startsWith(ALLOWED_RELEASE_PATH_PREFIX)
+    )
+  } catch {
+    return false
+  }
+}
 
 interface GitHubReleaseResponse {
   tag_name?: string
@@ -132,7 +148,9 @@ export class MacReleaseChecker implements UpdateProvider {
       tagName: release.tag_name,
       draft: false,
       prerelease: false,
-      releaseUrl: release.html_url
+      releaseUrl: isAllowedReleaseUrl(release.html_url)
+        ? release.html_url
+        : OFFICIAL_RELEASES_PAGE_URL
     }
     return { candidates: [candidate] }
   }
@@ -178,6 +196,9 @@ export class MacReleaseChecker implements UpdateProvider {
   }
 
   openRelease(url: string): Promise<void> {
+    if (!isAllowedReleaseUrl(url)) {
+      return Promise.reject(new Error(`Disallowed release URL: ${url}`))
+    }
     return shell.openExternal(url)
   }
 }

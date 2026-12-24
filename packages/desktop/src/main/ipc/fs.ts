@@ -1,4 +1,5 @@
 import fs from 'fs-extra'
+import path from 'node:path'
 import { statSync, constants, type Stats } from 'fs'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { isFile as commonIsFile, isDirectory as commonIsDirectory } from 'common/filesystem'
@@ -13,6 +14,33 @@ import {
   type CopyImageUniqueInput,
   type SaveImageUniqueInput
 } from './imageFileOperations'
+
+const isFilesystemRootPath = (rawPath: string, resolvedPath: string): boolean => {
+  const trimmed = rawPath.trim()
+  if (/^[A-Za-z]:[\\/]*$/.test(trimmed)) return true
+  if (/^[/\\]+$/.test(trimmed)) return true
+  return path.parse(resolvedPath).root === resolvedPath
+}
+
+export const assertValidFsPath = (rawPath: unknown, label = 'path'): string => {
+  if (typeof rawPath !== 'string' || rawPath.trim().length === 0) {
+    throw new Error(`Invalid filesystem ${label}: path must be a non-empty string`)
+  }
+  if (rawPath.includes('\0')) {
+    throw new Error(`Invalid filesystem ${label}: null bytes are not allowed`)
+  }
+  if (isFilesystemRootPath(rawPath, rawPath)) {
+    throw new Error(`Invalid filesystem ${label}: root path is not allowed`)
+  }
+  if (!path.isAbsolute(rawPath)) {
+    throw new Error(`Invalid filesystem ${label}: path must be absolute`)
+  }
+  const resolved = path.resolve(rawPath)
+  if (isFilesystemRootPath(rawPath, resolved)) {
+    throw new Error(`Invalid filesystem ${label}: root path is not allowed`)
+  }
+  return resolved
+}
 
 interface SerializedStat {
   size: number
@@ -51,27 +79,45 @@ const toBuffer = (data: unknown): unknown => {
 export const registerFsHandlers = (): void => {
   ipcMain.handle('mt::fs::is-file', (_e, p: string) => commonIsFile(p))
   ipcMain.handle('mt::fs::is-directory', (_e, p: string) => commonIsDirectory(p))
-  ipcMain.handle('mt::fs::empty-dir', (_e, p: string) => fs.emptyDir(p))
-  ipcMain.handle('mt::fs::copy', (_e, src: string, dest: string) => fs.copy(src, dest))
+  ipcMain.handle('mt::fs::copy', async(_e, src: string, dest: string) =>
+    fs.copy(assertValidFsPath(src, 'source path'), assertValidFsPath(dest, 'destination path'))
+  )
   // Image imports must not replace existing assets, even if two windows race.
-  ipcMain.handle('mt::fs::copy-new', (_e, src: string, dest: string) =>
-    fs.copy(src, dest, { overwrite: false, errorOnExist: true })
+  ipcMain.handle('mt::fs::copy-new', async(_e, src: string, dest: string) =>
+    fs.copy(assertValidFsPath(src, 'source path'), assertValidFsPath(dest, 'destination path'), {
+      overwrite: false,
+      errorOnExist: true
+    })
   )
-  ipcMain.handle('mt::fs::ensure-dir', (_e, p: string) => fs.ensureDir(p))
+  ipcMain.handle('mt::fs::ensure-dir', async(_e, p: string) =>
+    fs.ensureDir(assertValidFsPath(p, 'directory path'))
+  )
 
-  ipcMain.handle('mt::fs::output-file', (_e, p: string, data: unknown) =>
-    fs.outputFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
+  ipcMain.handle('mt::fs::output-file', async(_e, p: string, data: unknown) =>
+    fs.outputFile(
+      assertValidFsPath(p, 'file path'),
+      toBuffer(data) as string | NodeJS.ArrayBufferView
+    )
   )
-  ipcMain.handle('mt::fs::move', (_e, src: string, dest: string) =>
-    fs.move(src, dest, { overwrite: false })
+  ipcMain.handle('mt::fs::move', async(_e, src: string, dest: string) =>
+    fs.move(assertValidFsPath(src, 'source path'), assertValidFsPath(dest, 'destination path'), {
+      overwrite: false
+    })
   )
   ipcMain.handle('mt::fs::stat', async(_e, p: string) => serializeStat(await fs.stat(p)))
 
-  ipcMain.handle('mt::fs::write-file', (_e, p: string, data: unknown) =>
-    fs.writeFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
+  ipcMain.handle('mt::fs::write-file', async(_e, p: string, data: unknown) =>
+    fs.writeFile(
+      assertValidFsPath(p, 'file path'),
+      toBuffer(data) as string | NodeJS.ArrayBufferView
+    )
   )
-  ipcMain.handle('mt::fs::write-file-new', (_e, p: string, data: unknown) =>
-    fs.writeFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView, { flag: 'wx' })
+  ipcMain.handle('mt::fs::write-file-new', async(_e, p: string, data: unknown) =>
+    fs.writeFile(
+      assertValidFsPath(p, 'file path'),
+      toBuffer(data) as string | NodeJS.ArrayBufferView,
+      { flag: 'wx' }
+    )
   )
   ipcMain.handle('mt::fs::save-image-unique', (_e, input: SaveImageUniqueInput) =>
     saveImageUniqueToDir(input)
@@ -114,7 +160,9 @@ export const registerFsHandlers = (): void => {
     return filePaths[0] ?? null
   })
   ipcMain.handle('mt::fs::path-exists', (_e, p: string) => fs.pathExists(p))
-  ipcMain.handle('mt::fs::unlink', (_e, p: string) => fs.unlink(p))
+  ipcMain.handle('mt::fs::unlink', async(_e, p: string) =>
+    fs.unlink(assertValidFsPath(p, 'file path'))
+  )
   ipcMain.handle('mt::fs::readdir', (_e, p: string) => fs.readdir(p))
   ipcMain.handle('mt::fs::is-executable', (_e, p: string) => {
     try {

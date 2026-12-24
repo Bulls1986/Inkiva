@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import log from 'electron-log'
 import type { UpdateProgressInfo } from '../../shared/types/update'
 import {
+  fetchWithValidatedRedirects,
   tryPrepareMacDeltaUpdate,
   verifySha256Hex,
   type MacDeltaArch
@@ -333,12 +334,14 @@ export class MacInAppUpdater {
 
       let checksumsText: string
       {
-        const checksumsResponse = await this._fetch(assets.checksumsUrl, {
-          signal: abortController.signal
-        })
-        if (checksumsResponse.url) {
-          assertAllowedDownloadUrl(checksumsResponse.url)
-        }
+        const checksumsResponse = await fetchWithValidatedRedirects(
+          this._fetch,
+          assets.checksumsUrl,
+          {
+            signal: abortController.signal,
+            assertAllowedDownloadUrl
+          }
+        )
         if (!checksumsResponse.ok) {
           throw new Error(`Failed to fetch SHA256SUMS.txt: HTTP ${checksumsResponse.status}`)
         }
@@ -451,10 +454,10 @@ export class MacInAppUpdater {
     if (signal.aborted) {
       throw Object.assign(new Error('Download cancelled'), { code: 'ERR_CANCELLED' })
     }
-    const response = await this._fetch(url, { signal })
-    if (response.url) {
-      assertAllowedDownloadUrl(response.url)
-    }
+    const response = await fetchWithValidatedRedirects(this._fetch, url, {
+      signal,
+      assertAllowedDownloadUrl
+    })
     if (!response.ok || !response.body) {
       throw new Error(`Failed to download macOS update archive: HTTP ${response.status}`)
     }
