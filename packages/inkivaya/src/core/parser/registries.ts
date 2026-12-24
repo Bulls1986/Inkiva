@@ -70,6 +70,31 @@ export class LinkRefRegistry {
     this._entries.clear()
   }
 
+  removeInByteRange(startByte: number, endByte: number): number {
+    if (endByte <= startByte || this._entries.size === 0) return 0
+    let removed = 0
+    for (const [key, entry] of this._entries) {
+      if (entry.byteStart >= startByte && entry.byteStart < endByte) {
+        this._entries.delete(key)
+        removed++
+      }
+    }
+    return removed
+  }
+
+  shiftAfter(byteOffset: number, byteDelta: number): void {
+    if (byteDelta === 0 || this._entries.size === 0) return
+    for (const [key, entry] of this._entries) {
+      if (entry.byteStart >= byteOffset) {
+        this._entries.set(key, {
+          ...entry,
+          byteStart: entry.byteStart + byteDelta,
+          byteEnd: entry.byteEnd + byteDelta
+        })
+      }
+    }
+  }
+
   entries(): IterableIterator<LinkRefEntry> {
     return this._entries.values()
   }
@@ -103,5 +128,31 @@ export class FootnoteRegistry {
 
   clear(): void {
     this._entries.clear()
+  }
+
+  removeInByteRange(startByte: number, endByte: number): number {
+    if (endByte <= startByte || this._entries.size === 0) return 0
+    let removed = 0
+    for (const [key, entry] of this._entries) {
+      if (entry.byteStart >= startByte && entry.byteStart < endByte) {
+        this._entries.delete(key)
+        removed++
+      }
+    }
+    return removed
+  }
+
+  shiftAfter(byteOffset: number, byteDelta: number, blockDelta: number): void {
+    if ((byteDelta === 0 && blockDelta === 0) || this._entries.size === 0) return
+    for (const [key, entry] of this._entries) {
+      if (entry.byteStart >= byteOffset) {
+        this._entries.set(key, {
+          ...entry,
+          blockIndex: entry.blockIndex + blockDelta,
+          byteStart: entry.byteStart + byteDelta,
+          byteEnd: entry.byteEnd + byteDelta
+        })
+      }
+    }
   }
 }
