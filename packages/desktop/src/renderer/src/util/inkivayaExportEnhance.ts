@@ -536,9 +536,9 @@ let cachedGithubMarkdownLightCss: string | null = null
 let cachedGithubMarkdownDarkCss: string | null = null
 
 const EXPORT_APPEARANCE_BODY_CSS: Record<ApplicationAppearance, string> = {
-  light: 'html[data-inkiva-appearance="light"], html[data-inkiva-appearance="light"] body { background: #ffffff; color: #1f2328; }',
-  dark: 'html[data-inkiva-appearance="dark"], html[data-inkiva-appearance="dark"] body { background: #0d1117; color: #e6edf3; }',
-  paper: 'html[data-inkiva-appearance="paper"], html[data-inkiva-appearance="paper"] body { background: #f6f1e7; color: #2e2a25; } .markdown-body { background: #f6f1e7; color: #2e2a25; }'
+  light: 'html[data-inkiva-appearance="light"], html[data-inkiva-appearance="light"] body { background: #ffffff; color: #1f2329; } .markdown-body { background: #ffffff; color: #1f2329; }',
+  dark: 'html[data-inkiva-appearance="dark"], html[data-inkiva-appearance="dark"] body { background: #1b1d21; color: #e8ebf0; } .markdown-body { background: #1b1d21; color: #e8ebf0; }',
+  paper: 'html[data-inkiva-appearance="paper"], html[data-inkiva-appearance="paper"] body { background: #f8f8f6; color: #303236; } .markdown-body { background: #f8f8f6; color: #303236; }'
 }
 
 export async function injectGithubMarkdownExportStyles(

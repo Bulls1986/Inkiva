@@ -31,7 +31,7 @@
 ## v0.17.0 新增偏好（全部可选）
 
 - **General（常规）**：
-  - `hotExitEnabled`（Boolean，默认 `false`）：开启 Hot Exit 热退出（`BL-134`），退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不弹出保存提示。
+  - `hotExitEnabled`（Boolean，默认 `false`）：开启 Hot Exit 热退出（`BL-134`），退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不弹出保存提示。为防止明文落盘，未保存的加密文档在退出时仍会弹出保存确认。
   - `hotExitScratchDirectory`（String，默认 `""`）：可选草稿目录；开启 `hotExitEnabled` 后，退出时将未命名草稿另存为该目录下的 Markdown 文件。
 - **Editor（编辑器）**：
   - `autoReplaceEnabled`（Boolean，默认 `false`）：开启输入态智能符号自动替换（`BL-137`），代码块、公式、Frontmatter 与 URL 内自动跳过，按一次撤销即可还原。

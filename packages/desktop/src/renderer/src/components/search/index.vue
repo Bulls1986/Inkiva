@@ -492,9 +492,9 @@ const noop = () => {}
   box-sizing: border-box;
   border-bottom-left-radius: var(--radius-sm);
   border-bottom-right-radius: var(--radius-sm);
-  background: var(--color-danger);
+  background: var(--color-danger-solid);
   line-height: 28px;
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 14px;
   z-index: 1;
 }

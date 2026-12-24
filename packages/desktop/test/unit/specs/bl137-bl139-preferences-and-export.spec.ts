@@ -95,11 +95,11 @@ describe('BL-137 & BL-139 preferences, i18n, and export alignment', () => {
       .preferences.editor.writingBehavior
     expect(zhWb.autoReplaceEnabled).toBe('输入时自动替换智能符号')
     expect(zhWb.autoReplaceEnabledNotes).toBe(
-      '输入 --、->、... 等组合时自动转为排印符号；代码块与公式内自动跳过，按一次撤销即可恢复原符号。'
+      '仅限所见即所得模式，输入 --、->、... 等组合并按空格触发替换为排印符号；代码块、公式、Frontmatter 与 URL 内自动跳过，按一次撤销即可恢复原符号。'
     )
     expect(enWb.autoReplaceEnabled).toBe('Smart typography replacements while typing')
     expect(enWb.autoReplaceEnabledNotes).toBe(
-      'Automatically convert sequences like --, ->, and ... into typographic symbols. Skipped in code and math blocks; press Undo once to revert.'
+      'Space-triggered typography replacements (WYSIWYG mode only) converting sequences like --, ->, and ... into symbols. Skipped in code, math, frontmatter, and URLs; press Undo once to revert.'
     )
   })
 })

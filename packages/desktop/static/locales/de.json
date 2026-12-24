@@ -455,7 +455,8 @@
     "title": "Importieren oder öffnen",
     "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren",
     "textBundleButton": "TextBundle / TextPack...",
-    "cleanNotionExport": "Clean Notion Export"
+    "cleanNotionExport": "Clean Notion Export",
+    "dropOverlayTitle": "Ablegen zum Öffnen oder Importieren"
   },
   "preferences": {
     "title": "Einstellungen",

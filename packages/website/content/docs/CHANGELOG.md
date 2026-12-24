@@ -10,7 +10,7 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 
 **Added**
 
-- **Hot Exit with optional scratch directory (`BL-134`, PR #634)**: Keeps unsaved drafts and dirty changes in internal recovery storage on exit without blocking save prompts when `hotExitEnabled` is turned on (default `false`). Optional `hotExitScratchDirectory` (default `""`) saves untitled drafts as Markdown files on exit.
+- **Hot Exit with optional scratch directory (`BL-134`, PR #634)**: Keeps unsaved drafts and dirty changes in internal recovery storage on exit without blocking save prompts when `hotExitEnabled` is turned on (default `false`). Optional `hotExitScratchDirectory` (default `""`) saves untitled drafts as Markdown files on exit. To prevent plaintext writes, unsaved encrypted documents still prompt for save confirmation on exit.
 - **Bulk heading shift (`BL-135`, PR #634)**: Promote or demote heading levels across a selection or the entire document from the Outline (TOC) context menu or Command Palette (`paragraph.bulk-shift-headings`; no default shortcut) in both WYSIWYG and Source Code modes.
 - **Multi-token unordered fuzzy search (`BL-140`, PR #635)**: Matches multiple whitespace-separated tokens regardless of order across **Quick Open** and inline link autocomplete.
 - **Notion export cleanup preset (`BL-138`, PR #635)**: Added the **Clean Notion Export** entry and **Notion Export Cleanup** batch-refactor preset (requires an open workspace folder; strips Notion hex ID suffixes and repairs links/paths).
@@ -47,7 +47,7 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 
 **新增**
 
-- **Hot Exit 热退出与可选草稿目录（`BL-134`，PR #634）**：开启 `hotExitEnabled`（默认 `false`）后，退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不再弹出保存提示；可选设置 `hotExitScratchDirectory`（默认 `""`），在退出时将未命名草稿另存为 Markdown 文件。
+- **Hot Exit 热退出与可选草稿目录（`BL-134`，PR #634）**：开启 `hotExitEnabled`（默认 `false`）后，退出时将未保存草稿与未落盘修改保留在内部恢复存储中且不再弹出保存提示；可选设置 `hotExitScratchDirectory`（默认 `""`），在退出时将未命名草稿另存为 Markdown 文件。为防止明文落盘，未保存的加密文档在退出时仍会弹出保存确认。
 - **批量标题升降级（`BL-135`，PR #634）**：在所见即所得与源码模式下，支持通过大纲（TOC）右键菜单或命令面板（`paragraph.bulk-shift-headings`，无默认快捷键）对选区或全文批量升降级标题。
 - **多词无序模糊搜索（`BL-140`，PR #635）**：**快速打开（Quick Open）**与行内链接补全支持多个空格分词的无序模糊匹配。
 - **Notion 导出清理预设（`BL-138`，PR #635）**：新增**清理 Notion 导出**入口及**Notion 导出清理**批量重构预设（需先打开工作区文件夹，可自动去除 Notion 编号后缀并修复链接与图片路径）。

@@ -455,7 +455,8 @@
     "title": "İçe Aktar veya Aç",
     "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın",
     "textBundleButton": "TextBundle / TextPack...",
-    "cleanNotionExport": "Clean Notion Export"
+    "cleanNotionExport": "Clean Notion Export",
+    "dropOverlayTitle": "Açmak veya içe aktarmak için bırakın"
   },
   "preferences": {
     "title": "Tercihler",

@@ -21,6 +21,7 @@
   --color-info-text: #22588f;
   --color-info-soft: rgb(57 120 184 / 10%);
   --color-warning: #b7791f;
+  --color-warning-solid: #9A4D0C;
   --color-warning-text: #9a4d0c;
   --color-warning-soft: rgb(183 121 31 / 10%);
   --color-danger: #d64545;
@@ -271,6 +272,7 @@
   --color-info-text: #82B6FF;
   --color-info-soft: rgb(57 120 184 / 16%);
   --color-warning-text: #fbbf24;
+  --color-warning-solid: #9A4D0C;
   --color-warning-soft: rgb(183 121 31 / 16%);
   --color-danger-text: #f87171;
   --color-danger-solid: #B91C1C;
@@ -414,6 +416,7 @@
   --color-success-soft: rgb(31 157 98 / 9%);
   --color-info-text: #22588f;
   --color-info-soft: rgb(57 120 184 / 9%);
+  --color-warning-solid: #9A4D0C;
   --color-warning-soft: rgb(183 121 31 / 9%);
   --color-danger-text: #b91c1c;
   --color-danger-soft: rgb(214 69 69 / 9%);
