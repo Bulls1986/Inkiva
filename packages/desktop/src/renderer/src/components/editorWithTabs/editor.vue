@@ -5259,7 +5259,8 @@ const handleExport = async (options: unknown) => {
           extraCss,
           toc: htmlToc,
           dir: props.textDirection,
-          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
+          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
+          appearance: getApplicationAppearance(theme.value)
         })
         rememberLastExport(opts)
         editorStore.EXPORT({
@@ -5299,14 +5300,6 @@ const handleExport = async (options: unknown) => {
     }
     case 'longPng': {
       try {
-        const html = await exportStyledHTML(editor.value, markdown, {
-          title: currentFile.value?.filename || '',
-          printOptimization: false,
-          extraCss,
-          toc: htmlToc,
-          dir: props.textDirection,
-          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
-        })
         const imageExportOptions = (opts as {
           imageExportOptions?: {
             widthPreset: 860 | 430
@@ -5320,6 +5313,15 @@ const handleExport = async (options: unknown) => {
           themeMode: 'light',
           dpr: 2
         }
+        const html = await exportStyledHTML(editor.value, markdown, {
+          title: currentFile.value?.filename || '',
+          printOptimization: false,
+          extraCss,
+          toc: htmlToc,
+          dir: props.textDirection,
+          strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
+          appearance: imageExportOptions.themeMode
+        })
         await window.imageExport.exportLongPng({
           html,
           baseDir: pathname ? window.path.dirname(pathname) : null,
@@ -5351,7 +5353,8 @@ const handleExport = async (options: unknown) => {
             footer,
             headerFooterStyled: headerFooterStyled as boolean | undefined,
             dir: props.textDirection,
-            strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
+            strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
+            appearance: 'light'
           }),
           ensurePrintStyles()
         ])
@@ -5421,7 +5424,8 @@ const handleExportPreview = async (
     footer,
     headerFooterStyled: headerFooterStyled as boolean | undefined,
     dir: props.textDirection,
-    strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
+    strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
+    appearance: 'light'
   })
   if (isStale()) return
 
@@ -5573,7 +5577,8 @@ const handleLongPngEstimateRequest = async (payload: unknown) => {
       extraCss: '',
       toc: '',
       dir: props.textDirection,
-      strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value
+      strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
+      appearance: req.options?.themeMode ?? 'light'
     })
     const estimate = await window.imageExport.estimateLongPng({
       html,
@@ -7538,7 +7543,7 @@ onMounted(() => {
     inkivayaDiagramTools = attachInkivayaDiagramTools({
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
-      getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
+      getMermaidTheme: () => getApplicationAppearance(theme.value),
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
       onOpenLanguagePicker: (blockEl: HTMLElement, triggerEl: HTMLElement) => {
         inkivayaCodeHighlight?.openLanguagePickerForTrigger?.(blockEl, triggerEl)

@@ -1,4 +1,5 @@
 import { createInkivayaExportRenderer } from '@inkiva/export-renderer'
+import type { ApplicationAppearance } from 'common/theme'
 import type { InkivaKernelKind } from '@/editor/EditorHostPort'
 import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import {
@@ -16,6 +17,8 @@ export interface HeadlessRenderOptions {
   forceOpenCallouts?: boolean
   fallbackImageCaptionToAlt?: boolean
   strictDoubleTildeStrikethrough?: boolean
+  /** Target appearance for Mermaid diagram theming ('light' | 'dark' | 'paper'). */
+  appearance?: ApplicationAppearance
   /** Opaque engine handle passed by legacy Muya callers; ignored by headless engines. */
   engineContext?: unknown
 }
@@ -69,7 +72,7 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
         (chunk) => renderPlain(chunk, opts),
         { forceOpenCallouts: opts.forceOpenCallouts }
       )
-      return await enhanceInkivayaExportHtml(enhanced)
+      return await enhanceInkivayaExportHtml(enhanced, { appearance: opts.appearance })
     },
     async renderStandaloneDocument(
       markdown: string,
@@ -80,7 +83,9 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
         (chunk) => renderPlainInner(chunk, opts),
         { forceOpenCallouts: opts.forceOpenCallouts }
       )
-      const enhancedInner = await enhanceInkivayaExportHtml(rawInner)
+      const enhancedInner = await enhanceInkivayaExportHtml(rawInner, {
+        appearance: opts.appearance
+      })
       const fullDoc = await renderer.renderStandaloneDocument('', {
         title: opts.title,
         extraCss: opts.extraCss,
