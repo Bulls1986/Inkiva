@@ -103,6 +103,20 @@ describe('resolveLocalImageSrc — branch coverage', () => {
     expect(resolveLocalImageSrc('/tmp/scan.tif')).toBe('file:///tmp/scan.tif')
     expect(resolveLocalImageSrc('./favicon.ico')).toBe('file:///docs/favicon.ico')
   })
+
+  it('R5-5-3: preserves #fragment on local image paths and leaves blob:/custom URL schemes untouched', () => {
+    expect(resolveLocalImageSrc('diagram.svg#dark', '/docs')).toBe('file:///docs/diagram.svg#dark')
+    expect(resolveLocalImageSrc('photo.png#zoom=2', '/docs')).toBe('file:///docs/photo.png#zoom=2')
+    expect(resolveLocalImageSrc('/tmp/b.png?v=2#top')).toBe('file:///tmp/b.png?v=2#top')
+    expect(resolveLocalImageSrc('blob:https://example.com/1234.png', '/docs')).toBe(
+      'blob:https://example.com/1234.png'
+    )
+    expect(resolveLocalImageSrc('custom-asset://local/a.png', '/docs')).toBe(
+      'custom-asset://local/a.png'
+    )
+    // Windows drive paths are NOT treated as URL schemes.
+    expect(resolveLocalImageSrc('C:\\pics\\b.png')).toBe('file://C:\\pics\\b.png')
+  })
 })
 
 describe('resolveLocalLinkHref — URL encoding', () => {

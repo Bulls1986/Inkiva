@@ -6,7 +6,7 @@
 // the source folder.
 import { encodeFilePathSegments } from '@shared/pdf/authorImageHtml'
 
-const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp|avif|bmp|tiff|tif|ico)(?=\?|$)/i
+const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp|avif|bmp|tiff|tif|ico)(?=[?#]|$)/i
 
 const toEncodedImageFileUrl = (localPath: string): string => {
   const match = IMAGE_EXT_REG.exec(localPath)
@@ -18,8 +18,9 @@ const toEncodedImageFileUrl = (localPath: string): string => {
 
 export function resolveLocalImageSrc(src: string, baseDir?: string): string {
   if (!src) return src
-  // Already a URL or data: URI — leave as-is (avoids `file://file://…`).
-  if (/^(?:https?:|file:|data:)/i.test(src)) return src
+  // Already a URL scheme (https:, http:, file:, data:, blob:, etc.) — leave as-is,
+  // while keeping Windows drive paths (`C:\…` / `C:/…`) eligible for file:// rewriting.
+  if (!/^[a-zA-Z]:[\\/]/.test(src) && /^[a-z][a-z\d+.-]*:/i.test(src)) return src
   // Only rewrite recognised local image paths (mirrors muyajs's IMAGE_EXT_REG
   // gate) — leave anything else untouched, e.g. an extensionless absolute
   // server path `/api/image?id=…` must not become `file:///api/image…`.

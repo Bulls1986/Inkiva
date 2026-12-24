@@ -141,10 +141,13 @@ class Keybindings {
     userKeybindings: Map<string, string> | Iterable<readonly [string, string]>,
     windows: BrowserWindow[] = []
   ): Promise<boolean> {
-    this.userKeybindings = new Map(userKeybindings)
-    const saved = await this._saveUserKeybindings()
+    const nextUserKeybindings = new Map(userKeybindings)
+    const saved = await this._saveUserKeybindings(nextUserKeybindings)
+    if (!saved) {
+      return false
+    }
     this._reloadKeybindings(windows)
-    return saved
+    return true
   }
 
   _reloadKeybindings(windows: BrowserWindow[]): void {
@@ -152,8 +155,10 @@ class Keybindings {
       (accelerator) => accelerator && accelerator.length > 1
     )
 
-    this.keys = this.getDefaultKeybindings()
-    this._loadLocalKeybindings()
+    const nextKeys = this.getDefaultKeybindings()
+    if (!this._loadLocalKeybindings(nextKeys)) {
+      return
+    }
 
     for (const win of windows) {
       if (!win || win.isDestroyed()) {
@@ -194,33 +199,42 @@ class Keybindings {
     }, 1200)
   }
 
-  async _saveUserKeybindings(): Promise<boolean> {
-    const { configPath, userKeybindings } = this
+  async _saveUserKeybindings(
+    userKeybindings: Map<string, string> = this.userKeybindings
+  ): Promise<boolean> {
+    const { configPath } = this
+    const tmpPath = `${configPath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
     try {
       const userKeybindingJson = JSON.stringify(Object.fromEntries(userKeybindings), null, 2)
-      await fsPromises.writeFile(configPath, userKeybindingJson, 'utf8')
+      await fsPromises.writeFile(tmpPath, userKeybindingJson, 'utf8')
+      await fsPromises.rename(tmpPath, configPath)
       return true
     } catch {
+      await fsPromises.unlink(tmpPath).catch(() => {})
       return false
     }
   }
 
-  _loadLocalKeybindings(): void {
+  _loadLocalKeybindings(baseKeys?: Map<string, string>): boolean {
     const safeMode = (globalThis as typeof globalThis & { INKIVA_SAFE_MODE?: boolean })
       .INKIVA_SAFE_MODE
     if (safeMode || !isFile2(this.configPath)) {
-      return
+      if (baseKeys) {
+        this.keys = baseKeys
+      }
+      return true
     }
 
     const rawUserKeybindings = this._loadUserKeybindingsFromDisk()
     if (!rawUserKeybindings) {
       log.warn('Invalid keybinding configuration: failed to load or parse file.')
-      return
+      return false
     }
 
+    const candidateKeys = baseKeys ?? this.keys
     const userAccelerators: Map<string, string> = new Map()
     for (const key in rawUserKeybindings) {
-      if (this.keys.has(key)) {
+      if (candidateKeys.has(key)) {
         const value = rawUserKeybindings[key]
         if (typeof value === 'string') {
           if (value.length === 0) {
@@ -240,16 +254,20 @@ class Keybindings {
           const err = `Invalid keybindings.json configuration: Duplicate value for "${keyA}" and "${keyB}"!`
           console.log(err)
           log.error(err)
-          return
+          return false
         }
       }
     }
 
     if (userAccelerators.size === 0) {
-      return
+      if (baseKeys) {
+        this.keys = baseKeys
+      }
+      this.userKeybindings = userAccelerators
+      return true
     }
 
-    const accelerators = new Map(this.keys)
+    const accelerators = new Map(candidateKeys)
 
     for (const [userKey, userValue] of userAccelerators) {
       if (userValue) {
@@ -269,12 +287,13 @@ class Keybindings {
 
     this.keys = accelerators
     this.userKeybindings = userAccelerators
+    return true
   }
 
   _loadUserKeybindingsFromDisk(): Record<string, unknown> | null {
     try {
       const obj = JSON.parse(fs.readFileSync(this.configPath, 'utf8'))
-      if (typeof obj !== 'object') {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
         return null
       }
       return obj

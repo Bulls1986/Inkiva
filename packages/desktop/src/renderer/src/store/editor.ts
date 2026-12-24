@@ -1514,10 +1514,12 @@ export const useEditorStore = defineStore('editor', {
         const tab = this.tabs.find((f) => f.id === tabId)
         const savedRevision =
           revision ?? autosaveAck?.request.revision ?? getDocumentRevision(tabId)
-        this.durabilityByTabId[tabId] = markFileSaved(
-          this.ENSURE_DOCUMENT_DURABILITY(tabId),
-          savedRevision
-        )
+        if (tab) {
+          this.durabilityByTabId[tabId] = markFileSaved(
+            this.ENSURE_DOCUMENT_DURABILITY(tabId),
+            savedRevision
+          )
+        }
         if (autosaveAck && !autosaveAck.isLatest) {
           // The write that just completed belongs to an older dirty revision.
           // Leave the tab dirty; the queue will drain the newest pending
@@ -1560,11 +1562,13 @@ export const useEditorStore = defineStore('editor', {
             : 'manual'
         const tab = this.tabs.find((t) => t.id === tabId)
         const failedRevision = revision ?? getDocumentRevision(tabId)
-        this.durabilityByTabId[tabId] = markFileSaveFailed(
-          this.ENSURE_DOCUMENT_DURABILITY(tabId),
-          failedRevision,
-          msg
-        )
+        if (tab) {
+          this.durabilityByTabId[tabId] = markFileSaveFailed(
+            this.ENSURE_DOCUMENT_DURABILITY(tabId),
+            failedRevision,
+            msg
+          )
+        }
         if (!tab) {
           notice.notify({
             title: t('dialog.saveFailure'),
@@ -1744,10 +1748,11 @@ export const useEditorStore = defineStore('editor', {
     },
 
     ASK_FOR_SAVE_ALL(closeTabs: boolean): void {
+      this.flushActiveEditorForSave()
       const { tabs } = this
       const projectStore = useProjectStore()
       const unsavedFiles = tabs
-        .filter((file) => !(file.isSaved && /[^\n]/.test(file.markdown)))
+        .filter((file) => !file.isSaved)
         .map((file) => {
           const { id, filename, pathname } = file
           const options = deepClone(getOptionsFromState(file))
