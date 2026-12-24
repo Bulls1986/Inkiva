@@ -1633,7 +1633,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: var(--radius-md);
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

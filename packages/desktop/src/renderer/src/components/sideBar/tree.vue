@@ -886,7 +886,7 @@ onBeforeUnmount(() => {
 .open-project .el-button.is-text.is-has-bg:active,
 .empty-project .el-button.is-text.is-has-bg:active {
   background-color: var(--color-accent-solid-active);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 .new-input {
   height: 22px;

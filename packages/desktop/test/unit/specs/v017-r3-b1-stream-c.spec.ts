@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import {
+  isImeComposing,
+  replaceSourceImageById,
+  SEARCH_REGEX_MAX_LENGTH,
+  validateSearchRegex
+} from '@/components/common/inputGuards'
 
 const rendererRoot = resolve(__dirname, '../../../src/renderer/src')
 
@@ -137,11 +143,10 @@ describe('v0.17.0 Round 3 Batch 1 Stream C (UI contrast, A11y, Motion, IME, Rege
 
   it('R3-02..03 & R3-12..21: guards IME composition in search bar and all 10 dialogs/popovers, and hardens regex checks', () => {
     const searchVue = readRenderer('components/search/index.vue')
-    expect(searchVue).toMatch(/const docKeyup = \(event: KeyboardEvent\) => \{\s*if \(!showSearch\.value\) return\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return/)
+    expect(searchVue).toMatch(/const docKeyup = \(event: KeyboardEvent\) => \{\s*if \(!showSearch\.value\) return\s*if \(isImeComposing\(event\)\) return/)
     expect(searchVue).toMatch(/document\.querySelector\('\[aria-modal="true"\]'\)/)
-    expect(searchVue).toMatch(/const handleEnterKey = \(event: KeyboardEvent\) => \{\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return/)
-    expect(searchVue).toMatch(/isCaseSensitive\.value|flags/)
-    expect(searchVue).toMatch(/searchValue\.value\.length\s*>\s*\d+/)
+    expect(searchVue).toMatch(/const handleEnterKey = \(event: KeyboardEvent\) => \{\s*if \(isImeComposing\(event\)\) return/)
+    expect(searchVue).toContain('validateSearchRegex(')
 
     for (const rel of [
       'components/commandPalette/index.vue',
@@ -150,29 +155,81 @@ describe('v0.17.0 Round 3 Batch 1 Stream C (UI contrast, A11y, Motion, IME, Rege
       'components/preflight/HookConfirmDialog.vue',
       'components/statusBar/WordGoalPopover.vue',
       'components/viewMorph/PortableBundleDialog.vue',
-      'components/viewMorph/WorkspaceSwitcherDialog.vue',
       'components/viewMorph/UniversalFilterBar.vue',
       'components/sideBar/documentIntelligence.vue',
       'components/editorWithTabs/EditorGutterOverlay.vue'
     ]) {
       expect(readRenderer(rel), rel).toMatch(/isComposing.*229|229.*isComposing/)
     }
+    const switcher = readRenderer('components/viewMorph/WorkspaceSwitcherDialog.vue')
+    expect(switcher).toContain('isImeComposing($event)')
+    expect(switcher).toMatch(/switchToWorkspace\(ws\.realPath, false\)/)
   })
 
-  it('R3-04: sourceCode image upload regex escapes id and uses non-greedy [^)]* to avoid swallowing sibling images', () => {
+  it('R3-04: sourceCode image upload uses replaceSourceImageById helper and never swallows sibling images', () => {
     const src = readRenderer('components/editorWithTabs/sourceCode.vue')
-    expect(src).toContain('[^)]*')
+    expect(src).toContain('replaceSourceImageById(')
     expect(src).not.toContain('new RegExp(`!\\\\[' + '$' + '{id}' + '\\\\]\\\\(.*\\\\)`)')
-    expect(src).toMatch(/escapeRegExp|replace\(\/\[\.\*\+\?\^\$\{\}\(\)\|\\\[\]\\\\\]\/g/)
   })
 
-  it('PM #16 & PM #17: shows hot-exit notice in DocumentEncryptionModal and open-folder CTA in BatchRefactorDialog', () => {
+  it('Rework P1/P2: DocumentEncryptionModal i18n/fallback & styles, BatchRefactorDialog flex banner, AiReviewOverlay AA buttons, notifications & residual tokens', () => {
     const enc = readRenderer('components/encryption/DocumentEncryptionModal.vue')
     expect(enc).toContain('hotExitEnabled')
-    expect(enc).toContain('加密文档不参与热退出自动保留')
+    expect(enc).toContain("t('encryption.hotExitNotice')")
+    expect(enc).toContain('Encrypted documents are excluded from Hot Exit')
+    expect(enc).toMatch(/\.enc-modal__hot-exit-note\s*\{[^}]*color:\s*var\(--text-secondary\)/)
 
     const refactor = readRenderer('components/viewMorph/BatchRefactorDialog.vue')
     expect(refactor).toContain('openFolderDialog')
     expect(refactor).toContain('batch-refactor-open-folder-btn')
+    expect(refactor).toMatch(/\.vm-warn-banner\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*space-between/)
+    expect(refactor).toMatch(/\.vm-warn-banner \.vm-modal-btn\s*\{[^}]*flex-shrink:\s*0/)
+
+    const aiOverlay = readRenderer('components/aiReview/AiReviewOverlay.vue')
+    expect(aiOverlay).toMatch(/\.ai-review-btn\.is-accept\s*\{[^}]*color:\s*var\(--color-success-text\)/)
+    expect(aiOverlay).toMatch(/\.ai-review-btn\.is-danger\s*\{[^}]*color:\s*var\(--color-danger-text\)/)
+    expect(aiOverlay).not.toContain('#059669')
+    expect(aiOverlay).not.toContain('#dc2626')
+
+    const notifications = readRenderer('components/editorWithTabs/notifications.vue')
+    expect(notifications).toMatch(/& \.inline-button\s*\{[^}]*padding:\s*0;[^}]*background:\s*transparent;/)
+
+    expect(readRenderer('components/sideBar/search.vue')).toMatch(/\.batch-replace-apply-btn\s*\{[^}]*color:\s*var\(--text-on-accent\)/)
+    expect(readRenderer('components/sideBar/tree.vue')).toMatch(/\.empty-project \.el-button\.is-text\.is-has-bg:active\s*\{[^}]*color:\s*var\(--text-on-accent\)/)
+    expect(readRenderer('components/batchExport/BatchExportDialog.vue')).not.toMatch(/color:\s*#ffffff/i)
+    expect(readRenderer('components/orphanImages/OrphanImagesDialog.vue')).not.toContain('rgb(15 23 42')
+  })
+
+  it('runtime behavior: isImeComposing, validateSearchRegex (ReDoS/length/flags), and replaceSourceImageById (sibling image preservation)', () => {
+    // IME composition guard
+    expect(isImeComposing({ isComposing: true, keyCode: 13 })).toBe(true)
+    expect(isImeComposing({ isComposing: false, keyCode: 229 })).toBe(true)
+    expect(isImeComposing({ isComposing: false, keyCode: 13 })).toBe(false)
+    expect(isImeComposing(null)).toBe(false)
+
+    // Regex length & nested-quantifier ReDoS guards + flags
+    expect(validateSearchRegex('a'.repeat(SEARCH_REGEX_MAX_LENGTH + 1))).toEqual({ ok: false, error: 'too-long' })
+    expect(validateSearchRegex('(a+)+')).toEqual({ ok: false, error: 'nested-quantifier' })
+    expect(validateSearchRegex('([a-z]+)*')).toEqual({ ok: false, error: 'nested-quantifier' })
+    expect(validateSearchRegex('[unclosed')).toEqual({ ok: false, error: 'invalid' })
+    expect(validateSearchRegex('a*')).toEqual({ ok: false, error: 'empty-match' })
+
+    const ci = validateSearchRegex('foo', { isCaseSensitive: false, isWholeWord: true })
+    expect(ci.ok).toBe(true)
+    expect(ci.regex?.test('FOO')).toBe(true)
+    expect(ci.regex?.test('foobar')).toBe(false)
+
+    const cs = validateSearchRegex('foo', { isCaseSensitive: true, isWholeWord: true })
+    expect(cs.ok).toBe(true)
+    expect(cs.regex?.test('FOO')).toBe(false)
+    expect(cs.regex?.test('a foo b')).toBe(true)
+
+    // Source image upload regex: special chars in id + sibling image on same line
+    const line = 'Before ![img[1].a+b](blob:local-1) and ![other](https://example.com/2.png) after'
+    const replaced = replaceSourceImageById(line, 'img[1].a+b', 'diagram', 'https://cdn.example.com/1.png')
+    expect(replaced.nextLine).toBe(
+      'Before ![diagram](https://cdn.example.com/1.png) and ![other](https://example.com/2.png) after'
+    )
+    expect(replaced.match?.[0]).toBe('![img[1].a+b](blob:local-1)')
   })
 })

@@ -492,12 +492,20 @@ const handleRollback = async (): Promise<void> => {
 }
 
 .vm-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.vm-warn-banner .vm-modal-btn {
+  flex-shrink: 0;
 }
 
 .vm-preset-bar {

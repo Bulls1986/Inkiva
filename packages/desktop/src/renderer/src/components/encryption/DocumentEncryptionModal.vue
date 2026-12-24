@@ -46,7 +46,7 @@
         class="enc-modal__hot-exit-note"
         data-testid="encryption-hot-exit-note"
       >
-        加密文档不参与热退出自动保留，退出前需手动保存。
+        {{ hotExitNoticeText }}
       </p>
 
       <form
@@ -281,8 +281,15 @@ const emit = defineEmits<{
   }): void
 }>()
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 const preferencesStore = usePreferencesStore()
+
+const hotExitNoticeText = computed(() => {
+  if (te('encryption.hotExitNotice')) return t('encryption.hotExitNotice')
+  return String(locale.value).toLowerCase().startsWith('zh')
+    ? '加密文档不参与热退出自动保留，退出前需手动保存。'
+    : 'Encrypted documents are excluded from Hot Exit and must be saved manually before quitting.'
+})
 
 const unlockInputRef = ref<HTMLInputElement | null>(null)
 const currentInputRef = ref<HTMLInputElement | null>(null)
@@ -457,6 +464,13 @@ defineExpose({
   color: var(--color-warning-text);
   font-size: var(--font-size-metadata);
   line-height: var(--line-height-ui);
+}
+
+.enc-modal__hot-exit-note {
+  margin: 0;
+  font-size: var(--font-size-metadata);
+  line-height: var(--line-height-ui);
+  color: var(--text-secondary);
 }
 
 .enc-modal__body {

@@ -67,7 +67,7 @@
             tabindex="0"
             :data-testid="`workspace-switcher-row-${idx}`"
             @click="viewMorphStore.switchToWorkspace(ws.realPath, false)"
-            @keydown.enter.prevent="viewMorphStore.switchToWorkspace(ws.realPath, false)"
+            @keydown.enter="($event) => { if (!isImeComposing($event)) { $event.preventDefault(); viewMorphStore.switchToWorkspace(ws.realPath, false) } }"
           >
             <div class="vm-switcher-row-main">
               <div class="vm-switcher-row-title">
@@ -121,6 +121,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useViewMorphStore } from '@/store/viewMorph'
+import { isImeComposing } from '@/components/common/inputGuards'
 
 const { t } = useI18n()
 const viewMorphStore = useViewMorphStore()

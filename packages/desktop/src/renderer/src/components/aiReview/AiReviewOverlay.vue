@@ -311,15 +311,15 @@ onBeforeUnmount(() => {
 }
 
 .ai-review-btn.is-accept {
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #059669;
+  border-color: var(--color-success);
+  color: var(--color-success-text);
   font-weight: 600;
 }
 
 .ai-review-btn.is-danger {
   margin-left: auto;
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #dc2626;
+  border-color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .ai-review-btn:disabled {

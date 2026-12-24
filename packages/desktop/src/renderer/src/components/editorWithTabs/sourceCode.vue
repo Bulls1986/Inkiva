@@ -19,6 +19,7 @@ import codeMirror, {
   setTextDirection
 } from '../../codeMirror'
 import { clampLineNumber } from '../../util/lineNavigation'
+import { replaceSourceImageById } from '@/components/common/inputGuards'
 import { resolveSourceLanguageMode } from '@shared/plainTextFiles'
 import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@/util/markdownUtils'
 import { adjustCursor } from '../../util'
@@ -702,13 +703,12 @@ const handleImageAction = (payload: unknown) => {
 
   if (index > -1) {
     const oldLine = lines[index]
-    const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const imagePattern = new RegExp(`!\\[${escapedId}\\]\\([^)]*\\)`)
-    lines[index] = oldLine.replace(imagePattern, `![${alt}](${result})`)
+    const replaced = replaceSourceImageById(oldLine, id, alt, result)
+    lines[index] = replaced.nextLine
     const newValue = lines.join('\n')
     hasSourceEdits = true
     editor.value.setValue(newValue)
-    const match = imagePattern.exec(oldLine)
+    const match = replaced.match
     if (!match) {
       // t('editor.sourceCode.imageStructureDeletedComment')
       return

@@ -185,6 +185,7 @@ import { useEditorStore } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import debounce from '@/util/debounce'
+import { isImeComposing, validateSearchRegex } from '@/components/common/inputGuards'
 import { ArrowDown, ArrowUp, RefreshRight, Switch } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
@@ -314,7 +315,7 @@ const listenFindPrev = () => {
 
 const docKeyup = (event: KeyboardEvent) => {
   if (!showSearch.value) return
-  if (event.isComposing || event.keyCode === 229) return
+  if (isImeComposing(event)) return
   if (document.querySelector('[aria-modal="true"]')) return
   if (event.key === 'Escape') {
     emptySearch(true)
@@ -350,38 +351,25 @@ const find = (action: 'previous' | 'next') => {
 }
 
 const handleEnterKey = (event: KeyboardEvent) => {
-  if (event.isComposing || event.keyCode === 229) return
+  if (isImeComposing(event)) return
   if (event.key === 'Enter') {
     find('next')
   }
 }
 
-const NESTED_QUANTIFIER_RE = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/
-
 const searchFn = () => {
   if (isRegexp.value) {
-    if (searchValue.value.length > 256 || NESTED_QUANTIFIER_RE.test(searchValue.value)) {
-      searchErrorMsg.value = t('search.invalidRegex', { pattern: searchValue.value })
+    const check = validateSearchRegex(searchValue.value, {
+      isCaseSensitive: isCaseSensitive.value,
+      isWholeWord: isWholeWord.value
+    })
+    if (!check.ok) {
+      searchErrorMsg.value = check.error === 'empty-match'
+        ? t('search.regexMatchEmpty', { pattern: searchValue.value })
+        : t('search.invalidRegex', { pattern: searchValue.value })
       return
     }
-    const flags = isCaseSensitive.value ? '' : 'i'
-    const pattern = isWholeWord.value && searchValue.value
-      ? `\\b(?:${searchValue.value})\\b`
-      : searchValue.value
-    // Handle invalid regexp.
-    let compiled: RegExp
-    try {
-      compiled = new RegExp(pattern, flags)
-      searchErrorMsg.value = ''
-    } catch {
-      searchErrorMsg.value = t('search.invalidRegex', { pattern: searchValue.value })
-      return
-    }
-    // Handle match empty string, no need to search.
-    if (searchValue.value && compiled.test('')) {
-      searchErrorMsg.value = t('search.regexMatchEmpty', { pattern: searchValue.value })
-      return
-    }
+    searchErrorMsg.value = ''
   }
 
   bus.emit('searchValue', {

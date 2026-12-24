@@ -507,16 +507,15 @@ onBeforeUnmount(() => {
 }
 
 .batch-export-btn.is-danger {
-  background: var(--color-danger);
-  border-color: var(--color-danger);
-  color: #ffffff;
+  background: var(--color-danger-solid);
+  border-color: var(--color-danger-solid);
+  color: var(--text-on-accent);
 }
 
 .batch-export-btn.is-danger:hover:not(:disabled) {
-  background: var(--color-danger);
-  border-color: var(--color-danger);
-  color: #ffffff;
-  filter: brightness(0.9);
+  background: var(--color-danger-solid-hover);
+  border-color: var(--color-danger-solid-hover);
+  color: var(--text-on-accent);
 }
 
 .batch-export-files-section {

@@ -140,6 +140,8 @@ const handleActionClick = (act: FileNotificationAction) => {
     align-items: center;
     width: 24px;
     height: 24px;
+    padding: 0;
+    background: transparent;
     font-size: 12px;
     cursor: pointer;
     color: var(--icon-secondary);
