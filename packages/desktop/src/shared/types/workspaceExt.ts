@@ -125,11 +125,33 @@ export type BatchRefactorRule =
     fromPrefix: string
     toPrefix: string
   }
+  | {
+    kind: 'notion-strip-hex-id'
+  }
+  | {
+    kind: 'fix-double-encoded-links'
+  }
+  | {
+    kind: 'repair-broken-image-links'
+  }
+
+export interface BatchRefactorRenameEntry {
+  fromPath: string
+  toPath: string
+  kind: 'file' | 'directory'
+}
+
+export interface BatchRefactorBrokenImageLink {
+  filePath: string
+  destination: string
+}
 
 export interface BatchRefactorPreviewEntry {
   filePath: string
   changed: boolean
   changeCount: number
+  renameTo?: string
+  diagnostics?: string[]
 }
 
 export interface BatchRefactorSnapshotManifest {
@@ -141,12 +163,15 @@ export interface BatchRefactorSnapshotManifest {
     backupRelPath: string
     mode: number
   }>
+  renames?: BatchRefactorRenameEntry[]
 }
 
 export interface BatchRefactorExecuteResult {
   ok: boolean
   snapshotId: string | null
   modifiedFiles: string[]
+  renamedPaths?: BatchRefactorRenameEntry[]
+  brokenImageLinks?: BatchRefactorBrokenImageLink[]
   skippedEncryption: string[]
   skippedReadOnly: string[]
   skippedSymlinks: string[]
@@ -159,6 +184,7 @@ export interface BatchRefactorRollbackResult {
   ok: boolean
   snapshotId: string
   restoredFiles: string[]
+  restoredRenames?: BatchRefactorRenameEntry[]
   errorCode?: 'INVALID_WORKSPACE' | 'SNAPSHOT_NOT_FOUND' | 'OUTSIDE_WORKSPACE' | 'IO_ERROR'
   message?: string
 }
@@ -483,6 +509,15 @@ export function toPlainBatchRefactorRequest(
           fromPrefix: String(r.fromPrefix ?? ''),
           toPrefix: String(r.toPrefix ?? '')
         }
+      }
+      if (r.kind === 'notion-strip-hex-id') {
+        return { kind: 'notion-strip-hex-id' }
+      }
+      if (r.kind === 'fix-double-encoded-links') {
+        return { kind: 'fix-double-encoded-links' }
+      }
+      if (r.kind === 'repair-broken-image-links') {
+        return { kind: 'repair-broken-image-links' }
       }
       return { kind: 'wikilink-to-markdown' }
     })

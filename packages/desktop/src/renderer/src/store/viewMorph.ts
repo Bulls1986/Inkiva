@@ -126,6 +126,7 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
 
   const recentWorkspaces = ref<WorkspaceSwitchRecordSummary[]>([])
   const batchRefactorOpen = ref(false)
+  const batchRefactorPreset = ref<'custom' | 'notion'>('custom')
   const portableBundleOpen = ref(false)
   const workspaceSwitcherOpen = ref(false)
   const relationVeinExpanded = ref(false)
@@ -642,6 +643,11 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     return false
   }
 
+  const openBatchRefactor = (preset: 'custom' | 'notion' = 'custom'): void => {
+    batchRefactorPreset.value = preset
+    batchRefactorOpen.value = true
+  }
+
   const previewRefactor = async(rules: BatchRefactorRule[]): Promise<BatchRefactorExecuteResult> => {
     if (!window.workspaceExt?.previewBatchRefactor) {
       return {
@@ -750,6 +756,7 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     activeCanvasReadOnly,
     recentWorkspaces,
     batchRefactorOpen,
+    batchRefactorPreset,
     portableBundleOpen,
     workspaceSwitcherOpen,
     relationVeinExpanded,
@@ -785,6 +792,7 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     openCanvasFile,
     saveActiveCanvas,
     createCanvasFile,
+    openBatchRefactor,
     previewRefactor,
     executeRefactor,
     rollbackRefactor,

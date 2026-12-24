@@ -29,6 +29,61 @@
         </header>
 
         <div class="vm-modal-body">
+          <div
+            class="vm-preset-bar"
+            data-testid="batch-refactor-preset-bar"
+            role="group"
+            :aria-label="t('viewMorph.batchRefactor.presetLabel')"
+          >
+            <button
+              type="button"
+              class="vm-preset-chip"
+              :class="{ 'is-active': activePreset === 'custom' }"
+              data-testid="preset-chip-custom"
+              :aria-pressed="activePreset === 'custom'"
+              @click="selectPreset('custom')"
+            >
+              {{ t('viewMorph.batchRefactor.presetCustom') }}
+            </button>
+            <button
+              type="button"
+              class="vm-preset-chip"
+              :class="{ 'is-active': activePreset === 'notion' }"
+              data-testid="preset-chip-notion"
+              :aria-pressed="activePreset === 'notion'"
+              @click="selectPreset('notion')"
+            >
+              {{ t('viewMorph.batchRefactor.presetNotion') }}
+            </button>
+          </div>
+
+          <label class="vm-rule-row">
+            <input
+              v-model="enableNotionStripHex"
+              type="checkbox"
+              data-testid="rule-notion-strip-hex-checkbox"
+            >
+            <span>{{ t('viewMorph.batchRefactor.ruleNotionStripHexId') }}</span>
+          </label>
+
+          <label class="vm-rule-row">
+            <input
+              v-model="enableDoubleEncodedFix"
+              type="checkbox"
+              data-testid="rule-double-encoded-checkbox"
+            >
+            <span>{{ t('viewMorph.batchRefactor.ruleFixDoubleEncodedLinks') }}</span>
+          </label>
+
+          <label class="vm-rule-row">
+            <input
+              v-model="enableBrokenImageRepair"
+              type="checkbox"
+              data-testid="rule-repair-broken-images-checkbox"
+            >
+            <span>{{ t('viewMorph.batchRefactor.ruleRepairBrokenImages') }}</span>
+          </label>
+
           <label class="vm-rule-row">
             <input
               v-model="enableWikiMigrate"
@@ -102,10 +157,10 @@
             data-testid="batch-refactor-preview-box"
           >
             <div class="vm-preview-summary">
-              {{ t('viewMorph.previewSummary', {
+              {{ t('viewMorph.batchRefactor.previewSummaryDetailed', {
                 changed: changedCount,
-                skippedEnc: previewResult.skippedEncryption.length,
-                skippedRo: previewResult.skippedReadOnly.length
+                fixes: totalFixCount,
+                skipped: skippedProtectedCount
               }) }}
             </div>
             <ul
@@ -117,7 +172,9 @@
                 :key="item.filePath"
                 class="vm-preview-item"
               >
-                <span>{{ item.filePath }}</span>
+                <span class="vm-preview-path">
+                  {{ formatPreviewLabel(item) }}
+                </span>
                 <span class="vm-preview-badge">{{ item.changeCount }}</span>
               </li>
             </ul>
@@ -136,7 +193,7 @@
               :disabled="busy"
               @click="handleRollback"
             >
-              {{ t('viewMorph.rollbackSnapshot') }}
+              {{ t('viewMorph.batchRefactor.undoAll') }}
             </button>
           </div>
         </div>
@@ -167,18 +224,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import type { BatchRefactorExecuteResult, BatchRefactorRule } from '@shared/types/workspaceExt'
+import type {
+  BatchRefactorExecuteResult,
+  BatchRefactorPreviewEntry,
+  BatchRefactorRule
+} from '@shared/types/workspaceExt'
 import { useViewMorphStore } from '@/store/viewMorph'
 import notice from '@/services/notification'
 
 const { t } = useI18n()
 const viewMorphStore = useViewMorphStore()
-const { isCurrentFileReadOnly } = storeToRefs(viewMorphStore)
+const { isCurrentFileReadOnly, batchRefactorPreset } = storeToRefs(viewMorphStore)
 
-const enableWikiMigrate = ref(true)
+const activePreset = ref<'custom' | 'notion'>(batchRefactorPreset.value)
+const enableNotionStripHex = ref(batchRefactorPreset.value === 'notion')
+const enableDoubleEncodedFix = ref(batchRefactorPreset.value === 'notion')
+const enableBrokenImageRepair = ref(batchRefactorPreset.value === 'notion')
+const enableWikiMigrate = ref(batchRefactorPreset.value !== 'notion')
 const enableFmRename = ref(false)
 const fromKey = ref('')
 const toKey = ref('')
@@ -191,8 +256,38 @@ const previewResult = ref<BatchRefactorExecuteResult | null>(null)
 const lastSnapshotId = ref<string | null>(null)
 const lastModifiedCount = ref(0)
 
+const selectPreset = (preset: 'custom' | 'notion'): void => {
+  activePreset.value = preset
+  if (preset === 'notion') {
+    enableNotionStripHex.value = true
+    enableDoubleEncodedFix.value = true
+    enableBrokenImageRepair.value = true
+    enableWikiMigrate.value = false
+    enableFmRename.value = false
+    enablePrefixReplace.value = false
+  } else {
+    enableNotionStripHex.value = false
+    enableDoubleEncodedFix.value = false
+    enableBrokenImageRepair.value = false
+    enableWikiMigrate.value = true
+  }
+}
+
+watch(batchRefactorPreset, (preset) => {
+  selectPreset(preset)
+})
+
 const activeRules = computed<BatchRefactorRule[]>(() => {
   const rules: BatchRefactorRule[] = []
+  if (enableNotionStripHex.value) {
+    rules.push({ kind: 'notion-strip-hex-id' })
+  }
+  if (enableDoubleEncodedFix.value) {
+    rules.push({ kind: 'fix-double-encoded-links' })
+  }
+  if (enableBrokenImageRepair.value) {
+    rules.push({ kind: 'repair-broken-image-links' })
+  }
   if (enableWikiMigrate.value) {
     rules.push({ kind: 'wikilink-to-markdown' })
   }
@@ -217,8 +312,22 @@ const changedEntries = computed(() =>
   (previewResult.value?.previews ?? []).filter((p) => p.changed)
 )
 const changedCount = computed(() => changedEntries.value.length)
+const totalFixCount = computed(() =>
+  changedEntries.value.reduce((sum, entry) => sum + entry.changeCount, 0)
+)
+const skippedProtectedCount = computed(() =>
+  (previewResult.value?.skippedEncryption.length ?? 0) +
+  (previewResult.value?.skippedReadOnly.length ?? 0)
+)
+
+const formatPreviewLabel = (entry: BatchRefactorPreviewEntry): string => {
+  if (!entry.renameTo) return entry.filePath
+  const toName = entry.renameTo.split(/[\\/]/).pop() ?? entry.renameTo
+  return `${entry.filePath} -> ${toName}`
+}
 
 const close = (): void => {
+  viewMorphStore.batchRefactorPreset = 'custom'
   viewMorphStore.batchRefactorOpen = false
 }
 
@@ -340,6 +449,44 @@ const handleRollback = async (): Promise<void> => {
   overflow: auto;
 }
 
+.vm-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.vm-preset-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--surface-chrome);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.vm-preset-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.vm-preset-chip.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.vm-preset-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .vm-rule-group {
   display: flex;
   flex-direction: column;
@@ -398,15 +545,26 @@ const handleRollback = async (): Promise<void> => {
 .vm-preview-item {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-size: 11px;
   color: var(--text-secondary);
 }
 
+.vm-preview-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vm-preview-badge {
+  flex-shrink: 0;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .vm-rollback-banner {

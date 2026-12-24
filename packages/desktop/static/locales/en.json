@@ -797,7 +797,8 @@
     "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
     "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
     "pandocGuideLink": "View guide ↗",
-    "textBundleButton": "TextBundle / TextPack..."
+    "textBundleButton": "TextBundle / TextPack...",
+    "cleanNotionExport": "Clean Notion Export"
   },
   "preferences": {
     "title": "Preferences",
@@ -2989,6 +2990,16 @@
     "deleteNode": "Delete node",
     "canvasRegionLabel": "Workspace Morph Canvas",
     "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "batchRefactor": {
+      "presetLabel": "Cleanup presets",
+      "presetCustom": "Custom Rules",
+      "presetNotion": "Notion Export Cleanup",
+      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
+      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
+      "ruleRepairBrokenImages": "Audit and repair broken local image links",
+      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
+      "undoAll": "Undo all"
+    },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
     "fromKeyPlaceholder": "From key",
