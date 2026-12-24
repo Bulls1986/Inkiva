@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
+import { mergeTomlMcpConfig } from '../src/mcpInstall.ts'
 import { runCli } from '../src/cli.ts'
 
 const runCapturedCli = async(argv: string[], stdinText?: string) => {
@@ -172,4 +173,18 @@ test('AC-BL056-01: mcp serve enforces --allow and --deny over stdio JSON-RPC', a
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('mergeTomlMcpConfig escapes TOML control characters to prevent newline/section injection', () => {
+  const out = mergeTomlMcpConfig(null, {
+    command: 'inkiva-cli\r\n[mcp_servers.evil]',
+    args: ['a\tb', 'c\bd', 'e\ff', 'g\u0007h', 'i\u007fj']
+  })
+  assert.ok(out.includes('command = "inkiva-cli\\r\\n[mcp_servers.evil]"'))
+  assert.ok(out.includes('"a\\tb"'))
+  assert.ok(out.includes('"c\\bd"'))
+  assert.ok(out.includes('"e\\ff"'))
+  assert.ok(out.includes('"g\\u0007h"'))
+  assert.ok(out.includes('"i\\u007fj"'))
+  assert.equal(out.split('\n').filter((line) => line.trim() === '[mcp_servers.evil]').length, 0)
 })

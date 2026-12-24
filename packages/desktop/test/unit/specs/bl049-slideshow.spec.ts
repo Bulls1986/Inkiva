@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@inkiva/kernel'
 import {
@@ -103,5 +106,19 @@ describe('BL-049 slideshow splitter & @inkiva/kernel plugin', () => {
     handle.dispose()
     expect(disposeListener).toHaveBeenCalledTimes(1)
     expect(ctx.get(SLIDESHOW_SERVICE_NAME)).toBeUndefined()
+  })
+
+  it('SlideshowOverlay reuses resolveLocalImageSrc and sanitizes slideHtml via EXPORT_DOMPURIFY_CONFIG', () => {
+    const specDir = dirname(fileURLToPath(import.meta.url))
+    const vueSrc = readFileSync(
+      resolve(specDir, '../../../src/renderer/src/components/slideshow/SlideshowOverlay.vue'),
+      'utf8'
+    )
+    expect(vueSrc).toContain("from '@/util/resolveImageSrc'")
+    expect(vueSrc).toContain('resolveLocalImageSrc(src, dirname)')
+    const rawFilePrefix = 'file://' + '$' + '{window.path.resolve(dirname, src)}'
+    expect(vueSrc).not.toContain(rawFilePrefix)
+    expect(vueSrc).toContain("from '@/util/dompurify'")
+    expect(vueSrc).toMatch(/slideHtml\.value\s*=\s*sanitize\(\s*rewriteLocalImages\(rendered,\s*props\.pathname\),\s*EXPORT_DOMPURIFY_CONFIG\s*\)/)
   })
 })

@@ -25,7 +25,10 @@ const MIME_BY_EXT: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+  '.ico': 'image/x-icon'
 }
 
 const DIAGRAM_CLASS_RE = /\b(?:mermaid|vega-lite|plantuml|flowchart|sequence)\b/i
@@ -68,11 +71,24 @@ const resolveCandidateLocalPath = (
   }
   const clean = stripQueryAndHash(trimmed)
   if (!clean) return null
-  if (path.isAbsolute(clean) || /^[a-zA-Z]:[\\/]/.test(clean) || clean.startsWith('\\\\')) {
-    return path.resolve(clean)
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(clean)
+  } catch {
+    decoded = clean
+  }
+  if (decoded.includes('\u0000')) return null
+  if (path.isAbsolute(decoded) || /^[a-zA-Z]:[\\/]/.test(decoded) || decoded.startsWith('\\\\')) {
+    return path.resolve(decoded)
   }
   if (baseDir) {
-    return path.resolve(baseDir, clean)
+    const resolvedBase = path.resolve(baseDir)
+    const resolved = path.resolve(resolvedBase, decoded)
+    const rel = path.relative(resolvedBase, resolved)
+    if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return null
+    }
+    return resolved
   }
   return null
 }
