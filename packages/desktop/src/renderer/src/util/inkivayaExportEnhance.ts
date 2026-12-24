@@ -1,3 +1,6 @@
+import { normalizeApplicationTheme, type ApplicationAppearance } from 'common/theme'
+import { renderMermaidSerialized } from './mermaidTheme'
+
 type AlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution'
 
 const ALERT_LABELS: Readonly<Record<AlertKind, string>> = {
@@ -249,37 +252,23 @@ export async function encodePlantUmlSource(source: string): Promise<string> {
   return encodePlantUml6bit(compressed)
 }
 
-let mermaidInitDone = false
 let mermaidRenderSeq = 0
 
-function cleanupMermaidTempNodes(id: string): void {
-  if (typeof document === 'undefined') return
-  for (const nodeId of [id, `d${id}`, `i${id}`]) {
-    document.getElementById(nodeId)?.remove()
-  }
-}
-
-async function defaultRenderMermaid(code: string): Promise<string | null> {
+async function defaultRenderMermaid(
+  code: string,
+  appearance: ApplicationAppearance = 'light'
+): Promise<string | null> {
   if (typeof document === 'undefined') return null
   const id = `inkiva-export-mermaid-${++mermaidRenderSeq}`
   try {
-    const mod = await import('mermaid')
-    const mermaid = mod.default ?? mod
-    if (!mermaidInitDone) {
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        layout: 'dagre',
-        theme: 'default'
-      } as Parameters<typeof mermaid.initialize>[0])
-      mermaidInitDone = true
-    }
-    const rendered = await mermaid.render(id, code)
-    return rendered?.svg ?? null
+    const svg = await renderMermaidSerialized(code, {
+      id,
+      appearance: normalizeApplicationTheme(appearance),
+      layout: 'dagre'
+    })
+    return svg || null
   } catch {
     return null
-  } finally {
-    cleanupMermaidTempNodes(id)
   }
 }
 
@@ -289,7 +278,8 @@ const DIAGRAM_FIGURE_RE =
   /<figure class="mu-diagram-block" data-diagram-lang="(mermaid|plantuml)"><pre class="mu-diagram-source"><code class="language-\1">([\s\S]*?)<\/code><\/pre><\/figure>/g
 
 export interface EnhanceExportHtmlOptions {
-  renderMermaid?: (code: string) => Promise<string | null>
+  appearance?: ApplicationAppearance
+  renderMermaid?: (code: string, appearance: ApplicationAppearance) => Promise<string | null>
   plantUmlServer?: string
 }
 
@@ -330,6 +320,7 @@ export async function enhanceInkivayaExportHtml(
     const matches = [...out.matchAll(DIAGRAM_FIGURE_RE)]
     if (matches.length > 0) {
       const renderMermaid = options.renderMermaid ?? defaultRenderMermaid
+      const appearance = normalizeApplicationTheme(options.appearance)
       const serverBase = (options.plantUmlServer ?? DEFAULT_PLANTUML_SERVER).replace(/\/+$/, '')
       const replacements = new Map<string, string>()
 
@@ -350,7 +341,7 @@ export async function enhanceInkivayaExportHtml(
             // Keep escaped source block fallback.
           }
         } else if (lang === 'mermaid') {
-          const svg = await renderMermaid(source)
+          const svg = await renderMermaid(source, appearance)
           if (svg && svg.includes('<svg')) {
             replacements.set(
               full,

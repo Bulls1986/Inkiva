@@ -985,16 +985,16 @@ describe('Visual audit regressions (P0-1, P0-2, P1-2, P1-3)', () => {
     const block = createMermaidBlock('flowchart LR\n  A --> B', 0)
     container.appendChild(block)
 
-    let appearance: 'light' | 'dark' = 'dark'
+    let appearance: 'light' | 'dark' | 'paper' = 'dark'
     document.documentElement.setAttribute('data-inkiva-appearance', appearance)
-    const renderMermaid = vi.fn(async(_code: string, theme: 'default' | 'dark') =>
+    const renderMermaid = vi.fn(async(_code: string, theme: 'light' | 'dark' | 'paper') =>
       `<svg xmlns="http://www.w3.org/2000/svg" data-theme="${theme}" viewBox="0 0 100 50"></svg>`
     )
 
     diagramHandle = attachInkivayaDiagramTools({
       container,
       getPlantumlServer: () => 'https://example.invalid/plantuml',
-      getMermaidTheme: () => (appearance === 'dark' ? 'dark' : 'default'),
+      getMermaidTheme: () => appearance,
       renderMermaid
     })
     await flushMicrotasks()
@@ -1004,7 +1004,7 @@ describe('Visual audit regressions (P0-1, P0-2, P1-2, P1-3)', () => {
     document.documentElement.setAttribute('data-inkiva-appearance', 'light')
     await new Promise((resolve) => setTimeout(resolve, 20))
     await flushMicrotasks()
-    expect(block.querySelector('.mu-diagram-preview svg')?.getAttribute('data-theme')).toBe('default')
+    expect(block.querySelector('.mu-diagram-preview svg')?.getAttribute('data-theme')).toBe('light')
 
     const editorSrc = readFileSync(
       resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue'),
