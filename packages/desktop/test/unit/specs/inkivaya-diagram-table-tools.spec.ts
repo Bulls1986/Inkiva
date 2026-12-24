@@ -306,8 +306,10 @@ describe('Group D: Inkivaya diagram preview toolbar (previewToolBar)', () => {
     const reloadBranch = editorSrc.match(/if \(!\(isHostSourceModeHandoff && sourceEdited === false\) && typeof newMarkdown === 'string'\) \{[\s\S]*?if \(isHostSourceModeHandoff\) \{/)?.[0] ?? ''
     const reloadResetCalls = reloadBranch.match(/inkivayaDiagramTools\?\.resetEditState\?\.\(\)/g) ?? []
     expect(reloadResetCalls).toHaveLength(1)
+    const reloadApplyIdx = reloadBranch.search(/applyHostMarkdown\(\s*host,\s*null,\s*newMarkdown\b/)
+    expect(reloadApplyIdx).toBeGreaterThan(-1)
     expect(reloadBranch.indexOf('inkivayaDiagramTools?.resetEditState?.()')).toBeLessThan(
-      reloadBranch.indexOf('applyHostMarkdown(host, null, newMarkdown)')
+      reloadApplyIdx
     )
     const themeWatch = editorSrc.match(/watch\(theme,[\s\S]*?\r?\n\}\)/)?.[0] ?? ''
     expect(themeWatch).toContain('inkivayaDiagramTools?.refresh()')

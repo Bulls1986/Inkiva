@@ -144,7 +144,7 @@ describe('M3-Stream B-3p: handleCopyPaste, autoCheck passthrough & batch-replace
     const fcEnd = src.indexOf('closeLatexCompletion()', fcStart)
     const fcBlock = src.slice(fcStart, fcEnd)
     expect(fcBlock).toContain('isBatchReplace')
-    expect(fcBlock).toContain('applyHostMarkdown(host, null, newMarkdown)')
+    expect(fcBlock).toMatch(/applyHostMarkdown\(\s*host,\s*null,\s*newMarkdown\b/)
   })
 
   it('uses @inkiva/export-renderer emitMarkdownArticleHtml without @inkiva/inkivaya renderCommonMarkToHtml and strips outer article wrapper', () => {

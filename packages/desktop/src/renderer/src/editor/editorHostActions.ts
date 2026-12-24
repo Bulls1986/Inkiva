@@ -716,7 +716,11 @@ export function applyHostMarkdown(
     }
   }
   if (host) {
-    host.replaceContent(markdown, options)
+    if (options) {
+      host.replaceContent(markdown, options)
+    } else {
+      host.replaceContent(markdown)
+    }
     return true
   }
   return false
