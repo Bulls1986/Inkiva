@@ -220,11 +220,14 @@ describe('Wave 10E BL-132 Onboarding & Discovery Core', () => {
       expect(item.summaryEn.length).toBeGreaterThan(0)
     }
 
+    const desktopPkg = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8')
+    ) as { version: string }
     const whatsNewModal = fs.readFileSync(
       path.resolve(__dirname, '../../../src/renderer/src/components/onboarding/WhatsNewModal.vue'),
       'utf8'
     )
-    expect(whatsNewModal).toContain("'0.16.0'")
+    expect(whatsNewModal).toContain(`'${desktopPkg.version}'`)
     expect(whatsNewModal).toContain('WHATS_NEW_RELEASE_HIGHLIGHTS')
     expect(whatsNewModal.indexOf('WHATS_NEW_RELEASE_HIGHLIGHTS')).toBeLessThan(
       whatsNewModal.indexOf('WHATS_NEW_ENGINE_HIGHLIGHTS')
