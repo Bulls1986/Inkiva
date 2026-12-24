@@ -657,7 +657,7 @@ test.describe('export-pdf: M3 extensions', () => {
         await waitForMenuReady(app)
         await sendIpcToRenderer(app, 'mt::show-import-dialog')
 
-        const dialog = page.locator('.import-dialog .el-dialog')
+        const dialog = page.locator('[data-testid="import-dialog"]')
         await expect(dialog).toBeVisible({ timeout: 10000 })
         await expect(page.locator('[data-testid="import-choose-file"]')).toBeVisible()
         await expect(page.locator('[data-testid="import-choose-file"]')).toBeEnabled()

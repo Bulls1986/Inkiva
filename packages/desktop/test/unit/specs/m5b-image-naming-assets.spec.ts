@@ -473,7 +473,7 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
     const imgPref = readDesktop('src/renderer/src/prefComponents/image/index.vue')
     const assetsDialog = readDesktop('src/renderer/src/components/rename/AssetsRenameDialog.vue')
     expect(imgPref).toContain('imageNamingTemplate')
+    expect(assetsDialog).toContain('<InkModal')
     expect(assetsDialog).toContain('assets-rename-dialog')
-    expect(assetsDialog).toContain('var(--z-modal)')
   })
 })

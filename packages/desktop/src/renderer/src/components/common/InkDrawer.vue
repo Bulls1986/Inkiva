@@ -10,6 +10,7 @@
       >
         <aside
           ref="drawerRef"
+          v-bind="$attrs"
           class="ink-drawer"
           :class="`ink-drawer--${placement}`"
           :style="{ width: resolvedWidth }"
@@ -41,6 +42,7 @@
                 v-if="showClose"
                 type="button"
                 class="ink-drawer__close"
+                :data-testid="closeTestId"
                 :aria-label="closeAriaLabel"
                 @click="requestClose"
               >
@@ -60,7 +62,10 @@
             </div>
           </header>
 
-          <div class="ink-drawer__body">
+          <div
+            class="ink-drawer__body"
+            :class="{ 'ink-drawer__body--flush': flushBody }"
+          >
             <slot />
           </div>
 
@@ -80,11 +85,16 @@
 import { computed, ref, useId } from 'vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
+defineOptions({
+  inheritAttrs: false
+})
+
 export interface InkDrawerProps {
   open: boolean
   title?: string
   placement?: 'right' | 'left'
   width?: number | string
+  flushBody?: boolean
   modal?: boolean
   closeOnBackdrop?: boolean
   closeOnEsc?: boolean
@@ -93,12 +103,14 @@ export interface InkDrawerProps {
   zIndex?: number | string
   ariaLabel?: string
   closeAriaLabel?: string
+  closeTestId?: string
 }
 
 const props = withDefaults(defineProps<InkDrawerProps>(), {
   title: undefined,
   placement: 'right',
   width: 360,
+  flushBody: false,
   modal: false,
   closeOnBackdrop: true,
   closeOnEsc: true,
@@ -106,7 +118,8 @@ const props = withDefaults(defineProps<InkDrawerProps>(), {
   topOffset: 'var(--title-bar-height)',
   zIndex: 'var(--z-floating, 100)',
   ariaLabel: 'Drawer',
-  closeAriaLabel: 'Close'
+  closeAriaLabel: 'Close',
+  closeTestId: 'ink-drawer-close'
 })
 
 const emit = defineEmits<{
@@ -239,6 +252,13 @@ useFocusTrap(drawerRef, isFocusTrapped, {
   overflow-y: auto;
   padding: 20px;
   overscroll-behavior: contain;
+}
+
+.ink-drawer__body--flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .ink-drawer__footer {

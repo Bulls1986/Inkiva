@@ -2316,7 +2316,8 @@
     "footerNote": "Result opens as an unsaved draft tab and never overwrites your active document",
     "clipButton": "Clip & Convert to Markdown",
     "partialImagesTitle": "Some images could not be downloaded",
-    "partialImagesMessage": "{count} image(s) kept their original remote URLs."
+    "partialImagesMessage": "{count} image(s) kept their original remote URLs.",
+    "timeoutHint": "15s timeout"
   },
   "plugins": {
     "languagetool": {
@@ -2445,9 +2446,9 @@
     "reasons": {
       "EACCES": "Write access denied (read-only). Use Save As… to save elsewhere.",
       "EPERM": "Not permitted by OS. Use Save As… to save elsewhere.",
-      "EROFS": "Read-only volume (EROFS). Use Save As… to save elsewhere.",
-      "EBUSY": "File locked by another app (EBUSY). Retry or Save As….",
-      "ENOSPC": "Disk full (ENOSPC). Free space and Retry or Save As….",
+      "EROFS": "Read-only volume. Use Save As… to save elsewhere.",
+      "EBUSY": "File locked by another app. Retry or Save As….",
+      "ENOSPC": "Disk full. Free space and Retry or Save As….",
       "UNKNOWN": "Write failed unexpectedly. Retry or Save As…."
     },
     "autosaveBanner": {

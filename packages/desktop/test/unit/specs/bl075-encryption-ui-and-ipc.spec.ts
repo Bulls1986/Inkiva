@@ -111,9 +111,9 @@ describe('BL-075 encryption IPC contracts, password strength, and UI wiring', ()
     expect(statusBar).toContain('var(--color-important-soft)')
     expect(statusBar).toContain('var(--color-important-text)')
 
-    // Modal & placeholder adhere to wave6-ui-spec & 0 new tokens
-    expect(modal).toContain('role="dialog"')
-    expect(modal).toContain('aria-modal="true"')
+    // Modal & placeholder adhere to wave6-ui-spec & 0 new tokens (<InkModal> provides role=dialog & aria-modal)
+    expect(modal).toContain('<InkModal')
+    expect(modal).toContain('size="sm"')
     expect(modal).toContain('var(--color-accent-solid)')
     expect(modal).toContain('var(--color-warning-soft)')
     expect(modal).toContain('encryption.warningIrreversible')

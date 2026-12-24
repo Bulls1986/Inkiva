@@ -1,31 +1,33 @@
 <template>
-  <div
-    class="template-modal-backdrop"
+  <InkModal
+    :open="true"
+    size="lg"
+    :flush-body="true"
+    :title="t('templates.dialogTitle')"
+    :close-aria-label="t('common.cancel')"
     data-testid="template-picker-modal"
-    role="dialog"
-    aria-modal="true"
-    :aria-label="t('templates.dialogTitle')"
-    @click.self="$emit('close')"
-    @keydown.escape.prevent="$emit('close')"
+    @update:open="handleOpenUpdate"
+    @close="$emit('close')"
   >
-    <div class="template-modal-card">
-      <header class="template-modal-header">
+    <div class="template-modal-shell">
+      <div class="template-modal-controls">
         <input
           ref="searchInputRef"
           v-model="query"
           type="text"
           class="template-search-input"
+          autofocus
           :placeholder="t('templates.searchPlaceholder')"
           :aria-label="t('templates.searchPlaceholder')"
-        />
+        >
         <input
           v-model="documentTitle"
           type="text"
           class="template-title-input"
           :placeholder="t('templates.titlePlaceholder')"
           :aria-label="t('templates.titlePlaceholder')"
-        />
-      </header>
+        >
+      </div>
 
       <div
         v-if="filteredTemplates.length === 0"
@@ -79,8 +81,10 @@
           <pre class="template-preview-code">{{ expandedPreview }}</pre>
         </div>
       </div>
+    </div>
 
-      <footer class="template-modal-footer">
+    <template #footer>
+      <div class="template-footer-row">
         <button
           type="button"
           class="template-btn"
@@ -106,9 +110,9 @@
             {{ t('templates.create') }}
           </button>
         </div>
-      </footer>
-    </div>
-  </div>
+      </div>
+    </template>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
@@ -119,6 +123,7 @@ import {
   extractTemplateVariables
 } from '@shared/templates/templateVariables'
 import type { LocalTemplateEntry } from '@shared/types/templates'
+import InkModal from '@/components/common/InkModal.vue'
 
 const emit = defineEmits<{
   close: []
@@ -131,6 +136,10 @@ const templates = ref<LocalTemplateEntry[]>([])
 const query = ref('')
 const documentTitle = ref('')
 const selectedFileName = ref('')
+
+const handleOpenUpdate = (open: boolean): void => {
+  if (!open) emit('close')
+}
 
 const filteredTemplates = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -196,33 +205,18 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.template-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal, 1000);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgb(0 0 0 / 42%);
-}
-
-.template-modal-card {
-  width: min(640px, 90vw);
-  height: min(480px, 80vh);
+.template-modal-shell {
+  width: 100%;
+  height: min(440px, 68vh);
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-lg, 10px);
-  background: var(--surface-elevated);
-  color: var(--text-primary, var(--editorColor));
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--elevation-floating);
-  overflow: hidden;
+  min-height: 0;
 }
 
-.template-modal-header {
+.template-modal-controls {
   display: flex;
   gap: 8px;
-  padding: 12px;
+  padding: 12px 20px;
   background: var(--surface-chrome);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -230,11 +224,11 @@ onMounted(async () => {
 .template-search-input,
 .template-title-input {
   flex: 1 1 50%;
-  height: 30px;
+  height: var(--control-height-md);
   padding: 0 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--surface-editor, var(--editorBgColor));
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-editor);
   color: var(--text-primary);
   font-size: 12px;
 }
@@ -242,6 +236,7 @@ onMounted(async () => {
 .template-search-input:focus-visible,
 .template-title-input:focus-visible {
   outline: none;
+  border-color: var(--border-focus);
   box-shadow: var(--focus-ring);
 }
 
@@ -263,9 +258,9 @@ onMounted(async () => {
 
 .template-list-item {
   width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--radius-sm, 4px);
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
@@ -273,10 +268,16 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-.template-list-item.is-active,
 .template-list-item:hover {
-  background: var(--color-accent-selected, var(--surface-hover));
-  color: var(--color-accent-text, var(--text-primary));
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.template-list-item.is-active {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-focus);
+  color: var(--color-accent-text);
+  font-weight: 500;
 }
 
 .template-preview-pane {
@@ -284,7 +285,7 @@ onMounted(async () => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 16px 20px;
   overflow-y: auto;
 }
 
@@ -298,16 +299,16 @@ onMounted(async () => {
 .template-var-pill {
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--color-accent-selected, var(--surface-hover));
-  color: var(--color-accent-text, var(--text-primary));
-  font-family: var(--mu-code-font-family, monospace);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
 .template-preview-code {
   margin: 0;
   white-space: pre-wrap;
-  font-family: var(--mu-code-font-family, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
@@ -320,17 +321,17 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: 12px;
+  padding: 20px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-.template-modal-footer {
+.template-footer-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  background: var(--surface-chrome);
-  border-top: 1px solid var(--border-subtle);
+  gap: 8px;
 }
 
 .template-footer-actions {
@@ -339,24 +340,29 @@ onMounted(async () => {
 }
 
 .template-btn {
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
   color: var(--text-primary);
   font-size: 12px;
   cursor: pointer;
 }
 
+.template-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
 .template-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .template-btn.is-primary:hover:not(:disabled) {
   background: var(--color-accent-solid-hover);
+  border-color: var(--color-accent-solid-hover);
 }
 
 .template-list-item:focus-visible,

@@ -963,8 +963,8 @@ describe('M4b UI & localization contracts', () => {
     const searchTemplate = searchVue.split('</template>')[0] ?? ''
     expect(searchTemplate).not.toMatch(/工作区|Workspace/u)
 
-    expect(modalVue).toContain('<Teleport to="body">')
-    expect(modalVue).toContain('var(--z-modal)')
+    expect(modalVue).toContain('<InkModal')
+    expect(modalVue).toContain('size="md"')
     expect(modalVue).toContain('createProtectionSnapshots')
     const modalTemplate = modalVue.split('</template>')[0] ?? ''
     expect(modalTemplate).not.toMatch(/工作区|Workspace/u)

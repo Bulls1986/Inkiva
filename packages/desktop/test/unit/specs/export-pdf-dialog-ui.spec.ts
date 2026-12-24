@@ -290,11 +290,11 @@ describe('UX-71-05: dialog close affordance, light-mode surface token, and scope
     const importSrc = readSrc('components/import/index.vue')
     const exportSrc = readSrc('components/exportSettings/index.vue')
 
-    expect(importSrc).toContain('class="dialog-header"')
-    expect(importSrc).toMatch(/\.dialog-header\s*\{[^}]*justify-content:\s*flex-end/)
+    expect(importSrc).toContain('<InkModal')
     expect(importSrc.match(/t\('import\.title'\)/g)).toHaveLength(1)
-    expect(importSrc).toMatch(/class="dialog-close-btn"[\s\S]*:aria-label="t\('dialog\.close'\)"/)
-    expect(importSrc).toContain('@click="showImport = false"')
+    expect(importSrc).toContain('close-test-id="import-dialog-close"')
+    expect(importSrc).toContain(':close-aria-label="t(\'dialog.close\')"')
+    expect(importSrc).toContain('@close="showImport = false"')
 
     expect(exportSrc).toContain('data-testid="export-settings-close"')
     expect(exportSrc).toMatch(/data-testid="export-settings-close"[\s\S]*:aria-label="t\('dialog\.close'\)"/)

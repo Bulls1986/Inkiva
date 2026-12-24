@@ -1,24 +1,27 @@
 <template>
-  <div
-    class="enc-modal-backdrop"
-    data-testid="document-encryption-backdrop"
-    @click.self="handleCloseOrCancel"
+  <InkModal
+    :open="true"
+    size="sm"
+    :close-aria-label="t('dialog.cancel')"
+    data-testid="document-encryption-modal"
+    @update:open="handleOpenUpdate"
+    @close="handleCloseOrCancel"
   >
-    <div
-      class="enc-modal"
-      :class="mode === 'unlock' ? 'enc-modal--unlock' : 'enc-modal--manage'"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="modalTitle"
-      data-testid="document-encryption-modal"
-      @keydown.esc.stop.prevent="handleCloseOrCancel"
-    >
-      <header class="enc-modal__head">
+    <template #header="{ titleId }">
+      <div class="enc-modal__head">
         <div class="enc-modal__title-row">
-          <el-icon :size="16" class="enc-modal__lock-icon">
+          <el-icon
+            :size="16"
+            class="enc-modal__lock-icon"
+          >
             <Lock />
           </el-icon>
-          <h3 class="enc-modal__title">{{ modalTitle }}</h3>
+          <h2
+            :id="titleId"
+            class="enc-modal__title"
+          >
+            {{ modalTitle }}
+          </h2>
         </div>
         <span
           v-if="filename"
@@ -27,8 +30,10 @@
         >
           {{ filename }}
         </span>
-      </header>
+      </div>
+    </template>
 
+    <div class="enc-modal-content">
       <div
         v-if="mode !== 'unlock'"
         class="enc-modal__alert"
@@ -38,9 +43,19 @@
         {{ t('encryption.warningIrreversible') }}
       </div>
 
-      <form class="enc-modal__body" @submit.prevent="handleSubmit">
-        <div v-if="mode === 'unlock'" class="enc-field">
-          <label class="enc-field__label" for="enc-unlock-pw">
+      <form
+        id="document-encryption-form"
+        class="enc-modal__body"
+        @submit.prevent="handleSubmit"
+      >
+        <div
+          v-if="mode === 'unlock'"
+          class="enc-field"
+        >
+          <label
+            class="enc-field__label"
+            for="enc-unlock-pw"
+          >
             {{ t('encryption.passwordLabel') }}
           </label>
           <div class="enc-input-wrap">
@@ -50,6 +65,7 @@
               v-model="unlockPassword"
               :type="showUnlockPw ? 'text' : 'password'"
               class="enc-input"
+              autofocus
               autocomplete="current-password"
               :placeholder="t('encryption.passwordPlaceholder')"
               data-testid="encryption-unlock-input"
@@ -66,15 +82,28 @@
               </el-icon>
             </button>
           </div>
-          <p v-if="errorMessage" class="enc-error" role="alert" data-testid="encryption-error-msg">
+          <p
+            v-if="errorMessage"
+            class="enc-error"
+            role="alert"
+            data-testid="encryption-error-msg"
+          >
             {{ errorMessage }}
           </p>
-          <p class="enc-unlock-hint">{{ t('encryption.unlockHint') }}</p>
+          <p class="enc-unlock-hint">
+            {{ t('encryption.unlockHint') }}
+          </p>
         </div>
 
         <template v-else>
-          <div v-if="mode === 'change' || mode === 'decrypt'" class="enc-field">
-            <label class="enc-field__label" for="enc-current-pw">
+          <div
+            v-if="mode === 'change' || mode === 'decrypt'"
+            class="enc-field"
+          >
+            <label
+              class="enc-field__label"
+              for="enc-current-pw"
+            >
               {{ t('encryption.currentPasswordLabel') }}
             </label>
             <div class="enc-input-wrap">
@@ -84,6 +113,7 @@
                 v-model="currentPassword"
                 :type="showCurrentPw ? 'text' : 'password'"
                 class="enc-input"
+                autofocus
                 autocomplete="current-password"
                 :placeholder="t('encryption.currentPasswordPlaceholder')"
                 data-testid="encryption-current-input"
@@ -104,7 +134,10 @@
 
           <template v-if="mode === 'encrypt' || mode === 'change'">
             <div class="enc-field">
-              <label class="enc-field__label" for="enc-new-pw">
+              <label
+                class="enc-field__label"
+                for="enc-new-pw"
+              >
                 {{ t('encryption.newPasswordLabel') }}
               </label>
               <div class="enc-input-wrap">
@@ -114,6 +147,7 @@
                   v-model="newPassword"
                   :type="showNewPw ? 'text' : 'password'"
                   class="enc-input"
+                  :autofocus="mode === 'encrypt'"
                   autocomplete="new-password"
                   :placeholder="t('encryption.newPasswordPlaceholder')"
                   data-testid="encryption-new-input"
@@ -131,7 +165,10 @@
                 </button>
               </div>
               <div class="enc-strength-row">
-                <div class="enc-strength-track" aria-hidden="true">
+                <div
+                  class="enc-strength-track"
+                  aria-hidden="true"
+                >
                   <div
                     class="enc-strength-bar"
                     :class="`is-${strengthLevel}`"
@@ -142,7 +179,10 @@
             </div>
 
             <div class="enc-field">
-              <label class="enc-field__label" for="enc-confirm-pw">
+              <label
+                class="enc-field__label"
+                for="enc-confirm-pw"
+              >
                 {{ t('encryption.confirmPasswordLabel') }}
               </label>
               <div class="enc-input-wrap">
@@ -170,33 +210,41 @@
             </div>
           </template>
 
-          <p v-if="validationMessage" class="enc-error" role="alert" data-testid="encryption-error-msg">
+          <p
+            v-if="validationMessage"
+            class="enc-error"
+            role="alert"
+            data-testid="encryption-error-msg"
+          >
             {{ validationMessage }}
           </p>
         </template>
-
-        <footer class="enc-modal__foot">
-          <button
-            type="button"
-            class="enc-btn enc-btn--ghost"
-            data-testid="encryption-cancel-btn"
-            @click="handleSecondaryAction"
-          >
-            {{ mode === 'unlock' ? t('encryption.closeTab') : t('dialog.cancel') }}
-          </button>
-          <button
-            type="submit"
-            class="enc-btn"
-            :class="mode === 'decrypt' ? 'enc-btn--danger' : 'enc-btn--primary'"
-            :disabled="submitting || !canSubmit"
-            data-testid="encryption-submit-btn"
-          >
-            {{ submitLabel }}
-          </button>
-        </footer>
       </form>
     </div>
-  </div>
+
+    <template #footer>
+      <div class="enc-modal__foot">
+        <button
+          type="button"
+          class="enc-btn enc-btn--ghost"
+          data-testid="encryption-cancel-btn"
+          @click="handleSecondaryAction"
+        >
+          {{ mode === 'unlock' ? t('encryption.closeTab') : t('dialog.cancel') }}
+        </button>
+        <button
+          type="submit"
+          form="document-encryption-form"
+          class="enc-btn"
+          :class="mode === 'decrypt' ? 'enc-btn--danger' : 'enc-btn--primary'"
+          :disabled="submitting || !canSubmit"
+          data-testid="encryption-submit-btn"
+        >
+          {{ submitLabel }}
+        </button>
+      </div>
+    </template>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
@@ -204,6 +252,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Hide, Lock, View } from '@element-plus/icons-vue'
 import { evaluatePasswordStrength } from '@shared/encryption/documentEncryptionFormat'
+import InkModal from '@/components/common/InkModal.vue'
 
 export type EncryptionModalMode = 'encrypt' | 'change' | 'decrypt' | 'unlock'
 
@@ -309,6 +358,10 @@ onMounted(() => {
   focusPrimaryInput().catch(() => undefined)
 })
 
+const handleOpenUpdate = (open: boolean): void => {
+  if (!open) handleCloseOrCancel()
+}
+
 const handleCloseOrCancel = (): void => {
   emit('close')
 }
@@ -348,35 +401,10 @@ defineExpose({
 </script>
 
 <style scoped>
-.enc-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgb(15 23 42 / 36%);
-  z-index: var(--z-modal);
-  padding: var(--space-3);
-}
-
-.enc-modal {
+.enc-modal-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-floating);
-  color: var(--text-primary);
-}
-
-.enc-modal--manage {
-  width: min(420px, calc(100vw - 24px));
-}
-
-.enc-modal--unlock {
-  width: min(400px, calc(100vw - 24px));
 }
 
 .enc-modal__head {
@@ -402,6 +430,7 @@ defineExpose({
   margin: 0;
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-emphasis);
+  color: var(--text-primary);
 }
 
 .enc-modal__file-pill {
@@ -461,10 +490,15 @@ defineExpose({
   font-size: var(--font-size-secondary);
 }
 
-.enc-input:focus-visible {
+.enc-input:focus-visible,
+.enc-eye-btn:focus-visible,
+.enc-btn:focus-visible {
   outline: none;
-  border-color: var(--border-focus);
   box-shadow: var(--focus-ring);
+}
+
+.enc-input:focus-visible {
+  border-color: var(--border-focus);
 }
 
 .enc-eye-btn {
@@ -543,11 +577,11 @@ defineExpose({
 }
 
 .enc-modal__foot {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-top: var(--space-1);
 }
 
 .enc-btn {
@@ -577,7 +611,7 @@ defineExpose({
 
 .enc-btn--primary {
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .enc-btn--primary:hover:not(:disabled) {
@@ -586,6 +620,6 @@ defineExpose({
 
 .enc-btn--danger {
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 </style>
