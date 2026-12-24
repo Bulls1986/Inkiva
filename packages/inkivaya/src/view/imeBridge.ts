@@ -74,6 +74,7 @@ export interface EditContextLike extends DomEventTargetLike {
 
 export interface ImeBridgeCallbacks {
   getCaretUtf16(): number
+  getSelectionRangeUtf16?(): { readonly start: number; readonly end: number } | null
   onPreedit?(text: string, selectionStart: number, selectionEnd: number): void
   onPreeditFormat?(formats: readonly TextFormatLike[]): void
   onCommit(event: ImeCommitEvent): void
@@ -117,6 +118,7 @@ export class ImeBridge {
   private _pendingReflow = false
   private _readOnly = false
   private _anchorUtf16 = 0
+  private _deleteLength = 0
   private _baseGlobalUtf16 = 0
   private _preeditText = ''
 
@@ -184,12 +186,33 @@ export class ImeBridge {
     this._baseGlobalUtf16 = Math.max(0, baseGlobalUtf16)
   }
 
+  private resolveSelectionSpan(): { anchor: number; deleteLength: number } {
+    const sel = this._callbacks.getSelectionRangeUtf16?.()
+    if (sel) {
+      return {
+        anchor: Math.min(sel.start, sel.end),
+        deleteLength: Math.abs(sel.end - sel.start)
+      }
+    }
+    return {
+      anchor: this._callbacks.getCaretUtf16(),
+      deleteLength: 0
+    }
+  }
+
   handleCompositionStart(anchorUtf16?: number): void {
     if (this._readOnly) return
     this._composing = true
     this._reflowFrozen = true
     this._pendingReflow = false
-    this._anchorUtf16 = anchorUtf16 ?? this._callbacks.getCaretUtf16()
+    if (anchorUtf16 !== undefined) {
+      this._anchorUtf16 = anchorUtf16
+      this._deleteLength = 0
+    } else {
+      const span = this.resolveSelectionSpan()
+      this._anchorUtf16 = span.anchor
+      this._deleteLength = span.deleteLength
+    }
     this._preeditText = ''
     if (this._rootEl) {
       this._rootEl.setAttribute('data-composing', 'true')
@@ -210,6 +233,7 @@ export class ImeBridge {
     this._preeditText = ''
     this._composing = false
     this._reflowFrozen = false
+    this._deleteLength = 0
     if (this._rootEl) {
       this._rootEl.setAttribute('data-composing', 'false')
     }
@@ -222,7 +246,11 @@ export class ImeBridge {
   }
 
   handleCompositionEnd(finalText: string): ImeCommitEvent {
-    const anchor = this._composing ? this._anchorUtf16 : this._callbacks.getCaretUtf16()
+    const span = this._composing
+      ? { anchor: this._anchorUtf16, deleteLength: this._deleteLength }
+      : this.resolveSelectionSpan()
+    const anchor = span.anchor
+    const deleteLength = span.deleteLength
     if (this._readOnly) {
       if (this._composing || this._preeditText.length > 0) {
         this.handleCompositionCancel()
@@ -238,7 +266,7 @@ export class ImeBridge {
     const nextCaret = anchor + finalText.length
     const event: ImeCommitEvent = {
       anchorUtf16: anchor,
-      deleteLength: 0,
+      deleteLength,
       text: finalText,
       nextCaretUtf16: nextCaret,
       isCompositionCommit: true
@@ -248,6 +276,7 @@ export class ImeBridge {
     this._preeditText = ''
     this._composing = false
     this._reflowFrozen = false
+    this._deleteLength = 0
     if (this._rootEl) {
       this._rootEl.setAttribute('data-composing', 'false')
     }
