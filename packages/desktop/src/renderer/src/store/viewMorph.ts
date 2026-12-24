@@ -65,20 +65,27 @@ function remapPathByRenames(
   pathname: string,
   renames: ReadonlyArray<{ fromPath: string; toPath: string }>
 ): string | null {
-  const normTarget = pathname.replace(/\\/g, '/')
-  const cmpTarget = normalizeForCompare(pathname)
+  let current = pathname
+  let changed = false
   for (const r of renames) {
+    const normCurrent = current.replace(/\\/g, '/')
+    const cmpCurrent = normalizeForCompare(current)
+    const normFrom = r.fromPath.replace(/\\/g, '/').replace(/\/+$/, '')
     const cmpFrom = normalizeForCompare(r.fromPath)
-    if (cmpTarget === cmpFrom) {
-      return r.toPath
-    }
-    if (cmpTarget.startsWith(`${cmpFrom}/`)) {
-      const relSuffix = normTarget.slice(r.fromPath.replace(/\\/g, '/').replace(/\/+$/, '').length)
+    if (cmpCurrent === cmpFrom) {
+      current = r.toPath
+      changed = true
+    } else if (cmpCurrent.startsWith(`${cmpFrom}/`)) {
+      const relSuffix = normCurrent.slice(normFrom.length)
       const cleanTo = r.toPath.replace(/\\/g, '/').replace(/\/+$/, '')
-      return `${cleanTo}${relSuffix}`
+      current = `${cleanTo}${relSuffix}`
+      changed = true
     }
   }
-  return null
+  if (!changed || current.replace(/\\/g, '/') === pathname.replace(/\\/g, '/')) {
+    return null
+  }
+  return current
 }
 
 function toRelativeWorkspacePath(root: string | null, absPath: string | null | undefined): string | null {
@@ -807,7 +814,13 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
         lastBatchRefactorSnapshotId.value = null
         lastBatchRefactorModifiedCount.value = 0
       }
-      await syncOpenTabsAfterRefactor(res.restoredRenames ?? [], res.restoredFiles)
+      // batchRefactorService.rollbackBatchRefactor pushes original manifest entries
+      // (fromPath = old path, toPath = new path) after renaming toPath -> fromPath.
+      const reversedRenames = (res.restoredRenames ?? []).map((r) => ({
+        fromPath: r.toPath,
+        toPath: r.fromPath
+      }))
+      await syncOpenTabsAfterRefactor(reversedRenames, res.restoredFiles)
       await refreshIndex()
     }
     return res

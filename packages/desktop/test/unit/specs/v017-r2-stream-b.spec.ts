@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { resolve } from 'node:path'
@@ -134,8 +134,8 @@ describe('v0.17.0 R2 Stream B: BL-138 viewMorph联动/脏Tab守卫/纯重命名�
           restoredFiles: ['/ws/notes 0123456789abcdef0123456789abcdef/a.md'],
           restoredRenames: [
             {
-              fromPath: '/ws/notes',
-              toPath: '/ws/notes 0123456789abcdef0123456789abcdef',
+              fromPath: '/ws/notes 0123456789abcdef0123456789abcdef',
+              toPath: '/ws/notes',
               kind: 'directory'
             }
           ]
@@ -159,6 +159,80 @@ describe('v0.17.0 R2 Stream B: BL-138 viewMorph联动/脏Tab守卫/纯重命名�
     await viewMorph.rollbackRefactor('snap-sync')
     expect(tab.pathname).toBe('/ws/notes 0123456789abcdef0123456789abcdef/a.md')
     expect(tab.markdown).toBe('reloaded old')
+  })
+
+  it('syncs open clean tab across real executeBatchRefactor and rollbackBatchRefactor for compound dir + file rename', async() => {
+    const ws = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'inkiva-r2-compound-')))
+    const snap = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'inkiva-r2-compound-snap-')))
+    try {
+      const hex = '0123456789abcdef0123456789abcdef'
+      const oldDir = path.join(ws, `Guide ${hex}`)
+      const oldFile = path.join(oldDir, `Note ${hex}.md`)
+      const newDir = path.join(ws, 'Guide')
+      const newFile = path.join(newDir, 'Note.md')
+      mkdirSync(oldDir)
+      writeFileSync(oldFile, '# Title\nbody\n', 'utf8')
+
+      const viewMorph = useViewMorphStore()
+      const editorStore = useEditorStore()
+      const scanMock = vi.fn().mockResolvedValue({
+        workspaceRoot: ws,
+        totalFiles: 1,
+        skippedEncryptedCount: 0,
+        truncated: false,
+        entries: []
+      })
+      const readFileMock = vi.fn().mockImplementation(async(p: string) => readFileSync(p, 'utf8'))
+      Object.assign(window, {
+        fileUtils: { ...(window.fileUtils ?? {}), readFile: readFileMock },
+        workspaceIndex: { scanWorkspace: scanMock },
+        workspaceExt: {
+          executeBatchRefactor: (opts: { rules: Parameters<typeof executeBatchRefactor>[0]['rules'] }) =>
+            executeBatchRefactor({
+              workspaceRoot: ws,
+              rules: opts.rules,
+              dryRun: false,
+              snapshotBaseDir: snap
+            }),
+          rollbackBatchRefactor: (opts: { snapshotId: string }) =>
+            rollbackBatchRefactor({
+              workspaceRoot: ws,
+              snapshotId: opts.snapshotId,
+              snapshotBaseDir: snap
+            })
+        }
+      })
+
+      viewMorph.workspaceRoot = ws
+      const tab = {
+        id: 'tab-compound',
+        pathname: oldFile,
+        filename: `Note ${hex}.md`,
+        markdown: '# Title\nbody\n',
+        isSaved: true
+      } as unknown as typeof editorStore.tabs[number]
+      editorStore.tabs = [tab]
+
+      const execRes = await viewMorph.executeRefactor([{ kind: 'notion-strip-hex-id' }])
+      expect(execRes.ok).toBe(true)
+      expect(execRes.renamedPaths?.length).toBeGreaterThanOrEqual(2)
+      expect(tab.pathname).toBe(newFile)
+      expect(tab.filename).toBe('Note.md')
+      expect(tab.markdown).toBe('# Title\nbody\n')
+      expect(readFileMock).toHaveBeenLastCalledWith(newFile, 'utf8')
+
+      expect(execRes.snapshotId).toBeTruthy()
+      const rbRes = await viewMorph.rollbackRefactor(execRes.snapshotId!)
+      expect(rbRes.ok).toBe(true)
+      expect(rbRes.restoredRenames?.length).toBeGreaterThanOrEqual(2)
+      expect(tab.pathname).toBe(oldFile)
+      expect(tab.filename).toBe(`Note ${hex}.md`)
+      expect(tab.markdown).toBe('# Title\nbody\n')
+      expect(readFileMock).toHaveBeenLastCalledWith(oldFile, 'utf8')
+    } finally {
+      rmSync(ws, { recursive: true, force: true })
+      rmSync(snap, { recursive: true, force: true })
+    }
   })
 })
 
