@@ -1,4 +1,6 @@
 import { BlockKind, type DomElementLike } from '@inkiva/inkivaya'
+import { normalizeApplicationTheme, type ApplicationAppearance } from 'common/theme'
+import { renderMermaidSerialized } from '@/util/mermaidTheme'
 import {
   clearChildren,
   type BuiltinNodeViewStats,
@@ -99,7 +101,8 @@ function parseSanitizedSvgElement(svgMarkup: string, doc: Document | undefined):
 export type DiagramRenderFn = (
   lang: string,
   code: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  appearance?: ApplicationAppearance
 ) => Promise<string>
 
 const DIAGRAM_HEIGHT_CACHE_KEY = 'inkiva:diagram-height-cache:v1'
@@ -190,6 +193,8 @@ export interface DiagramNodeViewPluginOptions {
   schedule?: (cb: () => void) => () => void
   /** Lazy diagram renderer returning SVG markup (defaults to dynamic `import('mermaid')`). */
   renderDiagram?: DiagramRenderFn
+  /** Optional appearance resolver for Mermaid theme tokens (defaults to `data-inkiva-appearance`). */
+  getAppearance?: () => ApplicationAppearance
   /** Optional LRU map injection for unit tests / shared sessions. */
   heightCache?: Map<string, number>
   /** Optional content width reader for 64px width-bucket cache keying. */
@@ -210,16 +215,21 @@ const defaultSchedule = (cb: () => void): (() => void) => {
 
 let mermaidRenderSeq = 0
 
-const defaultRenderDiagram: DiagramRenderFn = async(lang, code, signal) => {
+const readDocumentAppearance = (): ApplicationAppearance => {
+  if (typeof document === 'undefined') return 'light'
+  return normalizeApplicationTheme(
+    document.documentElement?.getAttribute('data-inkiva-appearance')
+  )
+}
+
+const defaultRenderDiagram: DiagramRenderFn = async(lang, code, signal, appearance = 'light') => {
   if (signal.aborted || lang !== 'mermaid') return ''
-  const mermaidMod = await import('mermaid')
-  if (signal.aborted) return ''
-  const mermaid = (mermaidMod as { default?: { initialize?: (c: Record<string, unknown>) => void; render: (id: string, src: string) => Promise<{ svg: string }> } }).default
-  if (!mermaid || typeof mermaid.render !== 'function') return ''
-  mermaid.initialize?.({ startOnLoad: false, securityLevel: 'strict' })
   mermaidRenderSeq += 1
-  const res = await mermaid.render(`iv-diagram-${mermaidRenderSeq}`, code)
-  return res?.svg ?? ''
+  const svg = await renderMermaidSerialized(code, {
+    id: `iv-diagram-${mermaidRenderSeq}`,
+    appearance: normalizeApplicationTheme(appearance)
+  })
+  return signal.aborted ? '' : svg
 }
 
 /**
@@ -233,6 +243,7 @@ export function createDiagramNodeViewPlugin(
 ): DiagramNodeViewPluginHandle {
   const schedule = options.schedule ?? defaultSchedule
   const renderDiagram = options.renderDiagram ?? defaultRenderDiagram
+  const getAppearance = options.getAppearance ?? readDocumentAppearance
   if (!options.heightCache) {
     hydrateDefaultDiagramHeightCache()
   }
@@ -277,6 +288,7 @@ export function createDiagramNodeViewPlugin(
       if (!initial) return null
 
       let current = initial
+      let currentAppearance: ApplicationAppearance = normalizeApplicationTheme(getAppearance())
       let unmounted = false
       let cancelSchedule: (() => void) | null = null
       let abortController: AbortController | null = null
@@ -289,6 +301,7 @@ export function createDiagramNodeViewPlugin(
       const wrapper = factory.createElement('div')
       wrapper.setAttribute('class', 'iv-diagram-block')
       wrapper.setAttribute('data-diagram-lang', current.lang)
+      wrapper.setAttribute('data-diagram-theme', currentAppearance)
       wrapper.setAttribute('data-diagram-state', 'pending')
 
       const placeholderAttachedAt = String(
@@ -321,6 +334,7 @@ export function createDiagramNodeViewPlugin(
       const queueAsyncRender = (): void => {
         cancelPending()
         const snapshot = current
+        const snapshotAppearance = currentAppearance
         cancelSchedule = schedule(() => {
           cancelSchedule = null
           if (unmounted) return
@@ -329,7 +343,7 @@ export function createDiagramNodeViewPlugin(
           const startAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
           wrapper.setAttribute('data-diagram-first-render-start', String(Math.round(startAt)))
 
-          Promise.resolve(renderDiagram(snapshot.lang, snapshot.code, controller.signal))
+          Promise.resolve(renderDiagram(snapshot.lang, snapshot.code, controller.signal, snapshotAppearance))
             .then((svgMarkup) => {
               if (unmounted || controller.signal.aborted) return
               const safeSvg = parseSanitizedSvgElement(svgMarkup, ownerDoc)
@@ -367,9 +381,18 @@ export function createDiagramNodeViewPlugin(
           if (unmounted) return false
           const reparsed = parseDiagramFence(next.rawText)
           if (!reparsed) return false
-          if (reparsed.lang === current.lang && reparsed.code === current.code) return true
+          const nextAppearance = normalizeApplicationTheme(getAppearance())
+          if (
+            reparsed.lang === current.lang &&
+            reparsed.code === current.code &&
+            nextAppearance === currentAppearance
+          ) {
+            return true
+          }
           current = reparsed
+          currentAppearance = nextAppearance
           wrapper.setAttribute('data-diagram-lang', current.lang)
+          wrapper.setAttribute('data-diagram-theme', currentAppearance)
           wrapper.setAttribute('data-diagram-state', 'pending')
           clearChildren(wrapper)
           const nextPlaceholder = factory.createElement('div')

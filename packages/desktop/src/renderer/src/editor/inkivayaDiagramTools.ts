@@ -1,7 +1,9 @@
+import { normalizeApplicationTheme, type ApplicationAppearance } from 'common/theme'
 import {
   computeDiagramHeightCacheKey,
   getRegisteredDiagramLanguages
 } from '@/editor/plugins/builtin/diagramNodeViewPlugin'
+import { renderMermaidSerialized } from '@/util/mermaidTheme'
 
 export const MAX_MERMAID_SVG_CACHE_ENTRIES = 24
 export const MAX_DIAGRAM_HEIGHT_CACHE_ENTRIES = 1000
@@ -80,9 +82,9 @@ export interface DiagramExportPayload {
 export interface InkivayaDiagramToolsOptions {
   readonly container: HTMLElement
   readonly getPlantumlServer: () => string
-  readonly getMermaidTheme: () => 'default' | 'dark'
+  readonly getMermaidTheme: () => ApplicationAppearance | 'default'
   readonly isReadOnly?: () => boolean
-  readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
+  readonly renderMermaid?: (code: string, theme: ApplicationAppearance) => Promise<string>
   readonly onDiagramSettled?: () => void
   readonly onDiagramZoom?: (payload: DiagramZoomPayload) => void
   readonly onRequestFocusBlock?: (blockIndex: number) => void
@@ -124,7 +126,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '}',
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-editing > .mu-diagram-preview {',
     '  border-top: 1px dashed var(--border-default);',
-    '  background: var(--surface-editor);',
+    '  background: transparent;',
     '  padding: 16px;',
     '  border-radius: 0 0 calc(var(--radius-lg, 8px) - 1px) calc(var(--radius-lg, 8px) - 1px);',
     '}',
@@ -133,6 +135,7 @@ const ensureDiagramStyles = (doc: Document): void => {
     '  justify-content: center;',
     '  align-items: flex-start;',
     '  overflow-x: auto;',
+    '  background: transparent;',
     '  padding: 8px 0;',
     '  padding-top: 36px;',
     '  cursor: pointer;',
@@ -500,43 +503,14 @@ export function parseSanitizedSvgElement(svgMarkup: string, doc: Document): Elem
 }
 
 let mermaidSeq = 0
-let mermaidRenderQueue: Promise<unknown> = Promise.resolve()
 
-const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Promise<string> => {
-  const run = async(): Promise<string> => {
-    const mod = await import('mermaid')
-    const mermaid = (
-      mod as {
-        default?: {
-          initialize?: (cfg: Record<string, unknown>) => void
-          render: (id: string, src: string) => Promise<{ svg: string }>
-        }
-      }
-    ).default
-    if (!mermaid || typeof mermaid.render !== 'function') return ''
-    mermaid.initialize?.({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
-      darkMode: theme === 'dark',
-      theme
-    })
-    mermaidSeq += 1
-    const id = `iv-host-diagram-${mermaidSeq}`
-    try {
-      const res = await mermaid.render(id, code)
-      return res?.svg ?? ''
-    } catch (err) {
-      if (typeof document !== 'undefined') {
-        document.getElementById(`d${id}`)?.remove()
-      }
-      throw err
-    }
-  }
-  const next = mermaidRenderQueue.then(run, run)
-  mermaidRenderQueue = next.catch(() => {})
-  return next
+const defaultRenderMermaid = async(code: string, theme: ApplicationAppearance): Promise<string> => {
+  mermaidSeq += 1
+  const id = `iv-host-diagram-${mermaidSeq}`
+  return renderMermaidSerialized(code, {
+    id,
+    appearance: normalizeApplicationTheme(theme)
+  })
 }
 
 const ensureHiddenSourceContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
@@ -1367,10 +1341,13 @@ export function attachInkivayaDiagramTools(
     ensurePreviewToolbar(blockEl)
   }
 
+  const resolveMermaidAppearance = (): ApplicationAppearance =>
+    normalizeApplicationTheme(getMermaidTheme())
+
   const tryRestoreCachedMermaidSvg = (
     blockEl: HTMLElement,
     code: string,
-    theme: 'default' | 'dark',
+    theme: ApplicationAppearance,
     stampRenderStart: boolean
   ): boolean => {
     const sig = `mermaid:${theme}:${code}`
@@ -1407,7 +1384,7 @@ export function attachInkivayaDiagramTools(
     if (!code) return
 
     blockEl.classList.add('mu-diagram-block')
-    const theme = getMermaidTheme()
+    const theme = resolveMermaidAppearance()
     const server = getPlantumlServer()
     const sig = lang === 'mermaid' ? `mermaid:${theme}:${code}` : `plantuml:${server}:${code}`
 
@@ -1534,7 +1511,7 @@ export function attachInkivayaDiagramTools(
   let observer: MutationObserver | null = null
   let milestoneObserver: MutationObserver | null = null
   let appearanceObserver: MutationObserver | null = null
-  let lastMermaidTheme: 'default' | 'dark' = getMermaidTheme()
+  let lastMermaidTheme: ApplicationAppearance = resolveMermaidAppearance()
   let deferredTimer: ReturnType<typeof setTimeout> | null = null
   let safetyTimer: ReturnType<typeof setTimeout> | null = null
   let pendingForce = false
@@ -1745,7 +1722,7 @@ export function attachInkivayaDiagramTools(
     const blocks = candidates
       ? Array.from(candidates)
       : (Array.from(container.querySelectorAll(DIAGRAM_BLOCK_SELECTOR)) as HTMLElement[])
-    const theme = getMermaidTheme()
+    const theme = resolveMermaidAppearance()
     let restoredCount = 0
     for (let i = 0; i < blocks.length; i++) {
       const blockEl = blocks[i]
@@ -1900,6 +1877,11 @@ export function attachInkivayaDiagramTools(
 
   const refresh = (): void => {
     if (disposed) return
+    const nextTheme = resolveMermaidAppearance()
+    if (nextTheme !== lastMermaidTheme) {
+      lastMermaidTheme = nextTheme
+      svgCache.clear()
+    }
     syncReadOnly()
     clearDeferredTimers()
     generation += 1
@@ -1945,9 +1927,10 @@ export function attachInkivayaDiagramTools(
     if (doc.documentElement) {
       appearanceObserver = new MutationObserver(() => {
         if (disposed) return
-        const nextTheme = getMermaidTheme()
+        const nextTheme = resolveMermaidAppearance()
         if (nextTheme !== lastMermaidTheme) {
           lastMermaidTheme = nextTheme
+          svgCache.clear()
           refresh()
         }
       })

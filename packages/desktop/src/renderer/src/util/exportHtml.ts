@@ -7,6 +7,7 @@
 // that output: injecting a table-of-contents at the `[TOC]` marker and
 // rewriting relative local image/link URLs to absolute `file://` URLs.
 
+import { normalizeApplicationTheme, type ApplicationAppearance } from 'common/theme'
 import { getHeadlessMarkdownRenderer } from './headlessMarkdownRenderer'
 import { resolveLocalImageSrc } from './resolveImageSrc'
 import { resolveLocalLinkHref } from './resolveLinkHref'
@@ -32,6 +33,8 @@ export interface ExportStyledHtmlOptions {
   dir?: string
   /** Optional base directory for resolving relative images/links (used by batch export). */
   baseDir?: string
+  /** Target appearance for Mermaid diagrams; printOptimization always forces 'light'. */
+  appearance?: ApplicationAppearance
 }
 
 // Legacy `<table class="page-container">` / `<thead class="page-header">`
@@ -84,6 +87,9 @@ export const exportStyledHTML = async(
   // swap in `@inkiva/inkivaya/headless` without changing export callers.
   const renderer = getHeadlessMarkdownRenderer()
   const { title = '', toc = '', extraCss = '', dir, printOptimization, baseDir } = options
+  const resolvedAppearance: ApplicationAppearance = printOptimization
+    ? 'light'
+    : normalizeApplicationTheme(options.appearance)
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
@@ -92,6 +98,7 @@ export const exportStyledHTML = async(
     extraCss,
     dir,
     forceOpenCallouts: Boolean(printOptimization),
+    appearance: resolvedAppearance,
     engineContext
   })
 

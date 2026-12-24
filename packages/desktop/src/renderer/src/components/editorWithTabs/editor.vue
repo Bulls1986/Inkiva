@@ -5236,7 +5236,8 @@ const handleExport = async (options: unknown) => {
           printOptimization: false,
           extraCss,
           toc: htmlToc,
-          dir: props.textDirection
+          dir: props.textDirection,
+          appearance: getApplicationAppearance(theme.value)
         })
         rememberLastExport(opts)
         editorStore.EXPORT({
@@ -5276,13 +5277,6 @@ const handleExport = async (options: unknown) => {
     }
     case 'longPng': {
       try {
-        const html = await exportStyledHTML(editor.value, markdown, {
-          title: currentFile.value?.filename || '',
-          printOptimization: false,
-          extraCss,
-          toc: htmlToc,
-          dir: props.textDirection
-        })
         const imageExportOptions = (opts as {
           imageExportOptions?: {
             widthPreset: 860 | 430
@@ -5296,6 +5290,14 @@ const handleExport = async (options: unknown) => {
           themeMode: 'light',
           dpr: 2
         }
+        const html = await exportStyledHTML(editor.value, markdown, {
+          title: currentFile.value?.filename || '',
+          printOptimization: false,
+          extraCss,
+          toc: htmlToc,
+          dir: props.textDirection,
+          appearance: imageExportOptions.themeMode
+        })
         await window.imageExport.exportLongPng({
           html,
           baseDir: pathname ? window.path.dirname(pathname) : null,
@@ -5326,7 +5328,8 @@ const handleExport = async (options: unknown) => {
             header,
             footer,
             headerFooterStyled: headerFooterStyled as boolean | undefined,
-            dir: props.textDirection
+            dir: props.textDirection,
+            appearance: 'light'
           }),
           ensurePrintStyles()
         ])
@@ -5395,7 +5398,8 @@ const handleExportPreview = async (
     header,
     footer,
     headerFooterStyled: headerFooterStyled as boolean | undefined,
-    dir: props.textDirection
+    dir: props.textDirection,
+    appearance: 'light'
   })
   if (isStale()) return
 
@@ -5546,7 +5550,8 @@ const handleLongPngEstimateRequest = async (payload: unknown) => {
       printOptimization: false,
       extraCss: '',
       toc: '',
-      dir: props.textDirection
+      dir: props.textDirection,
+      appearance: req.options?.themeMode ?? 'light'
     })
     const estimate = await window.imageExport.estimateLongPng({
       html,
@@ -7507,7 +7512,7 @@ onMounted(() => {
     inkivayaDiagramTools = attachInkivayaDiagramTools({
       container: ele,
       getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
-      getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
+      getMermaidTheme: () => getApplicationAppearance(theme.value),
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
       onOpenLanguagePicker: (blockEl: HTMLElement, triggerEl: HTMLElement) => {
         inkivayaCodeHighlight?.openLanguagePickerForTrigger?.(blockEl, triggerEl)

@@ -590,7 +590,8 @@ const handleRenderRequest = async (req: BookExportRenderRequest): Promise<void> 
       printOptimization: true,
       extraCss: `${pdfCss}\n${BOOK_EXPORT_CSS}`,
       toc: req.tocHtml,
-      baseDir: req.baseDir ?? undefined
+      baseDir: req.baseDir ?? undefined,
+      appearance: 'light'
     })
 
     if (includeCover.value) {
