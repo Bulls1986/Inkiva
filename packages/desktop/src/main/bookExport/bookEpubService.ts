@@ -66,6 +66,46 @@ const formatInlineMarkdownToXhtml = (
   return segments.join('')
 }
 
+const EPUB_ALLOWED_LINK_SCHEMES = new Set(['http', 'https', 'mailto', 'tel'])
+const EPUB_LINK_ENTITY_MAP: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  colon: ':',
+  tab: '\t',
+  newline: '\n'
+}
+
+const decodeEntitiesForSchemeCheck = (raw: string): string =>
+  raw
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => {
+      const code = Number.parseInt(hex, 16)
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+    })
+    .replace(/&#([0-9]+);?/g, (_m, dec: string) => {
+      const code = Number.parseInt(dec, 10)
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+    })
+    .replace(/&([a-z]+);/gi, (match, name: string) => EPUB_LINK_ENTITY_MAP[name.toLowerCase()] ?? match)
+
+const sanitizeEpubLinkHref = (rawHref: string): string => {
+  const trimmed = rawHref.trim()
+  if (!trimmed) return '#'
+  const normalized = decodeEntitiesForSchemeCheck(trimmed)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]+/g, '')
+    .trim()
+  if (!normalized) return '#'
+  if (normalized.startsWith('#')) return trimmed
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(normalized)
+  if (!schemeMatch) {
+    return trimmed
+  }
+  return EPUB_ALLOWED_LINK_SCHEMES.has(schemeMatch[1].toLowerCase()) ? trimmed : '#'
+}
+
 const renderPlainInlineSlice = (
   slice: string,
   resolveImageHref: (rawTarget: string) => string | null
@@ -102,7 +142,7 @@ const renderPlainInlineSlice = (
     })
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
       const token = `\uE000IMG${placeholders.length}\uE000`
-      const safeHref = /^(?:javascript|vbscript|data:text\/html):/i.test(href.trim()) ? '#' : href
+      const safeHref = sanitizeEpubLinkHref(href)
       placeholders.push(`<a href="${escapeHtmlText(safeHref)}">${escapeHtmlText(label)}</a>`)
       return token
     })

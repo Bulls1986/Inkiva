@@ -1,7 +1,7 @@
 import path from 'path'
 import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
-import { exec, spawn } from 'child_process'
+import { spawn } from 'child_process'
 import fs from 'fs-extra'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import commandExists from 'command-exists'
@@ -144,22 +144,14 @@ const resolvePicgoBinary = (): string | null => {
   return null
 }
 
-const uploadByPicgo = (localPath: string): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const cmd = resolvePicgoBinary()
-    if (!cmd) return reject(new Error('PicGo command not found in PATH'))
-    exec(
-      `${cmd} u "${localPath}"`,
-      { env: { ...process.env, PATH: buildPreferredPathEnv() } },
-      (err, stdout, stderr) => {
-        if (err) return reject(err)
-        const text = String(stdout || '') + (stderr ? `\n${String(stderr)}` : '')
-        const url = parsePicgoOutput(text)
-        if (url) resolve(url)
-        else reject(new Error(`PicGo upload error: cannot parse output\n${text.slice(0, 400)}`))
-      }
-    )
-  })
+const uploadByPicgo = async(localPath: string): Promise<string> => {
+  const cmd = resolvePicgoBinary()
+  if (!cmd) throw new Error('PicGo command not found in PATH')
+  const result = await runCustomCliProcess(cmd, ['u', localPath])
+  if (result.ok && result.url) return result.url
+  const detail = result.stderr ? `\n${result.stderr.slice(0, 400)}` : ''
+  throw new Error(`PicGo upload error: ${result.error || 'cannot parse output'}${detail}`)
+}
 
 export const runCustomCliProcess = (
   executable: string,

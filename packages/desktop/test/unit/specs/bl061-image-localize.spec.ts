@@ -203,4 +203,37 @@ describe('BL-061 imageLocalize & Base64 conversion', () => {
       expect(written.equals(WEBP_HEADER_BYTES)).toBe(true)
     }
   })
+
+  it('rejects forged or corrupt Base64 payloads when magic bytes do not match a supported image format', async() => {
+    const dir = await makeTempDir()
+    const assetsDir = path.join(dir, 'assets')
+    await fs.mkdir(assetsDir, { recursive: true })
+    const docPath = path.join(dir, 'note.md')
+
+    const forgedPng = await extractBase64ImageToLocal(
+      {
+        dataUrl: `data:image/png;base64,${Buffer.from('<html>not-an-image</html>').toString('base64')}`,
+        documentPath: docPath,
+        outputDir: assetsDir,
+        preferRelative: true,
+        baseNameHint: 'forged'
+      },
+      { getFallbackImageFolder: () => dir }
+    )
+    expect(forgedPng).toMatchObject({ ok: false, code: 'INVALID_IMAGE' })
+
+    const forgedSvg = await extractBase64ImageToLocal(
+      {
+        dataUrl: `data:image/svg+xml;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}`,
+        documentPath: docPath,
+        outputDir: assetsDir,
+        preferRelative: true,
+        baseNameHint: 'xss'
+      },
+      { getFallbackImageFolder: () => dir }
+    )
+    expect(forgedSvg).toMatchObject({ ok: false, code: 'INVALID_IMAGE' })
+
+    expect(await fs.readdir(assetsDir)).toEqual([])
+  })
 })

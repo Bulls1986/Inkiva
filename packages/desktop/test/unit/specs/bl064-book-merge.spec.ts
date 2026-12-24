@@ -369,4 +369,43 @@ describe('BL-064 BookExportService PDF & Pandoc EPUB orchestration', () => {
     expect(spawnCalls[0].args).toContain('--toc')
     expect(spawnCalls[0].args.some((a) => a.startsWith('--resource-path='))).toBe(true)
   })
+
+  it('sanitizes EPUB chapter links with a strict protocol allowlist', async() => {
+    const { renderChapterMarkdownToXhtml } = await import('../../../src/main/bookExport/bookEpubService')
+    const markdown = [
+      '[data-html](data:text/html,<b>hi</b>)',
+      '[data-html-enc](data:text/html,<script>alert%281%29</script>)',
+      '[data-svg](data:image/svg+xml;base64,PHN2Zz4=)',
+      '[data-xhtml](data:application/xhtml+xml,<html/>)',
+      '[js](javascript:alert%281%29)',
+      '[vbs](vbscript:msgbox%281%29)',
+      '[file](file:///etc/passwd)',
+      '[entity](&#106;avascript:alert%281%29)',
+      '[http](http://example.com/a)',
+      '[https](https://example.com/b)',
+      '[mail](mailto:test@example.com)',
+      '[tel](tel:+1234567890)',
+      '[hash](#section-1)',
+      '[rel](./chapter-2.md)',
+      '[sub](docs/guide.html)'
+    ].join('\n\n')
+
+    const xhtml = renderChapterMarkdownToXhtml(markdown, [], () => null)
+
+    expect(xhtml).toContain('<a href="#">data-html</a>')
+    expect(xhtml).toContain('<a href="#">data-html-enc</a>')
+    expect(xhtml).toContain('<a href="#">data-svg</a>')
+    expect(xhtml).toContain('<a href="#">data-xhtml</a>')
+    expect(xhtml).toContain('<a href="#">js</a>')
+    expect(xhtml).toContain('<a href="#">vbs</a>')
+    expect(xhtml).toContain('<a href="#">file</a>')
+    expect(xhtml).toContain('<a href="#">entity</a>')
+    expect(xhtml).toContain('<a href="http://example.com/a">http</a>')
+    expect(xhtml).toContain('<a href="https://example.com/b">https</a>')
+    expect(xhtml).toContain('<a href="mailto:test@example.com">mail</a>')
+    expect(xhtml).toContain('<a href="tel:+1234567890">tel</a>')
+    expect(xhtml).toContain('<a href="#section-1">hash</a>')
+    expect(xhtml).toContain('<a href="./chapter-2.md">rel</a>')
+    expect(xhtml).toContain('<a href="docs/guide.html">sub</a>')
+  })
 })

@@ -50,19 +50,6 @@ export const setImageLocalizeContext = (ctx: ImageLocalizeContext): void => {
   imageLocalizeContext = ctx
 }
 
-const MIME_TO_EXT: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-  'image/bmp': '.bmp',
-  'image/x-icon': '.ico',
-  'image/vnd.microsoft.icon': '.ico',
-  'image/avif': '.avif',
-  'image/svg+xml': '.svg'
-}
-
 const EXT_TO_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -469,8 +456,7 @@ export const extractBase64ImageToLocal = async(
   }
 
   const detected = detectImageFormatFromBuffer(buffer)
-  const fallbackExt = MIME_TO_EXT[rawMime]
-  if (!detected && !fallbackExt) {
+  if (!detected) {
     return {
       ok: false,
       code: 'INVALID_IMAGE',
@@ -478,8 +464,8 @@ export const extractBase64ImageToLocal = async(
     }
   }
 
-  const ext = sanitizeImageExtension(detected?.ext ?? fallbackExt, '.png')
-  const mimeType = detected?.mimeType ?? rawMime
+  const ext = sanitizeImageExtension(detected.ext, '.png')
+  const mimeType = detected.mimeType
 
   try {
     const outputDir = resolveTargetDir(
