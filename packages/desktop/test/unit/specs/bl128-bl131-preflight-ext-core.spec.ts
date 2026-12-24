@@ -470,4 +470,60 @@ describe('Wave 8F Preflight Ext Core (BL-128 / BL-129 / BL-130 / BL-131)', () =>
     const typedArg: RunHookArgs = [{ hookId: 'h1', trigger: 'manual', executable: 'echo', args: ['hi'] }]
     expect(typedArg[0].hookId).toBe('h1')
   })
+
+  it('reads only a bounded prefix via fs.open instead of whole-file readFile when checking encryption (R5-6-5)', async() => {
+    const fsPromises = await import('node:fs/promises')
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-r565-ws-'))
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-r565-state-'))
+    tempDirs.push(workspace, stateDir)
+    const docPath = path.join(workspace, 'plain.md')
+    fs.writeFileSync(docPath, '# Plain document\n\nBody text.\n', 'utf8')
+    const realDocPath = fs.realpathSync(docPath)
+
+    const readFileSpy = vi.spyOn(fsPromises.default, 'readFile')
+    try {
+      const copyRes = await createSanitizedCleanCopy({
+        workspaceRoot: workspace,
+        documentPath: docPath,
+        markdown: '# Plain\n',
+        outputPath: path.join(workspace, 'clean.md')
+      })
+      expect(copyRes.ok).toBe(true)
+      const callsOnDoc = readFileSpy.mock.calls.filter(([p]) => {
+        const s = String(p)
+        return s === docPath || s === realDocPath
+      })
+      expect(callsOnDoc).toHaveLength(0)
+
+      readFileSpy.mockClear()
+      const sidecar = createAtomicUserDataSidecarStore<TrustedHookDirRecord>({
+        filePath: path.join(stateDir, 'hook-trusted-dirs.json'),
+        validateEntry: (v): v is TrustedHookDirRecord =>
+          Boolean(v && typeof v === 'object' && typeof (v as { trustedAt?: unknown }).trustedAt === 'number'),
+        cloneEntry: (v) => ({ ...v })
+      })
+      const trustStore = createHookTrustStore({ store: sidecar })
+      await trustStore.trustWorkspace(workspace)
+      const runner = new ExternalCliRunner({
+        spawnImpl: createMockChildSpawn({ stdout: 'ok', exitCode: 0 })
+      })
+      const service = new LocalHookService({ trustStore, runner })
+      const hookRes = await service.runHook({
+        workspaceRoot: workspace,
+        documentPath: docPath,
+        hookId: 'check-head',
+        trigger: 'manual',
+        executable: '/usr/bin/true',
+        args: []
+      })
+      expect(hookRes.ok).toBe(true)
+      const hookCallsOnDoc = readFileSpy.mock.calls.filter(([p]) => {
+        const s = String(p)
+        return s === docPath || s === realDocPath
+      })
+      expect(hookCallsOnDoc).toHaveLength(0)
+    } finally {
+      readFileSpy.mockRestore()
+    }
+  })
 })

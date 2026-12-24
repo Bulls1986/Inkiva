@@ -81,7 +81,7 @@ export type EmbedReadTargetOutcome =
     ext: string
   }
   | {
-    status: 'missing' | 'outside-workspace' | 'too-large'
+    status: 'missing' | 'outside-workspace' | 'encrypted-blocked' | 'too-large'
     displayLabel?: string
   }
 

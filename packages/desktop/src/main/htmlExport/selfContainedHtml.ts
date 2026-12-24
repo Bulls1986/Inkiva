@@ -120,15 +120,25 @@ const inspectLocalImageFile = async(
     return { status: 'missing', localPath: null, mimeType: null, bytes: 0 }
   }
   try {
-    const stat = await fsPromises.stat(localPath)
+    let targetPath = localPath
+    if (baseDir) {
+      const realBase = await fsPromises.realpath(path.resolve(baseDir))
+      const realTarget = await fsPromises.realpath(localPath)
+      const rel = path.relative(realBase, realTarget)
+      if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+        return { status: 'missing', localPath, mimeType: null, bytes: 0 }
+      }
+      targetPath = realTarget
+    }
+    const stat = await fsPromises.stat(targetPath)
     if (!stat.isFile()) {
-      return { status: 'missing', localPath, mimeType: null, bytes: 0 }
+      return { status: 'missing', localPath: targetPath, mimeType: null, bytes: 0 }
     }
-    const mimeType = getImageMimeType(localPath)
+    const mimeType = getImageMimeType(targetPath)
     if (!mimeType) {
-      return { status: 'missing', localPath, mimeType: null, bytes: 0 }
+      return { status: 'missing', localPath: targetPath, mimeType: null, bytes: 0 }
     }
-    return { status: 'local', localPath, mimeType, bytes: stat.size }
+    return { status: 'local', localPath: targetPath, mimeType, bytes: stat.size }
   } catch {
     return { status: 'missing', localPath, mimeType: null, bytes: 0 }
   }

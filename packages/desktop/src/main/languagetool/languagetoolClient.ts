@@ -195,10 +195,40 @@ export async function checkWithLanguageTool(
         Accept: 'application/json'
       },
       body,
+      redirect: 'manual',
       signal: controller.signal
     })
 
     const latencyMs = Math.max(1, Date.now() - startedAt)
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers?.get?.('location') ?? ''
+      let redirectBlocked = false
+      if (location) {
+        try {
+          const resolved = new URL(location, validation.url).toString()
+          const targetValidation = validateLanguageToolEndpoint(
+            resolved,
+            Boolean(options.blockRemoteImages)
+          )
+          if (!targetValidation.ok && targetValidation.code === 'OFFLINE_BLOCKED') {
+            redirectBlocked = true
+          }
+        } catch {
+          // Non-parseable Location is rejected below as HTTP_ERROR.
+        }
+      }
+      return {
+        ok: false,
+        code: redirectBlocked ? 'OFFLINE_BLOCKED' : 'HTTP_ERROR',
+        statusCode: response.status,
+        latencyMs,
+        error: redirectBlocked
+          ? 'Strict offline mode blocked LanguageTool redirect to external endpoint'
+          : `HTTP redirect ${response.status} rejected`,
+        matches: []
+      }
+    }
+
     if (!response.ok) {
       return {
         ok: false,
@@ -221,7 +251,45 @@ export async function checkWithLanguageTool(
       }
     }
 
-    const payload: unknown = await response.json()
+    let payload: unknown
+    const reader =
+      response.body && typeof response.body.getReader === 'function'
+        ? response.body.getReader()
+        : null
+    if (reader) {
+      const chunks: Buffer[] = []
+      let totalBytes = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value || value.byteLength === 0) continue
+        totalBytes += value.byteLength
+        if (totalBytes > MAX_RESPONSE_BYTES) {
+          await reader.cancel().catch(() => {})
+          return {
+            ok: false,
+            code: 'INVALID_RESPONSE',
+            latencyMs,
+            error: 'LanguageTool response exceeded 2 MB limit',
+            matches: []
+          }
+        }
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
+      }
+      try {
+        payload = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      } catch {
+        return {
+          ok: false,
+          code: 'INVALID_RESPONSE',
+          latencyMs,
+          error: 'Unexpected LanguageTool API response format',
+          matches: []
+        }
+      }
+    } else {
+      payload = await response.json()
+    }
     if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { matches?: unknown }).matches)) {
       return {
         ok: false,

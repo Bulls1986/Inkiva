@@ -472,4 +472,39 @@ describe('BL-081 @inkiva/kernel blog draft plugin, safeStorage token store, BL-0
     expect(clipSample[0].text).toBe('Hi')
     expect(PUBLISH_COPY_CHANNELS.pushDraft).toBe('mt::blog-publish::push-draft')
   })
+
+  it('blocks pushing INKIVA-ENC-v1 encrypted envelopes to external blog APIs (R5-3-3)', async() => {
+    const { pushBlogDraft } = await import('main_renderer/publishCopy/blogDraftPublisher')
+    const readToken = vi.fn(async() => 'secret-token')
+    const fetchImpl = vi.fn()
+    const encMarkdown = [
+      '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----',
+      'Version: INKIVA-ENC-v1',
+      'Cipher: aes-256-gcm',
+      'Payload: AAAA',
+      '-----END INKIVA ENCRYPTED DOCUMENT-----'
+    ].join('\n')
+
+    const res = await pushBlogDraft(
+      {
+        platform: 'devto',
+        endpoint: 'https://dev.to/api/articles',
+        title: 'Secret Note',
+        markdown: encMarkdown,
+        visibilityConfirmDraftOnly: true
+      },
+      {
+        pluginEnabled: true,
+        offlineMode: false,
+        readToken,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        lookup: async() => [{ address: '151.101.1.69', family: 4 }]
+      }
+    )
+
+    expect(res.ok).toBe(false)
+    expect(res.code).toBe('INVALID_INPUT')
+    expect(readToken).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
 })

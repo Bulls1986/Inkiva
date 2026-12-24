@@ -181,4 +181,40 @@ describe('BL-074 markdown cross-file embed engine & service', () => {
     expect(merged.mergedMarkdown).toContain('Shared paragraph content.')
     expect(merged.chapters[0].headings.some((h) => h.text === 'Embedded Section')).toBe(true)
   })
+
+  it('blocks encrypted embed targets and skips expansion for encrypted source documents (R5-6-1)', async() => {
+    const ws = await makeTempDir()
+    const sourcePath = path.join(ws, 'host.md')
+    const secretPath = path.join(ws, 'secret.md')
+    const encEnvelope = [
+      '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----',
+      'Version: INKIVA-ENC-v1',
+      'Cipher: aes-256-gcm',
+      'Payload: AAAA',
+      '-----END INKIVA ENCRYPTED DOCUMENT-----'
+    ].join('\n')
+
+    await fs.writeFile(secretPath, encEnvelope, 'utf8')
+    const hostMd = '# Host\n\n![Secret](./secret.md)\n'
+    await fs.writeFile(sourcePath, hostMd, 'utf8')
+
+    const svc = new EmbedService()
+    const resolved = await svc.resolve({
+      sourcePath,
+      workspaceRoot: ws,
+      markdown: hostMd,
+      openTabs: []
+    })
+    expect(resolved.blocks).toHaveLength(1)
+    expect(resolved.blocks[0].status).toBe('encrypted-blocked')
+    expect(resolved.blocks[0].expandedMarkdown).toBe('')
+
+    const encSource = `${encEnvelope}\n![Leak](./secret.md)\n`
+    const expanded = await svc.expandDocumentForExport({
+      docPath: sourcePath,
+      allowedRoot: ws,
+      markdown: encSource
+    })
+    expect(expanded).toBe(encSource)
+  })
 })

@@ -166,10 +166,35 @@ export interface LongImageExportDeps {
   writeAtomicFile?: (filePath: string, data: Buffer) => Promise<void>
   removeFile?: (filePath: string) => Promise<void>
   tempDir?: string
+  loadTimeoutMs?: number
+  captureTimeoutMs?: number
 }
 
 const DEFAULT_VIEWPORT_HEIGHT = 900
 const DEFAULT_FONTS_READY_TIMEOUT_MS = 5000
+const DEFAULT_LOAD_TIMEOUT_MS = 30_000
+const DEFAULT_CAPTURE_TIMEOUT_MS = 30_000
+
+const withCaptureTimeout = <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> => {
+  const effectiveMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_CAPTURE_TIMEOUT_MS
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${effectiveMs} ms`))
+    }, effectiveMs)
+  })
+  promise.catch(() => {})
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  })
+}
 
 const prepareTempHtml = async(
   deps: LongImageExportDeps,
@@ -224,7 +249,11 @@ export const estimateLongPngDimensions = async(
   const htmlPath = await prepareTempHtml(deps, input.html, input.options, input.baseDir)
   const win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
   try {
-    await win.loadFile(htmlPath)
+    await withCaptureTimeout(
+      win.loadFile(htmlPath),
+      deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
+      'Long PNG loadFile'
+    )
     win.attachDebugger()
     const heightPx = await measureLoadedDocumentHeight(win, input.options)
     return computeImageExportMetrics(heightPx, input.options)
@@ -255,7 +284,11 @@ export const captureLongPng = async(
     deps.writeAtomicFile ?? ((targetPath: string, data: Buffer) => writeFileAtomic(targetPath, data))
 
   try {
-    await win.loadFile(htmlPath)
+    await withCaptureTimeout(
+      win.loadFile(htmlPath),
+      deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
+      'Long PNG loadFile'
+    )
     win.attachDebugger()
     const heightPx = await measureLoadedDocumentHeight(win, input.options)
     const dpr = Math.max(1, input.options.dpr ?? 2)
@@ -278,7 +311,11 @@ export const captureLongPng = async(
           scale: 1
         }
       }
-      const response = await win.sendDebuggerCommand<{ data: string }>('Page.captureScreenshot', params)
+      const response = await withCaptureTimeout(
+        win.sendDebuggerCommand<{ data: string }>('Page.captureScreenshot', params),
+        deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS,
+        `Long PNG captureScreenshot (tile ${i + 1}/${slices.length})`
+      )
       const pngBuffer = Buffer.from(response.data, 'base64')
       await writeBinary(targetPath, pngBuffer)
       tilePaths.push(targetPath)

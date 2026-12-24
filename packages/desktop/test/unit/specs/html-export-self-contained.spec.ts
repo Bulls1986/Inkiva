@@ -273,4 +273,35 @@ describe('BL-016a self-contained HTML main-process asset inspection and streamin
     expect(written).toContain(`src="data:image/png;base64,${b64}"`)
     expect(written).not.toContain('data:image/png;base64,' + b64 + '" alt="escape"')
   })
+
+  it('rejects symlinks inside baseDir that resolve outside baseDir as missing (R5-6-2)', async() => {
+    const outerDir = await createTempDir()
+    const baseDir = path.join(outerDir, 'doc')
+    await fs.mkdir(baseDir, { recursive: true })
+    const secretBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01])
+    const outsidePng = path.join(outerDir, 'outside.png')
+    await fs.writeFile(outsidePng, secretBytes)
+
+    const linkPath = path.join(baseDir, 'escape-link.png')
+    try {
+      await fs.symlink(outsidePng, linkPath)
+    } catch {
+      return
+    }
+
+    const html = '<!DOCTYPE html><html><body><img src="./escape-link.png" alt="sym"></body></html>'
+    const outPath = path.join(baseDir, 'out.html')
+    const res = await writeSelfContainedHtmlFile({
+      filePath: outPath,
+      html,
+      selfContained: true,
+      baseDir
+    })
+    expect(res.embeddedLocalCount).toBe(0)
+    expect(res.missingCount).toBe(1)
+    expect(res.anomalies.map((a) => a.kind)).toEqual(['missing'])
+    const written = await fs.readFile(outPath, 'utf8')
+    expect(written).not.toContain(secretBytes.toString('base64'))
+    expect(written).toContain('inkiva-missing-image')
+  })
 })

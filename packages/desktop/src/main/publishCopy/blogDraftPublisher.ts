@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import type {
   BlogDraftPushRequest,
   BlogDraftPushResult,
@@ -242,6 +243,16 @@ export async function pushBlogDraft(
       draftOnly: true,
       code: 'INVALID_INPUT',
       error: 'Document content is empty.'
+    }
+  }
+
+  if (isEncryptedDocumentContent(request.markdown)) {
+    return {
+      ok: false,
+      platform: request.platform,
+      draftOnly: true,
+      code: 'INVALID_INPUT',
+      error: 'Encrypted documents cannot be pushed as blog drafts.'
     }
   }
 

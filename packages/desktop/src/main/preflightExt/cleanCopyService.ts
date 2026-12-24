@@ -15,6 +15,7 @@ import type {
   NotebookConvertResult,
   StripImageExifResponse
 } from '@shared/types/preflightExt'
+import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 
@@ -184,8 +185,7 @@ async function isEncryptedContext(
     if (documentEncryptionSessions.isEncryptedPath(realDoc)) {
       return true
     }
-    const head = await fs.readFile(realDoc, { encoding: 'utf8' })
-    return isEncryptedDocumentContent(head)
+    return await isEncryptedFileOnDisk(realDoc)
   } catch {
     return false
   }

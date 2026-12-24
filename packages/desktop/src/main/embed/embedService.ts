@@ -12,6 +12,8 @@ import type {
   EmbedResolveRequest,
   EmbedResolveResult
 } from '@shared/types/embed'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 
 export const EMBED_MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -141,10 +143,16 @@ export class EmbedService {
     markdown: string
     maxDepth?: number
   }): Promise<string> {
+    const realDocPath = await fs.realpath(path.resolve(input.docPath)).catch(() => path.resolve(input.docPath))
+    if (
+      documentEncryptionSessions.isEncryptedPath(realDocPath) ||
+      isEncryptedDocumentContent(input.markdown)
+    ) {
+      return input.markdown
+    }
     if (!hasEmbedDirectiveSyntax(input.markdown)) {
       return input.markdown
     }
-    const realDocPath = await fs.realpath(path.resolve(input.docPath)).catch(() => path.resolve(input.docPath))
     const realRoot = await fs.realpath(path.resolve(input.allowedRoot)).catch(() => path.resolve(input.allowedRoot))
     const readTarget = this.createTargetReader(realRoot, new Map())
     const expanded = await expandMarkdownEmbedsPure({
@@ -189,6 +197,10 @@ export class EmbedService {
         return { status: 'outside-workspace' }
       }
 
+      if (documentEncryptionSessions.isEncryptedPath(realTarget)) {
+        return { status: 'encrypted-blocked', displayLabel: path.basename(realTarget) }
+      }
+
       let stat
       try {
         stat = await fs.stat(realTarget)
@@ -215,6 +227,9 @@ export class EmbedService {
       }
 
       const ext = path.extname(realTarget).toLowerCase()
+      if (isEncryptedDocumentContent(content)) {
+        return { status: 'encrypted-blocked', displayLabel: path.basename(realTarget) }
+      }
       return {
         status: 'ok',
         canonicalPath: realTarget,

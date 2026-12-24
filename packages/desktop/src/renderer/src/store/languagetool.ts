@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import {
   LANGUAGETOOL_DEFAULT_DEBOUNCE_MS,
   LANGUAGETOOL_DEFAULT_ENDPOINT,
@@ -192,6 +193,15 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       diagnostics.value = []
       selectedDiagnosticId.value = null
       status.value = 'idle'
+      return
+    }
+
+    if (file.isEncrypted || isEncryptedDocumentContent(file.markdown)) {
+      lastCheckedSignature = ''
+      setActiveDiagnostics(docId, [])
+      selectedDiagnosticId.value = null
+      status.value = 'idle'
+      statusMessage.value = ''
       return
     }
 

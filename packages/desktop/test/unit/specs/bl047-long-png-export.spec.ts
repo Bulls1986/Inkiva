@@ -267,4 +267,83 @@ describe('BL-047 long PNG export service', () => {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
   })
+
+  it('times out hanging loadFile and captureScreenshot calls and cleans up window and temp HTML (R5-6-3)', async() => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-bl047-timeout-'))
+    let lastHtmlPath = ''
+    const destroyLoad = vi.fn()
+    const hangingLoadWin: IsolatedCaptureWindow = {
+      loadFile: vi.fn(() => new Promise<void>(() => {})),
+      executeJavaScript: vi.fn(async() => 400) as unknown as IsolatedCaptureWindow['executeJavaScript'],
+      attachDebugger: vi.fn(),
+      detachDebugger: vi.fn(),
+      sendDebuggerCommand: vi.fn(async() => ({})) as unknown as IsolatedCaptureWindow['sendDebuggerCommand'],
+      destroy: destroyLoad
+    }
+
+    const destroyCap = vi.fn()
+    const hangingCapWin: IsolatedCaptureWindow = {
+      loadFile: vi.fn(async() => {}),
+      executeJavaScript: vi.fn(async() => 400) as unknown as IsolatedCaptureWindow['executeJavaScript'],
+      attachDebugger: vi.fn(),
+      detachDebugger: vi.fn(),
+      sendDebuggerCommand: vi.fn(async(method: string) => {
+        if (method === 'Page.captureScreenshot') {
+          return await new Promise<never>(() => {})
+        }
+        return {}
+      }) as unknown as IsolatedCaptureWindow['sendDebuggerCommand'],
+      destroy: destroyCap
+    }
+
+    try {
+      await expect(
+        captureLongPng(
+          {
+            createCaptureWindow: () => hangingLoadWin,
+            writeSelfContainedHtml: async({ filePath, html }) => {
+              lastHtmlPath = filePath
+              await fs.writeFile(filePath, html, 'utf8')
+              return { filePath, embeddedLocalCount: 0, missingCount: 0, anomalies: [] }
+            },
+            tempDir: tmpDir,
+            loadTimeoutMs: 40,
+            captureTimeoutMs: 40
+          } as Parameters<typeof captureLongPng>[0],
+          {
+            html: '<p>hang load</p>',
+            filePath: path.join(tmpDir, 'load.png'),
+            options: { widthPreset: 860, paddingPx: 24, themeMode: 'light', dpr: 2 }
+          }
+        )
+      ).rejects.toThrow(/timed out/i)
+      expect(destroyLoad).toHaveBeenCalledTimes(1)
+      await expect(fs.access(lastHtmlPath)).rejects.toThrow()
+
+      await expect(
+        captureLongPng(
+          {
+            createCaptureWindow: () => hangingCapWin,
+            writeSelfContainedHtml: async({ filePath, html }) => {
+              lastHtmlPath = filePath
+              await fs.writeFile(filePath, html, 'utf8')
+              return { filePath, embeddedLocalCount: 0, missingCount: 0, anomalies: [] }
+            },
+            tempDir: tmpDir,
+            loadTimeoutMs: 40,
+            captureTimeoutMs: 40
+          } as Parameters<typeof captureLongPng>[0],
+          {
+            html: '<p>hang capture</p>',
+            filePath: path.join(tmpDir, 'cap.png'),
+            options: { widthPreset: 860, paddingPx: 24, themeMode: 'light', dpr: 2 }
+          }
+        )
+      ).rejects.toThrow(/timed out/i)
+      expect(destroyCap).toHaveBeenCalledTimes(1)
+      await expect(fs.access(lastHtmlPath)).rejects.toThrow()
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
 })
