@@ -9,7 +9,12 @@ import {
   packBlockFlags,
   unpackBlockFlags
 } from '../index/blockTree'
-import type { FootnoteRegistry, LinkRefRegistry } from './registries'
+import type {
+  FootnoteDefEntry,
+  FootnoteRegistry,
+  LinkRefEntry,
+  LinkRefRegistry
+} from './registries'
 
 export const DEFAULT_INITIAL_SCAN_BYTES = 48 * 1024
 
@@ -224,7 +229,140 @@ function readAsciiLowerTag(buf: Uint8Array, start: number, end: number): string 
   return out
 }
 
-function detectHtmlBlockStart(buf: Uint8Array, pos: number, end: number): number {
+function isAsciiAlpha(c: number): boolean {
+  return (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)
+}
+
+function isTagNameChar(c: number): boolean {
+  return isAsciiAlpha(c) || (c >= 0x30 && c <= 0x39) || c === 0x2d
+}
+
+function isAttrNameStart(c: number): boolean {
+  return isAsciiAlpha(c) || c === 0x5f || c === 0x3a
+}
+
+function isAttrNameChar(c: number): boolean {
+  return isAttrNameStart(c) || (c >= 0x30 && c <= 0x39) || c === 0x2e || c === 0x2d
+}
+
+function findOpenTagCloseGt(
+  buf: Uint8Array,
+  nameEnd: number,
+  end: number,
+  allowSelfClosing: boolean
+): number {
+  let i = nameEnd
+  while (i < end) {
+    const wsStart = i
+    while (i < end && (buf[i] === 0x20 || buf[i] === 0x09)) i++
+    if (i >= end) return -1
+
+    const c = buf[i]
+    if (c === 0x3e) {
+      return i
+    }
+    if (c === 0x2f) {
+      if (allowSelfClosing && i + 1 < end && buf[i + 1] === 0x3e) {
+        return i + 1
+      }
+      return -1
+    }
+    // Attributes must be preceded by whitespace
+    if (i === wsStart || !isAttrNameStart(c)) return -1
+    i++
+    while (i < end && isAttrNameChar(buf[i])) i++
+
+    // Optional attribute value specification
+    let k = i
+    while (k < end && (buf[k] === 0x20 || buf[k] === 0x09)) k++
+    if (k < end && buf[k] === 0x3d) {
+      k++
+      while (k < end && (buf[k] === 0x20 || buf[k] === 0x09)) k++
+      if (k >= end) return -1
+      const vc = buf[k]
+      if (vc === 0x22 || vc === 0x27) {
+        const quote = vc
+        k++
+        while (k < end && buf[k] !== quote) k++
+        if (k >= end) return -1
+        k++
+      } else {
+        const valStart = k
+        while (k < end) {
+          const uc = buf[k]
+          if (
+            uc === 0x20 || uc === 0x09 || uc === 0x22 || uc === 0x27 ||
+            uc === 0x3d || uc === 0x3c || uc === 0x3e || uc === 0x60
+          ) {
+            break
+          }
+          k++
+        }
+        if (k === valStart) return -1
+      }
+      i = k
+    }
+  }
+  return -1
+}
+
+function isCompleteSingleHtmlTag(
+  buf: Uint8Array,
+  nameStart: number,
+  end: number,
+  isClosing: boolean
+): boolean {
+  let i = nameStart
+  while (i < end && isTagNameChar(buf[i])) i++
+  if (i === nameStart) return false
+
+  if (isClosing) {
+    while (i < end && (buf[i] === 0x20 || buf[i] === 0x09)) i++
+    if (i >= end || buf[i] !== 0x3e) return false
+    return isBlankSlice(buf, i + 1, end)
+  }
+
+  const gt = findOpenTagCloseGt(buf, i, end, true)
+  return gt >= 0 && isBlankSlice(buf, gt + 1, end)
+}
+
+function isSingleLineClosedAnchor(
+  buf: Uint8Array,
+  nameStart: number,
+  end: number
+): boolean {
+  const gt = findOpenTagCloseGt(buf, nameStart + 1, end, false)
+  if (gt < 0) return false
+
+  let r = end - 1
+  while (r > gt && (buf[r] === 0x20 || buf[r] === 0x09)) r--
+  if (r <= gt || buf[r] !== 0x3e) return false
+  r--
+  while (r > gt && (buf[r] === 0x20 || buf[r] === 0x09)) r--
+  if (r <= gt || (buf[r] !== 0x61 && buf[r] !== 0x41)) return false
+  if (r - 2 <= gt || buf[r - 1] !== 0x2f || buf[r - 2] !== 0x3c) return false
+  const closeStart = r - 2
+
+  // Reject lines containing an earlier </a> (e.g. multiple inline links on one line)
+  for (let j = gt + 1; j + 3 <= closeStart; j++) {
+    if (
+      buf[j] === 0x3c &&
+      buf[j + 1] === 0x2f &&
+      (buf[j + 2] === 0x61 || buf[j + 2] === 0x41)
+    ) {
+      const next = buf[j + 3]
+      if (next === 0x3e || next === 0x20 || next === 0x09) return false
+    }
+  }
+  return true
+}
+
+function detectHtmlBlockStart(
+  buf: Uint8Array,
+  pos: number,
+  end: number,
+  prevKind: BlockKind
+): number {
   if (pos + 1 >= end || buf[pos] !== 0x3c) return 0
   const next = buf[pos + 1]
   // Type 2: <!--
@@ -239,9 +377,7 @@ function detectHtmlBlockStart(buf: Uint8Array, pos: number, end: number): number
   const isClosing = next === 0x2f
   const nameStart = isClosing ? pos + 2 : pos + 1
   if (nameStart >= end) return 0
-  const first = buf[nameStart]
-  const isAlpha = (first >= 0x41 && first <= 0x5a) || (first >= 0x61 && first <= 0x7a)
-  if (!isAlpha) return 0
+  if (!isAsciiAlpha(buf[nameStart])) return 0
 
   const tag = readAsciiLowerTag(buf, nameStart, end)
   const afterName = nameStart + tag.length
@@ -255,14 +391,18 @@ function detectHtmlBlockStart(buf: Uint8Array, pos: number, end: number): number
   if (!isClosing && HTML_TYPE1_SET.has(tag) && boundaryOk) return 1
   if (HTML_TYPE6_SET.has(tag) && boundaryOk) return 6
 
-  // Type 7: complete single-line open/close tag (except lone <img> which lowers as a paragraph)
+  // Type 7: complete single-line open/close tag (except lone <img> which lowers as a paragraph).
+  // Per CommonMark §4.6, Type 7 HTML blocks cannot interrupt a paragraph.
+  if (prevKind === BlockKind.Paragraph) return 0
   if (!isClosing && tag === 'img' && boundaryOk) return 0
-  if (afterName < end) {
-    let k = end - 1
-    while (k > nameStart && (buf[k] === 0x20 || buf[k] === 0x09)) k--
-    if (k > nameStart && buf[k] === 0x3e) {
-      return 7
-    }
+  if (isCompleteSingleHtmlTag(buf, nameStart, end, isClosing)) {
+    return 7
+  }
+  // Preserve standalone single-line closed anchor HTML blocks (e.g. `<a id="sd-01"></a>`,
+  // `<a href="...">text</a>`) as HtmlBlock without continuing onto subsequent lines.
+  // Negative return signals single-line close (do not set `state.inHtmlType`).
+  if (!isClosing && tag === 'a' && boundaryOk && isSingleLineClosedAnchor(buf, nameStart, end)) {
+    return -7
   }
   return 0
 }
@@ -526,13 +666,25 @@ function classifyLine(
     let run = 0
     while (pos + run < trimmedEnd && lineBuf[pos + run] === ch) run++
     if (run >= 3) {
-      outInfo.kind = BlockKind.Code
-      outInfo.level = run
-      state.inFence = true
-      state.fenceChar = ch
-      state.fenceLen = run
-      state.prevKind = BlockKind.Code
-      return
+      // CommonMark §4.5: backtick fence info strings cannot contain backticks
+      let validFence = true
+      if (ch === 0x60) {
+        for (let k = pos + run; k < trimmedEnd; k++) {
+          if (lineBuf[k] === 0x60) {
+            validFence = false
+            break
+          }
+        }
+      }
+      if (validFence) {
+        outInfo.kind = BlockKind.Code
+        outInfo.level = run
+        state.inFence = true
+        state.fenceChar = ch
+        state.fenceLen = run
+        state.prevKind = BlockKind.Code
+        return
+      }
     }
   }
 
@@ -696,11 +848,12 @@ function classifyLine(
 
   // CommonMark HTML block (types 1..7)
   if (ch === 0x3c) {
-    const htmlType = detectHtmlBlockStart(lineBuf, pos, trimmedEnd)
-    if (htmlType > 0) {
+    const rawHtmlType = detectHtmlBlockStart(lineBuf, pos, trimmedEnd, state.prevKind)
+    if (rawHtmlType !== 0) {
+      const htmlType = rawHtmlType < 0 ? -rawHtmlType : rawHtmlType
       outInfo.kind = BlockKind.HtmlBlock
       outInfo.level = htmlType
-      if (!htmlBlockEndsOnLine(htmlType, lineBuf, pos, trimmedEnd)) {
+      if (rawHtmlType > 0 && !htmlBlockEndsOnLine(htmlType, lineBuf, pos, trimmedEnd)) {
         state.inHtmlType = htmlType
       }
       state.quoteDepth = 0
@@ -800,6 +953,8 @@ export class LazyBlockScanner {
         atDocStart: true
       }
       this._complete = false
+      this._footnotes?.clear()
+      this._linkRefs?.clear()
       this.scanInitialSync(tree, docLen + 1)
       return {
         startBlock: 0,
@@ -839,6 +994,8 @@ export class LazyBlockScanner {
     // Collect old block end boundaries in NEW document coordinates lazily by advancing oldIdx
     let oldIdx = startIdx
     const replacements: RawBlockRecord[] = []
+    const pendingFootnotes: FootnoteDefEntry[] | null = this._footnotes ? [] : null
+    const pendingLinkRefs: LinkRefEntry[] | null = this._linkRefs ? [] : null
     let convergedEarly = false
 
     let lineBuf = new Uint8Array(256)
@@ -890,16 +1047,16 @@ export class LazyBlockScanner {
         entryState: entryPacked
       })
 
-      if (info.footnoteId && this._footnotes) {
-        this._footnotes.define({
+      if (info.footnoteId && pendingFootnotes) {
+        pendingFootnotes.push({
           id: info.footnoteId,
           blockIndex: startIdx + replacements.length - 1,
           byteStart: lineStartByte,
           byteEnd: totalEndByte
         })
       }
-      if (info.linkRef && this._linkRefs) {
-        this._linkRefs.define({
+      if (info.linkRef && pendingLinkRefs) {
+        pendingLinkRefs.push({
           ...info.linkRef,
           byteStart: lineStartByte,
           byteEnd: totalEndByte
@@ -969,8 +1126,37 @@ export class LazyBlockScanner {
     }
 
     const deleteCount = convergedEarly ? oldIdx - startIdx : oldCount - startIdx
+    const blockDelta = replacements.length - deleteCount
+    const oldRangeEnd = convergedEarly
+      ? deleteCount > 0
+        ? this._index.getBlockByteEnd(startIdx + deleteCount - 1)
+        : startByte
+      : Infinity
     const tailUtf16Delta = convergedEarly ? lineStartUtf16 - lastConsumedOldEndUtf16 : 0
     const tailByteDelta = convergedEarly ? byteDelta : 0
+
+    if (this._footnotes) {
+      this._footnotes.removeInByteRange(startByte, oldRangeEnd)
+      if (convergedEarly && (byteDelta !== 0 || blockDelta !== 0)) {
+        this._footnotes.shiftAfter(oldRangeEnd, byteDelta, blockDelta)
+      }
+      if (pendingFootnotes) {
+        for (let i = 0; i < pendingFootnotes.length; i++) {
+          this._footnotes.define(pendingFootnotes[i])
+        }
+      }
+    }
+    if (this._linkRefs) {
+      this._linkRefs.removeInByteRange(startByte, oldRangeEnd)
+      if (convergedEarly && byteDelta !== 0) {
+        this._linkRefs.shiftAfter(oldRangeEnd, byteDelta)
+      }
+      if (pendingLinkRefs) {
+        for (let i = 0; i < pendingLinkRefs.length; i++) {
+          this._linkRefs.define(pendingLinkRefs[i])
+        }
+      }
+    }
 
     // Replace blocks (entryStates live directly inside BlockIndexTree leaves)
     this._index.replaceRange(startIdx, deleteCount, replacements, tailByteDelta, tailUtf16Delta)

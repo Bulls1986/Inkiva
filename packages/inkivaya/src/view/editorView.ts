@@ -2028,7 +2028,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     text: string
   ): { id: number; textLength: number; caretUtf16Offset: number } | null {
     const tab = this._activeTab
-    if (!tab) return null
+    if (!tab || this._readOnly) return null
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return null
     const blk = idx.getBlock(blockIndex)
@@ -2043,20 +2043,29 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     const insertBytes = sharedTextEncoder.encode(text)
+    const isStructural = bytesContainNewline(insertBytes)
     const byteOffset = tab.tree.utf16ToByte(blk.utf16Start + clampedUtf16)
-    tab.history.apply(tab.tree, {
+    const txRes = tab.history.apply(tab.tree, {
       byteOffset,
       deleteLength: 0,
       insertBytes
     })
-    idx.applyEditDelta(blockIndex, insertBytes.byteLength, text.length)
-    tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
-
-    if (!this.patchMountedBlock(blockIndex)) {
+    this.invalidateActiveTokenCache(tab)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
+    if (!isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blkId = tab.scanner.index.getBlockId(scanStats.startBlock)
+      tab.blockVersions.set(blkId, (tab.blockVersions.get(blkId) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     this._lastUserInputAt = Date.now()
-    this.notifyOutlineAfterSingleBlock(tab, blockIndex)
     this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
     return {
       id: blk.id,
@@ -2633,10 +2642,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
     } else {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     this.syncHighlightLayer()
     this._lastUserInputAt = Date.now()
@@ -7247,10 +7258,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
     } else {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     tab.selection = selectionAfter
     this.syncHighlightLayer()
@@ -7350,10 +7363,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
     } else {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
 
     const nextGlobal = opts.nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
@@ -7771,8 +7786,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = tab.scanner.index
     const total = idx.count
     const collapsedRanges = tab.collapsedRanges
+    const mountedChildRanges: Array<readonly [number, number]> = []
+    for (const startIdx of this._mountedByIndex.keys()) {
+      if (startIdx < 0 || startIdx >= total) continue
+      const endIdx = this.resolveMountedEndIndex(tab, startIdx)
+      if (endIdx > startIdx) {
+        mountedChildRanges.push([startIdx + 1, endIdx])
+      }
+    }
+    const isMountedChild = (blockIndex: number): boolean => {
+      for (let r = 0; r < mountedChildRanges.length; r++) {
+        const [lo, hi] = mountedChildRanges[r]
+        if (blockIndex >= lo && blockIndex <= hi) return true
+      }
+      return false
+    }
     for (let i = 0; i < total; i++) {
       if (this._mountedByIndex.has(i)) continue
+      if (mountedChildRanges.length > 0 && isMountedChild(i)) continue
       if (collapsedRanges.length > 0 && isIndexInCollapsedRanges(collapsedRanges, i)) continue
       const byteLen = Math.max(0, idx.getBlockByteEnd(i) - idx.getBlockByteStart(i))
       const utf16Len = Math.max(0, idx.getBlockUtf16End(i) - idx.getBlockUtf16Start(i))
