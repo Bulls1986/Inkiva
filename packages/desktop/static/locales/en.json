@@ -1086,7 +1086,8 @@
           "default": "Default",
           "crlf": "CRLF(Windows)",
           "lf": "LF(Linux/Mac)"
-        }
+        },
+        "tabWidthNotes": "Applies to Source Code mode only."
       },
       "misc": {
         "title": "Miscellaneous",
@@ -2588,7 +2589,9 @@
       "weak": "Weak",
       "medium": "Fair",
       "strong": "Strong"
-    }
+    },
+    "hotExitNotice": "Encrypted documents are excluded from Hot Exit and must be saved manually before quitting.",
+    "unsupportedParams": "This encrypted document uses key-derivation parameters that exceed Inkiva's safety limits."
   },
   "authorship": {
     "drawerTitle": "Writing Authorship",
