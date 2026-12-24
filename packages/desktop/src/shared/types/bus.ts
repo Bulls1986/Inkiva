@@ -170,6 +170,7 @@ export type BusEvents = {
   copyAsRich: 'copyAsRich'
   'editor:transform-text': TextTransformKind
   'editor:transform-text-feedback': { label: string } | null
+  'editor:shift-headings': { direction: 'promote' | 'demote'; scope?: 'selection-or-document' | 'document' }
   createParagraph: 'createParagraph'
   deleteParagraph: 'deleteParagraph'
   duplicate: 'duplicate'

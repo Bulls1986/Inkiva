@@ -21,6 +21,16 @@
     "type": "boolean",
     "default": false
   },
+  "hotExitEnabled": {
+    "description": "General--Keep unsaved drafts and dirty changes in internal recovery storage on exit without save prompts.",
+    "type": "boolean",
+    "default": false
+  },
+  "hotExitScratchDirectory": {
+    "description": "General--Optional folder where untitled drafts are saved as Markdown files on exit when Hot Exit is enabled.",
+    "type": "string",
+    "default": ""
+  },
   "blockRemoteImages": {
     "description": "General--Privacy & Security: Block loading remote http(s) images.",
     "type": "boolean",

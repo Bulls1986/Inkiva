@@ -15,6 +15,7 @@ import {
   TrailingNewlineCommand
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
 import { h, markRaw } from 'vue'
@@ -1612,6 +1613,87 @@ export const useEditorStore = defineStore('editor', {
         // once so the prompt/save-all path never falls back to stale tab text.
         this.flushActiveEditorForSave()
         const unsavedFiles = this.GET_UNSAVED_FILES()
+        const preferencesStore = usePreferencesStore()
+
+        if (preferencesStore.hotExitEnabled === true) {
+          if (closingWithoutConfirm) return
+          closingWithoutConfirm = true
+          void (async() => {
+            try {
+              const scratchDir =
+                typeof preferencesStore.hotExitScratchDirectory === 'string'
+                  ? preferencesStore.hotExitScratchDirectory.trim()
+                  : ''
+              if (scratchDir) {
+                const eligibleDrafts = this.tabs
+                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked)
+                  .map((tab) => ({
+                    id: tab.id,
+                    filename: tab.filename,
+                    pathname: tab.pathname,
+                    markdown: snapshotMarkdownForFile(tab),
+                    isEncrypted: Boolean(tab.isEncrypted),
+                    isLocked: Boolean(tab.isLocked)
+                  }))
+                  .filter(
+                    (draft) =>
+                      typeof draft.markdown === 'string' &&
+                      draft.markdown.trim().length > 0 &&
+                      !isEncryptedDocumentContent(draft.markdown)
+                  )
+                if (eligibleDrafts.length > 0) {
+                  try {
+                    const flushResult = (await window.electron.ipcRenderer.invoke(
+                      'mt::hot-exit-flush-untitled-drafts',
+                      { drafts: eligibleDrafts }
+                    )) as {
+                      saved?: Array<{ id: string; pathname: string; filename: string }>
+                    } | null
+                    if (Array.isArray(flushResult?.saved)) {
+                      for (const saved of flushResult.saved) {
+                        const tab = this.tabs.find((f) => f.id === saved.id)
+                        if (!tab || tab.isEncrypted || tab.isLocked) continue
+                        tab.pathname = saved.pathname
+                        tab.filename = saved.filename
+                        tab.isSaved = true
+                        const rev = getDocumentRevision(tab.id)
+                        this.durabilityByTabId[tab.id] = markFileSaved(
+                          this.ENSURE_DOCUMENT_DURABILITY(tab.id),
+                          rev
+                        )
+                      }
+                    }
+                  } catch (error) {
+                    console.error('Failed to flush Hot Exit untitled drafts to scratch dir', error)
+                  }
+                }
+              }
+
+              const persisted = await sendBufferedState()
+              if (persisted === true) {
+                window.electron.ipcRenderer.send('mt::close-window')
+              } else {
+                const remainingUnsaved = this.GET_UNSAVED_FILES()
+                if (remainingUnsaved.length > 0) {
+                  window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
+                } else {
+                  window.electron.ipcRenderer.send('mt::close-window')
+                }
+              }
+            } catch (err) {
+              console.error('Failed to persist Hot Exit recovery state', err)
+              const remainingUnsaved = this.GET_UNSAVED_FILES()
+              if (remainingUnsaved.length > 0) {
+                window.electron.ipcRenderer.send('mt::close-window-confirm', remainingUnsaved)
+              } else {
+                window.electron.ipcRenderer.send('mt::close-window')
+              }
+            } finally {
+              closingWithoutConfirm = false
+            }
+          })()
+          return
+        }
 
         if (unsavedFiles.length) {
           // Do not deep-clone the markdown here: IPC already clones its arguments, and the

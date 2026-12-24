@@ -276,6 +276,7 @@
       @click.stop
     >
       <button
+        v-if="contextMenuState.canFold"
         type="button"
         class="toc-context-menu-item"
         data-testid="toc-context-fold-toggle"
@@ -286,6 +287,28 @@
             ? t('sideBar.toc.unfoldSectionInEditor', { shortcut: toggleFoldShortcut })
             : t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })
         }}
+      </button>
+      <div
+        v-if="contextMenuState.canFold"
+        class="toc-context-menu-divider"
+      />
+      <button
+        type="button"
+        class="toc-context-menu-item"
+        data-testid="toc-context-promote-headings"
+        :disabled="isReadOnlyDocument"
+        @click="handleContextShiftHeadings('promote')"
+      >
+        {{ t('sideBar.toc.promoteAllHeadings') }}
+      </button>
+      <button
+        type="button"
+        class="toc-context-menu-item"
+        data-testid="toc-context-demote-headings"
+        :disabled="isReadOnlyDocument"
+        @click="handleContextShiftHeadings('demote')"
+      >
+        {{ t('sideBar.toc.demoteAllHeadings') }}
       </button>
     </div>
   </div>
@@ -454,7 +477,15 @@ const setSectionCollapsed = (slug: unknown, collapsed: boolean): void => {
   bus.emit('view:set-heading-collapsed', { slug, collapsed })
 }
 
-const contextMenuState = ref<{ slug: string; collapsed: boolean; x: number; y: number } | null>(null)
+const isReadOnlyDocument = computed(() => Boolean(currentFile.value?.isReadOnly))
+
+const contextMenuState = ref<{
+  slug: string
+  collapsed: boolean
+  canFold: boolean
+  x: number
+  y: number
+} | null>(null)
 
 const closeContextMenu = (): void => {
   contextMenuState.value = null
@@ -464,19 +495,20 @@ const openNodeContextMenu = (
   event: MouseEvent,
   data: { key?: unknown; slug?: unknown; children?: readonly unknown[] }
 ): void => {
-  if (
-    sourceCode.value ||
-    typeof data.key !== 'string' ||
-    typeof data.slug !== 'string' ||
-    !data.slug ||
-    !isNodeCollapsible(data)
-  ) {
+  const canFold =
+    !sourceCode.value &&
+    typeof data.key === 'string' &&
+    typeof data.slug === 'string' &&
+    Boolean(data.slug) &&
+    isNodeCollapsible(data)
+  if (!canFold && toc.value.length === 0) {
     closeContextMenu()
     return
   }
   contextMenuState.value = {
-    slug: data.slug,
-    collapsed: isSectionCollapsed(data.key),
+    slug: typeof data.slug === 'string' ? data.slug : '',
+    collapsed: typeof data.key === 'string' ? isSectionCollapsed(data.key) : false,
+    canFold,
     x: event.clientX,
     y: event.clientY
   }
@@ -484,8 +516,14 @@ const openNodeContextMenu = (
 
 const handleContextFoldToggle = (): void => {
   const current = contextMenuState.value
-  if (!current) return
+  if (!current || !current.canFold) return
   setSectionCollapsed(current.slug, !current.collapsed)
+  closeContextMenu()
+}
+
+const handleContextShiftHeadings = (direction: 'promote' | 'demote'): void => {
+  if (isReadOnlyDocument.value) return
+  bus.emit('editor:shift-headings', { direction, scope: 'document' })
   closeContextMenu()
 }
 
@@ -1542,8 +1580,19 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.side-bar-toc .toc-context-menu-item:hover {
+.side-bar-toc .toc-context-menu-item:hover:not(:disabled) {
   background: var(--surface-hover);
+}
+
+.side-bar-toc .toc-context-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.side-bar-toc .toc-context-menu-divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-subtle, var(--border-default));
 }
 
 .side-bar-toc .el-tree-node__content.is-active {

@@ -423,6 +423,18 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'paragraph.bulk-shift-headings',
+    subcommands: [
+      { id: 'paragraph.bulk-promote-headings', value: 'promote' },
+      { id: 'paragraph.bulk-demote-headings', value: 'demote' }
+    ],
+    executeSubcommand: async(_, direction) => {
+      if (direction === 'promote' || direction === 'demote') {
+        await focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction }))
+      }
+    }
+  },
+  {
     id: 'format.strong',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('format', 'strong'))
@@ -673,6 +685,16 @@ export const nonPaletteCommands: CommandDescriptor[] = [
   {
     id: 'paragraph.degrade-heading',
     execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'degrade heading'))
+  },
+  {
+    id: 'paragraph.bulk-promote-headings',
+    execute: async() =>
+      focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction: 'promote' }))
+  },
+  {
+    id: 'paragraph.bulk-demote-headings',
+    execute: async() =>
+      focusEditorAndExecute(() => bus.emit('editor:shift-headings', { direction: 'demote' }))
   },
   {
     id: 'paragraph.alert-note',

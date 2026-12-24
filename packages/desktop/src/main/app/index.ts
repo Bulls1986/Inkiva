@@ -60,6 +60,12 @@ import { canonicalPathKey } from '../session/pathCanonicalizer'
 import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
 import { SafeRestoreGuard } from '../session/safeRestoreGuard'
 import { recoveryCenterSession } from '../session/recoveryCenter'
+import {
+  flushHotExitUntitledDrafts,
+  resolveRecoveryCenterRestorePlan,
+  validateScratchDirectory,
+  type HotExitScratchDraft
+} from '../session/hotExitScratch'
 import { createSafeRestoreStore } from '../session/safeRestoreStore'
 import {
   evaluateSafeRestoreStartup,
@@ -384,6 +390,13 @@ class App {
       if (startUpAction === 'restoreAll') {
         // Restore based off the previous buffer
         isRestorePathway = true
+      } else if (
+        startUpAction === 'blank' &&
+        this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
+      ) {
+        // Hot Exit keeps unsaved drafts inside internal recovery storage; resume
+        // them on launch even if the startup action was set to blank.
+        isRestorePathway = true
       } else if (startUpAction === 'folder' && defaultDirectoryToOpen) {
         const info = normalizeMarkdownPath(defaultDirectoryToOpen)
         if (info) {
@@ -577,11 +590,15 @@ class App {
                 restorePlan.state
               )
             }
-            recoveryCenterSession.setRestorePlan(restorePlan, {
-              safeMode: useSafeRestore,
-              bufferStore: editorBufferStore,
-              userDataPath: this._accessor.paths.userDataPath
-            })
+            const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            recoveryCenterSession.setRestorePlan(
+              resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
+              {
+                safeMode: useSafeRestore,
+                bufferStore: editorBufferStore,
+                userDataPath: this._accessor.paths.userDataPath
+              }
+            )
           } catch (error) {
             // Recovery is a best-effort feature. A scan, migration or merge
             // error must leave the already-visible shell usable.
@@ -1566,6 +1583,44 @@ class App {
         preferences.setItems({ defaultDirectoryToOpen: filePaths[0] })
       }
     })
+
+    ipcMain.handle('mt::select-hot-exit-scratch-directory', async(e) => {
+      const { preferences } = this._accessor
+      const currentDir = preferences.getItem<string>('hotExitScratchDirectory') || ''
+      const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win) return { ok: false, canceled: true }
+
+      const { filePaths, canceled } = await dialog.showOpenDialog(win, {
+        defaultPath: currentDir || undefined,
+        properties: ['openDirectory', 'createDirectory']
+      })
+      if (canceled || !filePaths?.[0]) {
+        return { ok: false, canceled: true }
+      }
+      const chosen = filePaths[0]
+      const validation = await validateScratchDirectory(chosen)
+      if (!validation.ok) {
+        return { ok: false, reason: validation.reason }
+      }
+      preferences.setItems({ hotExitScratchDirectory: validation.resolvedPath })
+      return { ok: true, path: validation.resolvedPath }
+    })
+
+    ipcMain.handle(
+      'mt::hot-exit-flush-untitled-drafts',
+      async(_e, payload: { drafts?: HotExitScratchDraft[] } | undefined) => {
+        const { preferences } = this._accessor
+        if (preferences.getItem<boolean>('hotExitEnabled') !== true) {
+          return { saved: [], skipped: [], errors: [] }
+        }
+        const scratchDir = preferences.getItem<string>('hotExitScratchDirectory') || ''
+        if (!scratchDir.trim()) {
+          return { saved: [], skipped: [], errors: [] }
+        }
+        const drafts = Array.isArray(payload?.drafts) ? payload.drafts : []
+        return flushHotExitUntitledDrafts(scratchDir, drafts)
+      }
+    )
 
     ipcMain.on('mt::open-setting-window', (_e, category?: unknown) => {
       this._openSettingsWindow(typeof category === 'string' && category ? category : undefined)
