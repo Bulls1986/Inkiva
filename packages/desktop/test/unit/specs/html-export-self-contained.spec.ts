@@ -232,4 +232,45 @@ describe('BL-016a self-contained HTML main-process asset inspection and streamin
     const written = await fs.readFile(outPath, 'utf8')
     expect(written).toContain(`src="data:image/png;base64,${pngBytes.toString('base64')}"`)
   })
+
+  it('embeds .bmp/.avif/.ico and percent-encoded relative paths while blocking encoded ..%2F traversal', async() => {
+    const outerDir = await createTempDir()
+    const baseDir = path.join(outerDir, 'doc')
+    await fs.mkdir(baseDir, { recursive: true })
+    const bytes = Buffer.from([0x42, 0x4d, 0x06, 0x00, 0x00, 0x00])
+    await fs.writeFile(path.join(baseDir, 'a.bmp'), bytes)
+    await fs.writeFile(path.join(baseDir, 'b.avif'), bytes)
+    await fs.writeFile(path.join(baseDir, 'c.ico'), bytes)
+    await fs.writeFile(path.join(baseDir, 'my image.png'), bytes)
+    await fs.writeFile(path.join(outerDir, 'secret.png'), bytes)
+
+    const html = [
+      '<!DOCTYPE html><html><body><article class="markdown-body">',
+      '<img src="./a.bmp" alt="bmp">',
+      '<img src="./b.avif" alt="avif">',
+      '<img src="./c.ico" alt="ico">',
+      '<img src="./my%20image.png" alt="space">',
+      '<img src="..%2Fsecret.png" alt="escape">',
+      '</article></body></html>'
+    ].join('\n')
+
+    const outPath = path.join(baseDir, 'out.html')
+    const res = await writeSelfContainedHtmlFile({
+      filePath: outPath,
+      html,
+      selfContained: true,
+      baseDir
+    })
+    expect(res.embeddedLocalCount).toBe(4)
+    expect(res.missingCount).toBe(1)
+    expect(res.anomalies.map((a) => [a.kind, a.rawSrc])).toEqual([['missing', '..%2Fsecret.png']])
+
+    const written = await fs.readFile(outPath, 'utf8')
+    const b64 = bytes.toString('base64')
+    expect(written).toContain(`src="data:image/bmp;base64,${b64}"`)
+    expect(written).toContain(`src="data:image/avif;base64,${b64}"`)
+    expect(written).toContain(`src="data:image/x-icon;base64,${b64}"`)
+    expect(written).toContain(`src="data:image/png;base64,${b64}"`)
+    expect(written).not.toContain('data:image/png;base64,' + b64 + '" alt="escape"')
+  })
 })

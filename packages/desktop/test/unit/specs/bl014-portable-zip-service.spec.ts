@@ -379,4 +379,31 @@ describe('BL-014b: portableZipService', () => {
     expect(entries[0]!.name).not.toBe('..')
     expect(entries[0]!.name).not.toBe('.')
   })
+
+  it('decodes percent-encoded relative image paths and blocks encoded ..%2F escapes when strict', async() => {
+    const outer = await makeTmpDir('inkiva-bl014-zip-pct-')
+    const baseDir = path.join(outer, 'note')
+    await writeImage(path.join(baseDir, 'my pic.png'), 'SPACE')
+    await writeImage(path.join(baseDir, '中文 图.png'), 'CJK')
+    await writeImage(path.join(outer, 'outside.png'), 'SECRET')
+
+    const zipPath = path.join(baseDir, 'out.zip')
+    const res = await exportPortableZip({
+      markdown: '![s](./my%20pic.png)\n\n![c](./%E4%B8%AD%E6%96%87%20%E5%9B%BE.png)\n',
+      targetPath: zipPath,
+      baseDir
+    })
+    expect(res.ok).toBe(true)
+    expect(res.imageCount).toBe(2)
+    expect(res.missingImages).toEqual([])
+
+    const { packageMarkdownAssets } = await import('../../../src/main/export/markdownAssetPackager')
+    const strictRes = await packageMarkdownAssets({
+      markdown: '![esc](..%2Foutside.png)\n',
+      baseDir,
+      requireRelativeWithinBaseDir: true
+    })
+    expect(strictRes.skippedOutOfBounds).toEqual(['..%2Foutside.png'])
+    expect(strictRes.imageEntries).toEqual([])
+  })
 })

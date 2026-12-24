@@ -125,6 +125,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getHeadlessMarkdownRenderer } from '@/util/headlessMarkdownRenderer'
+import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
+import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   clampSlideIndex,
@@ -179,7 +181,7 @@ const rewriteLocalImages = (value: string, pathname: string): string => {
   return value.replace(
     /(<img\b[^>]*?\ssrc=")(?!https?:|file:|data:)([^"]+)(")/gi,
     (_match, prefix: string, src: string, suffix: string) =>
-      `${prefix}file://${window.path.resolve(dirname, src)}${suffix}`
+      `${prefix}${resolveLocalImageSrc(src, dirname)}${suffix}`
   )
 }
 
@@ -194,7 +196,10 @@ const renderCurrentSlide = async (): Promise<void> => {
     fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
   })
   if (generation !== renderGeneration) return
-  slideHtml.value = rewriteLocalImages(rendered, props.pathname)
+  slideHtml.value = sanitize(
+    rewriteLocalImages(rendered, props.pathname),
+    EXPORT_DOMPURIFY_CONFIG
+  )
 }
 
 const goTo = (nextIndex: number): void => {

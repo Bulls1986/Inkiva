@@ -164,8 +164,9 @@ const resolveLocalPath = (
     return { path: null, outOfBounds: true }
   }
 
+  const isFileUrl = /^file:\/\//i.test(trimmed)
   let candidate = trimmed
-  if (/^file:\/\//i.test(candidate)) {
+  if (isFileUrl) {
     try {
       candidate = fileURLToPath(candidate)
     } catch {
@@ -173,8 +174,19 @@ const resolveLocalPath = (
     }
   }
 
-  const clean = stripQueryAndHash(candidate)
-  if (!clean) return { path: null, outOfBounds: false }
+  const rawClean = stripQueryAndHash(candidate)
+  if (!rawClean) return { path: null, outOfBounds: false }
+  let clean = rawClean
+  if (!isFileUrl) {
+    try {
+      clean = decodeURIComponent(rawClean)
+    } catch {
+      clean = rawClean
+    }
+  }
+  if (clean.includes('\u0000')) {
+    return { path: null, outOfBounds: requireRelativeWithinBaseDir }
+  }
 
   if (isAbsoluteOrSchemePath(clean)) {
     if (requireRelativeWithinBaseDir) {

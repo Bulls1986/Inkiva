@@ -45,7 +45,19 @@ export const resolveDefaultMcpConfigPath = (
 }
 
 const escapeTomlString = (value: string): string =>
-  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  // eslint-disable-next-line no-control-regex
+  value.replace(/[\u0000-\u001f\u007f"\\]/g, (ch) => {
+    switch (ch) {
+      case '\\': return '\\\\'
+      case '"': return '\\"'
+      case '\b': return '\\b'
+      case '\f': return '\\f'
+      case '\n': return '\\n'
+      case '\r': return '\\r'
+      case '\t': return '\\t'
+      default: return `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+    }
+  })
 
 export const mergeJsonMcpConfig = (
   existingRaw: string | null,
