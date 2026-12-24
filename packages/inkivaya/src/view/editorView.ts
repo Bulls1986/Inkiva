@@ -524,7 +524,8 @@ function tryRenderSafeInlineHtml(
   slot: DomBlockSlot,
   text: string,
   factory: DomFactoryLike,
-  appendText: (el: DomElementLike, slot: DomBlockSlot, t: string, f: DomFactoryLike) => void
+  appendText: (el: DomElementLike, slot: DomBlockSlot, t: string, f: DomFactoryLike) => void,
+  baseOffset = 0
 ): boolean {
   if (!text.includes('<')) return false
   let pos = 0
@@ -551,17 +552,18 @@ function tryRenderSafeInlineHtml(
       pos = gt + 1
       continue
     }
-    const before = text.slice(matchedAny ? pos : 0, lt)
+    const beforeStart = matchedAny ? pos : 0
+    const before = text.slice(beforeStart, lt)
     if (!matchedAny) {
       // First match: emit everything before `lt`
       if (lt > 0) {
         const prefix = text.slice(0, lt)
-        if (!appendTextWithSafeLinks(target, slot, prefix, factory)) {
+        if (!appendTextWithSafeLinks(target, slot, prefix, factory, baseOffset)) {
           appendText(target, slot, prefix, factory)
         }
       }
       matchedAny = true
-    } else if (before.length > 0 && !appendTextWithSafeLinks(target, slot, before, factory)) {
+    } else if (before.length > 0 && !appendTextWithSafeLinks(target, slot, before, factory, baseOffset + beforeStart)) {
       appendText(target, slot, before, factory)
     }
     const el = factory.createElement(lowerTag)
@@ -583,7 +585,7 @@ function tryRenderSafeInlineHtml(
   if (!matchedAny) return false
   if (pos < len) {
     const rest = text.slice(pos)
-    if (!appendTextWithSafeLinks(target, slot, rest, factory)) {
+    if (!appendTextWithSafeLinks(target, slot, rest, factory, baseOffset + pos)) {
       appendText(target, slot, rest, factory)
     }
   }
@@ -679,7 +681,8 @@ function appendTextWithSafeLinks(
   target: DomElementLike,
   slot: DomBlockSlot,
   text: string,
-  factory: DomFactoryLike
+  factory: DomFactoryLike,
+  baseOffset = 0
 ): boolean {
   if (text.indexOf('](') === -1 && text.indexOf('[^') === -1) return false
   let emitFrom = 0
@@ -753,8 +756,8 @@ function appendTextWithSafeLinks(
       a.setAttribute('data-raw-href', customProtocolHref)
     }
     a.setAttribute('data-raw', `[${label}](${rawHref})`)
-    a.setAttribute('data-logical-start', String(openB + 1))
-    a.setAttribute('data-logical-end', String(closeB))
+    a.setAttribute('data-logical-start', String(baseOffset + openB + 1))
+    a.setAttribute('data-logical-end', String(baseOffset + closeB))
     a.appendChild(factory.createTextNode(label))
     target.appendChild(a)
     rendered = true
@@ -1155,6 +1158,9 @@ function clearStructuredBlockAttributes(el: DomElementLike): void {
   if (el.getAttribute('data-quote-depth') !== null) {
     el.removeAttribute('data-quote-depth')
   }
+  if (el.getAttribute('data-content-offset') !== null) {
+    el.removeAttribute('data-content-offset')
+  }
   if (el.getAttribute('data-list-group-end') !== null) {
     el.removeAttribute('data-list-group-end')
   }
@@ -1462,7 +1468,10 @@ function resolveDomPointToDocPosition(
   if (linkEl) {
     const linkStart = Number.parseInt(linkEl.getAttribute('data-logical-start') ?? '', 10)
     if (Number.isInteger(linkStart) && linkStart >= 0) {
-      return { blockIndex, utf16Offset: linkStart + utf16Offset }
+      const contentOffsetAttr = blockEl.getAttribute('data-content-offset')
+      const baseOff = contentOffsetAttr !== null ? Number.parseInt(contentOffsetAttr, 10) : 0
+      const contentBase = Number.isInteger(baseOff) && baseOff > 0 ? baseOff : 0
+      return { blockIndex, utf16Offset: contentBase + linkStart + utf16Offset }
     }
   }
   const mathGroupEndAttr = blockEl.getAttribute('data-math-group-end')
@@ -1497,19 +1506,42 @@ function resolveDomPointToDocPosition(
   return { blockIndex, utf16Offset }
 }
 
+function isLinkMarkerElement(el: DomElementLike): boolean {
+  const cls = el.getAttribute?.('class')
+  if (!cls) return false
+  return cls.split(/\s+/).includes('mu-link-marker')
+}
+
 function findDomBoundaryInElement(
   rootEl: DomElementLike,
   utf16Offset: number
 ): { node: DomTextLike | DomElementLike; offset: number } {
   let remaining = Math.max(0, utf16Offset)
+  let lastVisibleText: DomTextLike | null = null
   let lastText: DomTextLike | null = null
-  const walk = (node: DomElementLike): { node: DomTextLike; offset: number } | null => {
+  let snappedAfterCollapsedMarker = false
+  const walk = (node: DomElementLike, inLinkMarker: boolean): { node: DomTextLike; offset: number } | null => {
     const children = node.childNodes
     for (let i = 0; i < children.length; i++) {
       const child = children[i]
       if ('replaceData' in child) {
         lastText = child
+        if (!inLinkMarker) {
+          lastVisibleText = child
+          if (snappedAfterCollapsedMarker) {
+            return { node: child, offset: 0 }
+          }
+        }
         if (remaining <= child.length) {
+          if (inLinkMarker) {
+            // Avoid locking a native Range endpoint inside an always-collapsed link marker span
+            if (remaining === 0 && lastVisibleText) {
+              return { node: lastVisibleText, offset: lastVisibleText.length }
+            }
+            snappedAfterCollapsedMarker = true
+            remaining = 0
+            continue
+          }
           return { node: child, offset: remaining }
         }
         remaining -= child.length
@@ -1534,14 +1566,18 @@ function findDomBoundaryInElement(
             }
           }
         }
-        const hit = walk(child)
+        const hit = walk(child, inLinkMarker || isLinkMarkerElement(child))
         if (hit) return hit
       }
     }
     return null
   }
-  const found = walk(rootEl)
+  const found = walk(rootEl, false)
   if (found) return found
+  if (lastVisibleText) {
+    const tv: DomTextLike = lastVisibleText
+    return { node: tv, offset: tv.length }
+  }
   if (lastText) {
     const t: DomTextLike = lastText
     return { node: t, offset: t.length }
@@ -2449,6 +2485,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         },
         { passive: true }
       )
+
+      bindContainer('copy', (raw) => {
+        const ev = raw as DomClipboardEventLike & {
+          defaultPrevented?: boolean
+          target?: unknown
+          clipboardData?: { setData?: (type: string, value: string) => void }
+        }
+        if (ev?.defaultPrevented) return
+        const targetEl = ev?.target as { closest?: (sel: string) => unknown } | null | undefined
+        if (
+          typeof targetEl?.closest === 'function' &&
+          targetEl.closest('.mu-language-input, [data-inkiva-ui-chrome="true"], input, textarea')
+        ) {
+          return
+        }
+        if (typeof ev?.clipboardData?.setData !== 'function') return
+        const selected = this.getSelectedText()
+        if (!selected) return
+        ev.clipboardData.setData('text/plain', selected)
+        ev.preventDefault?.()
+      })
 
       bindContainer('cut', (raw) => {
         if (this._readOnly) {
@@ -5781,7 +5838,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private renderBlockQuoteContent(
     slot: DomBlockSlot,
     quoted: ParsedQuoteLine,
-    factory: DomFactoryLike
+    factory: DomFactoryLike,
+    contentOffset = 0
   ): void {
     const root = slot.rootEl
     clearCodeDomChildren(root)
@@ -5789,6 +5847,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot.textNodes.length = 0
     updateClassToken(root, 'mu-block-quote', true)
     root.setAttribute('data-quote-depth', String(quoted.depth))
+    if (contentOffset > 0) {
+      root.setAttribute('data-content-offset', String(contentOffset))
+    }
     let target = root
     for (let d = 1; d < quoted.depth; d++) {
       const inner = factory.createElement('blockquote')
@@ -8496,7 +8557,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.appendPooledTextNode(markerSpan, slot, markerText, factory)
     target.appendChild(markerSpan)
     if (rest.length > 0) {
-      this.appendInlineOrPlainText(target, slot, rest, factory)
+      this.appendInlineOrPlainText(target, slot, rest, factory, true, markerText.length)
     }
   }
 
@@ -8506,7 +8567,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     text: string,
     buf: FlatTokenBuffer,
     factory: DomFactoryLike,
-    allowInlineMath = true
+    allowInlineMath = true,
+    baseOffset = 0
   ): void {
     for (let i = 0; i < buf.count; i++) {
       const off = i * TOKEN_STRIDE
@@ -8618,6 +8680,59 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
 
+      // Keep inline link `[` and `](url)` delimiters tagged with `.mu-link-marker`
+      // so active blocks never expand long URLs and reflow typography (BL-136).
+      if (
+        kind === TokenKind.SyntaxMark &&
+        (flags & TokenFlag.OpenMark) !== 0 &&
+        slice === '[' &&
+        i + 2 < buf.count
+      ) {
+        const labelOff = (i + 1) * TOKEN_STRIDE
+        const closeOff = (i + 2) * TOKEN_STRIDE
+        const labelMeta = buf.data[labelOff]
+        const closeMeta = buf.data[closeOff]
+        const closeSlice = text.slice(buf.data[closeOff + 1], buf.data[closeOff + 2])
+        if (
+          unpackTokenKind(labelMeta) === TokenKind.Link &&
+          unpackTokenKind(closeMeta) === TokenKind.SyntaxMark &&
+          (unpackTokenFlags(closeMeta) & TokenFlag.CloseMark) !== 0
+        ) {
+          const rawHref = extractLinkHrefFromCloseMarker(closeSlice)
+          if (rawHref) {
+            const safeHref = sanitizeSafeHref(rawHref)
+            const customProtocolHref = !safeHref ? isUnsupportedCustomProtocolHref(rawHref) : null
+            if (safeHref || customProtocolHref) {
+              const labelSlice = text.slice(buf.data[labelOff + 1], buf.data[labelOff + 2])
+              const openSpan = factory.createElement('span')
+              openSpan.setAttribute('class', 'mu-syntax-marker mu-link-marker')
+              this.appendPooledTextNode(openSpan, slot, slice, factory)
+              target.appendChild(openSpan)
+
+              const a = factory.createElement('a')
+              a.setAttribute('class', 'mu-link')
+              if (safeHref) {
+                a.setAttribute('href', safeHref)
+              } else if (customProtocolHref) {
+                a.setAttribute('data-raw-href', customProtocolHref)
+              }
+              a.setAttribute('data-raw', `[${labelSlice}]${closeSlice.slice(1)}`)
+              a.setAttribute('data-logical-start', String(baseOffset + buf.data[labelOff + 1]))
+              a.setAttribute('data-logical-end', String(baseOffset + buf.data[labelOff + 2]))
+              this.appendPooledTextNode(a, slot, labelSlice, factory)
+              target.appendChild(a)
+
+              const closeSpan = factory.createElement('span')
+              closeSpan.setAttribute('class', 'mu-syntax-marker mu-link-marker')
+              this.appendPooledTextNode(closeSpan, slot, closeSlice, factory)
+              target.appendChild(closeSpan)
+              i += 2
+              continue
+            }
+          }
+        }
+      }
+
       if (kind === TokenKind.SyntaxMark && (flags & TokenFlag.HiddenSyntax) !== 0) {
         const markerSpan = factory.createElement('span')
         markerSpan.setAttribute('class', 'mu-syntax-marker')
@@ -8678,8 +8793,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
                 a.setAttribute('data-raw-href', customProtocolHref)
               }
               a.setAttribute('data-raw', `[${slice}]${nextSlice.slice(1)}`)
-              a.setAttribute('data-logical-start', String(buf.data[off + 1]))
-              a.setAttribute('data-logical-end', String(buf.data[off + 2]))
+              a.setAttribute('data-logical-start', String(baseOffset + buf.data[off + 1]))
+              a.setAttribute('data-logical-end', String(baseOffset + buf.data[off + 2]))
               this.appendPooledTextNode(a, slot, slice, factory)
               target.appendChild(a)
               continue
@@ -8739,8 +8854,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
       const tag = tagForInlineToken(kind)
       if (!tag) {
-        if (!tryRenderSafeInlineHtml(target, slot, slice, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f)) &&
-            !appendTextWithSafeLinks(target, slot, slice, factory)) {
+        const tokBase = baseOffset + buf.data[off + 1]
+        if (!tryRenderSafeInlineHtml(target, slot, slice, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f), tokBase) &&
+            !appendTextWithSafeLinks(target, slot, slice, factory, tokBase)) {
           this.appendPooledTextNode(target, slot, slice, factory)
         }
       } else {
@@ -8756,7 +8872,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot: DomBlockSlot,
     text: string,
     factory: DomFactoryLike,
-    allowInlineMath = true
+    allowInlineMath = true,
+    baseOffset = 0
   ): void {
     if (!hasInlineFormatTrigger(text)) {
       this.appendPooledTextNode(target, slot, text, factory)
@@ -8774,16 +8891,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
-      if (tryRenderSafeInlineHtml(target, slot, text, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f))) {
+      if (tryRenderSafeInlineHtml(target, slot, text, factory, (el, s, t, f) => this.appendPooledTextNode(el, s, t, f), baseOffset)) {
         return
       }
-      if (appendTextWithSafeLinks(target, slot, text, factory)) {
+      if (appendTextWithSafeLinks(target, slot, text, factory, baseOffset)) {
         return
       }
       this.appendPooledTextNode(target, slot, text, factory)
       return
     }
-    this.appendInlineTokensToElement(target, slot, text, buf, factory, allowInlineMath)
+    this.appendInlineTokensToElement(target, slot, text, buf, factory, allowInlineMath, baseOffset)
   }
 
   private renderBlockTextContent(
@@ -8804,7 +8921,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (blockKind === BlockKind.BlockQuote) {
       const quoted = parseBlockQuoteLine(nextText)
       if (quoted) {
-        this.renderBlockQuoteContent(slot, quoted, factory)
+        this.renderBlockQuoteContent(slot, quoted, factory, nextText.length - quoted.content.length)
         return
       }
     }

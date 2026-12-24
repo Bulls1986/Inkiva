@@ -477,7 +477,9 @@ function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffse
         const range = doc.createRange()
         range.setStart(linkEl, 0)
         range.setEnd(targetNode, targetOffset)
-        return logicalStart + range.toString().length
+        const rawBase = blockEl.getAttribute('data-content-offset')
+        const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
+        return (Number.isInteger(baseOff) && baseOff > 0 ? baseOff : 0) + logicalStart + range.toString().length
       } catch {
         return null
       }

@@ -388,6 +388,18 @@
   cursor: not-allowed;
 }
 
+@media (forced-colors: active) {
+  .mu-link-tools li.item:focus-visible,
+  .mu-link-field-input:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  .mu-float-btn-primary {
+    border: 1px solid ButtonText;
+  }
+}
+
 /* ── / Quick Insert Menu (P0) ───────────────────────────────────────────── */
 .mu-float-wrapper.mu-quick-insert-popover {
   width: 312px;

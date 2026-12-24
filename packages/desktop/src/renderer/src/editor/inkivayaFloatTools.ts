@@ -375,7 +375,29 @@ export function attachInkivayaFloatTools(
   let linkEditMode = false
   let linkPreviousFocus: HTMLElement | null = null
   let linkFieldSeq = 0
+  let dismissedLinkAnchor: HTMLElement | null = null
   let activeLinkInfo: { href: string | null; rawHref: string | null; label: string; anchor: HTMLElement | null } | null = null
+  const isMacPlatform = (): boolean =>
+    typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '')
+  const modShortcutLabel = (): string => (isMacPlatform() ? '⌘' : 'Ctrl')
+  const hasActiveDragSelection = (): boolean => {
+    const domSel = doc.getSelection?.()
+    if (domSel && domSel.rangeCount > 0 && !domSel.isCollapsed) {
+      return domSel.toString().length > 0
+    }
+    const engineSel = getEngine()?.getSelection?.()
+    return Boolean(engineSel && !engineSel.isCollapsed)
+  }
+  let modPressed = false
+  const setModPressed = (pressed: boolean): void => {
+    if (pressed === modPressed) return
+    modPressed = pressed
+    if (pressed) {
+      container.setAttribute('data-inkiva-mod-pressed', 'true')
+    } else {
+      container.removeAttribute('data-inkiva-mod-pressed')
+    }
+  }
 
   const getDialogFocusableElements = (root: HTMLElement): HTMLElement[] => {
     const selector =
@@ -799,17 +821,18 @@ export function attachInkivayaFloatTools(
     const textInputId = `mu-link-field-text-${linkFieldSeq}`
     const urlInputId = `mu-link-field-url-${linkFieldSeq}`
 
+    const zh = isZh()
     const textRow = doc.createElement('div')
     textRow.className = 'mu-link-edit-row'
     const textLabel = doc.createElement('label')
     textLabel.htmlFor = textInputId
-    textLabel.textContent = '显示文本 (Text)'
+    textLabel.textContent = zh ? '显示文本' : 'Display text'
     const textInput = doc.createElement('input')
     textInput.type = 'text'
     textInput.id = textInputId
     textInput.className = 'mu-link-field-input'
     textInput.setAttribute('data-field', 'text')
-    textInput.setAttribute('aria-label', '显示文本 (Text)')
+    textInput.setAttribute('aria-label', zh ? '显示文本' : 'Display text')
     textInput.value = spec.initialText
     textRow.append(textLabel, textInput)
 
@@ -817,18 +840,20 @@ export function attachInkivayaFloatTools(
     urlRow.className = 'mu-link-edit-row'
     const urlLabel = doc.createElement('label')
     urlLabel.htmlFor = urlInputId
-    urlLabel.textContent = '链接地址 (URL)'
+    urlLabel.textContent = zh ? '链接地址' : 'URL'
     const urlInput = doc.createElement('input')
     urlInput.type = 'text'
     urlInput.id = urlInputId
     urlInput.className = 'mu-link-field-input is-mono'
     urlInput.setAttribute('data-field', 'url')
-    urlInput.setAttribute('aria-label', '链接地址 (URL)')
+    urlInput.setAttribute('aria-label', zh ? '链接地址' : 'URL')
     urlInput.placeholder = 'https://...'
     urlInput.value = spec.initialUrl
     const errEl = doc.createElement('div')
     errEl.className = 'mu-link-inline-err'
-    errEl.textContent = '出于安全限制，禁止使用 javascript: / vbscript: / data:text/html: 危险协议。'
+    errEl.textContent = zh
+      ? '出于安全限制，不支持 javascript:、vbscript: 或 data:text/html: 链接。'
+      : 'For safety, javascript:, vbscript:, and data:text/html: links are not allowed.'
     urlRow.append(urlLabel, urlInput, errEl)
 
     const actions = doc.createElement('div')
@@ -837,12 +862,12 @@ export function attachInkivayaFloatTools(
     cancelBtn.type = 'button'
     cancelBtn.className = 'mu-float-btn-ghost'
     cancelBtn.setAttribute('data-action', 'cancel')
-    cancelBtn.textContent = '取消'
+    cancelBtn.textContent = zh ? '取消' : 'Cancel'
     const applyBtn = doc.createElement('button')
     applyBtn.type = 'button'
     applyBtn.className = 'mu-float-btn-primary'
     applyBtn.setAttribute('data-action', 'apply')
-    applyBtn.textContent = '应用'
+    applyBtn.textContent = zh ? '应用' : 'Apply'
     actions.append(cancelBtn, applyBtn)
 
     const validate = (): boolean => {
@@ -957,9 +982,29 @@ export function attachInkivayaFloatTools(
     return undefined
   }
 
+  const resolveAnchorLinkExactSpan = (
+    anchor: Element | null,
+    label: string,
+    rawHref: string | null
+  ): { start: number; end: number } | undefined => {
+    if (!anchor || !label || rawHref === null) return undefined
+    const needle = anchor.getAttribute('data-raw') ?? `[${label}](${rawHref})`
+    const range = resolveAnchorLinkRange(anchor, label, rawHref)
+    if (!range) return undefined
+    if (range.end - range.start === needle.length) return range
+    const md = readMarkdownSnapshot(host)
+    const slice = md.slice(range.start, range.end)
+    const localIdx = slice.indexOf(needle)
+    if (localIdx !== -1) {
+      return { start: range.start + localIdx, end: range.start + localIdx + needle.length }
+    }
+    return undefined
+  }
+
   const showLinkPopover = (anchor: HTMLAnchorElement): void => {
     if (disposed || linkEditMode) return
     clearTimer('link')
+    const zh = isZh()
     const rawHrefAttr = anchor.getAttribute('href')
     const rawHref = rawHrefAttr ?? anchor.getAttribute('data-raw-href')
     const safe = isSafeHref(rawHrefAttr) ? rawHrefAttr : null
@@ -968,7 +1013,7 @@ export function attachInkivayaFloatTools(
 
     const wrapper = ensureLinkWrapper()
     wrapper.setAttribute('role', 'toolbar')
-    wrapper.setAttribute('aria-label', isZh() ? '链接操作' : 'Link actions')
+    wrapper.setAttribute('aria-label', zh ? '链接操作' : 'Link actions')
     wrapper.removeAttribute('aria-modal')
     wrapper.replaceChildren()
     const tool = doc.createElement('div')
@@ -979,6 +1024,9 @@ export function attachInkivayaFloatTools(
       const urlText = doc.createElement('span')
       urlText.className = 'mu-link-url-trunc'
       urlText.textContent = safe
+      urlText.title = zh
+        ? `${safe}（${modShortcutLabel()}+点击直达）`
+        : `${safe} (${modShortcutLabel()}+Click to open)`
       list.appendChild(urlText)
 
       const sep = doc.createElement('span')
@@ -987,27 +1035,30 @@ export function attachInkivayaFloatTools(
       list.appendChild(sep)
 
       list.appendChild(
-        createLinkToolButton('jump', 'Open link', createSvgFillIcon(ICON_OPEN), () => {
-          const href = activeLinkInfo?.href ?? null
-          if (href && isSafeHref(href)) onJumpClick?.({ href })
-          hideLink()
-        })
+        createLinkToolButton(
+          'jump',
+          zh ? `打开链接（${modShortcutLabel()}+点击）` : `Open link (${modShortcutLabel()}+Click)`,
+          createSvgFillIcon(ICON_OPEN),
+          () => {
+            const href = activeLinkInfo?.href ?? null
+            if (href && isSafeHref(href)) onJumpClick?.({ href })
+            hideLink()
+          }
+        )
       )
     }
 
     if (!isReadOnly() && (safe || Boolean(rawHrefAttr))) {
       list.appendChild(
-        createLinkToolButton('edit', 'Edit link', createSvgStrokeIcon(ICON_EDIT, 14), () => {
-          const linkRange = resolveAnchorLinkRange(anchor, label, rawHref)
+        createLinkToolButton('edit', zh ? '编辑链接' : 'Edit link', createSvgStrokeIcon(ICON_EDIT, 14), () => {
+          const exactSpan = resolveAnchorLinkExactSpan(anchor, label, rawHref)
           openLinkInlineEditor({
             anchorRect: getAnchorRect(anchor),
             initialText: label,
             initialUrl: rawHref ?? '',
             originalLabel: label,
             originalRawHref: rawHref,
-            ...(linkRange && linkRange.end - linkRange.start === (anchor.getAttribute('data-raw') ?? `[${label}](${rawHref ?? ''})`).length
-              ? { spanStart: linkRange.start, spanEnd: linkRange.end }
-              : {})
+            ...(exactSpan ? { spanStart: exactSpan.start, spanEnd: exactSpan.end } : {})
           })
         })
       )
@@ -1015,7 +1066,7 @@ export function attachInkivayaFloatTools(
 
     if (safe) {
       list.appendChild(
-        createLinkToolButton('copy', 'Copy link', createSvgFillIcon(ICON_COPY), (btnEl) => {
+        createLinkToolButton('copy', zh ? '复制链接' : 'Copy link', createSvgFillIcon(ICON_COPY), (btnEl) => {
           if (activeLinkInfo?.href) {
             navigator.clipboard?.writeText?.(activeLinkInfo.href)?.catch?.(() => {})
             btnEl.classList.add('is-ok')
@@ -1028,7 +1079,7 @@ export function attachInkivayaFloatTools(
 
     if (!isReadOnly()) {
       list.appendChild(
-        createLinkToolButton('unlink', 'Remove link', createSvgFillIcon(ICON_UNLINK), () => {
+        createLinkToolButton('unlink', zh ? '取消链接' : 'Remove link', createSvgFillIcon(ICON_UNLINK), () => {
           const info = activeLinkInfo
           if (info && info.rawHref !== null) {
             const linkRange = resolveAnchorLinkRange(info.anchor, info.label, info.rawHref)
@@ -1044,7 +1095,7 @@ export function attachInkivayaFloatTools(
     } else if (safe) {
       const roTag = doc.createElement('span')
       roTag.className = 'mu-link-ro-badge'
-      roTag.textContent = '只读'
+      roTag.textContent = zh ? '只读' : 'Read-only'
       list.appendChild(roTag)
     }
 
@@ -1052,6 +1103,18 @@ export function attachInkivayaFloatTools(
       hideLink()
       return
     }
+    list.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+      const buttons = Array.from(list.querySelectorAll<HTMLElement>('li.item'))
+      if (buttons.length === 0) return
+      const activeEl = doc.activeElement as HTMLElement | null
+      const curIdx = activeEl ? buttons.indexOf(activeEl) : -1
+      event.preventDefault()
+      event.stopPropagation()
+      const delta = event.key === 'ArrowRight' ? 1 : -1
+      const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + buttons.length) % buttons.length
+      buttons[nextIdx].focus()
+    })
     tool.appendChild(list)
     wrapper.appendChild(tool)
     recordScrollAnchor()
@@ -1922,6 +1985,7 @@ export function attachInkivayaFloatTools(
   }
 
   const onMouseMove = (event: MouseEvent): void => {
+    setModPressed(Boolean(event.metaKey || event.ctrlKey))
     if (disposed || isReadOnly() || isComposing) {
       hideFrontBtn()
       return
@@ -1979,6 +2043,9 @@ export function attachInkivayaFloatTools(
     if (event.key === 'Escape') {
       if (emojiWrapper || quickInsertWrapper || chessboardWrapper || inlineFormatWrapper || linkWrapper || footnoteWrapper || frontMenu) {
         const shouldRestoreLinkFocus = linkEditMode
+        if (activeLinkInfo?.anchor) {
+          dismissedLinkAnchor = activeLinkInfo.anchor
+        }
         hideFootnote()
         if (shouldRestoreLinkFocus) hideLink(true)
         closeActiveEditingOverlays()
@@ -2126,6 +2193,47 @@ export function attachInkivayaFloatTools(
     if (emojiWrapper) hideEmoji()
   }
 
+  const resolveCaretLinkElement = (): HTMLAnchorElement | null => {
+    const domSel = doc.getSelection?.()
+    if (!domSel || domSel.rangeCount === 0 || !domSel.isCollapsed || !domSel.focusNode) return null
+    const node = domSel.focusNode
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement
+    if (!el || !container.contains(el)) return null
+    const linkEl = el.closest?.('a.mu-link') as HTMLAnchorElement | null
+    return linkEl && container.contains(linkEl) ? linkEl : null
+  }
+
+  const syncLinkPopoverForCaret = (): void => {
+    if (disposed || isComposing || linkEditMode || hasActiveDragSelection()) return
+    const linkEl = resolveCaretLinkElement()
+    if (!linkEl) {
+      dismissedLinkAnchor = null
+      if (linkWrapper && !linkWrapper.contains(doc.activeElement)) {
+        hideLink()
+      }
+      return
+    }
+    if (dismissedLinkAnchor === linkEl) return
+    if (linkWrapper && activeLinkInfo?.anchor === linkEl) return
+    showLinkPopover(linkEl)
+  }
+
+  const onWindowModKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Meta' || event.key === 'Control' || event.metaKey || event.ctrlKey) {
+      setModPressed(Boolean(event.metaKey || event.ctrlKey))
+    } else if (event.type === 'keyup' && !event.metaKey && !event.ctrlKey) {
+      setModPressed(false)
+    }
+  }
+
+  const onWindowBlur = (): void => {
+    setModPressed(false)
+  }
+
+  const onVisibilityChange = (): void => {
+    if (doc.visibilityState === 'hidden') setModPressed(false)
+  }
+
   const onLinkClick = (event: MouseEvent): void => {
     const target = event.target as HTMLElement | null
     if (!target || typeof target.closest !== 'function') return
@@ -2138,7 +2246,17 @@ export function attachInkivayaFloatTools(
         event.stopPropagation()
         onJumpClick?.({ href })
       }
+      return
     }
+    if (hasActiveDragSelection()) return
+    dismissedLinkAnchor = null
+    showLinkPopover(linkEl)
+  }
+
+  const onKeyUpWithLinkCaret = (event: KeyboardEvent): void => {
+    onKeyUp(event)
+    if (event.key === 'Escape') return
+    syncLinkPopoverForCaret()
   }
 
   container.addEventListener('compositionstart', onCompositionStart)
@@ -2150,10 +2268,15 @@ export function attachInkivayaFloatTools(
   container.addEventListener('mouseleave', onMouseLeave)
   container.addEventListener('mouseup', onMouseUp)
   container.addEventListener('click', onLinkClick)
-  container.addEventListener('keyup', onKeyUp)
+  container.addEventListener('keyup', onKeyUpWithLinkCaret)
   container.addEventListener('scroll', onScroll, { passive: true })
   doc.addEventListener('mousedown', onMouseDown)
   doc.addEventListener('keydown', onKeyDownCapture, true)
+  doc.addEventListener('selectionchange', syncLinkPopoverForCaret)
+  doc.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('keydown', onWindowModKey)
+  window.addEventListener('keyup', onWindowModKey)
+  window.addEventListener('blur', onWindowBlur)
 
   return {
     openLinkEditorAtSelection,
@@ -2169,10 +2292,17 @@ export function attachInkivayaFloatTools(
       container.removeEventListener('mouseleave', onMouseLeave)
       container.removeEventListener('mouseup', onMouseUp)
       container.removeEventListener('click', onLinkClick)
-      container.removeEventListener('keyup', onKeyUp)
+      container.removeEventListener('keyup', onKeyUpWithLinkCaret)
       container.removeEventListener('scroll', onScroll)
       doc.removeEventListener('mousedown', onMouseDown)
       doc.removeEventListener('keydown', onKeyDownCapture, true)
+      doc.removeEventListener('selectionchange', syncLinkPopoverForCaret)
+      doc.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('keydown', onWindowModKey)
+      window.removeEventListener('keyup', onWindowModKey)
+      window.removeEventListener('blur', onWindowBlur)
+      setModPressed(false)
+      dismissedLinkAnchor = null
       hideFootnote()
       closeActiveEditingOverlays()
       hideFrontBtn()
