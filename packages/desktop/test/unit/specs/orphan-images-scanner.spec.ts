@@ -403,4 +403,30 @@ describe('M5a Fail-Closed Asset Reference Scanner & OrphanImageService (BL-020)'
     expect(dialogSrc).toMatch(/\.orphan-btn:focus-visible[\s\S]*box-shadow:\s*var\(--focus-ring\)/)
     expect(dialogSrc).toMatch(/\.orphan-skipped-summary:focus-visible[\s\S]*box-shadow:\s*var\(--focus-ring\)/)
   })
+
+  it('R5-3-4: replaces filename placeholder literally when document stem contains $ replacement tokens', async() => {
+    const { OrphanImageService } = await import('main_renderer/orphanImages/orphanImageService')
+    const root = trackDir()
+    const docStem = 'price-$$-&-$&'
+    const docPath = path.join(root, `${docStem}.md`)
+    const assetsDir = path.join(root, `${docStem}.assets`)
+    const templateName = 'assets-$' + '{filename}'
+    mkdirSync(assetsDir, { recursive: true })
+    writeFileSync(docPath, '# Pricing\n', 'utf8')
+    writeFileSync(path.join(assetsDir, 'unused.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+
+    const literalDir = path.join(root, `assets-${docStem}`)
+    mkdirSync(literalDir, { recursive: true })
+    writeFileSync(path.join(literalDir, 'literal.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+
+    const service = new OrphanImageService()
+    const res = await service.scan({
+      rootPath: root,
+      currentFilePath: docPath,
+      imageRelativeDirectoryName: templateName
+    })
+    expect(res.mode).toBe('folder')
+    expect(res.scannedDirectories).toContain(`./assets-${docStem}/`)
+    expect(res.orphans.map((o) => o.fileName)).toContain('literal.png')
+  })
 })

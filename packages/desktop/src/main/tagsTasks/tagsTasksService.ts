@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import iconv from 'iconv-lite'
-import { isMarkdownFile } from 'common/filesystem/paths'
+import { hasMarkdownExtension } from 'common/filesystem/paths'
 import {
   TAGS_TASKS_MAX_FILES,
   TAGS_TASKS_MAX_FILE_BYTES,
@@ -33,6 +33,7 @@ interface IgnoreRule {
   anchored: boolean
   dirOnly: boolean
   regex: RegExp
+  dirAncestorRegex: RegExp
 }
 
 const escapeRegex = (str: string): string => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -89,8 +90,11 @@ export const parseInkivaIgnore = (content: string): IgnoreRule[] => {
     const regex = anchored
       ? new RegExp(`^${globSrc}(?:/.*)?$`)
       : new RegExp(`(?:^|/)${globSrc}(?:/.*)?$`)
+    const dirAncestorRegex = anchored
+      ? new RegExp(`^${globSrc}/`)
+      : new RegExp(`(?:^|/)${globSrc}/`)
 
-    rules.push({ anchored, dirOnly, regex })
+    rules.push({ anchored, dirOnly, regex, dirAncestorRegex })
   }
   return rules
 }
@@ -102,9 +106,7 @@ export const isIgnoredByInkivaIgnore = (
 ): boolean => {
   for (const rule of rules) {
     if (rule.dirOnly && !isDirectory) {
-      // Directory-only rule matches descendants cleanly via (?:/.*)
-      const parentCheck = rule.regex.test(relativePosix)
-      if (parentCheck) return true
+      if (rule.dirAncestorRegex.test(relativePosix)) return true
       continue
     }
     if (rule.regex.test(relativePosix)) {
@@ -265,7 +267,7 @@ export const scanWorkspaceTagsAndTasks = async(
           continue
         }
 
-        if (targetStat.isFile() && isMarkdownFile(fullPath)) {
+        if (targetStat.isFile() && hasMarkdownExtension(realTarget)) {
           if (markdownFiles.length >= maxFiles) {
             truncated = true
             break
@@ -288,7 +290,7 @@ export const scanWorkspaceTagsAndTasks = async(
         continue
       }
 
-      if (dirent.isFile() && isMarkdownFile(fullPath)) {
+      if (dirent.isFile() && hasMarkdownExtension(dirent.name)) {
         if (isIgnoredByInkivaIgnore(relPosix, false, rules)) continue
         if (markdownFiles.length >= maxFiles) {
           truncated = true

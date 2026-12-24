@@ -504,7 +504,7 @@ export class OrphanImageService {
         const hasFilenameVar = /\$\{filename\}/.test(request.imageRelativeDirectoryName)
         if (!hasFilenameVar || docStem) {
           const resolvedName = docStem
-            ? request.imageRelativeDirectoryName.replace(/\$\{filename\}/g, docStem)
+            ? request.imageRelativeDirectoryName.replace(/\$\{filename\}/g, () => docStem)
             : request.imageRelativeDirectoryName
           if (resolvedName && resolvedName !== '.' && resolvedName !== '..') {
             const baseDir =

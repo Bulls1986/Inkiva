@@ -220,4 +220,36 @@ describe('BL-065 main extractor, zero-vault scanner & surgical writeback', () =>
     // Disk remains untouched by dirty draft toggle
     expect(fs.readFileSync(targetFile, 'utf8')).toBe(expectedAfter)
   })
+
+  it('matches dirOnly .inkivaignore rules only against directories/descendants and avoids sync isMarkdownFile during scan (R5-3-5)', async() => {
+    const fsMod = await import('node:fs')
+    const {
+      parseInkivaIgnore,
+      isIgnoredByInkivaIgnore,
+      scanWorkspaceTagsAndTasks
+    } = await import('main_renderer/tagsTasks/tagsTasksService')
+
+    const rules = parseInkivaIgnore('archive/\n/build/\nnotes.md/\n')
+    expect(isIgnoredByInkivaIgnore('archive', false, rules)).toBe(false)
+    expect(isIgnoredByInkivaIgnore('archive', true, rules)).toBe(true)
+    expect(isIgnoredByInkivaIgnore('archive/old.md', false, rules)).toBe(true)
+    expect(isIgnoredByInkivaIgnore('build', false, rules)).toBe(false)
+    expect(isIgnoredByInkivaIgnore('build/a.md', false, rules)).toBe(true)
+
+    const workspace = makeTempDir()
+    fs.writeFileSync(path.join(workspace, '.inkivaignore'), 'notes.md/\n')
+    fs.writeFileSync(path.join(workspace, 'notes.md'), '#kept\n- [ ] Keep file with same name as dirOnly rule\n')
+    fs.writeFileSync(path.join(workspace, 'other.md'), '#other\n')
+
+    const statSyncSpy = vi.spyOn(fsMod.default, 'statSync')
+    try {
+      const res = await scanWorkspaceTagsAndTasks({ workspaceRoot: workspace })
+      expect(res.scannedFiles).toBe(2)
+      expect(res.tags.map((t) => t.tag)).toContain('kept')
+      const scanStatCalls = statSyncSpy.mock.calls.filter(([p]) => String(p).startsWith(fs.realpathSync(workspace)))
+      expect(scanStatCalls).toHaveLength(0)
+    } finally {
+      statSyncSpy.mockRestore()
+    }
+  })
 })
