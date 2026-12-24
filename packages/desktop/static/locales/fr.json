@@ -1438,7 +1438,8 @@
     "footerNote": "Le résultat s’ouvre dans un nouvel onglet brouillon sans écraser le document actif",
     "clipButton": "Capturer en Markdown",
     "partialImagesTitle": "Certaines images n’ont pas été téléchargées",
-    "partialImagesMessage": "{count} image(s) ont conservé leur URL distante."
+    "partialImagesMessage": "{count} image(s) ont conservé leur URL distante.",
+    "timeoutHint": "Délai : 15 s"
   },
   "plugins": {
     "languagetool": {
@@ -1577,10 +1578,10 @@
     "autosaveBannerSub": "Nouvelle tentative automatique suspendue pour cet onglet ; vos modifications restent en mémoire.",
     "reasons": {
       "EACCES": "Le système a refusé l’accès en écriture (permission refusée ou lecture seule). Choisissez « Enregistrer sous… » pour choisir un dossier accessible.",
-      "EPERM": "Opération non autorisée par le système (EPERM). Choisissez « Enregistrer sous… » pour enregistrer ailleurs.",
-      "EROFS": "Le volume cible est monté en lecture seule (EROFS). Choisissez « Enregistrer sous… » vers un dossier local accessible.",
-      "EBUSY": "Le fichier est verrouillé par une autre application (EBUSY). Fermez-la puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
-      "ENOSPC": "Le disque de destination est plein (ENOSPC). Libérez de l’espace puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "EPERM": "Opération non autorisée par le système. Choisissez « Enregistrer sous… » pour enregistrer ailleurs.",
+      "EROFS": "Le volume cible est monté en lecture seule. Choisissez « Enregistrer sous… » vers un dossier local accessible.",
+      "EBUSY": "Le fichier est verrouillé par une autre application. Fermez-la puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "ENOSPC": "Le disque de destination est plein. Libérez de l’espace puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
       "UNKNOWN": "Échec inattendu lors de l’écriture du fichier. Choisissez « Enregistrer sous… » pour sécuriser vos modifications."
     },
     "autosaveBanner": {

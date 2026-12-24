@@ -1438,7 +1438,8 @@
     "footerNote": "Sonuç yeni kaydedilmemiş taslak olarak açılır ve etkin belgeyi asla ezmez",
     "clipButton": "Kırp ve Markdown’a Dönüştür",
     "partialImagesTitle": "Bazı görseller indirilemedi",
-    "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu."
+    "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu.",
+    "timeoutHint": "15 sn zaman aşımı"
   },
   "plugins": {
     "languagetool": {
@@ -1577,10 +1578,10 @@
     "autosaveBannerSub": "Bu sekme için otomatik yeniden deneme duraklatıldı; tüm son düzenlemeler bellekte güvende.",
     "reasons": {
       "EACCES": "İşletim sistemi yazma erişimini reddetti (izin yok veya salt okunur). Yazılabilir bir konuma kaydetmek için «Farklı Kaydet…»i seçin.",
-      "EPERM": "İşleme sistem tarafından izin verilmedi (EPERM). Yazılabilir bir konuma kaydetmek için «Farklı Kaydet…»i seçin.",
-      "EROFS": "Hedef birim salt okunur bağlanmış (EROFS). Yazılabilir bir yerel klasöre kaydetmek için «Farklı Kaydet…»i seçin.",
-      "EBUSY": "Dosya başka bir uygulama tarafından kilitli (EBUSY). Uygulamayı kapatıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
-      "ENOSPC": "Hedef diskte yer kalmadı (ENOSPC). Alan açıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
+      "EPERM": "İşleme sistem tarafından izin verilmedi. Yazılabilir bir konuma kaydetmek için «Farklı Kaydet…»i seçin.",
+      "EROFS": "Hedef birim salt okunur bağlanmış. Yazılabilir bir yerel klasöre kaydetmek için «Farklı Kaydet…»i seçin.",
+      "EBUSY": "Dosya başka bir uygulama tarafından kilitli. Uygulamayı kapatıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
+      "ENOSPC": "Hedef diskte yer kalmadı. Alan açıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
       "UNKNOWN": "Dosyaya yazma beklenmedik şekilde başarısız oldu. Değişiklikleri güvenle kaydetmek için «Farklı Kaydet…»i seçin."
     },
     "autosaveBanner": {

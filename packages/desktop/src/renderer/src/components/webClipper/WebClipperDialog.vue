@@ -1,22 +1,22 @@
 <template>
-  <el-dialog
-    v-model="visible"
-    width="600px"
-    :close-on-click-modal="!fetching"
-    :close-on-press-escape="!fetching"
+  <InkModal
+    :open="visible"
+    size="md"
+    :title="t('webClipper.title')"
+    :close-on-backdrop="!fetching"
+    :close-on-esc="!fetching"
     :show-close="!fetching"
-    class="web-clipper-dialog"
-    @closed="handleClosed"
+    :close-aria-label="t('webClipper.cancel')"
+    data-testid="web-clipper-dialog"
+    @update:open="handleOpenUpdate"
+    @close="handleClosed"
   >
-    <template #header>
-      <div class="web-clipper-header">
-        <span class="web-clipper-title">{{ t('webClipper.title') }}</span>
-      </div>
-    </template>
-
     <div class="web-clipper-body">
       <div class="web-clipper-field">
-        <label class="web-clipper-label" for="web-clipper-url-input">
+        <label
+          class="web-clipper-label"
+          for="web-clipper-url-input"
+        >
           {{ t('webClipper.urlLabel') }}
         </label>
         <input
@@ -24,11 +24,14 @@
           v-model="urlInput"
           type="url"
           class="web-clipper-url-input"
+          autofocus
           :disabled="fetching"
-          :placeholder="'https://example.com/article'"
+          placeholder="https://example.com/article"
           @keydown.enter.prevent="submitClip(false)"
-        />
-        <p class="web-clipper-hint">{{ t('webClipper.urlHint') }}</p>
+        >
+        <p class="web-clipper-hint">
+          {{ t('webClipper.urlHint') }}
+        </p>
       </div>
 
       <div class="web-clipper-options-card">
@@ -42,7 +45,7 @@
             type="checkbox"
             class="web-clipper-switch-input"
             :disabled="fetching"
-          />
+          >
         </label>
         <label class="web-clipper-switch-row">
           <div class="web-clipper-switch-copy">
@@ -54,21 +57,29 @@
             type="checkbox"
             class="web-clipper-switch-input"
             :disabled="fetching"
-          />
+          >
         </label>
       </div>
 
-      <div v-if="fetching" class="web-clipper-alert is-info" role="status">
+      <div
+        v-if="fetching"
+        class="web-clipper-alert is-info"
+        role="status"
+      >
         <div class="web-clipper-progress-head">
           <strong>{{ t('webClipper.fetchingTitle') }}</strong>
-          <span>15s timeout</span>
+          <span>{{ t('webClipper.timeoutHint') }}</span>
         </div>
         <div class="web-clipper-progress-track">
           <div class="web-clipper-progress-fill" />
         </div>
       </div>
 
-      <div v-else-if="offlinePromptHost" class="web-clipper-alert is-warning" role="alert">
+      <div
+        v-else-if="offlinePromptHost"
+        class="web-clipper-alert is-warning"
+        role="alert"
+      >
         <strong>{{ t('webClipper.offlineTitle') }}</strong>
         <p class="web-clipper-alert-copy">
           {{ t('webClipper.offlineGuard', { host: offlinePromptHost }) }}
@@ -91,9 +102,15 @@
         </div>
       </div>
 
-      <div v-else-if="errorState" class="web-clipper-alert is-danger" role="alert">
+      <div
+        v-else-if="errorState"
+        class="web-clipper-alert is-danger"
+        role="alert"
+      >
         <strong>{{ t('webClipper.errorTitle', { code: errorState.code }) }}</strong>
-        <p class="web-clipper-alert-copy">{{ errorState.message }}</p>
+        <p class="web-clipper-alert-copy">
+          {{ errorState.message }}
+        </p>
       </div>
     </div>
 
@@ -129,7 +146,7 @@
         </div>
       </div>
     </template>
-  </el-dialog>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
@@ -139,6 +156,7 @@ import type { WebClipperErrorCode } from '@shared/types/webClipper'
 import bus from '@/bus'
 import notice from '@/services/notification'
 import { useEditorStore } from '@/store/editor'
+import InkModal from '@/components/common/InkModal.vue'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
@@ -156,6 +174,11 @@ const open = (): void => {
   visible.value = true
   offlinePromptHost.value = null
   errorState.value = null
+}
+
+const handleOpenUpdate = (nextOpen: boolean): void => {
+  if (!nextOpen && fetching.value) return
+  visible.value = nextOpen
 }
 
 const cancelClip = (): void => {
@@ -241,20 +264,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.web-clipper-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-right: 24px;
-}
-
-.web-clipper-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 .web-clipper-body {
   display: flex;
   flex-direction: column;
@@ -275,19 +284,20 @@ onBeforeUnmount(() => {
 }
 
 .web-clipper-url-input {
-  height: 32px;
+  height: var(--control-height-md);
   padding: 5px 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-primary);
   background: var(--surface-editor);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 
 .web-clipper-url-input:focus-visible {
-  outline: 2px solid var(--color-accent-focus);
+  outline: none;
   border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
 }
 
 .web-clipper-hint {
@@ -335,6 +345,12 @@ onBeforeUnmount(() => {
 .web-clipper-switch-input {
   accent-color: var(--color-accent-solid);
   cursor: pointer;
+}
+
+.web-clipper-switch-input:focus-visible,
+.web-clipper-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .web-clipper-alert {
@@ -401,6 +417,7 @@ onBeforeUnmount(() => {
 }
 
 .web-clipper-footer {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -415,18 +432,20 @@ onBeforeUnmount(() => {
 .web-clipper-footer-actions {
   display: flex;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .web-clipper-btn {
-  min-height: 28px;
-  padding: 5px 11px;
+  height: var(--control-height-sm);
+  padding: 0 12px;
   font-size: 12px;
   font-weight: 500;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
   background: var(--surface-elevated);
   color: var(--text-primary);
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
@@ -442,7 +461,7 @@ onBeforeUnmount(() => {
 .web-clipper-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .web-clipper-btn.is-primary:hover:not(:disabled) {

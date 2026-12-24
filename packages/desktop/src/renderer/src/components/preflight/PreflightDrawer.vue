@@ -1,13 +1,23 @@
 <template>
-  <aside
-    class="preflight-drawer"
+  <InkDrawer
+    :open="true"
+    placement="right"
+    :width="380"
+    top-offset="var(--title-bar-height)"
+    :modal="false"
+    :flush-body="true"
+    :show-close="true"
+    :close-aria-label="t('preflight.close')"
+    close-test-id="preflight-close-btn"
     data-testid="preflight-drawer"
-    role="complementary"
-    :aria-label="t('preflight.title')"
+    @close="preflightStore.closeDrawer()"
   >
-    <header class="pf-head">
+    <template #header="{ titleId }">
       <div class="pf-title-wrap">
-        <strong class="pf-title">{{ t('preflight.title') }}</strong>
+        <strong
+          :id="titleId"
+          class="pf-title"
+        >{{ t('preflight.title') }}</strong>
         <div class="pf-badges">
           <span
             v-if="errorCount > 0"
@@ -29,40 +39,30 @@
           </span>
         </div>
       </div>
+    </template>
 
-      <div class="pf-head-actions">
-        <button
-          v-if="fixableCount > 0 && !isReadOnly"
-          type="button"
-          class="pf-fix-all-btn"
-          data-testid="preflight-fix-all-btn"
-          @click="handleFixAll"
-        >
-          ✦ {{ t('preflight.fixAll', { count: fixableCount }) }}
-        </button>
-        <button
-          type="button"
-          class="pf-icon-btn"
-          data-testid="preflight-refresh-btn"
-          :disabled="checking"
-          :title="t('preflight.recheck')"
-          :aria-label="t('preflight.recheck')"
-          @click="handleRefresh"
-        >
-          ↻
-        </button>
-        <button
-          type="button"
-          class="pf-icon-btn"
-          data-testid="preflight-close-btn"
-          :title="t('preflight.close')"
-          :aria-label="t('preflight.close')"
-          @click="preflightStore.closeDrawer()"
-        >
-          ×
-        </button>
-      </div>
-    </header>
+    <template #header-actions>
+      <button
+        v-if="fixableCount > 0 && !isReadOnly"
+        type="button"
+        class="pf-fix-all-btn"
+        data-testid="preflight-fix-all-btn"
+        @click="handleFixAll"
+      >
+        ✦ {{ t('preflight.fixAll', { count: fixableCount }) }}
+      </button>
+      <button
+        type="button"
+        class="pf-icon-btn"
+        data-testid="preflight-refresh-btn"
+        :disabled="checking"
+        :title="t('preflight.recheck')"
+        :aria-label="t('preflight.recheck')"
+        @click="handleRefresh"
+      >
+        ↻
+      </button>
+    </template>
 
     <div
       class="pf-style-bar"
@@ -246,7 +246,7 @@
         </p>
       </div>
     </div>
-  </aside>
+  </InkDrawer>
 </template>
 
 <script setup lang="ts">
@@ -258,6 +258,7 @@ import type { StyleLintCategory } from '@shared/types/styleLinter'
 import { usePreflightStore } from '@/store/preflight'
 import { useStyleLinterStore } from '@/store/styleLinter'
 import { useEditorStore } from '@/store/editor'
+import InkDrawer from '@/components/common/InkDrawer.vue'
 
 const { t } = useI18n()
 const preflightStore = usePreflightStore()
@@ -426,31 +427,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.preflight-drawer {
-  position: fixed;
-  top: var(--title-bar-height, 32px);
-  right: 0;
-  bottom: var(--status-bar-height, 26px);
-  z-index: var(--z-floating);
-  width: min(330px, calc(100vw - 24px));
-  background: var(--surface-chrome);
-  border-left: 1px solid var(--border-subtle);
-  box-shadow: var(--elevation-floating);
-  display: flex;
-  flex-direction: column;
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.pf-head {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .pf-title-wrap {
   display: flex;
   align-items: center;
@@ -460,8 +436,8 @@ onBeforeUnmount(() => {
 }
 
 .pf-title {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-emphasis);
   color: var(--text-primary);
 }
 
@@ -494,15 +470,8 @@ onBeforeUnmount(() => {
   color: var(--color-success-text);
 }
 
-.pf-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
 .pf-fix-all-btn {
-  height: 22px;
+  height: 24px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
@@ -519,12 +488,12 @@ onBeforeUnmount(() => {
 
 .pf-icon-btn {
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--icon-secondary);
   font: inherit;
   font-size: 15px;
   line-height: 1;
@@ -548,9 +517,9 @@ onBeforeUnmount(() => {
 }
 
 .pf-style-bar {
-  padding: 8px 12px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-elevated);
+  background: var(--surface-chrome);
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -642,12 +611,14 @@ onBeforeUnmount(() => {
 }
 
 .pf-list {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 10px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overscroll-behavior: contain;
 }
 
 .pf-group-title {
@@ -665,7 +636,7 @@ onBeforeUnmount(() => {
 }
 
 .pf-item {
-  padding: 9px 10px;
+  padding: 10px 12px;
   background: var(--surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -725,7 +696,7 @@ onBeforeUnmount(() => {
 }
 
 .pf-item-line {
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-mono);
   font-size: 11px;
   color: var(--text-tertiary);
   flex-shrink: 0;
@@ -748,7 +719,7 @@ onBeforeUnmount(() => {
 
 .pf-item-preview {
   margin-top: 4px;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-mono);
   font-size: 11px;
   color: var(--text-secondary);
 }
@@ -764,10 +735,9 @@ onBeforeUnmount(() => {
   appearance: none;
   height: 24px;
   padding: 0 9px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--color-accent-focus);
   border-radius: var(--radius-sm);
   background: var(--color-accent-soft);
-  border-color: var(--color-accent-focus);
   color: var(--color-accent-text);
   font: inherit;
   font-size: 11px;
@@ -786,7 +756,7 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--color-danger);
-  color: var(--capsule-text);
+  color: var(--text-on-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -837,5 +807,9 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   line-height: 1.5;
   opacity: 0.9;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 </style>

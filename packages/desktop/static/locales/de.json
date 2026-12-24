@@ -1438,7 +1438,8 @@
     "footerNote": "Das Ergebnis wird als ungespeicherter Entwurf geöffnet und überschreibt nie das aktuelle Dokument",
     "clipButton": "Ausschneiden & konvertieren",
     "partialImagesTitle": "Einige Bilder konnten nicht heruntergeladen werden",
-    "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL."
+    "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL.",
+    "timeoutHint": "Zeitlimit: 15 s"
   },
   "plugins": {
     "languagetool": {
@@ -1577,10 +1578,10 @@
     "autosaveBannerSub": "Automatisches Wiederholen für diesen Tab pausiert; alle Änderungen bleiben sicher im Speicher.",
     "reasons": {
       "EACCES": "Das Betriebssystem hat den Schreibzugriff verweigert (fehlende Berechtigung oder schreibgeschützt). Wählen Sie „Speichern unter…“ für einen beschreibbaren Pfad.",
-      "EPERM": "Der Vorgang wurde vom System nicht zugelassen (EPERM). Wählen Sie „Speichern unter…“ für einen beschreibbaren Pfad.",
-      "EROFS": "Das Zielvolume ist schreibgeschützt eingehängt (EROFS). Wählen Sie „Speichern unter…“ für einen lokalen Ordner.",
-      "EBUSY": "Die Datei wird derzeit von einer anderen Anwendung gesperrt (EBUSY). Schließen Sie diese und klicken Sie auf „Erneut versuchen“, oder nutzen Sie „Speichern unter…“.",
-      "ENOSPC": "Auf dem Zieldatenträger ist kein Speicherplatz mehr frei (ENOSPC). Schaffen Sie Platz und versuchen Sie es erneut, oder nutzen Sie „Speichern unter…“.",
+      "EPERM": "Der Vorgang wurde vom System nicht zugelassen. Wählen Sie „Speichern unter…“ für einen beschreibbaren Pfad.",
+      "EROFS": "Das Zielvolume ist schreibgeschützt eingehängt. Wählen Sie „Speichern unter…“ für einen lokalen Ordner.",
+      "EBUSY": "Die Datei wird derzeit von einer anderen Anwendung gesperrt. Schließen Sie diese und klicken Sie auf „Erneut versuchen“, oder nutzen Sie „Speichern unter…“.",
+      "ENOSPC": "Auf dem Zieldatenträger ist kein Speicherplatz mehr frei. Schaffen Sie Platz und versuchen Sie es erneut, oder nutzen Sie „Speichern unter…“.",
       "UNKNOWN": "Unerwarteter Fehler beim Schreiben der Datei. Wählen Sie „Speichern unter…“, um Ihre Änderungen zu sichern."
     },
     "autosaveBanner": {

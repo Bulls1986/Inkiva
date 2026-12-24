@@ -1438,7 +1438,8 @@
     "footerNote": "O resultado abre como um novo rascunho sem sobrescrever o documento atual",
     "clipButton": "Recortar para Markdown",
     "partialImagesTitle": "Algumas imagens não puderam ser baixadas",
-    "partialImagesMessage": "{count} imagem(ns) mantiveram sua URL remota original."
+    "partialImagesMessage": "{count} imagem(ns) mantiveram sua URL remota original.",
+    "timeoutHint": "Limite: 15 s"
   },
   "plugins": {
     "languagetool": {
@@ -1577,10 +1578,10 @@
     "autosaveBannerSub": "Novas tentativas automáticas pausadas nesta aba; todas as edições permanecem seguras na memória.",
     "reasons": {
       "EACCES": "O sistema negou acesso de gravação (sem permissão ou somente leitura). Escolha «Salvar como…» para salvar em um local gravável.",
-      "EPERM": "Operação não permitida pelo sistema (EPERM). Escolha «Salvar como…» para salvar em um local gravável.",
-      "EROFS": "O volume de destino está montado como somente leitura (EROFS). Escolha «Salvar como…» para salvar em uma pasta local gravável.",
-      "EBUSY": "O arquivo está bloqueado por outro aplicativo (EBUSY). Feche-o e clique em «Tentar novamente», ou use «Salvar como…».",
-      "ENOSPC": "O disco de destino está sem espaço (ENOSPC). Libere espaço e clique em «Tentar novamente», ou use «Salvar como…».",
+      "EPERM": "Operação não permitida pelo sistema. Escolha «Salvar como…» para salvar em um local gravável.",
+      "EROFS": "O volume de destino está montado como somente leitura. Escolha «Salvar como…» para salvar em uma pasta local gravável.",
+      "EBUSY": "O arquivo está bloqueado por outro aplicativo. Feche-o e clique em «Tentar novamente», ou use «Salvar como…».",
+      "ENOSPC": "O disco de destino está sem espaço. Libere espaço e clique em «Tentar novamente», ou use «Salvar como…».",
       "UNKNOWN": "Falha inesperada ao gravar no arquivo. Escolha «Salvar como…» para salvar suas alterações com segurança."
     },
     "autosaveBanner": {

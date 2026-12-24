@@ -1,30 +1,28 @@
 <template>
-  <aside
-    v-if="visible"
-    class="context-bundle-drawer"
+  <InkDrawer
+    :open="visible"
+    placement="right"
+    :width="400"
+    top-offset="var(--title-bar-height)"
+    :modal="false"
+    :flush-body="true"
+    :show-close="true"
+    :close-aria-label="t('contextBundle.close')"
+    close-test-id="context-bundle-close"
     data-testid="context-bundle-drawer"
-    role="dialog"
-    tabindex="-1"
-    :aria-label="t('contextBundle.title')"
-    @keydown.esc="emit('close')"
+    @close="emit('close')"
   >
-    <header class="context-bundle-drawer__header">
+    <template #header="{ titleId }">
       <div class="context-bundle-drawer__title-group">
-        <h2 class="context-bundle-drawer__title">
+        <h2
+          :id="titleId"
+          class="context-bundle-drawer__title"
+        >
           {{ t('contextBundle.title') }}
         </h2>
         <span class="context-bundle-drawer__subtitle">{{ t('contextBundle.subtitle') }}</span>
       </div>
-      <button
-        type="button"
-        class="context-bundle-drawer__close"
-        data-testid="context-bundle-close"
-        :aria-label="t('contextBundle.close')"
-        @click="$emit('close')"
-      >
-        ×
-      </button>
-    </header>
+    </template>
 
     <section class="context-bundle-drawer__budget">
       <div class="context-bundle-drawer__budget-row">
@@ -228,6 +226,8 @@
         <span>{{ t('contextBundle.directoryPreviewTitle') }}</span>
         <button
           type="button"
+          class="context-bundle-drawer__preview-close"
+          :aria-label="t('contextBundle.close')"
           @click="showDirectoryPreview = false"
         >
           ×
@@ -236,66 +236,68 @@
       <pre class="context-bundle-drawer__dir-preview-code">{{ directoryTreePreview }}</pre>
     </section>
 
-    <footer class="context-bundle-drawer__footer">
-      <div class="context-bundle-drawer__options">
-        <label class="context-bundle-drawer__option">
-          <input
-            v-model="stripFrontmatter"
-            type="checkbox"
-          >
-          <span>{{ t('contextBundle.stripFrontmatter') }}</span>
-        </label>
-        <label class="context-bundle-drawer__option">
-          <input
-            v-model="stripHtmlComments"
-            type="checkbox"
-          >
-          <span>{{ t('contextBundle.stripComments') }}</span>
-        </label>
-        <div class="context-bundle-drawer__format-pills">
+    <template #footer>
+      <div class="context-bundle-drawer__footer">
+        <div class="context-bundle-drawer__options">
+          <label class="context-bundle-drawer__option">
+            <input
+              v-model="stripFrontmatter"
+              type="checkbox"
+            >
+            <span>{{ t('contextBundle.stripFrontmatter') }}</span>
+          </label>
+          <label class="context-bundle-drawer__option">
+            <input
+              v-model="stripHtmlComments"
+              type="checkbox"
+            >
+            <span>{{ t('contextBundle.stripComments') }}</span>
+          </label>
+          <div class="context-bundle-drawer__format-pills">
+            <button
+              type="button"
+              class="context-bundle-drawer__pill"
+              :class="{ 'is-active': outputFormat === 'xml' }"
+              data-testid="format-xml"
+              @click="outputFormat = 'xml'"
+            >
+              XML
+            </button>
+            <button
+              type="button"
+              class="context-bundle-drawer__pill"
+              :class="{ 'is-active': outputFormat === 'markdown' }"
+              data-testid="format-markdown"
+              @click="outputFormat = 'markdown'"
+            >
+              Markdown
+            </button>
+          </div>
+        </div>
+
+        <div class="context-bundle-drawer__footer-actions">
           <button
             type="button"
-            class="context-bundle-drawer__pill"
-            :class="{ 'is-active': outputFormat === 'xml' }"
-            data-testid="format-xml"
-            @click="outputFormat = 'xml'"
+            class="context-bundle-drawer__secondary-btn"
+            data-testid="context-bundle-preview-tree"
+            :disabled="filteredFiles.length === 0"
+            @click="showDirectoryPreview = !showDirectoryPreview"
           >
-            XML
+            {{ t('contextBundle.previewDirectory') }}
           </button>
           <button
             type="button"
-            class="context-bundle-drawer__pill"
-            :class="{ 'is-active': outputFormat === 'markdown' }"
-            data-testid="format-markdown"
-            @click="outputFormat = 'markdown'"
+            class="context-bundle-drawer__primary-btn"
+            data-testid="context-bundle-copy"
+            :disabled="selectedCount === 0"
+            @click="copyContextBundle"
           >
-            Markdown
+            {{ copiedToast ? t('contextBundle.copiedToast') : t('contextBundle.copyBundle') }}
           </button>
         </div>
       </div>
-
-      <div class="context-bundle-drawer__footer-actions">
-        <button
-          type="button"
-          class="context-bundle-drawer__secondary-btn"
-          data-testid="context-bundle-preview-tree"
-          :disabled="filteredFiles.length === 0"
-          @click="showDirectoryPreview = !showDirectoryPreview"
-        >
-          {{ t('contextBundle.previewDirectory') }}
-        </button>
-        <button
-          type="button"
-          class="context-bundle-drawer__primary-btn"
-          data-testid="context-bundle-copy"
-          :disabled="selectedCount === 0"
-          @click="copyContextBundle"
-        >
-          {{ copiedToast ? t('contextBundle.copiedToast') : t('contextBundle.copyBundle') }}
-        </button>
-      </div>
-    </footer>
-  </aside>
+    </template>
+  </InkDrawer>
 </template>
 
 <script setup lang="ts">
@@ -310,6 +312,7 @@ import {
 } from '@inkiva/doc-core'
 import type { CapabilityBridge, WorkspaceMarkdownFileEntry } from '@shared/types/contracts'
 import { createWorkspaceCapabilityBridge } from '@/services/contracts/workspaceCapabilityAdapter'
+import InkDrawer from '@/components/common/InkDrawer.vue'
 
 const BUDGET_PRESETS = [
   { label: '8k', value: 8192 },
@@ -634,67 +637,28 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.context-bundle-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 400px;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface-elevated, #ffffff);
-  color: var(--text-primary, #1f2329);
-  border-left: 1px solid var(--border-subtle, #e7e9ed);
-  box-shadow: var(--elevation-floating, -8px 0 24px rgba(0, 0, 0, 0.14));
-  z-index: var(--z-modal, 1000);
-}
-
-.context-bundle-drawer button:focus-visible,
-.context-bundle-drawer input:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-@media (max-width: 720px) {
-  .context-bundle-drawer {
-    width: min(420px, 92vw);
-  }
-}
-
-.context-bundle-drawer__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
+.context-bundle-drawer__title-group {
+  min-width: 0;
 }
 
 .context-bundle-drawer__title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-emphasis);
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__subtitle {
   display: block;
   margin-top: 2px;
   font-size: 11px;
-  color: var(--text-secondary, #59636e);
-}
-
-.context-bundle-drawer__close {
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 6px;
+  color: var(--text-secondary);
 }
 
 .context-bundle-drawer__budget {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-chrome);
 }
 
 .context-bundle-drawer__budget-row {
@@ -709,6 +673,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__presets,
@@ -721,16 +686,21 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   font-size: 11px;
   border-radius: 999px;
-  border: 1px solid var(--border-default, #dadde3);
+  border: 1px solid var(--border-default);
   background: transparent;
-  color: inherit;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
+.context-bundle-drawer__pill:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
 .context-bundle-drawer__pill.is-active {
-  background: var(--color-accent-solid, #2563eb);
-  border-color: var(--color-accent-solid, #2563eb);
-  color: #ffffff;
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+  color: var(--text-on-accent);
 }
 
 .context-bundle-drawer__progress-track {
@@ -746,21 +716,21 @@ onBeforeUnmount(() => {
 }
 
 .context-bundle-drawer__progress-fill.is-normal {
-  background: var(--color-accent, #3b82f6);
+  background: var(--color-accent);
 }
 
 .context-bundle-drawer__progress-fill.is-warning {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-warning);
 }
 
 .context-bundle-drawer__progress-fill.is-danger {
-  background: var(--color-danger, #ef4444);
+  background: var(--color-danger);
 }
 
 .context-bundle-drawer__over-budget {
   margin: 6px 0 0;
   font-size: 11px;
-  color: var(--color-danger-text, #b91c1c);
+  color: var(--color-danger-text);
 }
 
 .context-bundle-drawer__breakdown {
@@ -772,7 +742,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 0;
   font-size: 11px;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
@@ -790,6 +760,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   font-size: 11px;
   padding: 2px 0;
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__breakdown-path {
@@ -801,23 +772,24 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__breakdown-meta {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
 }
 
 .context-bundle-drawer__controls {
   padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .context-bundle-drawer__search {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
+  height: var(--control-height-md);
+  padding: 0 10px;
   font-size: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-default, #dadde3);
-  background: transparent;
-  color: inherit;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-editor);
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__quick-actions {
@@ -829,11 +801,15 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__action-btn {
   padding: 3px 8px;
   font-size: 11px;
-  border-radius: 4px;
-  border: 1px solid var(--border-default, #dadde3);
-  background: transparent;
-  color: inherit;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
   cursor: pointer;
+}
+
+.context-bundle-drawer__action-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .context-bundle-drawer__action-btn:disabled {
@@ -842,21 +818,23 @@ onBeforeUnmount(() => {
 }
 
 .context-bundle-drawer__tree {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 8px 12px;
+  overscroll-behavior: contain;
 }
 
 .context-bundle-drawer__empty,
 .context-bundle-drawer__error {
   padding: 16px 8px;
   font-size: 12px;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
   text-align: center;
 }
 
 .context-bundle-drawer__error {
-  color: var(--color-danger-text, #b91c1c);
+  color: var(--color-danger-text);
 }
 
 .context-bundle-drawer__file-row {
@@ -865,15 +843,20 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 4px 2px;
   font-size: 12px;
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__expand-btn {
   border: none;
   background: transparent;
-  color: inherit;
+  color: var(--icon-secondary);
   width: 18px;
   cursor: pointer;
   padding: 0;
+}
+
+.context-bundle-drawer__checkbox {
+  accent-color: var(--color-accent-solid);
 }
 
 .context-bundle-drawer__file-path {
@@ -896,6 +879,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 3px 0;
   font-size: 11px;
+  color: var(--text-primary);
 }
 
 .context-bundle-drawer__section-title {
@@ -907,40 +891,54 @@ onBeforeUnmount(() => {
 
 .context-bundle-drawer__section-meta {
   flex-shrink: 0;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .context-bundle-drawer__section-empty {
   font-size: 11px;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
   padding: 2px 0;
 }
 
 .context-bundle-drawer__dir-preview {
   max-height: 140px;
   overflow: auto;
-  border-top: 1px solid var(--border-subtle, #e7e9ed);
+  border-top: 1px solid var(--border-subtle);
   padding: 8px 16px;
   font-size: 11px;
+  background: var(--surface-chrome);
 }
 
 .context-bundle-drawer__dir-preview-header {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   margin-bottom: 4px;
   font-weight: 600;
+  color: var(--text-primary);
+}
+
+.context-bundle-drawer__preview-close {
+  border: 0;
+  background: transparent;
+  color: var(--icon-secondary);
+  cursor: pointer;
+  padding: 0 4px;
 }
 
 .context-bundle-drawer__dir-preview-code {
   margin: 0;
   white-space: pre-wrap;
-  font-family: monospace;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
 }
 
 .context-bundle-drawer__footer {
-  padding: 10px 16px 14px;
-  border-top: 1px solid var(--border-subtle, #e7e9ed);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .context-bundle-drawer__options {
@@ -948,8 +946,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
   font-size: 11px;
+  color: var(--text-secondary);
 }
 
 .context-bundle-drawer__option {
@@ -965,34 +963,53 @@ onBeforeUnmount(() => {
 }
 
 .context-bundle-drawer__secondary-btn {
-  padding: 7px 10px;
+  height: var(--control-height-sm);
+  padding: 0 12px;
   font-size: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-default, #dadde3);
-  background: transparent;
-  color: inherit;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
   cursor: pointer;
+}
+
+.context-bundle-drawer__secondary-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .context-bundle-drawer__primary-btn {
   flex: 1;
-  padding: 7px 12px;
+  height: var(--control-height-sm);
+  padding: 0 12px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: none;
-  background: var(--color-accent-solid, #2563eb);
-  color: #ffffff;
+  background: var(--color-accent-solid);
+  color: var(--text-on-accent);
   cursor: pointer;
 }
 
 .context-bundle-drawer__primary-btn:hover:not(:disabled) {
-  background: var(--color-accent-solid-hover, #0959d0);
+  background: var(--color-accent-solid-hover);
 }
 
 .context-bundle-drawer__primary-btn:disabled,
 .context-bundle-drawer__secondary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.context-bundle-drawer__pill:focus-visible,
+.context-bundle-drawer__breakdown-toggle:focus-visible,
+.context-bundle-drawer__search:focus-visible,
+.context-bundle-drawer__action-btn:focus-visible,
+.context-bundle-drawer__expand-btn:focus-visible,
+.context-bundle-drawer__checkbox:focus-visible,
+.context-bundle-drawer__preview-close:focus-visible,
+.context-bundle-drawer__secondary-btn:focus-visible,
+.context-bundle-drawer__primary-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>

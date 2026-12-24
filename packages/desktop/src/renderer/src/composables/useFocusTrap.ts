@@ -66,14 +66,14 @@ export function useFocusTrap(
     const current = document.activeElement as HTMLElement | null
 
     if (event.shiftKey) {
-      if (!current || current === first || !container.contains(current)) {
+      if (!current || current === first || current === container || !container.contains(current)) {
         event.preventDefault()
         last.focus()
       }
       return
     }
 
-    if (!current || current === last || !container.contains(current)) {
+    if (!current || current === last || current === container || !container.contains(current)) {
       event.preventDefault()
       first.focus()
     }

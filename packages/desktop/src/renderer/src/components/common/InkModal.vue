@@ -47,7 +47,7 @@
               v-if="showClose"
               type="button"
               class="ink-modal__close"
-              data-testid="ink-modal-close"
+              :data-testid="closeTestId"
               :aria-label="closeAriaLabel"
               @click="requestClose"
             >
@@ -106,6 +106,7 @@ export interface InkModalProps {
   zIndex?: number | string
   ariaLabel?: string
   closeAriaLabel?: string
+  closeTestId?: string
 }
 
 const props = withDefaults(defineProps<InkModalProps>(), {
@@ -119,7 +120,8 @@ const props = withDefaults(defineProps<InkModalProps>(), {
   showClose: true,
   zIndex: 'var(--z-modal, 200)',
   ariaLabel: 'Dialog',
-  closeAriaLabel: 'Close'
+  closeAriaLabel: 'Close',
+  closeTestId: 'ink-modal-close'
 })
 
 const emit = defineEmits<{

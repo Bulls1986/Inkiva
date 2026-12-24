@@ -1438,7 +1438,8 @@
     "footerNote": "El resultado se abre como un borrador nuevo y nunca sobrescribe el documento actual",
     "clipButton": "Recortar a Markdown",
     "partialImagesTitle": "Algunas imágenes no se descargaron",
-    "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
+    "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original.",
+    "timeoutHint": "Límite: 15 s"
   },
   "plugins": {
     "languagetool": {
@@ -1577,10 +1578,10 @@
     "autosaveBannerSub": "Reintento automático pausado para esta pestaña; todos los cambios siguen seguros en memoria.",
     "reasons": {
       "EACCES": "El sistema denegó el acceso de escritura (permiso denegado o solo lectura). Elige «Guardar como…» para guardar en una ubicación editable.",
-      "EPERM": "Operación no permitida por el sistema (EPERM). Elige «Guardar como…» para guardar en una ubicación editable.",
-      "EROFS": "El volumen de destino está montado como solo lectura (EROFS). Elige «Guardar como…» para guardar en una carpeta local editable.",
-      "EBUSY": "Otro programa está bloqueando el archivo (EBUSY). Ciérralo y pulsa «Reintentar», o usa «Guardar como…».",
-      "ENOSPC": "No queda espacio en el disco de destino (ENOSPC). Libera espacio y pulsa «Reintentar», o usa «Guardar como…».",
+      "EPERM": "Operación no permitida por el sistema. Elige «Guardar como…» para guardar en una ubicación editable.",
+      "EROFS": "El volumen de destino está montado como solo lectura. Elige «Guardar como…» para guardar en una carpeta local editable.",
+      "EBUSY": "Otro programa está bloqueando el archivo. Ciérralo y pulsa «Reintentar», o usa «Guardar como…».",
+      "ENOSPC": "No queda espacio en el disco de destino. Libera espacio y pulsa «Reintentar», o usa «Guardar como…».",
       "UNKNOWN": "Error inesperado al escribir el archivo. Elige «Guardar como…» para guardar tus cambios de forma segura."
     },
     "autosaveBanner": {

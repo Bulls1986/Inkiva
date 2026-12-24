@@ -1,151 +1,160 @@
 <template>
-  <Teleport to="body">
+  <InkModal
+    :open="Boolean(session)"
+    size="md"
+    :close-aria-label="t('sideBar.search.cancel')"
+    data-testid="batch-replace-confirm-modal"
+    @close="cancel"
+  >
+    <template #header="{ titleId }">
+      <div class="batch-replace-modal-header">
+        <h2
+          :id="titleId"
+          class="batch-replace-modal-title"
+        >
+          {{ t('sideBar.search.replaceConfirmTitle') }}
+        </h2>
+        <span
+          v-if="session"
+          class="batch-replace-count-badge tabular-nums"
+        >
+          {{
+            t('sideBar.search.replaceMatchSummary', {
+              fileCount: session.request.fileCount,
+              matchCount: session.request.matchCount
+            })
+          }}
+        </span>
+      </div>
+    </template>
+
     <div
       v-if="session"
-      class="batch-replace-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="batch-replace-confirm-title"
-      data-testid="batch-replace-confirm-modal"
-      @keydown.esc.prevent="cancel"
+      class="batch-replace-modal-body"
     >
-      <div class="batch-replace-modal-card">
-        <header class="batch-replace-modal-header">
-          <h3 id="batch-replace-confirm-title">
-            {{ t('sideBar.search.replaceConfirmTitle') }}
-          </h3>
-          <span class="batch-replace-count-badge tabular-nums">
+      <p class="batch-replace-preview-copy">
+        {{ t('sideBar.search.replaceConfirmLeadPrefix') }}
+        <code class="diff-del-chip">{{ session.request.query }}</code>
+        {{ t('sideBar.search.replaceConfirmLeadArrow') }}
+        <code class="diff-add-chip">{{
+          session.request.replacement || t('sideBar.search.replaceEmptyValue')
+        }}</code>
+      </p>
+
+      <div
+        v-if="session.request.dirtyFiles.length > 0"
+        class="batch-replace-warn-banner"
+        data-testid="batch-replace-dirty-warning"
+      >
+        <svg
+          class="warn-icon"
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 2.2 14.2 13H1.8L8 2.2Z" />
+          <path d="M8 6.4v3.2" />
+          <circle
+            cx="8"
+            cy="11.4"
+            r="0.5"
+            fill="currentColor"
+          />
+        </svg>
+        <div>
+          <strong>
             {{
-              t('sideBar.search.replaceMatchSummary', {
-                fileCount: session.request.fileCount,
-                matchCount: session.request.matchCount
+              t('sideBar.search.replaceDirtyWarningTitle', {
+                count: session.request.dirtyFiles.length,
+                files: dirtyFileNames
+              })
+            }}
+          </strong>
+          <span>
+            {{
+              t('sideBar.search.replaceDirtyWarningBody', {
+                diskCount: session.request.diskAndCleanFileCount
               })
             }}
           </span>
-        </header>
-
-        <div class="batch-replace-modal-body">
-          <p class="batch-replace-preview-copy">
-            {{ t('sideBar.search.replaceConfirmLeadPrefix') }}
-            <code class="diff-del-chip">{{ session.request.query }}</code>
-            {{ t('sideBar.search.replaceConfirmLeadArrow') }}
-            <code class="diff-add-chip">{{
-              session.request.replacement || t('sideBar.search.replaceEmptyValue')
-            }}</code>
-          </p>
-
-          <div
-            v-if="session.request.dirtyFiles.length > 0"
-            class="batch-replace-warn-banner"
-            data-testid="batch-replace-dirty-warning"
-          >
-            <svg
-              class="warn-icon"
-              viewBox="0 0 16 16"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M8 2.2 14.2 13H1.8L8 2.2Z" />
-              <path d="M8 6.4v3.2" />
-              <circle
-                cx="8"
-                cy="11.4"
-                r="0.5"
-                fill="currentColor"
-              />
-            </svg>
-            <div>
-              <strong>
-                {{
-                  t('sideBar.search.replaceDirtyWarningTitle', {
-                    count: session.request.dirtyFiles.length,
-                    files: dirtyFileNames
-                  })
-                }}
-              </strong>
-              <span>
-                {{
-                  t('sideBar.search.replaceDirtyWarningBody', {
-                    diskCount: session.request.diskAndCleanFileCount
-                  })
-                }}
-              </span>
-            </div>
-          </div>
-
-          <div
-            v-if="session.request.dirtyOtherWindowFiles.length > 0"
-            class="batch-replace-warn-banner"
-            data-testid="batch-replace-other-window-warning"
-          >
-            <div>
-              {{
-                t('sideBar.search.replaceOtherWindowDirtyWarning', {
-                  count: session.request.dirtyOtherWindowFiles.length
-                })
-              }}
-            </div>
-          </div>
-
-          <label class="batch-replace-protection-card">
-            <input
-              v-model="createProtectionSnapshots"
-              type="checkbox"
-              data-testid="batch-replace-snapshot-checkbox"
-            >
-            <div>
-              <div class="protection-title">
-                {{ t('sideBar.search.replaceProtectionLabel') }}
-              </div>
-              <div class="protection-meta">
-                {{
-                  t('sideBar.search.replaceProtectionMeta', {
-                    label: session.request.snapshotLabel
-                  })
-                }}
-              </div>
-            </div>
-          </label>
         </div>
-
-        <footer class="batch-replace-modal-footer">
-          <span class="batch-replace-safety-note">
-            {{ t('sideBar.search.replaceSafetyNote') }}
-          </span>
-          <div class="batch-replace-footer-actions">
-            <button
-              ref="cancelButtonRef"
-              type="button"
-              class="modal-btn modal-btn-secondary"
-              data-testid="batch-replace-cancel-btn"
-              @click="cancel"
-            >
-              {{ t('sideBar.search.cancel') }}
-            </button>
-            <button
-              type="button"
-              class="modal-btn modal-btn-primary"
-              data-testid="batch-replace-confirm-btn"
-              @click="confirm"
-            >
-              {{ t('sideBar.search.replaceConfirmAction') }}
-            </button>
-          </div>
-        </footer>
       </div>
+
+      <div
+        v-if="session.request.dirtyOtherWindowFiles.length > 0"
+        class="batch-replace-warn-banner"
+        data-testid="batch-replace-other-window-warning"
+      >
+        <div>
+          {{
+            t('sideBar.search.replaceOtherWindowDirtyWarning', {
+              count: session.request.dirtyOtherWindowFiles.length
+            })
+          }}
+        </div>
+      </div>
+
+      <label class="batch-replace-protection-card">
+        <input
+          v-model="createProtectionSnapshots"
+          type="checkbox"
+          data-testid="batch-replace-snapshot-checkbox"
+        >
+        <div>
+          <div class="protection-title">
+            {{ t('sideBar.search.replaceProtectionLabel') }}
+          </div>
+          <div class="protection-meta">
+            {{
+              t('sideBar.search.replaceProtectionMeta', {
+                label: session.request.snapshotLabel
+              })
+            }}
+          </div>
+        </div>
+      </label>
     </div>
-  </Teleport>
+
+    <template #footer>
+      <div class="batch-replace-modal-footer">
+        <span class="batch-replace-safety-note">
+          {{ t('sideBar.search.replaceSafetyNote') }}
+        </span>
+        <div class="batch-replace-footer-actions">
+          <button
+            ref="cancelButtonRef"
+            type="button"
+            class="modal-btn modal-btn-secondary"
+            autofocus
+            data-testid="batch-replace-cancel-btn"
+            @click="cancel"
+          >
+            {{ t('sideBar.search.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="modal-btn modal-btn-primary"
+            data-testid="batch-replace-confirm-btn"
+            @click="confirm"
+          >
+            {{ t('sideBar.search.replaceConfirmAction') }}
+          </button>
+        </div>
+      </div>
+    </template>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import InkModal from '@/components/common/InkModal.vue'
 import {
   batchReplaceDialogState,
   resolveBatchReplaceConfirmDialog
@@ -166,9 +175,6 @@ watch(
   (nextSession) => {
     if (nextSession) {
       createProtectionSnapshots.value = true
-      nextTick(() => {
-        cancelButtonRef.value?.focus()
-      })
     }
   },
   { flush: 'post' }
@@ -192,40 +198,17 @@ const confirm = (): void => {
 </script>
 
 <style scoped>
-.batch-replace-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgb(15 23 42 / 38%);
-}
-
-.batch-replace-modal-card {
-  width: min(560px, 100%);
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-default);
-  background: var(--surface-elevated);
-  color: var(--text-primary);
-  box-shadow: var(--elevation-floating);
-}
-
 .batch-replace-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
-.batch-replace-modal-header h3 {
+.batch-replace-modal-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-emphasis);
   color: var(--text-primary);
 }
 
@@ -243,7 +226,6 @@ const confirm = (): void => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 16px;
 }
 
 .batch-replace-preview-copy {
@@ -255,21 +237,21 @@ const confirm = (): void => {
 }
 
 .diff-del-chip {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--diff-del-bg);
-  color: var(--diff-del-accent);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
   text-decoration: line-through;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .diff-add-chip {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--diff-add-bg);
-  color: var(--diff-add-accent);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
   font-weight: 600;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .batch-replace-warn-banner {
@@ -306,6 +288,12 @@ const confirm = (): void => {
   accent-color: var(--color-accent-solid);
 }
 
+.batch-replace-protection-card input:focus-visible,
+.modal-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .protection-title {
   font-size: 12.5px;
   font-weight: 600;
@@ -319,13 +307,11 @@ const confirm = (): void => {
 }
 
 .batch-replace-modal-footer {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 16px;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--surface-chrome);
 }
 
 .batch-replace-safety-note {
@@ -337,10 +323,11 @@ const confirm = (): void => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .modal-btn {
-  height: 30px;
+  height: var(--control-height-sm);
   padding: 0 13px;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
@@ -349,13 +336,8 @@ const confirm = (): void => {
   cursor: pointer;
 }
 
-.modal-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 .modal-btn-secondary {
-  background: var(--surface-editor);
+  background: var(--surface-elevated);
   border-color: var(--border-default);
   color: var(--text-primary);
 }
@@ -366,7 +348,7 @@ const confirm = (): void => {
 
 .modal-btn-primary {
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .modal-btn-primary:hover {

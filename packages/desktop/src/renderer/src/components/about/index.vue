@@ -1,51 +1,43 @@
 <template>
-  <div class="about-dialog">
-    <el-dialog
-      v-model="showAboutDialog"
-      :show-close="true"
-      :modal="true"
-      custom-class="ag-dialog-table"
-      width="400px"
-    >
+  <InkModal
+    :open="showAboutDialog"
+    size="sm"
+    :show-close="true"
+    :aria-label="name"
+    :close-aria-label="t('dialog.close')"
+    data-testid="about-dialog"
+    @update:open="handleOpenUpdate"
+    @close="showAboutDialog = false"
+  >
+    <div class="about-content">
       <img
-        class="logo"
+        class="about-logo"
         :src="InkivaLogo"
+        :alt="name"
       >
-      <el-row>
-        <el-col :span="24">
-          <h3 class="title">
-            {{ name }}
-          </h3>
-        </el-col>
-        <el-col :span="24">
-          <div class="text">
-            {{ store.appVersion }}
-          </div>
-        </el-col>
-        <el-col :span="24">
-          <div
-            class="text"
-            style="min-height: auto"
-          >
-            {{ copyright }}
-          </div>
-        </el-col>
-        <el-col :span="24">
-          <div class="text">
-            {{ copyrightContributors }}
-          </div>
-        </el-col>
-      </el-row>
-    </el-dialog>
-  </div>
+      <h2 class="about-title">
+        {{ name }}
+      </h2>
+      <p class="about-version">
+        {{ store.appVersion }}
+      </p>
+      <p class="about-text">
+        {{ copyright }}
+      </p>
+      <p class="about-text">
+        {{ copyrightContributors }}
+      </p>
+    </div>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useMainStore } from '@/store'
 import bus from '../../bus'
 import InkivaLogo from '../../assets/images/logo.png'
-import { useI18n } from 'vue-i18n'
+import InkModal from '@/components/common/InkModal.vue'
 
 const { t } = useI18n()
 
@@ -57,6 +49,10 @@ const copyrightContributors = t('about.copyrightContributors')
 const showAboutDialog = ref(false)
 
 const store = useMainStore()
+
+const handleOpenUpdate = (open: boolean): void => {
+  showAboutDialog.value = open
+}
 
 const showDialog = () => {
   showAboutDialog.value = true
@@ -72,30 +68,40 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style>
-.about-dialog el-row,
-.about-dialog el-col {
+<style scoped>
+.about-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.about-logo {
+  width: 72px;
+  height: 72px;
   display: block;
 }
 
-.about-dialog img.logo {
-  width: 80px;
-  height: 80px;
-  display: inherit;
-  margin: 0 auto;
-}
-
-.about-dialog .title,
-.about-dialog .text {
-  min-height: 32px;
-  text-align: center;
-}
-
-.about-dialog .title {
+.about-title {
+  margin: 4px 0 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-emphasis);
   color: var(--text-primary);
 }
 
-.about-dialog .text {
+.about-version {
+  margin: 0 0 4px;
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.about-text {
+  margin: 0;
+  font-size: var(--font-size-shortcut);
+  line-height: 1.5;
   color: var(--text-secondary);
 }
 </style>

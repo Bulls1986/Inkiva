@@ -1,42 +1,46 @@
 <template>
-  <div class="rename">
-    <el-dialog
-      v-model="showRename"
-      :show-close="false"
-      :modal="true"
-      custom-class="ag-dialog-table"
-      width="410px"
-    >
-      <template #title>
-        <div class="search-wrapper">
-          <div class="input-wrapper">
-            <input
-              ref="search"
-              v-model="tempName"
-              type="text"
-              class="search"
-              @keyup.enter="confirm"
-            >
-            <el-icon
-              :size="16"
-              class="confirm-icon"
-              @click="confirm"
-            >
-              <Check />
-            </el-icon>
-          </div>
-        </div>
-      </template>
-    </el-dialog>
-  </div>
+  <InkModal
+    :open="showRename"
+    size="sm"
+    :title="t('menu.file.rename')"
+    :close-aria-label="t('dialog.close')"
+    data-testid="rename-dialog"
+    @update:open="handleOpenUpdate"
+    @close="showRename = false"
+  >
+    <div class="rename-field">
+      <input
+        ref="search"
+        v-model="tempName"
+        type="text"
+        class="rename-input"
+        autofocus
+        :aria-label="t('menu.file.rename')"
+        @keydown.enter.prevent="confirm"
+      >
+      <button
+        type="button"
+        class="rename-confirm-btn"
+        :aria-label="t('common.confirm')"
+        @click="confirm"
+      >
+        <el-icon :size="16">
+          <Check />
+        </el-icon>
+      </button>
+    </div>
+  </InkModal>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Check } from '@element-plus/icons-vue'
 import bus from '../../bus'
 import { useEditorStore } from '@/store/editor'
-import { Check } from '@element-plus/icons-vue'
+import InkModal from '@/components/common/InkModal.vue'
 
+const { t } = useI18n()
 const showRename = ref(false)
 const tempName = ref('')
 const search = ref<HTMLInputElement | null>(null)
@@ -45,12 +49,17 @@ const editorStore = useEditorStore()
 
 const filename = computed(() => editorStore.currentFile?.filename ?? '')
 
+const handleOpenUpdate = (open: boolean): void => {
+  showRename.value = open
+}
+
 const handleRename = () => {
   showRename.value = true
   tempName.value = filename.value
   nextTick(() => {
     if (search.value) {
       search.value.focus()
+      search.value.select()
     }
   })
 }
@@ -69,60 +78,54 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style>
-.rename .el-dialog__header {
-  box-sizing: border-box;
-}
-.rename .el-dialog__body {
-  display: none;
-}
-</style>
-
 <style scoped>
-.search-wrapper {
-  margin-top: 8px;
-  z-index: 10000;
-  position: relative;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 410px;
-  box-sizing: border-box;
+.rename-field {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  box-shadow: none;
-  border: none;
-  border-radius: 3px;
-  margin: 0;
-  padding: 0 8px;
+  gap: 8px;
+}
 
-  & .input-wrapper {
-    display: flex;
-    width: 100%;
-    & input {
-      background: transparent;
-    }
-  }
-}
-.search {
-  width: 100%;
-  height: 30px;
-  outline: none;
-  border: none;
-  font-size: 14px;
-  padding: 0 8px;
-  margin: 0 10px;
+.rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-height-md);
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-editor);
   color: var(--text-primary);
+  font-size: var(--font-size-ui);
 }
-.search-wrapper svg {
+
+.rename-input:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.rename-confirm-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-chrome);
+  color: var(--icon-primary);
   cursor: pointer;
-  margin: 0 5px;
-  width: 30px;
-  height: 30px;
-  color: var(--icon-secondary);
-  transition: all 0.3s ease-in-out;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
-.search-wrapper svg:hover {
-  color: var(--color-accent);
+
+.rename-confirm-btn:hover {
+  background: var(--surface-hover);
+  color: var(--color-accent-text);
+}
+
+.rename-confirm-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>
