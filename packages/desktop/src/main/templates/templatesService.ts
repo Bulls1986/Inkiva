@@ -24,6 +24,18 @@ export const assertSafeTemplateFileName = (fileName: string): string => {
   return fileName
 }
 
+export const isTemplatePathWithinRoot = (
+  rootReal: string,
+  targetReal: string,
+  platform: NodeJS.Platform = process.platform
+): boolean => {
+  const caseFold = platform === 'win32' || platform === 'darwin'
+  const normalizedRoot = caseFold ? path.resolve(rootReal).toLowerCase() : path.resolve(rootReal)
+  const normalizedTarget = caseFold ? path.resolve(targetReal).toLowerCase() : path.resolve(targetReal)
+  if (normalizedTarget === normalizedRoot) return false
+  return isPathWithinRealRoot(normalizedRoot, normalizedTarget)
+}
+
 export class TemplatesService {
   private readonly _templatesDir: string
 
@@ -40,7 +52,7 @@ export class TemplatesService {
     const rootReal = await fs.realpath(this._templatesDir)
     const candidate = path.join(rootReal, safeName)
     const targetReal = await fs.realpath(candidate)
-    if (!isPathWithinRealRoot(rootReal, targetReal) || targetReal === rootReal) {
+    if (!isTemplatePathWithinRoot(rootReal, targetReal)) {
       throw new Error(`Template path escapes templates directory: ${fileName}`)
     }
     return targetReal

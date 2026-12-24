@@ -272,29 +272,23 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     }
 
     const filePath = this.bufferStores[restoreBufferId].filePath
-    void this._cleanupBufferStoreAsync(restoreBufferId, filePath, editorWindows.length, options)
-  }
-
-  private async _cleanupBufferStoreAsync(
-    restoreBufferId: string,
-    filePath: string,
-    windowCount: number,
-    options?: { preserveSecondary?: boolean }
-  ): Promise<void> {
+    if (!fs.existsSync(filePath)) {
+      return
+    }
     try {
-      const buffer = await this.readBufferStoreFileAsync(filePath)
+      const buffer = this.readBufferStoreFile(filePath)
       const allSaved = buffer.tabs.every((file) => file.isSaved)
       const hasRetainedRecoveryTabs =
         Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
       const shouldRemoveEmpty = buffer.tabs.length === 0 && !hasRetainedRecoveryTabs
       const shouldRemoveSecondarySaved =
-        windowCount > 1 &&
+        editorWindows.length > 1 &&
         allSaved &&
         !hasRetainedRecoveryTabs &&
         !options?.preserveSecondary
       if (shouldRemoveEmpty || shouldRemoveSecondarySaved) {
-        await fsPromises.unlink(filePath)
-        if (this.bufferStores) delete this.bufferStores[restoreBufferId]
+        fs.unlinkSync(filePath)
+        delete this.bufferStores[restoreBufferId]
         this._getLastWrittenStateFingerprints().delete(filePath)
       }
     } catch (e) {

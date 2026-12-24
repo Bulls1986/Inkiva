@@ -154,14 +154,181 @@ export const formatBatchReplaceLabel = (date: Date = new Date()): string => {
 }
 
 const MAX_USER_REGEXP_LENGTH = 512
-const NESTED_QUANTIFIER_RE = /\([^()\\]*(?:\\.[^()\\]*)*[+*][^()\\]*(?:\)|\|[^()]*\))[+*?{]/
+
+interface QuantifierInfo {
+  end: number
+  isRepeating: boolean
+  isUnbounded: boolean
+}
+
+const readQuantifierAt = (pattern: string, start: number): QuantifierInfo | null => {
+  const ch = pattern[start]
+  if (ch === '+' || ch === '*') {
+    return { end: start + 1, isRepeating: true, isUnbounded: true }
+  }
+  if (ch === '?') {
+    return { end: start + 1, isRepeating: false, isUnbounded: false }
+  }
+  if (ch === '{') {
+    let i = start + 1
+    let minStr = ''
+    while (i < pattern.length && pattern[i] >= '0' && pattern[i] <= '9') {
+      minStr += pattern[i++]
+    }
+    if (minStr.length === 0) return null
+    let maxStr = minStr
+    if (pattern[i] === ',') {
+      i++
+      maxStr = ''
+      while (i < pattern.length && pattern[i] >= '0' && pattern[i] <= '9') {
+        maxStr += pattern[i++]
+      }
+    }
+    if (pattern[i] !== '}') return null
+    const min = Number(minStr)
+    const isUnbounded = maxStr === ''
+    const max = isUnbounded ? Number.POSITIVE_INFINITY : Number(maxStr)
+    return { end: i + 1, isRepeating: isUnbounded || max > 1 || min > 1, isUnbounded }
+  }
+  return null
+}
+
+const hasOverlappingBranches = (branches: readonly string[]): boolean => {
+  if (branches.length < 2) return false
+  const sorted = branches.map((b) => b.toLowerCase()).sort()
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i]
+    const b = sorted[i + 1]
+    if (a.length === 0 || b.startsWith(a)) {
+      return true
+    }
+  }
+  return false
+}
+
+const hasUnsafeQuantifierStructure = (pattern: string): boolean => {
+  interface GroupFrame {
+    hasRepeating: boolean
+    hasUnbounded: boolean
+    hasAlt: boolean
+    branchStart: number
+    branches: string[]
+  }
+  const stack: GroupFrame[] = []
+  let inCharClass = false
+  let i = 0
+
+  while (i < pattern.length) {
+    const ch = pattern[i]
+    if (ch === '\\') {
+      i += 2
+      continue
+    }
+    if (inCharClass) {
+      if (ch === ']') {
+        inCharClass = false
+      }
+      i++
+      continue
+    }
+    if (ch === '[') {
+      inCharClass = true
+      i++
+      if (i < pattern.length && pattern[i] === '^') i++
+      if (i < pattern.length && pattern[i] === ']') i++
+      continue
+    }
+    if (ch === '(') {
+      let bodyStart = i + 1
+      if (pattern[bodyStart] === '?') {
+        const next = pattern[bodyStart + 1]
+        if (next === ':' || next === '=' || next === '!') {
+          bodyStart += 2
+        } else if (next === '<') {
+          const after = pattern[bodyStart + 2]
+          if (after === '=' || after === '!') {
+            bodyStart += 3
+          } else {
+            const nameEnd = pattern.indexOf('>', bodyStart + 2)
+            bodyStart = nameEnd === -1 ? bodyStart + 1 : nameEnd + 1
+          }
+        }
+      }
+      stack.push({
+        hasRepeating: false,
+        hasUnbounded: false,
+        hasAlt: false,
+        branchStart: bodyStart,
+        branches: []
+      })
+      i = bodyStart
+      continue
+    }
+    if (ch === '|') {
+      const top = stack[stack.length - 1]
+      if (top) {
+        top.branches.push(pattern.slice(top.branchStart, i))
+        top.hasAlt = true
+        top.branchStart = i + 1
+      }
+      i++
+      continue
+    }
+    if (ch === ')') {
+      const top = stack.pop()
+      if (!top) {
+        i++
+        continue
+      }
+      if (top.hasAlt) {
+        top.branches.push(pattern.slice(top.branchStart, i))
+      }
+      const quant = readQuantifierAt(pattern, i + 1)
+      if (quant) {
+        if (
+          (quant.isUnbounded && top.hasRepeating) ||
+          (quant.isRepeating && top.hasUnbounded)
+        ) {
+          return true
+        }
+        if (quant.isRepeating && top.hasAlt && hasOverlappingBranches(top.branches)) {
+          return true
+        }
+        const parent = stack[stack.length - 1]
+        if (parent) {
+          if (quant.isRepeating || top.hasRepeating) parent.hasRepeating = true
+          if (quant.isUnbounded || top.hasUnbounded) parent.hasUnbounded = true
+        }
+        i = quant.isRepeating && pattern[quant.end] === '?' ? quant.end + 1 : quant.end
+        continue
+      }
+      const parent = stack[stack.length - 1]
+      if (parent) {
+        if (top.hasRepeating) parent.hasRepeating = true
+        if (top.hasUnbounded) parent.hasUnbounded = true
+      }
+      i++
+      continue
+    }
+    const quant = readQuantifierAt(pattern, i)
+    if (quant) {
+      const top = stack[stack.length - 1]
+      if (top) {
+        if (quant.isRepeating) top.hasRepeating = true
+        if (quant.isUnbounded) top.hasUnbounded = true
+      }
+      i = quant.isRepeating && pattern[quant.end] === '?' ? quant.end + 1 : quant.end
+      continue
+    }
+    i++
+  }
+
+  return false
+}
 
 const isUnsafeUserRegexp = (pattern: string): boolean => {
   if (pattern.length > MAX_USER_REGEXP_LENGTH) return true
-  if (NESTED_QUANTIFIER_RE.test(pattern)) return true
-  // Reject repeated overlapping alternation groups like `(a|aa)+`
-  if (/\((?:[^()\\]*\|[^()\\]*)+\)[+*]/.test(pattern)) return true
-  return false
+  return hasUnsafeQuantifierStructure(pattern)
 }
 
 const compileSearchPattern = (

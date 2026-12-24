@@ -1,3 +1,4 @@
+import { isRef, watch } from 'vue'
 import {
   Setting as GeneralIcon,
   Edit as EditorIcon,
@@ -231,6 +232,8 @@ export const getTranslatedSearchContent: CachedTranslator = (() => {
   return fn
 })()
 
+let stopLocaleWatch: (() => void) | null = null
+
 // Add language change listener
 export const setupLanguageChangeListener = (): void => {
   // Listen for language change events
@@ -253,13 +256,22 @@ export const setupLanguageChangeListener = (): void => {
     }
   }
 
+  if (stopLocaleWatch) {
+    stopLocaleWatch()
+    stopLocaleWatch = null
+  }
+
   // Listen for locale changes reactively instead of leaking a polling timer.
   if (window.__VUE_I18N__) {
     try {
       const g = resolveGlobal(window.__VUE_I18N__)
       if (g && g.locale && typeof g.locale !== 'string' && g.locale.value !== undefined) {
         getTranslatedSearchContent.lastLanguage = resolveLocale(g)
-        // Observe locale ref mutations lazily on next read via Vue watch if available
+        if (isRef(g.locale)) {
+          stopLocaleWatch = watch(g.locale, () => {
+            handleLanguageChange()
+          })
+        }
       }
     } catch (e) {
       console.warn('⚠️ Failed to set up language change listener:', e)

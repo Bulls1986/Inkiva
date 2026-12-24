@@ -608,7 +608,7 @@ export const getInlineFormatItems = (
   const plat =
     platform ??
     (typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent || '' : '')
-  const isMac = /mac/i.test(plat)
+  const isMac = /mac|darwin/i.test(plat)
   const mod = isMac ? '⌘' : 'Ctrl+'
   const shiftMod = isMac ? '⇧⌘' : 'Ctrl+Shift+'
   return [

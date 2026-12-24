@@ -12,8 +12,15 @@ vi.mock('electron', () => ({
 import { resolveBatchOutputPath, BatchExportService } from '../../../src/main/batchExport/batchExportService'
 import { validateBatchReplacePattern } from '../../../src/main/batchReplace/batchReplaceEngine'
 import { renderChapterMarkdownToXhtml } from '../../../src/main/bookExport/bookEpubService'
+import { isSameOrWithinTrustedRoot as isAssetsRootAllowed } from '../../../src/main/ipc/assetsRename'
+import { isSameOrWithinTrustedRoot as isLinkRefactorRootAllowed } from '../../../src/main/ipc/linkRefactor'
 import { isIgnoredByInkivaIgnore, parseInkivaIgnore } from '../../../src/main/tagsTasks/inkivaIgnore'
-import { getBuiltInQuickInsertItems, filterEmojiItems } from '@/editor/inkivayaFloatToolsData'
+import { isTemplatePathWithinRoot } from '../../../src/main/templates/templatesService'
+import {
+  getBuiltInQuickInsertItems,
+  getInlineFormatItems,
+  filterEmojiItems
+} from '@/editor/inkivayaFloatToolsData'
 import { buildImageToolbarElement } from '@/editor/inkivayaImageOverlays'
 
 const repoRoot = resolve(__dirname, '../../../../..')
@@ -32,8 +39,11 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 1 (cross-platform/export/regex/ripg
   })
 
   it('R3-01: templatesService uses case-insensitive root containment helper', () => {
-    const src = readSrc('packages/desktop/src/main/templates/templatesService.ts')
-    expect(src).toContain('isPathWithinRealRoot')
+    expect(isTemplatePathWithinRoot('/Users/Foo/templates', '/users/foo/templates/note.md', 'darwin')).toBe(true)
+    expect(isTemplatePathWithinRoot('/Users/Foo/templates', '/users/foo/templates/note.md', 'win32')).toBe(true)
+    expect(isTemplatePathWithinRoot('/Users/Foo/templates', '/users/foo/templates/note.md', 'linux')).toBe(false)
+    expect(isTemplatePathWithinRoot('/Users/Foo/templates', '/users/foo/templates', 'darwin')).toBe(false)
+    expect(isTemplatePathWithinRoot('/Users/Foo/templates', '/Users/Foo/other/note.md', 'darwin')).toBe(false)
   })
 
   it('R3-05: sanitizeOutputStem guards Windows reserved device names and trailing dots/spaces', () => {
@@ -91,15 +101,33 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 1 (cross-platform/export/regex/ripg
     await runPromise
   })
 
-  it('R3-09: validateBatchReplacePattern rejects nested-quantifier ReDoS regex', () => {
-    const bad = validateBatchReplacePattern({
-      query: '(a+)+$',
-      replacement: 'x',
-      isCaseSensitive: false,
-      isWholeWord: false,
-      isRegexp: true
-    })
-    expect(bad.valid).toBe(false)
+  it('R3-09: validateBatchReplacePattern uses linear stack scanner without backtracking hangs', () => {
+    const started = Date.now()
+    for (const unsafe of ['(a+)+$', '(a|aa)+', '(a|AA)+', '((a)+)+', '([a-z]+)+', '(a+|b+)+']) {
+      expect(validateBatchReplacePattern({
+        query: unsafe,
+        replacement: 'x',
+        isCaseSensitive: false,
+        isWholeWord: false,
+        isRegexp: true
+      }).valid).toBe(false)
+    }
+
+    for (const safe of [
+      '(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z)',
+      '(foo|bar)+',
+      'Inkiva (v0\\.\\d+)',
+      '(\\d{1,3}\\.){3}\\d{1,3}'
+    ]) {
+      expect(validateBatchReplacePattern({
+        query: safe,
+        replacement: 'x',
+        isCaseSensitive: false,
+        isWholeWord: false,
+        isRegexp: true
+      })).toEqual({ valid: true })
+    }
+    expect(Date.now() - started).toBeLessThan(200)
   })
 
   it('R3-10 / A3-16: ripgrep.ts isolates searches per sender, splits sep safely, and caps stderr buffer', () => {
@@ -151,7 +179,7 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 2 (stability/hot-exit/keyboard/leak
     }
   })
 
-  it('A3-18: assetsRename and linkRefactor IPC enforce resolveWindowWorkspaceRoot', () => {
+  it('A3-18: assetsRename and linkRefactor IPC enforce resolveWindowWorkspaceRoot and allow root === workspaceRoot', () => {
     for (const rel of [
       'packages/desktop/src/main/ipc/assetsRename.ts',
       'packages/desktop/src/main/ipc/linkRefactor.ts'
@@ -159,12 +187,24 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 2 (stability/hot-exit/keyboard/leak
       const src = readSrc(rel)
       expect(src).toContain('resolveWindowWorkspaceRoot')
     }
+
+    const rootDir = path.join(os.tmpdir(), 'inkiva-trusted-root-check')
+    expect(isAssetsRootAllowed(rootDir, rootDir)).toBe(true)
+    expect(isAssetsRootAllowed(rootDir, path.join(rootDir, 'sub'))).toBe(true)
+    expect(isAssetsRootAllowed(rootDir, path.join(os.tmpdir(), 'inkiva-other-root'))).toBe(false)
+    expect(isAssetsRootAllowed('/Users/Foo/ws', '/users/foo/ws', 'darwin')).toBe(true)
+
+    expect(isLinkRefactorRootAllowed(rootDir, rootDir)).toBe(true)
+    expect(isLinkRefactorRootAllowed(rootDir, path.join(rootDir, 'sub'))).toBe(true)
+    expect(isLinkRefactorRootAllowed(rootDir, path.join(os.tmpdir(), 'inkiva-other-root'))).toBe(false)
+    expect(isLinkRefactorRootAllowed('/Users/Foo/ws', '/users/foo/ws', 'darwin')).toBe(true)
   })
 
-  it('R3-11/12/13 (bufferStore): tracks bufferStoresScanned, uses async cleanup, and caps file size', () => {
+  it('R3-11/12/13 (bufferStore): tracks bufferStoresScanned, keeps synchronous handleClose cleanup, and caps file size', () => {
     const src = readSrc('packages/desktop/src/main/editorBufferStore/index.ts')
     expect(src).toContain('bufferStoresScanned')
     expect(src).toContain('50 * 1024 * 1024')
+    expect(src).not.toContain('_cleanupBufferStoreAsync')
   })
 
   it('R3-14/15/16 (shortcutHandler): wraps openConfig, per-accelerator register, and JSON parse warning', () => {
@@ -192,9 +232,11 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 3 (prefs/leak/deps)', () => {
     expect(src).toContain('errorCode:')
   })
 
-  it('A3-12: prefComponents/sideBar/config.ts removes 1000ms polling setInterval', () => {
+  it('A3-12: prefComponents/sideBar/config.ts removes 1000ms polling setInterval and wires Vue watch', () => {
     const src = readSrc('packages/desktop/src/renderer/src/prefComponents/sideBar/config.ts')
     expect(src).not.toContain('setInterval(')
+    expect(src).toContain('watch(g.locale')
+    expect(src).toContain('handleLanguageChange()')
   })
 
   it('A3-21: removes retired snabbdom dependencies and shim', () => {
@@ -212,15 +254,29 @@ describe('v0.17.0 R3 Batch 1 Stream B: Group 4 (editor float overlays i18n)', ()
     expect(src).toContain('Type / to insert...')
   })
 
-  it('PM #04/07: quick insert items and emoji descriptions localize for English', () => {
+  it('PM #03/04/07: float toolbar wires getInlineFormatItems & filterEmojiItems locale dynamically', () => {
     const enItems = getBuiltInQuickInsertItems([], 'en')
     const h1 = enItems.find((i) => i.label === 'atx-heading 1')
     expect(h1?.title).toBe('Heading 1')
     const table = enItems.find((i) => i.label === 'table')
     expect(table?.prefix).toContain('Col 1')
 
-    const enEmojis = filterEmojiItems('launch', 'en' as unknown as undefined)
+    const enFmt = getInlineFormatItems('en', 'win32')
+    expect(enFmt[0]?.label).toBe('Bold')
+    expect(enFmt[0]?.tip).toBe('Bold Ctrl+B')
+    const zhFmt = getInlineFormatItems('zh-CN', 'darwin')
+    expect(zhFmt[0]?.label).toBe('加粗')
+    expect(zhFmt[0]?.tip).toBe('加粗 ⌘B')
+
+    const enEmojis = filterEmojiItems('launch', 'en')
     expect(enEmojis.length).toBeGreaterThan(0)
+    expect(enEmojis[0]?.desc).toBe('rocket')
+
+    const floatSrc = readSrc('packages/desktop/src/renderer/src/editor/inkivayaFloatTools.ts')
+    expect(floatSrc).toContain('getInlineFormatItems(resolveLocale())')
+    expect(floatSrc).toContain('filterEmojiItems(match.query, resolveLocale())')
+    expect(floatSrc).not.toContain('EN_INLINE_FORMAT_LABELS')
+    expect(floatSrc).not.toContain('INLINE_FORMAT_ITEMS')
   })
 
   it('PM #05: image toolbar localizes labels in English', () => {

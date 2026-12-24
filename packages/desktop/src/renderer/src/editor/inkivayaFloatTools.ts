@@ -10,8 +10,8 @@ import {
   filterEmojiItems,
   filterQuickInsertItems,
   getBuiltInQuickInsertItems,
+  getInlineFormatItems,
   hasDocumentFrontMatter,
-  INLINE_FORMAT_ITEMS,
   isDangerousHref,
   isOffsetInsideExcludedBlock,
   isPureImageSelection,
@@ -380,19 +380,6 @@ const findMarkdownLinkAtOffset = (
     i = closeP
   }
   return null
-}
-
-const EN_INLINE_FORMAT_LABELS: Readonly<Record<InlineFormatType, readonly [string, string]>> = {
-  strong: ['Bold', 'Bold ⌘B'],
-  em: ['Italic', 'Italic ⌘I'],
-  u: ['Underline', 'Underline ⌘U'],
-  del: ['Strikethrough', 'Strikethrough ⇧⌘X'],
-  mark: ['Highlight', 'Highlight ⇧⌘H'],
-  inline_code: ['Inline code', 'Inline code ⌘E'],
-  inline_math: ['Inline math', 'Inline math ⇧⌘M'],
-  link: ['Insert link', 'Insert link ⌘K'],
-  image: ['Insert image', 'Insert image ⇧⌘I'],
-  clear: ['Clear formatting', 'Clear formatting ⌘\\']
 }
 
 export function attachInkivayaFloatTools(
@@ -1306,7 +1293,7 @@ export function attachInkivayaFloatTools(
     markUiChrome(wrapper)
 
     let lastGroup = 1
-    for (const item of INLINE_FORMAT_ITEMS) {
+    for (const item of getInlineFormatItems(resolveLocale())) {
       if (item.group !== lastGroup) {
         lastGroup = item.group
         const div = doc.createElement('span')
@@ -1319,10 +1306,9 @@ export function attachInkivayaFloatTools(
       btn.className = 'mu-tb-btn'
       const isActive = activeSet.has(item.type)
       if (isActive) btn.classList.add('is-active')
-      const [enLabel, enTip] = EN_INLINE_FORMAT_LABELS[item.type]
       btn.setAttribute('data-format', item.type)
-      btn.setAttribute('data-tip', zh ? item.tip : enTip)
-      btn.setAttribute('aria-label', zh ? item.label : enLabel)
+      btn.setAttribute('data-tip', item.tip)
+      btn.setAttribute('aria-label', item.label)
       if (item.type !== 'clear' && item.type !== 'image') {
         btn.setAttribute('aria-pressed', String(isActive))
       }
@@ -1407,7 +1393,7 @@ export function attachInkivayaFloatTools(
   }
 
   const renderEmojiPopover = (anchor: HTMLElement, match: EmojiTriggerMatch, blockIndex: number): void => {
-    const list = filterEmojiItems(match.query)
+    const list = filterEmojiItems(match.query, resolveLocale())
     if (list.length === 0) {
       hideEmoji()
       return
