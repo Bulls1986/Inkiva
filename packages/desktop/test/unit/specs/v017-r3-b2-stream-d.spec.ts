@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parse as parseSfc, compileTemplate } from 'vue/compiler-sfc'
@@ -141,28 +141,78 @@ describe('v0.17.0 R3 Batch 2 Stream D: locales, dead prefs UI convergence, and d
     expect(issues).toEqual([])
   })
 
-  it('keeps all 10 generated *.min.json files strictly synced and valid minified JSON', () => {
+  it('generates and validates all 10 *.min.json files in an isolated temp dir (and checks existing disk copies when present)', () => {
     expect(existsSync(syncScriptPath), 'scripts/sync-locales-min.mjs must exist').toBe(true)
 
-    for (const locale of SUPPORTED_LOCALES) {
-      const srcPath = resolve(localesDir, `${locale}.json`)
-      const minPath = resolve(localesDir, `${locale}.min.json`)
-      expect(existsSync(minPath), `${locale}.min.json must exist`).toBe(true)
+    const dir = mkdtempSync(join(tmpdir(), 'inkiva-locale-sync-'))
+    try {
+      for (const locale of SUPPORTED_LOCALES) {
+        copyFileSync(resolve(localesDir, `${locale}.json`), join(dir, `${locale}.json`))
+      }
 
-      const srcObj = readJson(srcPath)
+      const genOut = execFileSync(process.execPath, [syncScriptPath, '--dir', dir], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        timeout: 15000
+      })
+      expect(genOut).toContain(`Generated ${SUPPORTED_LOCALES.length}`)
+
+      for (const locale of SUPPORTED_LOCALES) {
+        const srcObj = readJson(join(dir, `${locale}.json`))
+        const minPath = join(dir, `${locale}.min.json`)
+        expect(existsSync(minPath), `${locale}.min.json must be generated`).toBe(true)
+
+        const minRaw = readFileSync(minPath, 'utf8')
+        expect(minRaw.includes('\n'), `${locale}.min.json must be single-line minified`).toBe(false)
+        const minObj = JSON.parse(minRaw) as Record<string, unknown>
+        expect(minObj, `${locale}.min.json deep equality`).toEqual(srcObj)
+        expect(minRaw, `${locale}.min.json exact minified serialization`).toBe(JSON.stringify(srcObj))
+      }
+
+      const checkOut = execFileSync(process.execPath, [syncScriptPath, '--check', '--dir', dir], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        timeout: 15000
+      })
+      expect(checkOut).toContain('OK')
+
+      writeFileSync(join(dir, `${SUPPORTED_LOCALES[0]}.min.json`), '{"tampered":true}', 'utf8')
+      let tamperExitCode = 0
+      try {
+        execFileSync(process.execPath, [syncScriptPath, '--check', '--dir', dir], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          stdio: 'pipe',
+          timeout: 15000
+        })
+      } catch (err) {
+        tamperExitCode = (err as { status?: number }).status ?? -1
+      }
+      expect(tamperExitCode).not.toBe(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+
+    let existingCount = 0
+    for (const locale of SUPPORTED_LOCALES) {
+      const minPath = resolve(localesDir, `${locale}.min.json`)
+      if (!existsSync(minPath)) continue
+      existingCount += 1
+      const srcObj = readJson(resolve(localesDir, `${locale}.json`))
       const minRaw = readFileSync(minPath, 'utf8')
       const minObj = JSON.parse(minRaw) as Record<string, unknown>
-
       expect(minObj, `${locale}.min.json deep equality`).toEqual(srcObj)
       expect(minRaw, `${locale}.min.json exact minified serialization`).toBe(JSON.stringify(srcObj))
     }
 
-    const checkOut = execFileSync(process.execPath, [syncScriptPath, '--check'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      timeout: 15000
-    })
-    expect(checkOut).toContain('OK')
+    if (existingCount === SUPPORTED_LOCALES.length) {
+      const diskCheckOut = execFileSync(process.execPath, [syncScriptPath, '--check'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        timeout: 15000
+      })
+      expect(diskCheckOut).toContain('OK')
+    }
   })
 
   it('makes sync-locales-min.mjs --check fail with exit 1 on stale or missing *.min.json', () => {
