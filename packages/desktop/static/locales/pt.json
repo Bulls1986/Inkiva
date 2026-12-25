@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "{count} célula(s) não vazia(s) serão excluídas.",
       "resize": "Redimensionar"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Cópia recuperada)",
+      "numberedName": "{filename} (Cópia recuperada {ordinal})",
+      "source": "Cópia recuperada de “{filename}” (origem: {pathname}, armazenada em cache às {time}).",
+      "sourceWithoutTime": "Cópia recuperada de “{filename}” (origem: {pathname}).",
+      "description": "Rascunhos não salvos com conteúdos diferentes no mesmo caminho foram recuperados em abas separadas sem caminho associado. Confira as diferenças e salve a cópia como um novo arquivo ou incorpore as alterações manualmente ao documento original.",
+      "saveAs": "Salvar como novo arquivo",
+      "compare": "Voltar ao original para comparar",
+      "dismiss": "Fechar",
+      "unlinked": "Sem caminho associado (cópia recuperada)",
+      "chooseNewPath": "Escolha um novo caminho de arquivo para salvar esta cópia recuperada."
+    },
     "notifications": {
       "notificationNotFound": "Notificação não encontrada"
     },

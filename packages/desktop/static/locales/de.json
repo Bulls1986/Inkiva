@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "{count} nicht leere Zelle(n) werden gelöscht.",
       "resize": "Größe ändern"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Wiederhergestellte Kopie)",
+      "numberedName": "{filename} (Wiederhergestellte Kopie {ordinal})",
+      "source": "Wiederhergestellte Kopie von „{filename}“ (Quelle: {pathname}, zwischengespeichert um {time}).",
+      "sourceWithoutTime": "Wiederhergestellte Kopie von „{filename}“ (Quelle: {pathname}).",
+      "description": "Unterschiedliche ungespeicherte Entwürfe für denselben Dateipfad wurden in separaten Tabs ohne Dateipfad wiederhergestellt. Prüfen Sie die Unterschiede und speichern Sie die Kopie als neue Datei oder führen Sie die Änderungen manuell im Originaldokument zusammen.",
+      "saveAs": "Als neue Datei speichern",
+      "compare": "Zum Vergleich zum Original wechseln",
+      "dismiss": "Schließen",
+      "unlinked": "Ohne Dateipfad (Wiederhergestellte Kopie)",
+      "chooseNewPath": "Wählen Sie einen neuen Dateipfad für diese wiederhergestellte Kopie."
+    },
     "notifications": {
       "notificationNotFound": "Benachrichtigung nicht gefunden"
     },
