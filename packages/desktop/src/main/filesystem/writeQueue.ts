@@ -32,6 +32,18 @@ export class WriteScopeRetiredError extends Error {
   }
 }
 
+export class WritePathOpSupersededError extends Error {
+  readonly pathname: string
+  readonly tabId: string
+
+  constructor(pathname: string, tabId: string) {
+    super(`Document write skipped because path operation was superseded: ${tabId} (${pathname})`)
+    this.name = 'WritePathOpSupersededError'
+    this.pathname = pathname
+    this.tabId = tabId
+  }
+}
+
 const REGISTRY_SCOPE_RE = /^win:(-?\d+):g:(\d+):(?:inst:([^:]+):)?tab:([\s\S]+)$/
 const TRAILING_NUMBER_RE = /^(.*?)(\d+)$/
 const MAX_RETIRED_RAW_STRINGS_PER_WINDOW = 256

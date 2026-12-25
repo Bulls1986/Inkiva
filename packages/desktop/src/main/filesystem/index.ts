@@ -8,11 +8,14 @@ import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
 import {
   DocumentWriteQueue,
   DocumentWriteScopeRegistry,
+  WritePathOpSupersededError,
   WriteScopeRetiredError,
   type DocumentWriteResult,
   type WindowWriteGeneration,
   type WriteScopeIdentity
 } from './writeQueue'
+
+export { WritePathOpSupersededError, WriteScopeRetiredError }
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { createSaveFailureError } from './saveError'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
@@ -223,7 +226,8 @@ export const writeFile = async(
   extension?: string,
   options: BufferEncoding | undefined = 'utf-8',
   revision?: number,
-  revisionScope?: string
+  revisionScope?: string,
+  beforeCommit?: () => void
 ): Promise<DocumentWriteResult> => {
   if (!pathname) {
     return Promise.reject(new Error('[ERROR] Cannot save file without path.'))
@@ -238,16 +242,17 @@ export const writeFile = async(
     write: async() => {
       const writeStartedAt = performance.now()
       const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
-      const assertNotRetired = (): void => {
+      const assertCanCommit = (): void => {
         if (revisionScope && documentWriteQueue.isScopeRetired(pathname, revisionScope)) {
           throw new WriteScopeRetiredError(pathname, revisionScope)
         }
+        beforeCommit?.()
       }
 
       // BL-058: refuse to silently replace a read-only existing target
       // (POSIX rename bypass) before any mutation begins.
       await ensureExistingTargetWritable(pathname)
-      assertNotRetired()
+      assertCanCommit()
       // write-file-atomic does not create parent directories; recreate a moved
       // or deleted folder first so an (auto)save into it still succeeds (#3509).
       // Only do this when the parent does not already exist. On Windows fs.mkdir
@@ -262,7 +267,7 @@ export const writeFile = async(
       }
       const ensureDirMs = roundDurationMs(performance.now() - ensureDirStart)
 
-      assertNotRetired()
+      assertCanCommit()
 
       // Durable atomic save with four-point `tmpfileCreated` physical identity
       // receipt verification (C-02): migrate collapse state and image dimension
@@ -272,7 +277,7 @@ export const writeFile = async(
         pathname,
         content,
         encoding: options,
-        beforeCommit: assertNotRetired,
+        beforeCommit: assertCanCommit,
         onVerifiedRekey: async(previousKey, nextKey) => {
           try {
             await Promise.all([

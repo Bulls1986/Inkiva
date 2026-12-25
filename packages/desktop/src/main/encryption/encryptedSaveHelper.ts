@@ -33,6 +33,12 @@ export const writeTabMarkdownToDisk = async(input: {
    * Save As completion can never regress session pathname back to an older path.
    */
   onBeforePathnameUpdate?: () => boolean
+  /**
+   * Optional synchronous guard checked right before creating/writing the
+   * temp file and immediately before the atomic `renameSync` replace so a
+   * paused older save can never overwrite or recreate a superseded path.
+   */
+  beforeCommit?: () => void
 }): Promise<EncryptedAwareSaveResult> => {
   const {
     tabId,
@@ -41,7 +47,8 @@ export const writeTabMarkdownToDisk = async(input: {
     markdown,
     options,
     revision,
-    onBeforePathnameUpdate
+    onBeforePathnameUpdate,
+    beforeCommit
   } = input
   const extension = path.extname(filePath) || '.md'
 
@@ -62,7 +69,8 @@ export const writeTabMarkdownToDisk = async(input: {
       extension,
       undefined,
       revision,
-      revisionScope
+      revisionScope,
+      beforeCommit
     )
     if (!writeResult || writeResult.written) {
       if (onBeforePathnameUpdate ? onBeforePathnameUpdate() : true) {
@@ -83,7 +91,14 @@ export const writeTabMarkdownToDisk = async(input: {
     throw new Error('Encrypted document is locked; unlock before saving.')
   }
 
-  const writeResult = await writeMarkdownFile(filePath, markdown, options, revision, revisionScope)
+  const writeResult = await writeMarkdownFile(
+    filePath,
+    markdown,
+    options,
+    revision,
+    revisionScope,
+    beforeCommit
+  )
   return {
     isEncrypted: false,
     expectedWatcherContent: markdown,

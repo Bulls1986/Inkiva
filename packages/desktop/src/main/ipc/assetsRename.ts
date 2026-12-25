@@ -192,11 +192,20 @@ export const registerAssetsRenameHandlers = (
       }
       const senderWin = BrowserWindow.fromWebContents(event.sender)
       const { writeMeta } = request
+      const isSourceStale = (winId: number, tabId: string | undefined, fromPath: string): boolean => {
+        if (!tabId) return false
+        const fromResolved = path.resolve(fromPath)
+        const committed = getCommittedDocumentPath(winId, tabId, writeMeta)
+        if (committed && path.resolve(committed) !== fromResolved) return true
+        const session = documentEncryptionSessions.getSession(tabId)
+        if (session && path.resolve(session.pathname) !== fromResolved) return true
+        return false
+      }
       if (
-        writeMeta !== undefined &&
         senderWin &&
-        (!isDocumentWriteGenerationActive(senderWin.id, writeMeta.windowGeneration) ||
-          (request.tabId && isDocumentPathOpStale(senderWin.id, request.tabId, writeMeta)))
+        ((writeMeta !== undefined && !isDocumentWriteGenerationActive(senderWin.id, writeMeta.windowGeneration)) ||
+          (writeMeta !== undefined && request.tabId && isDocumentPathOpStale(senderWin.id, request.tabId, writeMeta)) ||
+          isSourceStale(senderWin.id, request.tabId, request.fromPath))
       ) {
         return {
           ok: false,
@@ -218,13 +227,16 @@ export const registerAssetsRenameHandlers = (
           win && !win.isDestroyed() && request.tabId
             ? getCommittedDocumentPath(win.id, request.tabId, writeMeta)
             : undefined
+        const sourceMismatch =
+          Boolean(win && !win.isDestroyed() && isSourceStale(win.id, request.tabId, result.fromPath))
         const canCommit =
-          !win ||
-          win.isDestroyed() ||
-          !request.tabId ||
-          writeMeta === undefined ||
-          (isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration) &&
-            tryCommitDocumentPathOp(win.id, request.tabId, writeMeta, result.toPath))
+          !sourceMismatch &&
+          (!win ||
+            win.isDestroyed() ||
+            !request.tabId ||
+            writeMeta === undefined ||
+            (isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration) &&
+              tryCommitDocumentPathOp(win.id, request.tabId, writeMeta, result.toPath)))
         if (!canCommit) {
           if (win && !win.isDestroyed() && request.tabId && writeMeta) {
             event.sender.send(
@@ -237,13 +249,15 @@ export const registerAssetsRenameHandlers = (
           }
           return {
             ...result,
+            ok: !sourceMismatch,
+            ...(sourceMismatch ? { error: 'Document rename source no longer matches active file path' } : {}),
             rewrittenMarkdown: undefined,
             rewrittenCount: 0
           }
         }
-        documentEncryptionSessions.movePath(result.fromPath, result.toPath)
+        const effectiveOldPathname = previousCommittedPath || result.fromPath
+        documentEncryptionSessions.movePath(effectiveOldPathname, result.toPath)
         if (win && !win.isDestroyed()) {
-          const effectiveOldPathname = previousCommittedPath || result.fromPath
           if (effectiveOldPathname !== result.toPath) {
             ipcMain.emit('window-change-file-path', win.id, result.toPath, effectiveOldPathname)
           }

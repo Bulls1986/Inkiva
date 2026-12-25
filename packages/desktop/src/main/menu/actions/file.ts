@@ -24,6 +24,7 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import {
+  WritePathOpSupersededError,
   getCommittedDocumentPath,
   isDocumentPathOpStale,
   isDocumentWriteGenerationActive,
@@ -204,6 +205,24 @@ const sendTabSaveSkipped = (
   }
 }
 
+const isRenameSourceCurrent = (
+  windowId: number,
+  tabId: string,
+  fromPath: string,
+  writeMeta?: WriteScopeMeta
+): boolean => {
+  const fromResolved = path.resolve(fromPath)
+  const committedPath = getCommittedDocumentPath(windowId, tabId, writeMeta)
+  if (committedPath && path.resolve(committedPath) !== fromResolved) {
+    return false
+  }
+  const session = documentEncryptionSessions.getSession(tabId)
+  if (session && path.resolve(session.pathname) !== fromResolved) {
+    return false
+  }
+  return true
+}
+
 const areAllFilesInActiveGeneration = (win: BrowserWindow, files: UnsavedFile[]): number | null => {
   if (!Array.isArray(files) || files.length === 0) return null
   const firstGen = files[0]?.writeMeta?.windowGeneration
@@ -285,6 +304,11 @@ const saveFileForResponse = async(
   }
   let pathOpCommitResult: boolean | undefined
   let previousCommittedPath: string | undefined
+  const assertPathOpCurrent = (): void => {
+    if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
+      throw new WritePathOpSupersededError(filePath!, id)
+    }
+  }
   const commitPathOpOnce = (): boolean => {
     if (!enforcesPathOpOrder) return true
     if (pathOpCommitResult === undefined) {
@@ -304,6 +328,7 @@ const saveFileForResponse = async(
     markdown,
     options: options as MarkdownDocumentOptions,
     revision,
+    beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
     onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
   })
     .then(({ expectedWatcherContent, writeResult }) => {
@@ -370,12 +395,17 @@ const saveFileForResponse = async(
       }
     })
     .catch((err: unknown) => {
+      if (
+        err instanceof WritePathOpSupersededError ||
+        (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta))
+      ) {
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+        }
+        return undefined
+      }
       log.error('Error while saving:', err)
       if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-        if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
-          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-          throw err
-        }
         const msg = err instanceof Error ? err.message : String(err)
         win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
       }
@@ -737,6 +767,11 @@ ipcMain.on(
     }
     let pathOpCommitResult: boolean | undefined
     let previousCommittedPath: string | undefined
+    const assertPathOpCurrent = (): void => {
+      if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+        throw new WritePathOpSupersededError(filePath!, id)
+      }
+    }
     const commitPathOpOnce = (): boolean => {
       if (pathOpCommitResult === undefined) {
         previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
@@ -751,6 +786,7 @@ ipcMain.on(
       markdown,
       options: options as MarkdownDocumentOptions,
       revision,
+      beforeCommit: assertPathOpCurrent,
       onBeforePathnameUpdate: commitPathOpOnce
     })
       .then(({ expectedWatcherContent, writeResult }) => {
@@ -812,12 +848,17 @@ ipcMain.on(
         }
       })
       .catch((err: unknown) => {
+        if (
+          err instanceof WritePathOpSupersededError ||
+          isDocumentPathOpStale(win.id, id, writeMeta)
+        ) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+          }
+          return
+        }
         log.error('Error while save as:', err)
         if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-          if (isDocumentPathOpStale(win.id, id, writeMeta)) {
-            sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-            return
-          }
           const msg = err instanceof Error ? err.message : String(err)
           win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
         }
@@ -1056,7 +1097,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
   if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
   }
-  if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+  if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
     sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
     return
   }
@@ -1067,13 +1108,17 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
+    if (!isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      return
+    }
     const previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
     if (!tryCommitDocumentPathOp(win.id, id, writeMeta, newPathname)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
-    documentEncryptionSessions.movePath(pathname, newPathname)
     const effectiveOldPathname = previousCommittedPath || pathname
+    documentEncryptionSessions.movePath(effectiveOldPathname, newPathname)
     if (effectiveOldPathname !== newPathname) {
       ipcMain.emit('window-change-file-path', win.id, newPathname, effectiveOldPathname)
     }
@@ -1093,7 +1138,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
-    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+    if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
@@ -1162,7 +1207,7 @@ ipcMain.on(
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
-    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+    if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
@@ -1179,7 +1224,7 @@ ipcMain.on(
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
-    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+    if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
@@ -1198,13 +1243,17 @@ ipcMain.on(
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         return
       }
+      if (!isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
+        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        return
+      }
       const previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
       if (!tryCommitDocumentPathOp(win.id, id, writeMeta, filePath)) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
         return
       }
-      documentEncryptionSessions.movePath(pathname, filePath)
       const effectiveOldPathname = previousCommittedPath || pathname
+      documentEncryptionSessions.movePath(effectiveOldPathname, filePath)
       if (effectiveOldPathname !== filePath) {
         ipcMain.emit('window-change-file-path', win.id, filePath, effectiveOldPathname)
       }

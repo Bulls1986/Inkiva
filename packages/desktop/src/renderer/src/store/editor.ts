@@ -1990,6 +1990,15 @@ export const useEditorStore = defineStore('editor', {
           consumeIssuedWriteRequestId(id, writeMeta?.requestId)
           return
         }
+        if (
+          identityMove &&
+          tab.pathname &&
+          identityMove.fromPath &&
+          !window.fileUtils.isSamePathSync(tab.pathname, identityMove.fromPath)
+        ) {
+          consumeIssuedWriteRequestId(id, writeMeta?.requestId)
+          return
+        }
         consumeIssuedWriteRequestId(id, writeMeta?.requestId)
         recordCommittedPathOpSeq(id, writeMeta?.opSeq, writeMeta?.requestId)
 
@@ -2226,24 +2235,37 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
+        const isMatchedInFlight = isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)
+        const isIssuedNonQueuedFailure =
+          !isMatchedInFlight &&
+          activeWindowGeneration !== null &&
+          typeof writeMeta?.requestId === 'string' &&
+          Boolean(writeMeta.requestId) &&
+          writeMeta.requestId !== inFlight?.requestId &&
+          typeof writeMeta.opSeq === 'number' &&
+          Number.isSafeInteger(writeMeta.opSeq) &&
+          writeMeta.opSeq > 0 &&
+          issuedWriteRequestIdsByTab.get(tabId)?.has(writeMeta.requestId) === true
+        if (!isMatchedInFlight && !isIssuedNonQueuedFailure) {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
         if (isBasePathOpSeqStale(tabId, writeMeta)) {
-          if (inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
+          if (isMatchedInFlight && inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
             autosaveQueue.acknowledge(tabId, revision, msg, writeMeta.requestId)
           }
           return
         }
-        const inFlightTrigger = inFlight?.trigger
-        if (inFlightTrigger === 'autosave') {
+        const inFlightTrigger = isMatchedInFlight ? inFlight?.trigger : undefined
+        if (isMatchedInFlight && inFlightTrigger === 'autosave') {
           // Drop queued pending autosave revisions so an unrecoverable permission
           // or disk error does not immediately drain into a retry storm, while
           // preserving any queued explicit manual save.
           autosaveQueue.cancelPendingAutosave(tabId)
         }
-        const autosaveAck = autosaveQueue.acknowledge(tabId, revision, msg, writeMeta?.requestId)
+        const autosaveAck = isMatchedInFlight
+          ? autosaveQueue.acknowledge(tabId, revision, msg, writeMeta?.requestId)
+          : null
         const trigger: 'manual' | 'autosave' =
           (autosaveAck?.request.trigger ?? inFlightTrigger) === 'autosave'
             ? 'autosave'
@@ -2273,37 +2295,40 @@ export const useEditorStore = defineStore('editor', {
         const detail = normalizeSaveFailureDetail(failure, msg)
         const failureReqSeq = parseWriteRequestSeq(writeMeta?.requestId)
         const prevFailure = lastSaveFailureByTab.get(tabId)
+        const hasOrderingInfo =
+          (typeof writeMeta?.opSeq === 'number' && typeof prevFailure?.opSeq === 'number') ||
+          (failureReqSeq !== undefined && prevFailure?.requestSeq !== undefined)
         const shouldUpdateFailure =
           !prevFailure ||
           failedRevision > prevFailure.revision ||
           (failedRevision === prevFailure.revision &&
-            (typeof writeMeta?.opSeq === 'number' && typeof prevFailure.opSeq === 'number'
-              ? writeMeta.opSeq >= prevFailure.opSeq
-              : failureReqSeq !== undefined &&
-                (prevFailure.requestSeq === undefined || failureReqSeq >= prevFailure.requestSeq)))
+            (!hasOrderingInfo ||
+              (typeof writeMeta?.opSeq === 'number' && typeof prevFailure.opSeq === 'number'
+                ? writeMeta.opSeq >= prevFailure.opSeq
+                : failureReqSeq! >= prevFailure.requestSeq!)))
         if (shouldUpdateFailure) {
           lastSaveFailureByTab.set(tabId, {
             opSeq: writeMeta?.opSeq,
             requestSeq: failureReqSeq,
             revision: failedRevision
           })
-        }
-        this.saveFailureByTabId[tabId] = {
-          tabId,
-          pathname: tab.pathname,
-          filename: tab.filename,
-          ...detail,
-          trigger,
-          revision: failedRevision
-        }
+          this.saveFailureByTabId[tabId] = {
+            tabId,
+            pathname: tab.pathname,
+            filename: tab.filename,
+            ...detail,
+            trigger,
+            revision: failedRevision
+          }
 
-        if (trigger === 'autosave') {
-          this.autosavePausedByTabId[tabId] = true
-        } else {
-          if (!this.activeSaveFailureModalTabId || this.activeSaveFailureModalTabId === tabId) {
-            this.activeSaveFailureModalTabId = tabId
-          } else if (!this.saveFailureModalQueue.includes(tabId)) {
-            this.saveFailureModalQueue.push(tabId)
+          if (trigger === 'autosave') {
+            this.autosavePausedByTabId[tabId] = true
+          } else {
+            if (!this.activeSaveFailureModalTabId || this.activeSaveFailureModalTabId === tabId) {
+              this.activeSaveFailureModalTabId = tabId
+            } else if (!this.saveFailureModalQueue.includes(tabId)) {
+              this.saveFailureModalQueue.push(tabId)
+            }
           }
         }
         debouncedSendBufferedState()

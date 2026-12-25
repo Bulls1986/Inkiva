@@ -76,6 +76,7 @@ vi.mock('common/filesystem', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  WritePathOpSupersededError: class WritePathOpSupersededError extends Error {},
   isDocumentWriteGenerationActive: (winId: number, gen?: number) =>
     mocks.isGenerationActiveSpy(winId, gen),
   getCommittedDocumentPath: vi.fn(() => undefined),
@@ -328,5 +329,44 @@ describe('encrypted document rename/move session sync (P1-6)', () => {
     expect(mocks.sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
     expect(res?.rewrittenMarkdown).toBeUndefined()
     expect(res?.rewrittenCount).toBe(0)
+  })
+
+  it('P1-02: rejects stale-source assetsRename execute when committed path already moved to one.md', async() => {
+    const fsMod = await import('main_renderer/filesystem')
+    const origPath = path.resolve('/tmp/assets-stale-orig.md')
+    const onePath = path.resolve('/tmp/assets-stale-one.md')
+    const twoPath = path.resolve('/tmp/assets-stale-two.md')
+    vi.mocked(fsMod.getCommittedDocumentPath).mockReturnValue(onePath)
+
+    const { derivedKey, salt, scrypt } = await encryptDocumentEnvelope('# Secret', 'pw-assets-stale')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-assets-stale',
+      windowId: 11,
+      pathname: onePath,
+      derivedKey,
+      salt,
+      scrypt
+    })
+
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
+    const assetsHandler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    const staleResult = await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      {
+        tabId: 'tab-assets-stale',
+        fromPath: origPath,
+        toPath: twoPath,
+        renameAssetsDir: false,
+        writeMeta: { windowGeneration: 2, tabInstanceId: 'w11-g2-t1', requestId: 'assets-stale-2', opSeq: 9 }
+      }
+    ) as { ok: boolean } | undefined
+
+    expect(staleResult?.ok).toBe(false)
+    expect(mocks.executeSpy).not.toHaveBeenCalled()
+    expect(documentEncryptionSessions.getSession('tab-assets-stale')?.pathname).toBe(onePath)
+    expect(mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')).toHaveLength(0)
+    expect(mocks.sendSpy.mock.calls.filter(([ch]) => ch === 'mt::set-pathname')).toHaveLength(0)
+    vi.mocked(fsMod.getCommittedDocumentPath).mockReturnValue(undefined)
   })
 })
