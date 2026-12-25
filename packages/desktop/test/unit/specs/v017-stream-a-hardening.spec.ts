@@ -643,15 +643,15 @@ describe('v0.17 Stream A hardening TDD suite', () => {
     expect(linkRefactorSrc).not.toContain("from '../tagsTasks/tagsTasksService'")
   })
 
-  it('P2: packaging/scoop/inkiva.json uses version 0.17.0', () => {
+  it('P2: packaging/scoop/inkiva.json uses version 0.17.1', () => {
     const scoop = JSON.parse(
       fs.readFileSync(
         path.resolve(__dirname, '../../../../../packaging/scoop/inkiva.json'),
         'utf8'
       )
     ) as { version: string; architecture: { '64bit': { url: string } } }
-    expect(scoop.version).toBe('0.17.0')
-    expect(scoop.architecture['64bit'].url).toContain('/v0.17.0/inkiva-win-x64-0.17.0.zip')
+    expect(scoop.version).toBe('0.17.1')
+    expect(scoop.architecture['64bit'].url).toContain('/v0.17.1/inkiva-win-x64-0.17.1.zip')
   })
 
   it('P1: shortcutHandler.setUserKeybindings rejects duplicates before writing keybindings.json', async() => {

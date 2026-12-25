@@ -1,3 +1,31 @@
+## [0.17.1] - 2026-12-25
+
+Hotfix release fixing macOS in-app delta updates when Electron's ASAR-patched `node:fs` treats `app.asar` as a virtual directory (`PR #652`).
+
+### English
+
+**Fixed**
+
+- **macOS in-app delta updater `original-fs` fix (PR #652)**:
+  - **Prevented ASAR traversal during macOS delta update verification, hashing, copying, and cleanup**: Added and exported `getRawFsModule()` in `packages/desktop/src/main/update/MacDeltaUpdater.ts` to prefer Electron's built-in `original-fs` (via `process.getBuiltinModule('original-fs')` when `promises.lstat` is available) and fall back to `node:fs` outside Electron.
+  - Updated `hashFile`, `walkSortedEntries`, `inspectDeltaZipEntries`, `cloneTargetAppBundle`, and `tryPrepareMacDeltaUpdate` in `MacDeltaUpdater.ts`, plus `prepareUpdate`, `cancel`, `applyAndRelaunch`, `cleanupPrepared`, `downloadAndHash` (`createWriteStream`), and `verifyStagedAppBundle` in `MacInAppUpdater.ts`, to use `getRawFsModule()`.
+  - **Regression test hardening**: Added unit and headless Electron regression tests in `packages/desktop/test/unit/specs/bl045-mac-inapp-updater.spec.ts` covering `original-fs` preference and real `app.asar` delta preparation.
+- **Effective scope**: Clients currently running `v0.17.0` still execute the pre-fix updater when moving to `v0.17.1`; this fix takes effect when upgrading from `v0.17.1` to subsequent releases.
+
+---
+
+### 中文（简体中文）
+
+**修复**
+
+- **修复 macOS 应用内增量更新误遍历 `app.asar` 的问题（PR #652）**：
+  - **避免 ASAR 虚拟目录干扰校验、哈希、复制与清理**：在 `packages/desktop/src/main/update/MacDeltaUpdater.ts` 中新增并导出 `getRawFsModule()`，优先通过 `process.getBuiltinModule('original-fs')`（校验 `promises.lstat` 可用）获取 Electron 内置 `original-fs`，在非 Electron 环境回退至 `node:fs`。
+  - 将 `MacDeltaUpdater.ts` 中的 `hashFile`、`walkSortedEntries`、`inspectDeltaZipEntries`、`cloneTargetAppBundle`、`tryPrepareMacDeltaUpdate` 以及 `MacInAppUpdater.ts` 中的 `prepareUpdate`、`cancel`、`applyAndRelaunch`、`cleanupPrepared`、`downloadAndHash`（`createWriteStream`）、`verifyStagedAppBundle` 全部切换至 `getRawFsModule()`，移除 `MacInAppUpdater.ts` 对 `node:fs` 的直接导入。
+  - **回归测试加固**：在 `packages/desktop/test/unit/specs/bl045-mac-inapp-updater.spec.ts` 中新增 2 项回归测试，分别验证 `original-fs` 优先调用与无头 Electron 下真实 `app.asar` 的增量更新准备流程。
+- **生效范围**：当前运行 `v0.17.0` 的客户端升级至 `v0.17.1` 时仍使用修复前更新器；本次修复在从 `v0.17.1` 升级到后续版本时生效。
+
+---
+
 ## [0.17.0] - 2026-12-25
 
 Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethrough, Multi-Token Fuzzy Search, Notion Export Cleanup, Adaptive Mermaid Themes, Non-Exploding Link Hover Card & R1–R5 + v0.17 R1–R3 Hardening — release preparation based on `develop@19f8a140`.
