@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { createRequire } from 'node:module'
+import { promises as fs, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { crc32 } from 'node:zlib'
+import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 import {
   inspectDeltaZipEntries
@@ -1404,7 +1406,427 @@ describe('BL-045 macOS in-app updater core', () => {
       await fs.rm(tmpRoot, { recursive: true, force: true })
     }
   })
+
+  it('prefers Electron original-fs over ASAR-patched node:fs for app.asar validation, hashing, and copying', async() => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-origfs-unit-'))
+    const realFsPromises = {
+      stat: fs.stat.bind(fs),
+      lstat: fs.lstat.bind(fs),
+      readdir: fs.readdir.bind(fs),
+      readFile: fs.readFile.bind(fs),
+      writeFile: fs.writeFile.bind(fs),
+      mkdir: fs.mkdir.bind(fs),
+      copyFile: fs.copyFile.bind(fs),
+      chmod: fs.chmod.bind(fs),
+      unlink: fs.unlink.bind(fs),
+      rm: fs.rm.bind(fs)
+    }
+    const origFsCalls: string[] = []
+    const mockOriginalFs = {
+      promises: Object.fromEntries(
+        Object.entries(realFsPromises).map(([key, fn]) => [
+          key,
+          (...args: unknown[]) => {
+            origFsCalls.push(key)
+            return (fn as (...a: unknown[]) => unknown)(...args)
+          }
+        ])
+      )
+    }
+
+    const isAsarPath = (p: unknown): boolean => typeof p === 'string' && p.endsWith('app.asar')
+    const asarInnerPath = (p: unknown): boolean =>
+      typeof p === 'string' && p.includes('app.asar/')
+
+    const lstatSpy = vi.spyOn(fs, 'lstat').mockImplementation((async(target: string, ...rest: unknown[]) => {
+      if (isAsarPath(target)) {
+        return {
+          isSymbolicLink: () => false,
+          isDirectory: () => true,
+          isFile: () => false,
+          mode: 0o040755
+        } as unknown as Awaited<ReturnType<typeof fs.lstat>>
+      }
+      if (asarInnerPath(target)) {
+        return {
+          isSymbolicLink: () => false,
+          isDirectory: () => !target.endsWith('.js'),
+          isFile: () => target.endsWith('.js'),
+          mode: target.endsWith('.js') ? 0o100644 : 0o040755
+        } as unknown as Awaited<ReturnType<typeof fs.lstat>>
+      }
+      return (realFsPromises.lstat as (...a: unknown[]) => Promise<Awaited<ReturnType<typeof fs.lstat>>>)(target, ...rest)
+    }) as typeof fs.lstat)
+
+    const readdirSpy = vi.spyOn(fs, 'readdir').mockImplementation((async(target: string, ...rest: unknown[]) => {
+      if (isAsarPath(target)) {
+        return [{ name: 'node_modules', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false }] as unknown as Awaited<ReturnType<typeof fs.readdir>>
+      }
+      if (target.endsWith('app.asar/node_modules')) {
+        return [{ name: '@vscode', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false }] as unknown as Awaited<ReturnType<typeof fs.readdir>>
+      }
+      if (target.endsWith('app.asar/node_modules/@vscode')) {
+        return [{ name: 'ripgrep', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false }] as unknown as Awaited<ReturnType<typeof fs.readdir>>
+      }
+      if (target.endsWith('app.asar/node_modules/@vscode/ripgrep')) {
+        return [{ name: 'lib', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false }] as unknown as Awaited<ReturnType<typeof fs.readdir>>
+      }
+      if (target.endsWith('app.asar/node_modules/@vscode/ripgrep/lib')) {
+        return [{ name: 'index.js', isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false }] as unknown as Awaited<ReturnType<typeof fs.readdir>>
+      }
+      return (realFsPromises.readdir as (...a: unknown[]) => Promise<Awaited<ReturnType<typeof fs.readdir>>>)(target, ...rest)
+    }) as typeof fs.readdir)
+
+    const proc = process as unknown as { getBuiltinModule?: (id: string) => unknown }
+    const prevGetBuiltin = proc.getBuiltinModule
+    proc.getBuiltinModule = (id: string) => {
+      if (id === 'original-fs') return mockOriginalFs
+      return typeof prevGetBuiltin === 'function' ? prevGetBuiltin.call(process, id) : undefined
+    }
+
+    try {
+      const { tryPrepareMacDeltaUpdate } = await import('../../../src/main/update/MacDeltaUpdater')
+      const appDir = path.join(tmpRoot, 'Applications')
+      const targetApp = path.join(appDir, 'Inkiva.app')
+      const contents = path.join(targetApp, 'Contents')
+      await realFsPromises.mkdir(path.join(contents, 'MacOS'), { recursive: true })
+      await realFsPromises.mkdir(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A'),
+        { recursive: true }
+      )
+      await realFsPromises.mkdir(path.join(contents, 'Resources', 'app.asar.unpacked'), { recursive: true })
+      const execBytes = Buffer.from('inkiva-bin')
+      const fwBytes = Buffer.from('electron-fw')
+      await realFsPromises.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+      await realFsPromises.writeFile(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
+        fwBytes
+      )
+      await realFsPromises.writeFile(path.join(contents, 'Resources', 'app.asar'), 'old-asar', 'utf8')
+      await realFsPromises.writeFile(path.join(contents, 'Info.plist'), '<plist/>', 'utf8')
+
+      const newPlist = Buffer.from('<plist><dict><key>CFBundleShortVersionString</key><string>0.17.1</string></dict></plist>')
+      const newAsar = createMinimalAsar('node_modules/@vscode/ripgrep/lib/index.js', Buffer.from('module.exports = {}\n'))
+      const newAddon = Buffer.from('addon-v2')
+      const deltaEntries = [
+        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        { name: 'Inkiva.app/Contents/Resources/app.asar.unpacked/a.node', data: newAddon }
+      ]
+      const deltaZip = createStoredZip(deltaEntries)
+      const manifestJson = JSON.stringify({
+        schemaVersion: 2,
+        version: '0.17.1',
+        arch: 'arm64',
+        electronVersion: '45.6.1',
+        baseFingerprint: {
+          executableSha256: sha256Hex(execBytes),
+          frameworkSha256: sha256Hex(fwBytes)
+        },
+        payload: {
+          file: 'inkiva-mac-arm64-0.17.1-delta.zip',
+          sha256: sha256Hex(deltaZip),
+          size: deltaZip.length
+        },
+        replaceDirs: ['Contents/Resources/app.asar.unpacked'],
+        files: [
+          { path: 'Contents/Info.plist', sha256: sha256Hex(newPlist) },
+          { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) },
+          { path: 'Contents/Resources/app.asar.unpacked/a.node', sha256: sha256Hex(newAddon) }
+        ]
+      })
+      const checksums = [
+        `${sha256Hex(Buffer.from(manifestJson))}  inkiva-mac-arm64-0.17.1-delta.json`,
+        `${sha256Hex(deltaZip)}  inkiva-mac-arm64-0.17.1-delta.zip`
+      ].join('\n')
+
+      const result = await tryPrepareMacDeltaUpdate({
+        version: '0.17.1',
+        arch: 'arm64',
+        targetAppPath: targetApp,
+        workDir: path.join(tmpRoot, 'work'),
+        stagingDir: path.join(tmpRoot, 'stage'),
+        deltaManifestName: 'inkiva-mac-arm64-0.17.1-delta.json',
+        deltaManifestUrl: 'https://objects.githubusercontent.com/inkiva/delta.json',
+        deltaZipName: 'inkiva-mac-arm64-0.17.1-delta.zip',
+        deltaZipUrl: 'https://objects.githubusercontent.com/inkiva/delta.zip',
+        checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt',
+        signal: new AbortController().signal,
+        onProgress: () => {},
+        fetchImpl: async(url) => {
+          if (url.endsWith('SHA256SUMS.txt')) return { ok: true, status: 200, text: async() => checksums }
+          if (url.endsWith('delta.json')) return { ok: true, status: 200, text: async() => manifestJson }
+          throw new Error(`Unexpected fetch: ${url}`)
+        },
+        execFileImpl: async(file, args) => {
+          if (file === '/usr/bin/codesign') return { stdout: '', stderr: 'Signature=adhoc\n' }
+          if (file === 'ditto' && args[0] === '-xk') {
+            for (const entry of deltaEntries) {
+              const outPath = path.join(args[2], entry.name)
+              await realFsPromises.mkdir(path.dirname(outPath), { recursive: true })
+              await realFsPromises.writeFile(outPath, entry.data)
+            }
+            return { stdout: '', stderr: '' }
+          }
+          if (file === 'cp' && args[0] === '-cR') {
+            await fs.cp(args[1], args[2], { recursive: true })
+            return { stdout: '', stderr: '' }
+          }
+          throw new Error(`Unexpected command: ${file}`)
+        },
+        assertAllowedDownloadUrl,
+        parseSha256Sums: (content, filename) => {
+          for (const line of content.split('\n')) {
+            const parts = line.trim().split(/\s+/)
+            if (parts[1] === filename) return parts[0]
+          }
+          return null
+        },
+        downloadAndHash: async(_url, destPath) => {
+          await realFsPromises.writeFile(destPath, deltaZip)
+          return sha256Hex(deltaZip)
+        },
+        verifyStagedAppBundle: async(dir) => path.join(dir, 'Inkiva.app')
+      })
+
+      expect(result.prepared.version).toBe('0.17.1')
+      expect(origFsCalls).toContain('readdir')
+      expect(origFsCalls).toContain('lstat')
+      expect(origFsCalls).toContain('copyFile')
+      expect(origFsCalls).toContain('readFile')
+      expect(
+        sha256Hex(await realFsPromises.readFile(path.join(result.prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar')))
+      ).toBe(sha256Hex(newAsar))
+    } finally {
+      proc.getBuiltinModule = prevGetBuiltin
+      lstatSpy.mockRestore()
+      readdirSpy.mockRestore()
+      await realFsPromises.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  if (process.platform === 'darwin') {
+    it('applies macOS delta update with a real app.asar archive inside headless Electron', async() => {
+      const req = createRequire(import.meta.url)
+      let electronBin: string | null = null
+      const overrideDist = process.env.ELECTRON_OVERRIDE_DIST_PATH
+      if (overrideDist) {
+        const candidate = path.join(overrideDist, 'Electron.app', 'Contents', 'MacOS', 'Electron')
+        if (existsSync(candidate)) electronBin = candidate
+      }
+      if (!electronBin) {
+        try {
+          const resolved = req('electron') as string
+          if (typeof resolved === 'string' && existsSync(resolved)) {
+            electronBin = resolved
+          }
+        } catch {
+          electronBin = null
+        }
+      }
+      expect(electronBin, 'Electron binary must be available for real ASAR regression test').toBeTruthy()
+
+      const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-electron-asar-'))
+      try {
+        const updaterSourcePath = path.resolve(__dirname, '../../../src/main/update/MacDeltaUpdater.ts')
+        const updaterSource = await fs.readFile(updaterSourcePath, 'utf8')
+        const transpiled = ts.transpileModule(updaterSource, {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+            esModuleInterop: true
+          }
+        })
+        const updaterCjsPath = path.join(tmpRoot, 'MacDeltaUpdater.cjs')
+        await fs.writeFile(updaterCjsPath, transpiled.outputText, 'utf8')
+
+        const newAsar = createMinimalAsar(
+          'node_modules/@vscode/ripgrep/lib/index.js',
+          Buffer.from('module.exports = { rg: true }\n')
+        )
+        const asarFixturePath = path.join(tmpRoot, 'fixture.asar')
+        await fs.writeFile(asarFixturePath, newAsar)
+
+        const harnessPath = path.join(tmpRoot, 'electron-harness.cjs')
+        const harnessCode = `
+const electron = require('electron')
+electron.app?.dock?.hide()
+
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const nodeFs = require('node:fs')
+const origFs = require('original-fs')
+const path = require('node:path')
+const { tryPrepareMacDeltaUpdate } = require(${JSON.stringify(updaterCjsPath)})
+
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
+
+async function main() {
+  const root = ${JSON.stringify(tmpRoot)}
+  const targetApp = path.join(root, 'Applications', 'Inkiva.app')
+  const contents = path.join(targetApp, 'Contents')
+  await origFs.promises.mkdir(path.join(contents, 'MacOS'), { recursive: true })
+  await origFs.promises.mkdir(
+    path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A'),
+    { recursive: true }
+  )
+  await origFs.promises.mkdir(path.join(contents, 'Resources', 'app.asar.unpacked'), { recursive: true })
+
+  const execBytes = Buffer.from('inkiva-bin')
+  const fwBytes = Buffer.from('electron-fw')
+  const newAsarBytes = await origFs.promises.readFile(${JSON.stringify(asarFixturePath)})
+  const newPlist = Buffer.from('<plist><dict><key>CFBundleShortVersionString</key><string>0.17.1</string></dict></plist>')
+  const newAddon = Buffer.from('addon-v2')
+
+  await origFs.promises.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+  await origFs.promises.writeFile(
+    path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
+    fwBytes
+  )
+  await origFs.promises.writeFile(path.join(contents, 'Resources', 'app.asar'), newAsarBytes)
+  await origFs.promises.writeFile(path.join(contents, 'Info.plist'), '<plist/>', 'utf8')
+
+  // Prove Electron's real ASAR virtual filesystem patch is active in this process.
+  const targetAsar = path.join(contents, 'Resources', 'app.asar')
+  assert.equal((await nodeFs.promises.lstat(targetAsar)).isDirectory(), true)
+  assert.equal((await origFs.promises.lstat(targetAsar)).isFile(), true)
+
+  const fakeZip = Buffer.from([
+    0x50, 0x4b, 0x05, 0x06,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0
+  ])
+  const manifestJson = JSON.stringify({
+    schemaVersion: 2,
+    version: '0.17.1',
+    arch: 'arm64',
+    electronVersion: process.versions.electron,
+    baseFingerprint: {
+      executableSha256: sha256(execBytes),
+      frameworkSha256: sha256(fwBytes)
+    },
+    payload: {
+      file: 'inkiva-mac-arm64-0.17.1-delta.zip',
+      sha256: sha256(fakeZip),
+      size: fakeZip.length
+    },
+    replaceDirs: ['Contents/Resources/app.asar.unpacked'],
+    files: [
+      { path: 'Contents/Info.plist', sha256: sha256(newPlist) },
+      { path: 'Contents/Resources/app.asar', sha256: sha256(newAsarBytes) },
+      { path: 'Contents/Resources/app.asar.unpacked/a.node', sha256: sha256(newAddon) }
+    ]
+  })
+  const checksums = [
+    sha256(Buffer.from(manifestJson)) + '  inkiva-mac-arm64-0.17.1-delta.json',
+    sha256(fakeZip) + '  inkiva-mac-arm64-0.17.1-delta.zip'
+  ].join('\\n')
+
+  const result = await tryPrepareMacDeltaUpdate({
+    version: '0.17.1',
+    arch: 'arm64',
+    targetAppPath: targetApp,
+    workDir: path.join(root, 'work'),
+    stagingDir: path.join(root, 'stage'),
+    deltaManifestName: 'inkiva-mac-arm64-0.17.1-delta.json',
+    deltaManifestUrl: 'https://objects.githubusercontent.com/inkiva/delta.json',
+    deltaZipName: 'inkiva-mac-arm64-0.17.1-delta.zip',
+    deltaZipUrl: 'https://objects.githubusercontent.com/inkiva/delta.zip',
+    checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt',
+    signal: new AbortController().signal,
+    onProgress: () => {},
+    fetchImpl: async (url) => {
+      if (url.endsWith('SHA256SUMS.txt')) return { ok: true, status: 200, text: async () => checksums }
+      if (url.endsWith('delta.json')) return { ok: true, status: 200, text: async () => manifestJson }
+      throw new Error('Unexpected URL: ' + url)
+    },
+    execFileImpl: async (file, args) => {
+      if (file === '/usr/bin/codesign') return { stdout: '', stderr: 'Signature=adhoc\\n' }
+      if (file === 'ditto' && args[0] === '-xk') {
+        const outApp = path.join(args[2], 'Inkiva.app', 'Contents')
+        await origFs.promises.mkdir(path.join(outApp, 'Resources', 'app.asar.unpacked'), { recursive: true })
+        await origFs.promises.writeFile(path.join(outApp, 'Info.plist'), newPlist)
+        await origFs.promises.writeFile(path.join(outApp, 'Resources', 'app.asar'), newAsarBytes)
+        await origFs.promises.writeFile(path.join(outApp, 'Resources', 'app.asar.unpacked', 'a.node'), newAddon)
+        return { stdout: '', stderr: '' }
+      }
+      if (file === 'cp' && args[0] === '-cR') {
+        await origFs.promises.cp(args[1], args[2], { recursive: true })
+        return { stdout: '', stderr: '' }
+      }
+      throw new Error('Unexpected command: ' + file)
+    },
+    assertAllowedDownloadUrl: (u) => new URL(u),
+    parseSha256Sums: (content, filename) => {
+      for (const line of content.split('\\n')) {
+        const parts = line.trim().split(/\\s+/)
+        if (parts[1] === filename) return parts[0]
+      }
+      return null
+    },
+    downloadAndHash: async (_url, destPath) => {
+      await origFs.promises.writeFile(destPath, fakeZip)
+      return sha256(fakeZip)
+    },
+    verifyStagedAppBundle: async (dir) => path.join(dir, 'Inkiva.app')
+  })
+
+  const stagedAsar = path.join(result.prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar')
+  assert.equal(sha256(await origFs.promises.readFile(stagedAsar)), sha256(newAsarBytes))
+  console.log('ELECTRON_ASAR_DELTA_OK')
+}
+
+main()
+  .then(() => electron.app?.exit(0))
+  .catch((err) => {
+    console.error(err && err.stack ? err.stack : String(err))
+    electron.app?.exit(1)
+  })
+`
+        await fs.writeFile(harnessPath, harnessCode, 'utf8')
+
+        const cleanEnv: NodeJS.ProcessEnv = { ...process.env, ELECTRON_ENABLE_LOGGING: '0' }
+        delete cleanEnv.ELECTRON_RUN_AS_NODE
+        const run = spawnSync(electronBin as string, ['--headless', harnessPath], {
+          env: cleanEnv,
+          encoding: 'utf8',
+          timeout: 15_000,
+          stdio: ['ignore', 'pipe', 'pipe']
+        })
+        expect(run.status, `Electron stdout:\n${run.stdout}\nElectron stderr:\n${run.stderr}`).toBe(0)
+        expect(run.stdout).toContain('ELECTRON_ASAR_DELTA_OK')
+      } finally {
+        await fs.rm(tmpRoot, { recursive: true, force: true })
+      }
+    })
+  }
 })
+
+function createMinimalAsar(relFilePath: string, payload: Buffer): Buffer {
+  const segments = relFilePath.split('/')
+  let tree: Record<string, unknown> = {
+    size: payload.length,
+    offset: '0'
+  }
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    tree = {
+      files: {
+        [segments[i]]: tree
+      }
+    }
+  }
+  const headerJson = Buffer.from(JSON.stringify(tree), 'utf8')
+  const pad = (4 - (headerJson.length % 4)) % 4
+  const alignedLen = headerJson.length + pad
+  const header = Buffer.alloc(16 + alignedLen)
+  header.writeUInt32LE(4, 0)
+  header.writeUInt32LE(alignedLen + 8, 4)
+  header.writeUInt32LE(alignedLen + 4, 8)
+  header.writeUInt32LE(headerJson.length, 12)
+  headerJson.copy(header, 16)
+  return Buffer.concat([header, payload])
+}
 
 function createStoredZip(
   entries: Array<{ name: string; data?: Buffer; isDir?: boolean; isSymlink?: boolean; mode?: number }>
