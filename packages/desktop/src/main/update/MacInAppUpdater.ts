@@ -1,6 +1,5 @@
 import { execFile as execFileCb, spawn as spawnCb } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { createWriteStream, promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -8,6 +7,7 @@ import log from 'electron-log'
 import type { UpdateProgressInfo } from '../../shared/types/update'
 import {
   fetchWithValidatedRedirects,
+  getRawFsModule,
   tryPrepareMacDeltaUpdate,
   verifySha256Hex,
   type MacDeltaArch
@@ -250,6 +250,7 @@ export class MacInAppUpdater {
     targetAppPath: string
     onProgress: (percent: number, info?: UpdateProgressInfo) => void
   }): Promise<PreparedMacUpdate> {
+    const fs = getRawFsModule().promises
     const { version, assets, targetAppPath, onProgress } = params
     assertAllowedDownloadUrl(assets.zipUrl)
     assertAllowedDownloadUrl(assets.checksumsUrl)
@@ -391,6 +392,7 @@ export class MacInAppUpdater {
   }
 
   async cancel(): Promise<void> {
+    const fs = getRawFsModule().promises
     if (this._abortController) {
       this._abortController.abort()
     }
@@ -406,6 +408,7 @@ export class MacInAppUpdater {
   }
 
   async applyAndRelaunch(): Promise<void> {
+    const fs = getRawFsModule().promises
     const prepared = this._prepared
     if (!prepared) {
       throw new Error('No staged macOS update is ready to install')
@@ -434,6 +437,7 @@ export class MacInAppUpdater {
   }
 
   private async cleanupPrepared(): Promise<void> {
+    const fs = getRawFsModule().promises
     if (this._activeWorkDir) {
       await fs.rm(this._activeWorkDir, { recursive: true, force: true }).catch(() => {})
       this._activeWorkDir = null
@@ -467,7 +471,7 @@ export class MacInAppUpdater {
     const hasTotal = Number.isFinite(totalBytes) && totalBytes > 0
 
     const hash = createHash('sha256')
-    const writer = createWriteStream(destPath)
+    const writer = getRawFsModule().createWriteStream(destPath)
     let transferred = 0
 
     const writeChunk = async(chunk: Uint8Array): Promise<void> => {
@@ -533,6 +537,7 @@ export class MacInAppUpdater {
   }
 
   private async verifyStagedAppBundle(stagingDir: string, expectedVersion: string): Promise<string> {
+    const fs = getRawFsModule().promises
     const entries = await fs.readdir(stagingDir, { withFileTypes: true })
     const appBundles = entries.filter((entry) => entry.isDirectory() && entry.name.endsWith('.app'))
     if (appBundles.length !== 1 || appBundles[0].name !== 'Inkiva.app') {

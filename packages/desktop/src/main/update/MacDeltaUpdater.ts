@@ -1,7 +1,27 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import * as nodeFs from 'node:fs'
 import path from 'node:path'
 import type { UpdateProgressInfo } from '../../shared/types/update'
+
+/**
+ * In Electron main processes `node:fs` patches `.asar` archives to look like virtual
+ * directories. Prefer Electron's built-in `original-fs` so updater verification, hashing,
+ * copying, and cleanup always treat `.asar` bundles as opaque regular files.
+ */
+export const getRawFsModule = (): typeof nodeFs => {
+  const getBuiltinModule = (process as NodeJS.Process & {
+    getBuiltinModule?: (id: string) => unknown
+  }).getBuiltinModule
+  if (typeof getBuiltinModule === 'function') {
+    const rawFs = getBuiltinModule('original-fs') as typeof nodeFs | undefined
+    if (rawFs?.promises && typeof rawFs.promises.lstat === 'function') {
+      return rawFs
+    }
+  }
+  return nodeFs
+}
+
+const getRawFsPromises = (): typeof nodeFs.promises => getRawFsModule().promises
 
 export type MacDeltaArch = 'x64' | 'arm64'
 
@@ -169,7 +189,7 @@ const sha256Buffer = (value: Buffer | string): string =>
   createHash('sha256').update(value).digest('hex')
 
 const hashFile = async(filePath: string): Promise<string> =>
-  sha256Buffer(await fs.readFile(filePath))
+  sha256Buffer(await getRawFsPromises().readFile(filePath))
 
 export const isAllowedDeltaRelativePath = (relPath: string): boolean => {
   if (
@@ -215,6 +235,7 @@ const walkSortedEntries = async(
   rootDir: string,
   currentDir = rootDir
 ): Promise<Array<{ relPath: string; fullPath: string; isSymlink: boolean }>> => {
+  const fs = getRawFsPromises()
   const entries = await fs.readdir(currentDir, { withFileTypes: true })
   const sorted = [...entries].sort((left, right) => compareCodeUnits(left.name, right.name))
   const collected: Array<{ relPath: string; fullPath: string; isSymlink: boolean }> = []
@@ -261,7 +282,7 @@ export const computeAppBaseFingerprint = async(appPath: string): Promise<MacDelt
 }
 
 export const inspectDeltaZipEntries = async(zipPath: string): Promise<void> => {
-  const bytes = await fs.readFile(zipPath)
+  const bytes = await getRawFsPromises().readFile(zipPath)
   const eocdOffset = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
   if (eocdOffset < 0 || eocdOffset + 22 > bytes.length) {
     throw new Error('Invalid macOS delta ZIP: missing end-of-central-directory')
@@ -459,7 +480,7 @@ const cloneTargetAppBundle = async(
     await execFileImpl('cp', ['-cR', targetAppPath, stagedAppPath], { shell: false })
     return
   } catch {
-    await fs.rm(stagedAppPath, { recursive: true, force: true }).catch(() => {})
+    await getRawFsPromises().rm(stagedAppPath, { recursive: true, force: true }).catch(() => {})
   }
   await execFileImpl('ditto', [targetAppPath, stagedAppPath], { shell: false })
 }
@@ -467,6 +488,7 @@ const cloneTargetAppBundle = async(
 export const tryPrepareMacDeltaUpdate = async(
   params: TryPrepareMacDeltaParams
 ): Promise<{ prepared: DeltaPreparedBundle; checksumsText: string }> => {
+  const fs = getRawFsPromises()
   const {
     version,
     arch,
