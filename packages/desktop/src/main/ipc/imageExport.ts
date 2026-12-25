@@ -1,8 +1,11 @@
 import path from 'node:path'
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain, session } from 'electron'
 import log from 'electron-log'
 import { getPath } from '../utils'
-import { PDF_PRINT_PARTITION } from '../pdfPreview/isolatedPrintShell'
+import {
+  createPartitionRequestRouter,
+  type PartitionRequestRouter
+} from '../pdfPreview/isolatedPrintShell'
 import {
   captureLongPng,
   estimateLongPngDimensions,
@@ -11,13 +14,38 @@ import {
 } from '../imageExport/longImageExportService'
 import type { ImageExportRequest, ImageExportResult } from '@shared/types/imageExport'
 
+// Dedicated non-persistent partition avoids overwriting pdfPreview's webRequest router.
+const LONG_IMAGE_EXPORT_PARTITION = 'inkiva-long-image-export'
+let longImagePartitionRouter: PartitionRequestRouter | null = null
+
+export const getLongImagePartitionRouter = (): PartitionRequestRouter => {
+  if (!longImagePartitionRouter) {
+    const exportSession = session.fromPartition(LONG_IMAGE_EXPORT_PARTITION, { cache: false })
+    longImagePartitionRouter = createPartitionRequestRouter({
+      webRequest: {
+        onBeforeRequest: (cb) => {
+          exportSession.webRequest.onBeforeRequest(cb as Parameters<Electron.WebRequest['onBeforeRequest']>[0])
+        },
+        onCompleted: (cb) => {
+          exportSession.webRequest.onCompleted(cb as Parameters<Electron.WebRequest['onCompleted']>[0])
+        },
+        onErrorOccurred: (cb) => {
+          exportSession.webRequest.onErrorOccurred(cb as Parameters<Electron.WebRequest['onErrorOccurred']>[0])
+        }
+      }
+    })
+  }
+  return longImagePartitionRouter
+}
+
 const createElectronCaptureWindow = (width: number, height: number): IsolatedCaptureWindow => {
+  const router = getLongImagePartitionRouter()
   const win = new BrowserWindow({
     show: false,
     width,
     height,
     webPreferences: {
-      partition: PDF_PRINT_PARTITION,
+      partition: LONG_IMAGE_EXPORT_PARTITION,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -31,8 +59,17 @@ const createElectronCaptureWindow = (width: number, height: number): IsolatedCap
     event.preventDefault()
   })
 
+  let disposeRoute: (() => void) | null = null
+
   return {
-    loadFile: (filePath: string) => win.loadFile(filePath),
+    loadFile: async(filePath: string) => {
+      disposeRoute?.()
+      const registration = router.register(win.webContents.id, new Set([filePath]), filePath, {
+        blockRemoteImages: false
+      })
+      disposeRoute = registration.dispose
+      await win.loadFile(filePath)
+    },
     executeJavaScript: <T = unknown>(code: string) => win.webContents.executeJavaScript(code) as Promise<T>,
     attachDebugger: () => {
       if (!win.isDestroyed() && !win.webContents.isDestroyed() && !win.webContents.debugger.isAttached()) {
@@ -47,6 +84,8 @@ const createElectronCaptureWindow = (width: number, height: number): IsolatedCap
     sendDebuggerCommand: <T = unknown>(method: string, params?: Record<string, unknown>) =>
       win.webContents.debugger.sendCommand(method, params) as Promise<T>,
     destroy: () => {
+      disposeRoute?.()
+      disposeRoute = null
       if (!win.isDestroyed()) {
         win.destroy()
       }

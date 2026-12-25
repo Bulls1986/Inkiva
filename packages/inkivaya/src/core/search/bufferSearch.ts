@@ -32,6 +32,11 @@ function toAsciiLower(b: number): number {
   return b >= 0x41 && b <= 0x5a ? b + 32 : b
 }
 
+export const DEFAULT_MAX_SEARCH_HITS = 10_000
+const MAX_REGEX_PATTERN_LENGTH = 1024
+const REGEX_TIME_BUDGET_MS = 500
+const UNICODE_WORD_CHAR_RE = /[\p{L}\p{N}_]/u
+
 function isWordByte(b: number): boolean {
   return (
     (b >= 0x30 && b <= 0x39) ||
@@ -39,6 +44,50 @@ function isWordByte(b: number): boolean {
     (b >= 0x61 && b <= 0x7a) ||
     b === 0x5f
   )
+}
+
+function isUnsafeRegexPattern(rawPattern: string): boolean {
+  if (rawPattern.length > MAX_REGEX_PATTERN_LENGTH) return true
+  // Strip escaped literals and character classes before checking nested quantifiers.
+  const stripped = rawPattern
+    .replace(/\\./g, 'a')
+    .replace(/\[[^\]]*\]/g, 'a')
+  const stack: Array<{ hasQuantifier: boolean; hasAlternation: boolean }> = []
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i]
+    if (ch === '(') {
+      stack.push({ hasQuantifier: false, hasAlternation: false })
+      continue
+    }
+    if (ch === '|') {
+      if (stack.length > 0) stack[stack.length - 1].hasAlternation = true
+      continue
+    }
+    if (ch === ')') {
+      const top = stack.pop()
+      const next = stripped[i + 1]
+      const isQuantifiedGroup = next === '+' || next === '*' || next === '{'
+      if (top && isQuantifiedGroup && (top.hasQuantifier || top.hasAlternation)) {
+        return true
+      }
+      if (stack.length > 0 && isQuantifiedGroup) {
+        stack[stack.length - 1].hasQuantifier = true
+      }
+      continue
+    }
+    if (ch === '+' || ch === '*') {
+      if (stack.length > 0) stack[stack.length - 1].hasQuantifier = true
+      continue
+    }
+    if (ch === '{') {
+      const close = stripped.indexOf('}', i + 1)
+      if (close > i && /^\{\d+,?\d*\}$/.test(stripped.slice(i, close + 1))) {
+        if (stack.length > 0) stack[stack.length - 1].hasQuantifier = true
+        i = close
+      }
+    }
+  }
+  return false
 }
 
 type SearchChunk = { buf: Uint8Array; start: number; end: number; docStart: number }
@@ -80,16 +129,54 @@ function readByteAtDocOffset(chunks: readonly SearchChunk[], docByte: number, hi
   return -1
 }
 
+function isUnicodeWordCharBefore(
+  chunks: readonly SearchChunk[],
+  byteStart: number,
+  hintChunkIdx: number
+): boolean {
+  const prevByte = readByteAtDocOffset(chunks, byteStart - 1, hintChunkIdx)
+  if (prevByte === -1) return false
+  if (prevByte < 0x80) return isWordByte(prevByte)
+  // Collect up to 4 bytes backward to decode the preceding UTF-8 code point.
+  const collected: number[] = []
+  for (let offset = 1; offset <= 4; offset++) {
+    const b = readByteAtDocOffset(chunks, byteStart - offset, hintChunkIdx)
+    if (b === -1) break
+    collected.unshift(b)
+    if ((b & 0xc0) !== 0x80) break
+  }
+  const ch = sharedTextDecoder.decode(Uint8Array.from(collected))
+  return ch.length > 0 && UNICODE_WORD_CHAR_RE.test(ch)
+}
+
+function isUnicodeWordCharAfter(
+  chunks: readonly SearchChunk[],
+  byteEnd: number,
+  hintChunkIdx: number
+): boolean {
+  const nextByte = readByteAtDocOffset(chunks, byteEnd, hintChunkIdx)
+  if (nextByte === -1) return false
+  if (nextByte < 0x80) return isWordByte(nextByte)
+  const collected: number[] = [nextByte]
+  const expectedLen =
+    nextByte < 0xe0 ? 2 : nextByte < 0xf0 ? 3 : nextByte <= 0xf4 ? 4 : 1
+  for (let offset = 1; offset < expectedLen; offset++) {
+    const b = readByteAtDocOffset(chunks, byteEnd + offset, hintChunkIdx)
+    if (b === -1 || (b & 0xc0) !== 0x80) break
+    collected.push(b)
+  }
+  const ch = sharedTextDecoder.decode(Uint8Array.from(collected))
+  return ch.length > 0 && UNICODE_WORD_CHAR_RE.test(ch)
+}
+
 function isWordBoundaryAt(
   chunks: readonly SearchChunk[],
   byteStart: number,
   byteEnd: number,
   hintChunkIdx: number
 ): boolean {
-  const prevByte = readByteAtDocOffset(chunks, byteStart - 1, hintChunkIdx)
-  if (prevByte !== -1 && isWordByte(prevByte)) return false
-  const nextByte = readByteAtDocOffset(chunks, byteEnd, hintChunkIdx)
-  if (nextByte !== -1 && isWordByte(nextByte)) return false
+  if (isUnicodeWordCharBefore(chunks, byteStart, hintChunkIdx)) return false
+  if (isUnicodeWordCharAfter(chunks, byteEnd, hintChunkIdx)) return false
   return true
 }
 
@@ -176,7 +263,7 @@ function createSearchState(
     patternUtf16,
     caseSensitive,
     wholeWord: opts.wholeWord ?? false,
-    maxHits: opts.maxHits ?? Infinity,
+    maxHits: opts.maxHits ?? DEFAULT_MAX_SEARCH_HITS,
     skipTable: patLen > 0 ? buildSkipTable(pattern, caseSensitive) : new Uint16Array(256),
     chunkIdx: 0,
     cursorInChunk: 0,
@@ -303,7 +390,7 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
           const byteStart = chunk.docStart + rel
           const okWord =
             !state.wholeWord ||
-            (rel > 0 && rel + patLen < cLen
+            (rel > 0 && rel + patLen < cLen && buf[foundAbs - 1] < 0x80 && buf[foundAbs + patLen] < 0x80
               ? !isWordByte(buf[foundAbs - 1]) && !isWordByte(buf[foundAbs + patLen])
               : isWordBoundaryAt(state.chunks, byteStart, byteStart + patLen, state.chunkIdx))
           if (okWord) {
@@ -355,7 +442,7 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
             const byteStart = chunk.docStart + pos
             const okWord =
               !state.wholeWord ||
-              (pos > 0 && pos + patLen < cLen
+              (pos > 0 && pos + patLen < cLen && buf[abs - 1] < 0x80 && buf[abs + patLen] < 0x80
                 ? !isWordByte(buf[abs - 1]) && !isWordByte(buf[abs + patLen])
                 : isWordBoundaryAt(state.chunks, byteStart, byteStart + patLen, state.chunkIdx))
             if (okWord) {
@@ -425,9 +512,10 @@ function searchRegexImmediate(
   snapshot: ImmutableDocumentSnapshot,
   opts: BufferSearchOptions
 ): SearchHit[] {
-  if (!opts.query || (opts.maxHits ?? Infinity) <= 0) return []
+  if (!opts.query || (opts.maxHits ?? DEFAULT_MAX_SEARCH_HITS) <= 0) return []
+  if (isUnsafeRegexPattern(opts.query)) return []
   const caseSensitive = opts.caseSensitive ?? true
-  const flags = caseSensitive ? 'g' : 'gi'
+  const flags = caseSensitive ? 'gu' : 'giu'
   const pattern = opts.wholeWord ? `\\b(?:${opts.query})\\b` : opts.query
   let regex: RegExp
   try {
@@ -449,13 +537,15 @@ function searchRegexImmediate(
   const text = sharedTextDecoder.decode(fullBytes)
 
   const hits: SearchHit[] = []
-  const maxHits = opts.maxHits ?? Infinity
+  const maxHits = opts.maxHits ?? DEFAULT_MAX_SEARCH_HITS
+  const deadline = performance.now() + REGEX_TIME_BUDGET_MS
   let prevUtf16 = 0
   let prevByte = 0
   let prevLine = 0
   let match: RegExpExecArray | null
 
   while ((match = regex.exec(text)) !== null) {
+    if (performance.now() >= deadline) break
     const matched = match[0]
     if (matched.length === 0) {
       // Advance safely across surrogate pairs to prevent infinite loops on nullable regexes.

@@ -26,10 +26,63 @@ import {
   uploadByPicgoApp,
   uploadByPiclistHttp
 } from './picgoApp'
+import { getActiveDataCenter } from '../dataCenter'
 
 export const CUSTOM_CLI_TIMEOUT_MS = 30_000
+export const CUSTOM_CLI_SIGKILL_GRACE_MS = 1_500
 export const MAX_CLI_STDERR_BYTES = 16 * 1024
 const MAX_CLI_STDOUT_BYTES = 256 * 1024
+
+interface UploaderDataCenterLike {
+  getAll(): Promise<Record<string, unknown>>
+}
+
+export interface UploaderHandlerDeps {
+  getDataCenter?: () => UploaderDataCenterLike | null
+}
+
+const authorizedCliExecutables = new Set<string>()
+
+const normalizeExecutableKey = (value: string): string => {
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  return process.platform === 'win32' ? path.resolve(trimmed).toLowerCase() : trimmed
+}
+
+const isAuthorizedCliCommand = (
+  candidate: string,
+  persistedData: Record<string, unknown> | null
+): boolean => {
+  const key = normalizeExecutableKey(candidate)
+  if (!key) return false
+  if (authorizedCliExecutables.has(key)) return true
+  if (!persistedData) return false
+  const persistedCliCommand =
+    typeof persistedData.cliCommand === 'string' ? normalizeExecutableKey(persistedData.cliCommand) : ''
+  const persistedCliScript =
+    typeof persistedData.cliScript === 'string' ? normalizeExecutableKey(persistedData.cliScript) : ''
+  return key === persistedCliCommand || key === persistedCliScript
+}
+
+const toTrustedUploaderOptions = (data: Record<string, unknown>): UploaderOptions => {
+  const rawUploader = typeof data.currentUploader === 'string' ? data.currentUploader : 'picgoApp'
+  const rawArgs = Array.isArray(data.cliArgs)
+    ? data.cliArgs.filter((entry): entry is string => typeof entry === 'string')
+    : undefined
+  return {
+    currentUploader: rawUploader,
+    cliScript: typeof data.cliScript === 'string' ? data.cliScript : '',
+    cliCommand: typeof data.cliCommand === 'string' ? data.cliCommand : undefined,
+    cliArgs: rawArgs,
+    picgoAppPath: typeof data.picgoAppPath === 'string' ? data.picgoAppPath : undefined,
+    piclistMode: data.piclistMode === 'cli' ? 'cli' : 'http',
+    piclistPort:
+      typeof data.piclistPort === 'number' && Number.isInteger(data.piclistPort)
+        ? data.piclistPort
+        : undefined,
+    piclistAppPath: typeof data.piclistAppPath === 'string' ? data.piclistAppPath : undefined
+  }
+}
 
 export { expandCliArgs, parseCliArgsTemplate }
 
@@ -183,6 +236,8 @@ export const runCustomCliProcess = (
       return Buffer.concat(stderrChunks).toString('utf8').trim()
     }
 
+    let sigkillTimer: ReturnType<typeof setTimeout> | null = null
+
     const finalize = (result: Omit<UploaderTestResult, 'durationMs'>): void => {
       if (settled) return
       settled = true
@@ -191,6 +246,13 @@ export const runCustomCliProcess = (
         ...result,
         durationMs: Math.max(0, Date.now() - startedAt)
       })
+    }
+
+    const clearSigkillTimer = (): void => {
+      if (sigkillTimer !== null) {
+        clearTimeout(sigkillTimer)
+        sigkillTimer = null
+      }
     }
 
     let child
@@ -212,6 +274,17 @@ export const runCustomCliProcess = (
         child.kill('SIGTERM')
       } catch {
         /* ignore kill error */
+      }
+      sigkillTimer = setTimeout(() => {
+        sigkillTimer = null
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          /* ignore force-kill error */
+        }
+      }, CUSTOM_CLI_SIGKILL_GRACE_MS)
+      if (typeof sigkillTimer.unref === 'function') {
+        sigkillTimer.unref()
       }
       finalize({
         ok: false,
@@ -249,6 +322,7 @@ export const runCustomCliProcess = (
     })
 
     child.once('error', (error: Error) => {
+      clearSigkillTimer()
       finalize({
         ok: false,
         error: error.message || 'Failed to spawn CLI uploader.',
@@ -258,6 +332,7 @@ export const runCustomCliProcess = (
     })
 
     child.once('close', (code: number | null) => {
+      clearSigkillTimer()
       const stdout = Buffer.concat(stdoutChunks).toString('utf8')
       const stderr = buildStderr()
       if (code !== 0) {
@@ -432,17 +507,26 @@ const runWithTestImage = async<T>(
   }
 }
 
-export const registerUploaderHandlers = (): void => {
+export const registerUploaderHandlers = (deps: UploaderHandlerDeps = {}): void => {
+  const resolveDataCenter = (): UploaderDataCenterLike | null =>
+    deps.getDataCenter ? deps.getDataCenter() : getActiveDataCenter()
+
   ipcMain.handle('mt::uploader::upload', async(_event, req: UploadRequest) => {
-    const { pathname, image, isPath, preferences } = req
+    const dc = resolveDataCenter()
+    if (!dc) {
+      throw new Error('Uploader configuration is unavailable in main process.')
+    }
+    const persisted = await dc.getAll()
+    const trustedPreferences = toTrustedUploaderOptions(persisted)
+    const { pathname, image, isPath } = req
     if (isPath) {
       const dir = path.dirname(pathname)
       const imagePath = path.resolve(dir, image as string)
       const isImg = isImageFile(imagePath)
       if (!isImg) return image
-      return uploadFromPath(imagePath, preferences)
+      return uploadFromPath(imagePath, trustedPreferences)
     }
-    return uploadFromBuffer(image as BufferImagePayload, preferences)
+    return uploadFromBuffer(image as BufferImagePayload, trustedPreferences)
   })
 
   ipcMain.handle('mt::uploader::test-picgo-app', async(_event, picgoAppPath: string) => {
@@ -484,9 +568,19 @@ export const registerUploaderHandlers = (): void => {
   })
 
   ipcMain.handle('mt::uploader::test-custom-cli', async(_event, req: CustomCliTestRequest): Promise<UploaderTestResult> => {
+    const candidateCommand = String(req?.cliCommand ?? '').trim()
+    const dc = resolveDataCenter()
+    const persisted = dc ? await dc.getAll() : null
+    if (!isAuthorizedCliCommand(candidateCommand, persisted)) {
+      return {
+        ok: false,
+        durationMs: 0,
+        error: 'Custom CLI executable is not authorized. Select it with the file picker or save it in settings first.'
+      }
+    }
     return runWithTestImage('inkiva-cli-test.png', async(localPath) => {
       const args = expandCliArgs(req?.cliArgs, localPath)
-      return runCustomCliProcess(req?.cliCommand ?? '', args)
+      return runCustomCliProcess(candidateCommand, args)
     })
   })
 
@@ -510,10 +604,13 @@ export const registerUploaderHandlers = (): void => {
         : {})
     })
     const selectedPath = filePaths?.[0] || ''
-    if (isMac && selectedPath.toLowerCase().endsWith('.app')) {
-      return path.join(selectedPath, 'Contents', 'MacOS', 'PicGo')
+    const finalPath = isMac && selectedPath.toLowerCase().endsWith('.app')
+      ? path.join(selectedPath, 'Contents', 'MacOS', 'PicGo')
+      : selectedPath
+    if (finalPath) {
+      authorizedCliExecutables.add(normalizeExecutableKey(finalPath))
     }
-    return selectedPath
+    return finalPath
   })
 
   ipcMain.handle('mt::uploader::pick-executable', async(event, req?: PickExecutableRequest) => {
@@ -526,10 +623,12 @@ export const registerUploaderHandlers = (): void => {
       properties: isMac && isPiclist ? ['openFile', 'openDirectory'] : ['openFile']
     })
     const selectedPath = filePaths?.[0] || ''
-    if (isMac && isPiclist && selectedPath.toLowerCase().endsWith('.app')) {
-      const stem = path.basename(selectedPath, '.app') || 'PicList'
-      return path.join(selectedPath, 'Contents', 'MacOS', stem)
+    const finalPath = isMac && isPiclist && selectedPath.toLowerCase().endsWith('.app')
+      ? path.join(selectedPath, 'Contents', 'MacOS', path.basename(selectedPath, '.app') || 'PicList')
+      : selectedPath
+    if (finalPath) {
+      authorizedCliExecutables.add(normalizeExecutableKey(finalPath))
     }
-    return selectedPath
+    return finalPath
   })
 }

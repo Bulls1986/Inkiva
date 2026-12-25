@@ -123,20 +123,49 @@ export interface SafeDocEntry {
   size: number
 }
 
-export const listSafeMarkdownFiles = async(
+export const MAX_SCAN_DEPTH = 32
+export const MAX_SCAN_FILES = 20_000
+
+export interface ListSafeMarkdownFilesOptions {
+  maxDepth?: number
+  maxFiles?: number
+}
+
+export interface ListSafeMarkdownFilesResult {
+  files: SafeDocEntry[]
+  truncated: boolean
+  reason?: 'max-depth' | 'max-files'
+}
+
+export const listSafeMarkdownFilesBounded = async(
   rootDir: string,
-  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
-): Promise<SafeDocEntry[]> => {
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions,
+  limits: ListSafeMarkdownFilesOptions = {}
+): Promise<ListSafeMarkdownFilesResult> => {
+  const maxDepth = limits.maxDepth ?? MAX_SCAN_DEPTH
+  const maxFiles = limits.maxFiles ?? MAX_SCAN_FILES
   const scope = await ensureScope(rootDir, scopeOrOptions)
   const rootReal = scope.rootReal
   const visitedDirs = new Set<string>([rootReal])
   const results: SafeDocEntry[] = []
+  let truncated = false
+  let reason: 'max-depth' | 'max-files' | undefined
 
-  const walk = async(dirReal: string, dirLogicalRel: string): Promise<void> => {
+  const walk = async(dirReal: string, dirLogicalRel: string, depth: number): Promise<void> => {
+    if (results.length >= maxFiles) {
+      truncated = true
+      reason ??= 'max-files'
+      return
+    }
     const entries = await readdir(dirReal, { withFileTypes: true })
     entries.sort((a, b) => a.name.localeCompare(b.name))
 
     for (const entry of entries) {
+      if (results.length >= maxFiles) {
+        truncated = true
+        reason ??= 'max-files'
+        return
+      }
       if (SKIP_DIRS.has(entry.name)) continue
       const fullPath = path.join(dirReal, entry.name)
       const logicalRel = dirLogicalRel ? `${dirLogicalRel}/${entry.name}` : entry.name
@@ -162,8 +191,13 @@ export const listSafeMarkdownFiles = async(
       if (targetStat.isDirectory()) {
         if (scope.isDirDenied(logicalRel, realRel)) continue
         if (visitedDirs.has(targetReal)) continue
+        if (depth >= maxDepth) {
+          truncated = true
+          reason ??= 'max-depth'
+          continue
+        }
         visitedDirs.add(targetReal)
-        await walk(targetReal, logicalRel)
+        await walk(targetReal, logicalRel, depth + 1)
         continue
       }
 
@@ -176,6 +210,14 @@ export const listSafeMarkdownFiles = async(
     }
   }
 
-  await walk(rootReal, '')
-  return results
+  await walk(rootReal, '', 0)
+  return { files: results, truncated, ...(reason ? { reason } : {}) }
+}
+
+export const listSafeMarkdownFiles = async(
+  rootDir: string,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
+): Promise<SafeDocEntry[]> => {
+  const { files } = await listSafeMarkdownFilesBounded(rootDir, scopeOrOptions)
+  return files
 }

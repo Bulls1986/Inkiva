@@ -12,13 +12,30 @@ export interface EncryptedTabSession {
   scrypt: ScryptParams
 }
 
+const MAX_REALPATH_WALK_DEPTH = 32
+const MAX_REALPATH_CACHE_ENTRIES = 256
+const realpathCache = new Map<string, string>()
+
+const cachedRealpathSync = (dirPath: string): string => {
+  const cached = realpathCache.get(dirPath)
+  if (cached !== undefined) return cached
+  const real = realpathSync(dirPath)
+  if (realpathCache.size >= MAX_REALPATH_CACHE_ENTRIES) {
+    const firstKey = realpathCache.keys().next().value
+    if (firstKey !== undefined) realpathCache.delete(firstKey)
+  }
+  realpathCache.set(dirPath, real)
+  return real
+}
+
 const normalizePathKey = (filePath: string): string => {
   let resolved = path.resolve(filePath)
   const trailing: string[] = []
   let current = resolved
-  while (true) {
+  for (let depth = 0; depth < MAX_REALPATH_WALK_DEPTH; depth += 1) {
     try {
-      const real = realpathSync(current)
+      // Resolve the leaf directly so symlink swaps are never stale; cache ancestor directories.
+      const real = depth === 0 ? realpathSync(current) : cachedRealpathSync(current)
       resolved = trailing.length === 0 ? real : path.join(real, ...trailing.reverse())
       break
     } catch {
@@ -76,8 +93,7 @@ export class EncryptedDocumentSessionStore {
     const toResolved = path.resolve(toPath)
     const fromKey = normalizePathKey(fromResolved)
 
-    const resolveMovedTarget = (candidate: string): string | null => {
-      const candidateKey = normalizePathKey(candidate)
+    const resolveMovedTarget = (candidateKey: string): string | null => {
       if (candidateKey === fromKey) {
         return toResolved
       }
@@ -92,7 +108,7 @@ export class EncryptedDocumentSessionStore {
     let moved = false
     const updatedEncryptedPaths = new Set<string>()
     for (const session of this.sessions.values()) {
-      const nextPath = resolveMovedTarget(session.pathname)
+      const nextPath = resolveMovedTarget(normalizePathKey(session.pathname))
       if (nextPath) {
         session.pathname = nextPath
         updatedEncryptedPaths.add(normalizePathKey(nextPath))
@@ -111,6 +127,7 @@ export class EncryptedDocumentSessionStore {
     }
 
     if (!moved) return false
+    realpathCache.clear()
     this.encryptedPaths.clear()
     for (const nextKey of updatedEncryptedPaths) {
       this.encryptedPaths.add(nextKey)
@@ -168,6 +185,7 @@ export class EncryptedDocumentSessionStore {
     }
     this.sessions.clear()
     this.encryptedPaths.clear()
+    realpathCache.clear()
   }
 }
 

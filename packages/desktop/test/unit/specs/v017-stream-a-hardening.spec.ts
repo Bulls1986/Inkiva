@@ -4,6 +4,21 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: vi.fn(() => os.tmpdir()),
+    on: vi.fn()
+  },
+  BrowserWindow: { fromWebContents: vi.fn(() => null) },
+  dialog: {
+    showSaveDialog: vi.fn(),
+    showOpenDialog: vi.fn(async() => ({ canceled: true, filePaths: [] })),
+    showMessageBox: vi.fn()
+  },
+  shell: { openPath: vi.fn(), openExternal: vi.fn() },
+  ipcMain: { handle: vi.fn(), on: vi.fn() }
+}))
 import {
   AI_BRIDGE_PROTOCOL_VERSION,
   computeDocFingerprint,

@@ -39,22 +39,36 @@ export const IMAGE_EXPORT_THEME_PALETTES: Record<ImageExportOptions['themeMode']
   }
 }
 
+const clampFinite = (value: unknown, min: number, max: number, fallback: number): number => {
+  const numeric = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(numeric)) return fallback
+  return Math.min(max, Math.max(min, Math.round(numeric)))
+}
+
+export const sanitizeImageExportOptions = (options: ImageExportOptions): ImageExportOptions => ({
+  ...options,
+  widthPreset: clampFinite(options.widthPreset, 320, 4096, 800) as ImageExportOptions['widthPreset'],
+  paddingPx: clampFinite(options.paddingPx, 0, 256, 32) as ImageExportOptions['paddingPx'],
+  dpr: clampFinite(options.dpr ?? 2, 1, 4, 2)
+})
+
 export const buildImageExportStyleTag = (options: ImageExportOptions): string => {
-  const palette = IMAGE_EXPORT_THEME_PALETTES[options.themeMode] ?? IMAGE_EXPORT_THEME_PALETTES.light
+  const safe = sanitizeImageExportOptions(options)
+  const palette = IMAGE_EXPORT_THEME_PALETTES[safe.themeMode] ?? IMAGE_EXPORT_THEME_PALETTES.light
   return `<style id="inkiva-long-image-style">
 html, body {
   margin: 0 !important;
   padding: 0 !important;
-  width: ${options.widthPreset}px !important;
-  min-width: ${options.widthPreset}px !important;
-  max-width: ${options.widthPreset}px !important;
+  width: ${safe.widthPreset}px !important;
+  min-width: ${safe.widthPreset}px !important;
+  max-width: ${safe.widthPreset}px !important;
   background: ${palette.background} !important;
   color: ${palette.color} !important;
   box-sizing: border-box !important;
   overflow-x: hidden !important;
 }
 body {
-  padding: ${options.paddingPx}px !important;
+  padding: ${safe.paddingPx}px !important;
 }
 body > .export-container,
 body > .markdown-body,
@@ -104,9 +118,10 @@ export const computeImageExportMetrics = (
   contentHeightPx: number,
   options: ImageExportOptions
 ): ImageExportEstimate => {
-  const widthPx = options.widthPreset
+  const safe = sanitizeImageExportOptions(options)
+  const widthPx = safe.widthPreset
   const heightPx = Math.max(1, Math.ceil(contentHeightPx))
-  const dpr = options.dpr ?? 2
+  const dpr = safe.dpr ?? 2
   const physicalWidthPx = Math.round(widthPx * dpr)
   const physicalHeightPx = Math.round(heightPx * dpr)
   return {
@@ -246,11 +261,12 @@ export const estimateLongPngDimensions = async(
     options: ImageExportOptions
   }
 ): Promise<ImageExportEstimate> => {
-  const htmlPath = await prepareTempHtml(deps, input.html, input.options, input.baseDir)
+  const safeOptions = sanitizeImageExportOptions(input.options)
+  const htmlPath = await prepareTempHtml(deps, input.html, safeOptions, input.baseDir)
   let win: IsolatedCaptureWindow | null = null
   const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
   try {
-    win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
+    win = deps.createCaptureWindow(safeOptions.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
     await withCaptureTimeout(
       win.loadFile(htmlPath),
       deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
@@ -258,11 +274,11 @@ export const estimateLongPngDimensions = async(
     )
     win.attachDebugger()
     const heightPx = await withCaptureTimeout(
-      measureLoadedDocumentHeight(win, input.options),
+      measureLoadedDocumentHeight(win, safeOptions),
       deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS,
       'Long PNG measureLoadedDocumentHeight'
     )
-    return computeImageExportMetrics(heightPx, input.options)
+    return computeImageExportMetrics(heightPx, safeOptions)
   } finally {
     if (win) {
       try {
@@ -285,7 +301,8 @@ export const captureLongPng = async(
     options: ImageExportOptions
   }
 ): Promise<ImageExportResult> => {
-  const htmlPath = await prepareTempHtml(deps, input.html, input.options, input.baseDir)
+  const safeOptions = sanitizeImageExportOptions(input.options)
+  const htmlPath = await prepareTempHtml(deps, input.html, safeOptions, input.baseDir)
   const writeBinary =
     deps.writeAtomicFile ?? ((targetPath: string, data: Buffer) => writeFileAtomic(targetPath, data))
   const rm = deps.removeFile ?? ((p: string) => fs.rm(p, { force: true }))
@@ -294,7 +311,7 @@ export const captureLongPng = async(
   let succeeded = false
 
   try {
-    win = deps.createCaptureWindow(input.options.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
+    win = deps.createCaptureWindow(safeOptions.widthPreset, DEFAULT_VIEWPORT_HEIGHT)
     await withCaptureTimeout(
       win.loadFile(htmlPath),
       deps.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS,
@@ -302,11 +319,11 @@ export const captureLongPng = async(
     )
     win.attachDebugger()
     const heightPx = await withCaptureTimeout(
-      measureLoadedDocumentHeight(win, input.options),
+      measureLoadedDocumentHeight(win, safeOptions),
       deps.captureTimeoutMs ?? DEFAULT_CAPTURE_TIMEOUT_MS,
       'Long PNG measureLoadedDocumentHeight'
     )
-    const dpr = Math.max(1, input.options.dpr ?? 2)
+    const dpr = Math.max(1, safeOptions.dpr ?? 2)
     const maxCssSliceHeight = Math.max(1, Math.floor(MAX_SAFE_CAPTURE_HEIGHT_PX / dpr))
     const slices = computeCaptureTileSlices(heightPx, maxCssSliceHeight)
 
@@ -320,7 +337,7 @@ export const captureLongPng = async(
         clip: {
           x: 0,
           y: slice.y,
-          width: input.options.widthPreset,
+          width: safeOptions.widthPreset,
           height: slice.height,
           scale: 1
         }
@@ -338,7 +355,7 @@ export const captureLongPng = async(
     succeeded = true
     return {
       filePath: tilePaths[0] ?? input.filePath,
-      widthPx: input.options.widthPreset,
+      widthPx: safeOptions.widthPreset,
       heightPx,
       tiled: slices.length > 1,
       tileCount: slices.length,

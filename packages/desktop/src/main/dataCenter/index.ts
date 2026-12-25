@@ -24,6 +24,14 @@ interface DataCenterPaths {
   userDataPath: string
 }
 
+let activeDataCenter: DataCenter | null = null
+
+const setActiveDataCenter = (instance: DataCenter): void => {
+  activeDataCenter = instance
+}
+
+export const getActiveDataCenter = (): DataCenter | null => activeDataCenter
+
 class DataCenter extends TypedEmitter<DataCenterEvents> {
   dataCenterPath: string
   userDataPath: string
@@ -36,6 +44,7 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
     this.dataCenterPath = dataCenterPath
     this.userDataPath = userDataPath
     this._store = null
+    setActiveDataCenter(this)
 
     // IPC must exist as soon as Accessor is constructed. The electron-store
     // instance and its migration/directory I/O are deferred until one of these
@@ -135,7 +144,11 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
   removeImage(type: string, url: string): unknown {
     const store = this._ensureStore()
     const items = (store.get(type) as unknown[] | undefined) ?? []
-    const index = items.indexOf(url)
+    const index = items.findIndex((it) =>
+      typeof it === 'string'
+        ? it === url
+        : Boolean(it && typeof it === 'object' && (it as { url?: unknown }).url === url)
+    )
     if (index === -1) return
     const item = items[index]
     items.splice(index, 1)
