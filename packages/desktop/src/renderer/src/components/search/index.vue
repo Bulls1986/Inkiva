@@ -4,17 +4,22 @@
     class="search-bar"
     @click.stop="noop"
   >
-    <div
+    <button
+      type="button"
       class="left-arrow"
+      :aria-label="type === 'search' ? t('search.replaceToggle') : t('search.searchPlaceholder')"
+      :title="type === 'search' ? t('search.replaceToggle') : t('search.searchPlaceholder')"
+      :aria-expanded="type === 'replace'"
       @click="toggleSearchType"
     >
       <el-icon
         :size="14"
         :class="{ 'arrow-right': type === 'search' }"
+        aria-hidden="true"
       >
         <ArrowDown />
       </el-icon>
-    </div>
+    </button>
     <div class="right-controls">
       <section class="search">
         <div
@@ -26,36 +31,46 @@
             v-model="searchValue"
             type="text"
             :placeholder="t('search.searchPlaceholder')"
+            :aria-label="t('search.searchPlaceholder')"
             @keyup="handleEnterKey"
           >
           <div class="controls">
             <span class="search-result">{{ highlightIndex + 1 }} /
               {{ highlightCount }}
             </span>
-            <span
+            <button
+              type="button"
               :title="t('search.caseSensitive')"
+              :aria-label="t('search.caseSensitive')"
+              :aria-pressed="isCaseSensitive"
               class="is-case-sensitive"
               :class="{ active: isCaseSensitive }"
               @click.stop="toggleCtrl('isCaseSensitive')"
             >
               <FindCaseIcon aria-hidden="true" />
-            </span>
-            <span
+            </button>
+            <button
+              type="button"
               :title="t('search.wholeWord')"
+              :aria-label="t('search.wholeWord')"
+              :aria-pressed="isWholeWord"
               class="is-whole-word"
               :class="{ active: isWholeWord }"
               @click.stop="toggleCtrl('isWholeWord')"
             >
               <FindWordIcon aria-hidden="true" />
-            </span>
-            <span
+            </button>
+            <button
+              type="button"
               :title="t('search.useRegex')"
+              :aria-label="t('search.useRegex')"
+              :aria-pressed="isRegexp"
               class="is-regex"
               :class="{ active: isRegexp }"
               @click.stop="toggleCtrl('isRegexp')"
             >
               <FindRegexIcon aria-hidden="true" />
-            </span>
+            </button>
           </div>
           <div
             v-if="searchErrorMsg"
@@ -66,18 +81,30 @@
         </div>
         <div class="button-group">
           <button
+            type="button"
             class="button right"
+            :aria-label="t('search.previousMatch')"
+            :title="t('search.previousMatch')"
             @click="find('previous')"
           >
-            <el-icon :size="14">
+            <el-icon
+              :size="14"
+              aria-hidden="true"
+            >
               <ArrowUp />
             </el-icon>
           </button>
           <button
+            type="button"
             class="button"
+            :aria-label="t('search.nextMatch')"
+            :title="t('search.nextMatch')"
             @click="find('next')"
           >
-            <el-icon :size="14">
+            <el-icon
+              :size="14"
+              aria-hidden="true"
+            >
               <ArrowDown />
             </el-icon>
           </button>
@@ -92,6 +119,7 @@
             v-model="replaceValue"
             type="text"
             :placeholder="t('search.replacementPlaceholder')"
+            :aria-label="t('search.replacementPlaceholder')"
           >
         </div>
         <div class="button-group">
@@ -104,10 +132,16 @@
             :open-delay="1000"
           >
             <button
+              type="button"
               class="button right"
+              :aria-label="t('search.replaceAll')"
+              :title="t('search.replaceAll')"
               @click="replace(false)"
             >
-              <el-icon :size="14">
+              <el-icon
+                :size="14"
+                aria-hidden="true"
+              >
                 <RefreshRight />
               </el-icon>
             </button>
@@ -121,10 +155,16 @@
             :open-delay="1000"
           >
             <button
+              type="button"
               class="button"
+              :aria-label="t('search.replaceSingle')"
+              :title="t('search.replaceSingle')"
               @click="replace(true)"
             >
-              <el-icon :size="14">
+              <el-icon
+                :size="14"
+                aria-hidden="true"
+              >
                 <Switch />
               </el-icon>
             </button>
@@ -145,6 +185,7 @@ import { useEditorStore } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import debounce from '@/util/debounce'
+import { hasVisibleModalDialog, isImeComposing, validateSearchRegex } from '@/components/common/inputGuards'
 import { ArrowDown, ArrowUp, RefreshRight, Switch } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
@@ -273,6 +314,9 @@ const listenFindPrev = () => {
 }
 
 const docKeyup = (event: KeyboardEvent) => {
+  if (!showSearch.value) return
+  if (isImeComposing(event)) return
+  if (hasVisibleModalDialog()) return
   if (event.key === 'Escape') {
     emptySearch(true)
   }
@@ -307,6 +351,7 @@ const find = (action: 'previous' | 'next') => {
 }
 
 const handleEnterKey = (event: KeyboardEvent) => {
+  if (isImeComposing(event)) return
   if (event.key === 'Enter') {
     find('next')
   }
@@ -314,25 +359,17 @@ const handleEnterKey = (event: KeyboardEvent) => {
 
 const searchFn = () => {
   if (isRegexp.value) {
-    // Handle invalid regexp.
-    try {
-      RegExp(searchValue.value)
-      searchErrorMsg.value = ''
-    } catch {
-      searchErrorMsg.value = t('search.invalidRegex', { pattern: searchValue.value })
+    const check = validateSearchRegex(searchValue.value, {
+      isCaseSensitive: isCaseSensitive.value,
+      isWholeWord: isWholeWord.value
+    })
+    if (!check.ok) {
+      searchErrorMsg.value = check.error === 'empty-match'
+        ? t('search.regexMatchEmpty', { pattern: searchValue.value })
+        : t('search.invalidRegex', { pattern: searchValue.value })
       return
     }
-    // Handle match empty string, no need to search.
-    try {
-      const SEARCH_REG = new RegExp(searchValue.value)
-      if (searchValue.value && SEARCH_REG.test('')) {
-        throw new Error()
-      }
-      searchErrorMsg.value = ''
-    } catch {
-      searchErrorMsg.value = t('search.regexMatchEmpty', { pattern: searchValue.value })
-      return
-    }
+    searchErrorMsg.value = ''
   }
 
   bus.emit('searchValue', {
@@ -382,6 +419,10 @@ const noop = () => {}
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
 }
 .search-bar .left-arrow:hover {
@@ -461,12 +502,15 @@ const noop = () => {}
     line-height: 17px;
     font-variant-numeric: tabular-nums;
   }
-  & > span:not(.search-result) {
+  & > button {
     cursor: pointer;
     width: 20px;
     height: 20px;
     margin-left: 2px;
     margin-right: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
     &:hover {
       color: var(--icon-secondary);
     }
@@ -492,9 +536,9 @@ const noop = () => {}
   box-sizing: border-box;
   border-bottom-left-radius: var(--radius-sm);
   border-bottom-right-radius: var(--radius-sm);
-  background: var(--color-danger);
+  background: var(--color-danger-solid);
   line-height: 28px;
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 14px;
   z-index: 1;
 }

@@ -108,6 +108,8 @@
                 class="cb-mini"
                 :disabled="isReadOnly || isEncrypted || idx === 0"
                 data-testid="corkboard-move-up-btn"
+                :aria-label="t('outlineStudio.corkboard.moveUp')"
+                :title="t('outlineStudio.corkboard.moveUp')"
                 @click="moveChapter(ch.id, idx - 1, 'move-before')"
               >
                 ↑
@@ -117,6 +119,8 @@
                 class="cb-mini"
                 :disabled="isReadOnly || isEncrypted || idx === chapters.length - 1"
                 data-testid="corkboard-move-down-btn"
+                :aria-label="t('outlineStudio.corkboard.moveDown')"
+                :title="t('outlineStudio.corkboard.moveDown')"
                 @click="moveChapter(ch.id, idx + 1, 'move-after')"
               >
                 ↓
@@ -126,6 +130,8 @@
                 class="cb-mini"
                 :disabled="isReadOnly || isEncrypted || ch.level <= 1"
                 data-testid="corkboard-promote-btn"
+                :aria-label="t('outlineStudio.corkboard.promote')"
+                :title="t('outlineStudio.corkboard.promote')"
                 @click="studioStore.reorderChapter({ action: 'promote', chapterId: ch.id })"
               >
                 ←
@@ -135,6 +141,8 @@
                 class="cb-mini"
                 :disabled="isReadOnly || isEncrypted || ch.level >= 6"
                 data-testid="corkboard-demote-btn"
+                :aria-label="t('outlineStudio.corkboard.demote')"
+                :title="t('outlineStudio.corkboard.demote')"
                 @click="studioStore.reorderChapter({ action: 'demote', chapterId: ch.id })"
               >
                 →

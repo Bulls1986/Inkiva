@@ -4,8 +4,9 @@
     class="goto-line-dialog"
     data-testid="goto-line-dialog"
     role="dialog"
+    aria-modal="true"
     :aria-label="t('gotoLine.title')"
-    @keydown.esc.stop.prevent="handleClose"
+    @keydown.esc.stop="($event: KeyboardEvent) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); handleClose() } }"
   >
     <div class="goto-line-dialog__row">
       <input
@@ -15,8 +16,9 @@
         class="goto-line-dialog__input"
         data-testid="goto-line-input"
         :placeholder="t('gotoLine.placeholder', { maxLine })"
+        :aria-label="t('gotoLine.title')"
         autocomplete="off"
-        @keydown.enter.prevent="handleSubmit"
+        @keydown.enter="($event: KeyboardEvent) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); handleSubmit() } }"
       >
       <button
         type="button"
@@ -169,7 +171,7 @@ function handleClose (): void {
   border-radius: 5px;
   border: none;
   background: var(--color-accent-solid, #2563eb);
-  color: #ffffff;
+  color: var(--text-on-accent, #ffffff);
   cursor: pointer;
 }
 

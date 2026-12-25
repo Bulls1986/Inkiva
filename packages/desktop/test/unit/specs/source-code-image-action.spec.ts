@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
 import { ref, shallowRef } from 'vue'
+import { replaceSourceImageById } from '@/components/common/inputGuards'
 
 // `handleImageAction` lives as a <script setup> closure in sourceCode.vue
 // (registered on the `image-action` bus during onMounted). The desktop unit
@@ -56,7 +57,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
       useEditorStore, usePreferencesStore, storeToRefs, codeMirror,
       setCursorAtFirstLine, setTextDirection, getWordCount, adjustCursor, bus,
       SourceSnapshotScheduler, resolveSourceLanguageMode,
-      useI18n, formatCjkMarkdown, transformSelectedText } = __deps
+      useI18n, formatCjkMarkdown, transformSelectedText, replaceSourceImageById } = __deps
     ${js}
     return module.exports`
   ) as (deps: Record<string, unknown>, exports: object, module: object) => SetupModule
@@ -83,6 +84,7 @@ const makeDeps = (over: Record<string, unknown> = {}) => ({
   useI18n: () => ({ t: (k: string) => k }),
   formatCjkMarkdown: (s: string) => ({ markdown: s, changed: false }),
   transformSelectedText: (s: string) => s,
+  replaceSourceImageById,
   getWordCount: () => 0,
   adjustCursor: (c: unknown) => c,
   bus: { on: () => {}, off: () => {}, emit: () => {} },

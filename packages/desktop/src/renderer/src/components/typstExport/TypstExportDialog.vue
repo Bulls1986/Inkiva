@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.36);
+  background: var(--overlay-backdrop);
 }
 
 .te-modal-card {

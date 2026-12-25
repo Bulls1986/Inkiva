@@ -12,11 +12,12 @@ import type {
 export type ReviewAnnotationFilter = 'all' | 'open' | 'resolved' | 'orphaned'
 export type ReviewAnnotationKind = 'edit' | 'delete' | 'question'
 
-const KIND_PREFIX_MAP: Record<ReviewAnnotationKind, string> = {
+export const DEFAULT_ANNOTATION_KIND_PREFIX_MAP: Record<ReviewAnnotationKind, string> = {
   edit: '[修改]',
   delete: '[删除]',
   question: '[疑问]'
 }
+const KIND_PREFIX_MAP = DEFAULT_ANNOTATION_KIND_PREFIX_MAP
 
 const KIND_PATTERN = /^\[(修改|删除|疑问|Edit|Delete|Question)\]\s*/i
 

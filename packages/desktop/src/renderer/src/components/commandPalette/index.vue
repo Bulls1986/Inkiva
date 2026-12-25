@@ -31,6 +31,7 @@
             class="search"
             role="combobox"
             :placeholder="effectivePlaceholderText"
+            :aria-label="effectivePlaceholderText"
             :aria-expanded="showCommandPalette"
             aria-controls="command-palette-results"
             :aria-activedescendant="activeOptionId"
@@ -585,7 +586,7 @@ const handleTextInput = (event: Event): void => {
 }
 
 const handleKeyup = (event: KeyboardEvent): void => {
-  if (event.isComposing) return
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter') search()
 }
 

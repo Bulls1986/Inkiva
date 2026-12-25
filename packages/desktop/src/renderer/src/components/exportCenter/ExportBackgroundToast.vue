@@ -419,6 +419,12 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .ec-spinner {
+    animation: none;
+  }
+}
+
 .ec-toast-close {
   width: 24px;
   height: 24px;

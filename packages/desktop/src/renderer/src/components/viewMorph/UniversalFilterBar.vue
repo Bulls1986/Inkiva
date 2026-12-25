@@ -2,7 +2,7 @@
   <div
     class="universal-filter-wrap"
     data-testid="universal-filter-wrap"
-    @keydown.esc.stop="syntaxOpen = false"
+    @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) syntaxOpen = false }"
   >
     <div
       class="universal-filter-bar"
@@ -123,7 +123,7 @@
           tabindex="0"
           :title="view.query"
           @click="viewMorphStore.applyStarredView(view)"
-          @keydown.enter.prevent="viewMorphStore.applyStarredView(view)"
+          @keydown.enter="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); viewMorphStore.applyStarredView(view) } }"
         >
           <span
             class="pinned-star-glyph"
