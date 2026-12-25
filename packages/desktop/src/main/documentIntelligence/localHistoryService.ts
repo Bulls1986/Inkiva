@@ -14,8 +14,8 @@ import type {
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
+import type { Encoding } from 'common/encoding'
 import { ensureExistingTargetWritable, runInDocumentWriteQueue } from '../filesystem'
-import { guessEncoding } from '../filesystem/encoding'
 import { LocalHistoryStore, type LocalHistoryStoreOptions } from './localHistoryStore'
 
 export interface LocalHistoryFileAdapter {
@@ -28,6 +28,7 @@ export interface LocalHistoryServiceOptions extends LocalHistoryStoreOptions {
   files?: LocalHistoryFileAdapter
   runInWriteQueue?: <T>(pathname: string, task: () => Promise<T>) => Promise<T>
   ensureWritable?: (filePath: string) => Promise<void>
+  guessEncoding?: (buffer: Buffer, autoGuessEncoding: boolean) => Encoding
   onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 }
@@ -125,8 +126,55 @@ const detectTextFormatMetadata = (raw: string): DecodedDocumentState => {
   }
 }
 
-const decodeBufferForRollback = (rawBuffer: Buffer, filePath: string): DecodedDocumentState => {
-  const detected = guessEncoding(rawBuffer, true)
+const detectBomEncoding = (buffer: Buffer): Encoding | null => {
+  for (const [encoding, bom] of BOM_BYTES_BY_ENCODING) {
+    if (buffer.length >= bom.length && buffer.subarray(0, bom.length).equals(bom)) {
+      return { encoding, isBom: true }
+    }
+  }
+  return null
+}
+
+const isLikelyUtf8 = (buffer: Buffer): boolean => {
+  if (buffer.includes(0)) return false
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const detectEncodingForRollback = async(
+  rawBuffer: Buffer,
+  filePath: string,
+  injectedGuessEncoding?: (buffer: Buffer, autoGuessEncoding: boolean) => Encoding
+): Promise<Encoding> => {
+  // Handle BOM and strict UTF-8 in pure JS so importing LocalHistoryService
+  // never eagerly pulls the native `ced` addon on environments without it.
+  const bom = detectBomEncoding(rawBuffer)
+  if (bom) return bom
+  if (isLikelyUtf8(rawBuffer)) return { encoding: 'utf8', isBom: false }
+
+  try {
+    if (injectedGuessEncoding) {
+      return injectedGuessEncoding(rawBuffer, true)
+    }
+    const { guessEncoding } = await import('../filesystem/encoding')
+    return guessEncoding(rawBuffer, true)
+  } catch {
+    // Fail closed when real encoding detection (`ced`) is unavailable so
+    // non-UTF-8 bytes are never decoded lossily and overwritten on disk.
+    throw new LocalHistoryRollbackUnavailableError(filePath)
+  }
+}
+
+const decodeBufferForRollback = async(
+  rawBuffer: Buffer,
+  filePath: string,
+  injectedGuessEncoding?: (buffer: Buffer, autoGuessEncoding: boolean) => Encoding
+): Promise<DecodedDocumentState> => {
+  const detected = await detectEncodingForRollback(rawBuffer, filePath, injectedGuessEncoding)
   const encoding = detected.encoding
   const isBom = Boolean(detected.isBom)
   if (!iconv.encodingExists(encoding)) {
@@ -198,6 +246,7 @@ export class LocalHistoryService {
   private readonly files: LocalHistoryFileAdapter
   private readonly runInWriteQueue: <T>(pathname: string, task: () => Promise<T>) => Promise<T>
   private readonly ensureWritable: (filePath: string) => Promise<void>
+  private readonly guessEncodingFn?: (buffer: Buffer, autoGuessEncoding: boolean) => Encoding
   private readonly onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   private readonly onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 
@@ -206,6 +255,7 @@ export class LocalHistoryService {
     this.files = options.files ?? defaultFiles
     this.runInWriteQueue = options.runInWriteQueue ?? runInDocumentWriteQueue
     this.ensureWritable = options.ensureWritable ?? ensureExistingTargetWritable
+    this.guessEncodingFn = options.guessEncoding
     this.onBeforeRestoreWrite = options.onBeforeRestoreWrite
     this.onAfterRestoreWrite = options.onAfterRestoreWrite
   }
@@ -274,7 +324,11 @@ export class LocalHistoryService {
 
       const readFileBuffer = this.files.readFileBuffer?.bind(this.files)
       const initial = readFileBuffer
-        ? decodeBufferForRollback(await readFileBuffer(request.filePath), request.filePath)
+        ? await decodeBufferForRollback(
+          await readFileBuffer(request.filePath),
+          request.filePath,
+          this.guessEncodingFn
+        )
         : detectTextFormatMetadata(await this.files.readFile(request.filePath))
 
       if (request.expectedIsBom !== undefined && initial.isBom !== request.expectedIsBom) {

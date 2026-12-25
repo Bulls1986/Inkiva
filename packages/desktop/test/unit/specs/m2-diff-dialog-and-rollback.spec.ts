@@ -4,6 +4,10 @@ import path, { resolve } from 'node:path'
 import iconv from 'iconv-lite'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// `encodeMarkdownBuffer` imports `markdown.ts` which statically pulls `ced`;
+// mock `ced` here so headless Linux CI without `ced.node` still loads the spec.
+vi.mock('ced', () => ({ default: vi.fn(() => 'UTF-8') }))
 import {
   LocalHistoryService,
   StaleLocalHistoryRestoreError

@@ -4,6 +4,10 @@ import path from 'node:path'
 import iconv from 'iconv-lite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// Match other desktop unit specs so non-UTF-8 GBK round-trip assertions run
+// identically on headless Linux CI without a compiled native `ced.node`.
+vi.mock('ced', () => ({ default: vi.fn(() => 'GB') }))
+
 import { DocumentIntelligenceService } from 'main_renderer/documentIntelligence/documentIntelligenceService'
 import {
   LocalHistoryService,
@@ -798,4 +802,66 @@ describe('LocalHistoryService', () => {
       }
     }
   )
+
+  it('fails closed without lossy overwrite when native ced detection is unavailable on non-UTF-8 files', async() => {
+    const root = createTemporaryDirectory()
+    const gbkPath = path.join(root, 'gbk-no-ced.md')
+    const gbkBytes = iconv.encode('这是中文测试文档，禁止有损覆盖。\r\n', 'gbk', { addBOM: false })
+    writeFileSync(gbkPath, gbkBytes)
+
+    const throwingDetector = vi.fn(() => {
+      throw new Error('Could not locate the bindings file. Tried: build/Release/ced.node')
+    })
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => 'snap-target',
+      guessEncoding: throwingDetector
+    })
+    await service.createSnapshot({
+      filePath: gbkPath,
+      content: 'replacement\n',
+      encoding: 'utf8',
+      isBom: false,
+      lineEnding: 'lf'
+    })
+
+    await expect(
+      service.restoreSnapshot({ filePath: gbkPath, id: 'snap-target' })
+    ).rejects.toBeInstanceOf(LocalHistoryRollbackUnavailableError)
+    expect(throwingDetector).toHaveBeenCalledTimes(1)
+    expect(readFileSync(gbkPath)).toEqual(gbkBytes)
+  })
+
+  it('restores UTF-8, UTF-8 BOM, UTF-16LE BOM, and UTF-16BE BOM without invoking native ced', async() => {
+    const cases = [
+      { name: 'utf8', bytes: Buffer.from('plain utf8\n', 'utf8') },
+      { name: 'utf8-bom', bytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('bom utf8\r\n', 'utf8')]) },
+      { name: 'utf16le-bom', bytes: iconv.encode('中文 UTF-16LE\r\n', 'utf16le', { addBOM: true }) },
+      { name: 'utf16be-bom', bytes: iconv.encode('中文 UTF-16BE\r\n', 'utf16be', { addBOM: true }) }
+    ]
+    const throwingDetector = vi.fn(() => {
+      throw new Error('ced must not be called for BOM or strict UTF-8 buffers')
+    })
+
+    for (const item of cases) {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, `${item.name}.md`)
+      writeFileSync(filePath, item.bytes)
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback'),
+        guessEncoding: throwingDetector
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'lf'
+      })
+      await service.restoreSnapshot({ filePath, id: 'snap-target' })
+      expect(readFileSync(filePath)).toEqual(Buffer.from('restored\n', 'utf8'))
+    }
+    expect(throwingDetector).not.toHaveBeenCalled()
+  })
 })
