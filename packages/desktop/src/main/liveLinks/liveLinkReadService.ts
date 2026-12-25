@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import {
+  isEncryptedDocumentContent,
+  isEncryptedDocumentPrefix
+} from '@shared/encryption/documentEncryptionFormat'
 import {
   LIVE_LINKS_MAX_FILE_BYTES,
   type LiveLinkReadTargetRequest,
@@ -222,7 +225,7 @@ export async function readLiveLinkTarget(
       }
     }
     const content = buffer.toString('utf8')
-    if (isEncryptedDocumentContent(content)) {
+    if (isEncryptedDocumentContent(content) || isEncryptedDocumentPrefix(content)) {
       return {
         ok: false,
         code: 'ENCRYPTED_BLOCKED',

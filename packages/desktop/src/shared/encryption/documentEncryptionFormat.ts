@@ -40,7 +40,7 @@ const hasValidEnvelopeHeaderLines = (trimmed: string): boolean => {
   const lines = normalized.split('\n').slice(1, 10)
   let hasVersion = false
   for (const line of lines) {
-    if (line === '') break
+    if (line === '' || line === INKIVA_ENCRYPTION_END) break
     if (line === `Version: ${INKIVA_ENCRYPTION_VERSION}`) {
       hasVersion = true
     } else if (!/^[A-Za-z]+:\s/.test(line)) {

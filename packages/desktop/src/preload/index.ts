@@ -611,6 +611,8 @@ const ALLOWED_INVOKE_CHANNELS = new Set<string>([
 ])
 
 const ALLOWED_SEND_CHANNELS = new Set<string>([
+  'app-create-editor-window',
+  'menu-clear-recently-used',
   WINDOW_INITIAL_SHELL_READY_CHANNEL,
   PERFORMANCE_EVENT_CHANNEL,
   PERFORMANCE_FRAME_SAMPLE_CHANNEL,

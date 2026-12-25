@@ -243,6 +243,7 @@ class Watcher {
   private _ignoreChangeEvents: IgnoreEntry[]
   private _ignoreChangeCleanupTimer: NodeJS.Timeout | null
   private _fileBaselines: Map<string, FileBaselineEntry>
+  private _baselineSeq: Map<string, number>
   watchers: Record<string, WatcherEntry>
 
   constructor(preferences: Preference) {
@@ -250,6 +251,7 @@ class Watcher {
     this._ignoreChangeEvents = []
     this._ignoreChangeCleanupTimer = null
     this._fileBaselines = new Map()
+    this._baselineSeq = new Map()
     this.watchers = {}
   }
 
@@ -257,10 +259,15 @@ class Watcher {
     pathname: string,
     meta?: { lineEnding?: LineEnding; encoding?: string }
   ): Promise<string | null> {
+    const key = canonicalPathKey(pathname)
+    const seq = (this._baselineSeq.get(key) ?? 0) + 1
+    this._baselineSeq.set(key, seq)
     try {
       const content = await fsPromises.readFile(pathname)
       const sha256 = createHash('sha256').update(content).digest('hex')
-      const key = canonicalPathKey(pathname)
+      if (this._baselineSeq.get(key) !== seq) {
+        return this._fileBaselines.get(key)?.sha256 ?? null
+      }
       const previous = this._fileBaselines.get(key)
       this._fileBaselines.set(key, {
         sha256,
@@ -274,14 +281,15 @@ class Watcher {
   }
 
   async isUnchangedBySha256(pathname: string): Promise<boolean> {
+    const key = canonicalPathKey(pathname)
     try {
       const content = await fsPromises.readFile(pathname)
       const sha256 = createHash('sha256').update(content).digest('hex')
-      const key = canonicalPathKey(pathname)
       const baseline = this._fileBaselines.get(key)
       if (baseline && baseline.sha256 === sha256) {
         return true
       }
+      this._baselineSeq.set(key, (this._baselineSeq.get(key) ?? 0) + 1)
       this._fileBaselines.set(key, {
         ...baseline,
         sha256

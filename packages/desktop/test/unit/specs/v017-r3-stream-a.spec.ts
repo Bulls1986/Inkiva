@@ -454,6 +454,10 @@ describe('v0.17.0 R3 Stream A: Electron security P1 (cmd, git, cssSnippets, imag
     rawSend.mockClear()
     expect(() => electronApi.ipcRenderer.send('mt::win::close')).not.toThrow()
     expect(rawSend).toHaveBeenCalledWith('mt::win::close')
+    expect(() => electronApi.ipcRenderer.send('app-create-editor-window')).not.toThrow()
+    expect(rawSend).toHaveBeenCalledWith('app-create-editor-window')
+    expect(() => electronApi.ipcRenderer.send('menu-clear-recently-used')).not.toThrow()
+    expect(rawSend).toHaveBeenCalledWith('menu-clear-recently-used')
 
     rawSendSync.mockClear()
     expect(electronApi.ipcRenderer.sendSync('mt::paths::is-same-sync', '/a', '/b')).toBe('sync-ok')
@@ -465,6 +469,8 @@ describe('v0.17.0 R3 Stream A: Encryption P1-P2 fixes', () => {
   it('isEncryptedDocumentContent rejects fake quote without END or structured headers', () => {
     const fakeQuote = `${INKIVA_ENCRYPTION_BEGIN}\nSome prose mentioning Version: INKIVA-ENC-v1\n`
     expect(isEncryptedDocumentContent(fakeQuote)).toBe(false)
+    const compactEnvelope = `${INKIVA_ENCRYPTION_BEGIN}\nVersion: INKIVA-ENC-v1\nPayload: AAAA\n${INKIVA_ENCRYPTION_END}`
+    expect(isEncryptedDocumentContent(compactEnvelope)).toBe(true)
   })
 
   it('rejects empty password in encryptDocumentEnvelope', async() => {
