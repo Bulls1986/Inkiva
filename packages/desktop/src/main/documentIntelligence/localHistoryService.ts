@@ -1,5 +1,6 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import iconv from 'iconv-lite'
 import writeFileAtomic from 'write-file-atomic'
 
 import type {
@@ -13,15 +14,20 @@ import type {
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
+import { ensureExistingTargetWritable, runInDocumentWriteQueue } from '../filesystem'
+import { guessEncoding } from '../filesystem/encoding'
 import { LocalHistoryStore, type LocalHistoryStoreOptions } from './localHistoryStore'
 
 export interface LocalHistoryFileAdapter {
   readFile(filePath: string): Promise<string>
+  readFileBuffer?(filePath: string): Promise<Buffer>
   writeFile(filePath: string, content: string | Buffer): Promise<void>
 }
 
 export interface LocalHistoryServiceOptions extends LocalHistoryStoreOptions {
   files?: LocalHistoryFileAdapter
+  runInWriteQueue?: <T>(pathname: string, task: () => Promise<T>) => Promise<T>
+  ensureWritable?: (filePath: string) => Promise<void>
   onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 }
@@ -56,6 +62,39 @@ export class EncryptedDocumentHistoryBlockedError extends Error {
   }
 }
 
+export class LocalHistoryEncodingError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LocalHistoryEncodingError'
+  }
+}
+
+const BOM_BYTES_BY_ENCODING = new Map<string, Buffer>([
+  ['utf8', Buffer.from([0xef, 0xbb, 0xbf])],
+  ['utf16le', Buffer.from([0xff, 0xfe])],
+  ['utf16be', Buffer.from([0xfe, 0xff])]
+])
+
+const canonicalBomEncoding = (encoding: string): string => {
+  const normalized = encoding.toLowerCase().replace(/[-_]/g, '')
+  return normalized === 'utf16' ? 'utf16le' : normalized
+}
+
+const hasExpectedBom = (buffer: Buffer, encoding: string): boolean => {
+  const expected = BOM_BYTES_BY_ENCODING.get(canonicalBomEncoding(encoding))
+  if (!expected) return false
+  return buffer.length >= expected.length && buffer.subarray(0, expected.length).equals(expected)
+}
+
+const detectLineEnding = (content: string): LocalHistorySnapshot['lineEnding'] => {
+  const hasCrlf = /\r\n/.test(content)
+  const hasLf = /(^|[^\r])\n/.test(content)
+  if (hasCrlf && hasLf) return undefined
+  if (hasCrlf) return 'crlf'
+  if (hasLf) return 'lf'
+  return undefined
+}
+
 const normalizeLineEndings = (
   content: string,
   lineEnding: LocalHistorySnapshot['lineEnding']
@@ -65,36 +104,87 @@ const normalizeLineEndings = (
   return content
 }
 
-const detectTextFormatMetadata = (raw: string): {
+interface DecodedDocumentState {
   content: string
   encoding: string
   isBom: boolean
   lineEnding?: LocalHistorySnapshot['lineEnding']
-} => {
+  rawBuffer?: Buffer
+  rawString?: string
+}
+
+const detectTextFormatMetadata = (raw: string): DecodedDocumentState => {
   const isBom = raw.startsWith('\uFEFF')
   const content = isBom ? raw.slice(1) : raw
-  const lineEnding: LocalHistorySnapshot['lineEnding'] = /\r\n/.test(content)
-    ? 'crlf'
-    : /\n/.test(content)
-      ? 'lf'
-      : undefined
-  return { content, encoding: 'utf8', isBom, lineEnding }
+  return {
+    content,
+    encoding: 'utf8',
+    isBom,
+    lineEnding: detectLineEnding(content),
+    rawString: raw
+  }
+}
+
+const decodeBufferForRollback = (rawBuffer: Buffer, filePath: string): DecodedDocumentState => {
+  const detected = guessEncoding(rawBuffer, true)
+  const encoding = detected.encoding
+  const isBom = Boolean(detected.isBom)
+  if (!iconv.encodingExists(encoding)) {
+    throw new LocalHistoryRollbackUnavailableError(filePath)
+  }
+  const canonicalEnc = canonicalBomEncoding(encoding)
+  if (rawBuffer.includes(0) && !canonicalEnc.startsWith('utf16') && !canonicalEnc.startsWith('utf32')) {
+    throw new LocalHistoryRollbackUnavailableError(filePath)
+  }
+  const content = iconv.decode(rawBuffer, encoding, { stripBOM: isBom })
+  const reencoded = iconv.encode(content, encoding, { addBOM: isBom })
+  if (!reencoded.equals(rawBuffer)) {
+    throw new LocalHistoryRollbackUnavailableError(filePath)
+  }
+  return {
+    content,
+    encoding,
+    isBom,
+    lineEnding: detectLineEnding(content),
+    rawBuffer
+  }
 }
 
 const encodeSnapshotForRestore = (snapshot: LocalHistorySnapshot): Buffer => {
-  const normalized = normalizeLineEndings(snapshot.content, snapshot.lineEnding)
-  const body = Buffer.from(normalized, 'utf8')
-  if (snapshot.encoding === 'utf8' && snapshot.isBom) {
-    return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), body])
+  const encoding = snapshot.encoding === undefined ? 'utf8' : snapshot.encoding.trim()
+  if (!encoding || !iconv.encodingExists(encoding)) {
+    throw new LocalHistoryEncodingError(
+      `Local History restore refused because encoding is unsupported: ${snapshot.encoding ?? ''}`
+    )
   }
-  return body
+  const isBom = Boolean(snapshot.isBom)
+  const normalized = normalizeLineEndings(snapshot.content, snapshot.lineEnding)
+  const buffer = iconv.encode(normalized, encoding, { addBOM: isBom })
+  if (isBom && !hasExpectedBom(buffer, encoding)) {
+    throw new LocalHistoryEncodingError(
+      `Local History restore refused because BOM is unsupported for encoding: ${encoding}`
+    )
+  }
+  const roundTripped = iconv.decode(buffer, encoding, { stripBOM: isBom })
+  if (roundTripped !== normalized) {
+    throw new LocalHistoryEncodingError(
+      `Local History restore refused because snapshot content cannot be encoded losslessly in ${encoding}`
+    )
+  }
+  return buffer
 }
 
 const defaultFiles: LocalHistoryFileAdapter = {
   readFile: (filePath) => readFile(filePath, 'utf8'),
+  readFileBuffer: (filePath) => readFile(filePath),
   writeFile: async(filePath, content) => {
+    await ensureExistingTargetWritable(filePath)
     await mkdir(path.dirname(filePath), { recursive: true })
-    await writeFileAtomic(filePath, content, { encoding: 'utf8' })
+    await writeFileAtomic(
+      filePath,
+      content,
+      Buffer.isBuffer(content) ? { encoding: undefined } : { encoding: 'utf8' }
+    )
   }
 }
 
@@ -106,12 +196,16 @@ const defaultFiles: LocalHistoryFileAdapter = {
 export class LocalHistoryService {
   readonly store: LocalHistoryStore
   private readonly files: LocalHistoryFileAdapter
+  private readonly runInWriteQueue: <T>(pathname: string, task: () => Promise<T>) => Promise<T>
+  private readonly ensureWritable: (filePath: string) => Promise<void>
   private readonly onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   private readonly onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 
   constructor(options: LocalHistoryServiceOptions) {
     this.store = new LocalHistoryStore(options)
     this.files = options.files ?? defaultFiles
+    this.runInWriteQueue = options.runInWriteQueue ?? runInDocumentWriteQueue
+    this.ensureWritable = options.ensureWritable ?? ensureExistingTargetWritable
     this.onBeforeRestoreWrite = options.onBeforeRestoreWrite
     this.onAfterRestoreWrite = options.onAfterRestoreWrite
   }
@@ -161,51 +255,87 @@ export class LocalHistoryService {
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {
-    if (
-      documentEncryptionSessions.isEncryptedPath(request.filePath) ||
-      (await isEncryptedFileOnDisk(request.filePath))
-    ) {
-      throw new EncryptedDocumentHistoryBlockedError(request.filePath)
-    }
-    const snapshot = await this.store.read(request.filePath, request.id)
-    if (!snapshot) throw new LocalHistorySnapshotNotFoundError(request.filePath, request.id)
-
-    const current = await this.files.readFile(request.filePath)
-    if (
-      request.expectedCurrentContent !== undefined &&
-      current !== request.expectedCurrentContent
-    ) {
-      throw new StaleLocalHistoryRestoreError(request.filePath)
-    }
-
-    if (current !== snapshot.content) {
-      const detected = detectTextFormatMetadata(current)
-      const rollback = await this.store.save({
-        filePath: request.filePath,
-        content: detected.content,
-        reason: 'before-restore',
-        encoding: detected.encoding,
-        isBom: detected.isBom,
-        ...(detected.lineEnding ? { lineEnding: detected.lineEnding } : {})
-      })
-      const retainedRollback = await this.store.read(request.filePath, rollback.id)
-      if (!retainedRollback) {
-        throw new LocalHistoryRollbackUnavailableError(request.filePath)
+    return this.runInWriteQueue(request.filePath, async() => {
+      if (
+        documentEncryptionSessions.isEncryptedPath(request.filePath) ||
+        (await isEncryptedFileOnDisk(request.filePath))
+      ) {
+        throw new EncryptedDocumentHistoryBlockedError(request.filePath)
       }
-    }
+      const snapshot = await this.store.read(request.filePath, request.id)
+      if (!snapshot) throw new LocalHistorySnapshotNotFoundError(request.filePath, request.id)
 
-    const beforeWrite = request.onBeforeRestoreWrite ?? this.onBeforeRestoreWrite
-    if (beforeWrite) {
-      await beforeWrite(request.filePath, snapshot.content)
-    }
+      // BL-058: refuse read-only targets before creating rollback snapshots or writing.
+      await this.ensureWritable(request.filePath)
 
-    await this.files.writeFile(request.filePath, encodeSnapshotForRestore(snapshot))
+      // Validate target snapshot encoding losslessly before touching disk or history.
+      const encodedSnapshot = encodeSnapshotForRestore(snapshot)
 
-    const afterWrite = request.onAfterRestoreWrite ?? this.onAfterRestoreWrite
-    if (afterWrite) {
-      await afterWrite(request.filePath, snapshot.content)
-    }
+      const readFileBuffer = this.files.readFileBuffer?.bind(this.files)
+      const initial = readFileBuffer
+        ? decodeBufferForRollback(await readFileBuffer(request.filePath), request.filePath)
+        : detectTextFormatMetadata(await this.files.readFile(request.filePath))
 
-    return snapshot
+      const comparableCurrent = readFileBuffer ? initial.content : (initial.rawString ?? initial.content)
+      if (
+        request.expectedCurrentContent !== undefined &&
+        comparableCurrent !== request.expectedCurrentContent
+      ) {
+        throw new StaleLocalHistoryRestoreError(request.filePath)
+      }
+
+      const needsRollback = initial.rawBuffer
+        ? !initial.rawBuffer.equals(encodedSnapshot)
+        : comparableCurrent !== snapshot.content
+      if (needsRollback) {
+        const rollback = await this.store.save({
+          filePath: request.filePath,
+          content: initial.content,
+          reason: 'before-restore',
+          encoding: initial.encoding,
+          isBom: initial.isBom,
+          ...(initial.lineEnding ? { lineEnding: initial.lineEnding } : {})
+        })
+        const retainedRollback = await this.store.read(request.filePath, rollback.id)
+        if (!retainedRollback) {
+          throw new LocalHistoryRollbackUnavailableError(request.filePath)
+        }
+      }
+
+      const beforeWrite = request.onBeforeRestoreWrite ?? this.onBeforeRestoreWrite
+      if (beforeWrite) {
+        await beforeWrite(request.filePath, snapshot.content)
+      }
+
+      // Re-verify encryption, writability, and unchanged disk state right before
+      // writing so concurrent mutations during async snapshot/hook steps cannot be clobbered.
+      if (
+        documentEncryptionSessions.isEncryptedPath(request.filePath) ||
+        (await isEncryptedFileOnDisk(request.filePath))
+      ) {
+        throw new EncryptedDocumentHistoryBlockedError(request.filePath)
+      }
+      await this.ensureWritable(request.filePath)
+      if (readFileBuffer && initial.rawBuffer) {
+        const latestBuffer = await readFileBuffer(request.filePath)
+        if (!latestBuffer.equals(initial.rawBuffer)) {
+          throw new StaleLocalHistoryRestoreError(request.filePath)
+        }
+      } else {
+        const latestRaw = await this.files.readFile(request.filePath)
+        if (latestRaw !== initial.rawString) {
+          throw new StaleLocalHistoryRestoreError(request.filePath)
+        }
+      }
+
+      await this.files.writeFile(request.filePath, encodedSnapshot)
+
+      const afterWrite = request.onAfterRestoreWrite ?? this.onAfterRestoreWrite
+      if (afterWrite) {
+        await afterWrite(request.filePath, snapshot.content)
+      }
+
+      return snapshot
+    })
   }
 }

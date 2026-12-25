@@ -133,4 +133,213 @@ describe('DocumentWriteQueue', () => {
 
     queue.dispose()
   })
+
+  it('does not coalesce a newer versioned write across an intervening unversioned task (B2)', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+    let releaseFirst: (() => void) | undefined
+
+    const first = queue.enqueue({
+      pathname: '/tmp/b2.md',
+      revision: 1,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('rev-1')
+        await new Promise<void>((resolve) => { releaseFirst = resolve })
+      }
+    })
+    const second = queue.enqueue({
+      pathname: '/tmp/b2.md',
+      revision: 2,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('rev-2')
+      }
+    })
+    const unversioned = queue.enqueueTask('/tmp/b2.md', async() => {
+      order.push('unversioned')
+    })
+    const third = queue.enqueue({
+      pathname: '/tmp/b2.md',
+      revision: 3,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('rev-3')
+      }
+    })
+
+    releaseFirst?.()
+    await expect(first).resolves.toMatchObject({ written: true, revision: 1 })
+    await expect(second).resolves.toMatchObject({ written: true, revision: 2 })
+    await unversioned
+    await expect(third).resolves.toMatchObject({ written: true, revision: 3 })
+
+    expect(order).toEqual(['rev-1', 'rev-2', 'unversioned', 'rev-3'])
+
+    queue.dispose()
+  })
+
+  it('does not coalesce a newer versioned write across an intervening write from another revisionScope (B2)', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+    let releaseFirst: (() => void) | undefined
+
+    const first = queue.enqueue({
+      pathname: '/tmp/b2-scope.md',
+      revision: 1,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('tab-1:rev-1')
+        await new Promise<void>((resolve) => { releaseFirst = resolve })
+      }
+    })
+    const second = queue.enqueue({
+      pathname: '/tmp/b2-scope.md',
+      revision: 2,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('tab-1:rev-2')
+      }
+    })
+    const otherTab = queue.enqueue({
+      pathname: '/tmp/b2-scope.md',
+      revision: 1,
+      revisionScope: 'tab-2',
+      write: async() => {
+        order.push('tab-2:rev-1')
+      }
+    })
+    const third = queue.enqueue({
+      pathname: '/tmp/b2-scope.md',
+      revision: 3,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('tab-1:rev-3')
+      }
+    })
+
+    releaseFirst?.()
+    await Promise.all([first, second, otherTab, third])
+
+    expect(order).toEqual(['tab-1:rev-1', 'tab-1:rev-2', 'tab-2:rev-1', 'tab-1:rev-3'])
+
+    queue.dispose()
+  })
+
+  it('keeps stale revision guard after an unversioned task completes (B3)', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+
+    await expect(
+      queue.enqueue({
+        pathname: '/tmp/b3.md',
+        revision: 5,
+        revisionScope: 'tab-1',
+        write: async() => { order.push('rev-5') }
+      })
+    ).resolves.toMatchObject({ written: true, revision: 5 })
+
+    await queue.enqueueTask('/tmp/b3.md', async() => {
+      order.push('unversioned')
+    })
+
+    const lateStale = await queue.enqueue({
+      pathname: '/tmp/b3.md',
+      revision: 4,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('late-rev-4') }
+    })
+    expect(lateStale).toMatchObject({ written: false, skipped: true, revision: 4, superseded: true })
+
+    const lateDup = await queue.enqueue({
+      pathname: '/tmp/b3.md',
+      revision: 5,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('late-rev-5') }
+    })
+    expect(lateDup).toMatchObject({ written: false, skipped: true, revision: 5 })
+
+    const newer = await queue.enqueue({
+      pathname: '/tmp/b3.md',
+      revision: 6,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('rev-6') }
+    })
+    expect(newer).toMatchObject({ written: true, skipped: false, revision: 6 })
+    expect(order).toEqual(['rev-5', 'unversioned', 'rev-6'])
+
+    queue.dispose()
+  })
+
+  it('resets revision cleanly on reopen with a new revisionScope while still rejecting late writes from the old scope (B3)', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+
+    await queue.enqueue({
+      pathname: '/tmp/reopen.md',
+      revision: 5,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('tab-1:rev-5') }
+    })
+
+    // Reopening the file starts a new tab session with revision reset to 1.
+    const reopened = await queue.enqueue({
+      pathname: '/tmp/reopen.md',
+      revision: 1,
+      revisionScope: 'tab-2',
+      write: async() => { order.push('tab-2:rev-1') }
+    })
+    expect(reopened).toMatchObject({ written: true, skipped: false, revision: 1 })
+
+    // A delayed retry from the closed tab-1 must still be blocked.
+    const lateOldTab = await queue.enqueue({
+      pathname: '/tmp/reopen.md',
+      revision: 4,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('tab-1:rev-4') }
+    })
+    expect(lateOldTab).toMatchObject({ written: false, skipped: true, revision: 4, superseded: true })
+    expect(order).toEqual(['tab-1:rev-5', 'tab-2:rev-1'])
+
+    queue.dispose()
+  })
+
+  it('skips an older same-scope write when a newer same-scope revision is already queued ahead of an unversioned task', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+    let releaseFirst: (() => void) | undefined
+
+    const first = queue.enqueue({
+      pathname: '/tmp/b2-stale.md',
+      revision: 1,
+      revisionScope: 'tab-1',
+      write: async() => {
+        order.push('rev-1')
+        await new Promise<void>((resolve) => { releaseFirst = resolve })
+      }
+    })
+    const third = queue.enqueue({
+      pathname: '/tmp/b2-stale.md',
+      revision: 3,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('rev-3') }
+    })
+    const unversioned = queue.enqueueTask('/tmp/b2-stale.md', async() => {
+      order.push('unversioned')
+    })
+    const staleTwo = await queue.enqueue({
+      pathname: '/tmp/b2-stale.md',
+      revision: 2,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('stale-rev-2') }
+    })
+
+    expect(staleTwo).toMatchObject({ written: false, skipped: true, revision: 2, superseded: true })
+
+    releaseFirst?.()
+    await Promise.all([first, third, unversioned])
+    expect(order).toEqual(['rev-1', 'rev-3', 'unversioned'])
+
+    queue.dispose()
+  })
 })

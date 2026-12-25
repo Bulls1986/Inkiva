@@ -126,7 +126,7 @@ export class DocumentIntelligenceService {
     })
     this.localHistory = new LocalHistoryService({
       rootPath: options.historyRootPath,
-      files: this.files,
+      ...(options.files ? { files: options.files } : {}),
       ...options.history
     })
   }

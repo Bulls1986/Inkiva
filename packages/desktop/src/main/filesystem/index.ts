@@ -42,7 +42,7 @@ export const normalizeAndResolvePath = (pathname: string): string => {
  * an existing target is writable before any write begins and refuse with a
  * structured EACCES error instead. Missing targets (new files) are unaffected.
  */
-const ensureExistingTargetWritable = async(resolvedPath: string): Promise<void> => {
+export const ensureExistingTargetWritable = async(resolvedPath: string): Promise<void> => {
   try {
     await fsPromises.access(resolvedPath, fsConstants.W_OK)
   } catch (err) {
