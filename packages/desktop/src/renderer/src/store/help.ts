@@ -1,7 +1,9 @@
 import type { IFileState } from '@shared/types/files'
+import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import { getUniqueId, deepClone } from '../util'
 import { wordCount as muyaWordCount } from '../util/markdownUtils'
 import { usePreferencesStore } from './preferences'
+import { t } from '../i18n'
 
 const shouldExcludeFrontmatterWordCount = (): boolean => {
   try {
@@ -80,9 +82,23 @@ export const getOptionsFromState = (
   lineEnding: IFileState['lineEnding']
   adjustLineEndingOnSave: boolean
   trimTrailingNewline: number
+  recoveredCopy?: RecoveredCopy
 } => {
-  const { encoding, lineEnding, adjustLineEndingOnSave, trimTrailingNewline } = file
-  return { encoding, lineEnding, adjustLineEndingOnSave, trimTrailingNewline }
+  const { encoding, lineEnding, adjustLineEndingOnSave, trimTrailingNewline, recoveredCopy } = file
+  return {
+    encoding,
+    lineEnding,
+    adjustLineEndingOnSave,
+    trimTrailingNewline,
+    ...(recoveredCopy ? { recoveredCopy } : {})
+  }
+}
+
+export const getRecoveredCopyName = ({ pathname, ordinal }: RecoveredCopy): string => {
+  const filename = pathname.split(/[\\/]/).pop() ?? pathname
+  return ordinal === 1
+    ? t('editor.recoveredCopy.name', { filename })
+    : t('editor.recoveredCopy.numberedName', { filename, ordinal })
 }
 
 const documentStateKeys = [
@@ -174,6 +190,15 @@ export const createDocumentState = (
     if (src[key] !== undefined) {
       ;(docState as Record<string, unknown>)[key] = src[key]
     }
+  }
+
+  const recoveredCopy = !docState.pathname && !docState.isEncrypted
+    ? getRecoveredCopy(src.recoveredCopy)
+    : undefined
+  if (recoveredCopy) {
+    docState.recoveredCopy = recoveredCopy
+    docState.filename = getRecoveredCopyName(recoveredCopy)
+    docState.isSaved = false
   }
 
   // Persisted counts can be missing or stale. Markdown is the source of truth

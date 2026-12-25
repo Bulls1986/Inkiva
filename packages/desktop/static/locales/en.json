@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "{count} non-empty cell(s) will be deleted.",
       "resize": "Resize"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Recovered Copy)",
+      "numberedName": "{filename} (Recovered Copy {ordinal})",
+      "source": "Recovered copy of \"{filename}\" (Source: {pathname}, cached at {time}).",
+      "sourceWithoutTime": "Recovered copy of \"{filename}\" (Source: {pathname}).",
+      "description": "Different unsaved drafts for the same path were isolated into unlinked tabs. Review and Save As or merge manually.",
+      "saveAs": "Save as New File",
+      "compare": "Switch to Original",
+      "dismiss": "Dismiss",
+      "unlinked": "Unlinked (Recovered Copy)",
+      "chooseNewPath": "Choose a new file path to save this recovered copy."
+    },
     "notifications": {
       "notificationNotFound": "Notification not found"
     },

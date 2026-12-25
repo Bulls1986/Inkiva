@@ -22,6 +22,8 @@ vi.mock('@/store/bufferedState', () => ({
 }))
 
 import { useEditorStore } from '@/store/editor'
+import { i18n } from '@/i18n'
+import zhCN from '../../../static/locales/zh-CN.json'
 
 const tab = (id: string, markdown: string, pathname = '') => ({
   id,
@@ -44,6 +46,7 @@ describe('US03 untitled crash recovery', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    i18n.global.locale.value = 'en'
   })
 
   it('keeps multiple untitled drafts as distinct ordered recovery candidates instead of opening them immediately', () => {
@@ -76,6 +79,81 @@ describe('US03 untitled crash recovery', () => {
       '# Beta'
     ])
     expect(store.pendingUntitledRecoveries.map((item) => item.originalIndex)).toEqual([0, 2])
+  })
+
+  it('restores detached conflicts as visible unsaved tabs and preserves their origin on restart', () => {
+    const store = useEditorStore()
+    const pathname = '/docs/architecture.md'
+    const copy = { pathname, ordinal: 1, protectedAt: 1_790_000_000_000 }
+    const state = {
+      tabs: [
+        { ...tab('original', '# Original', pathname), isSaved: false },
+        {
+          ...tab('copy', '# Copy'),
+          recoveredCopy: copy
+        },
+        {
+          ...tab('copy-2', '# Later'),
+          recoveredCopy: { pathname, ordinal: 2, protectedAt: 1_790_000_000_000 }
+        }
+      ],
+      currentFileId: 'copy',
+      restoreWarnings: []
+    }
+
+    store.RESTORE_BUFFERED_STATE(state)
+    expect(store.tabs.map(({ markdown }) => markdown)).toEqual(['# Original', '# Copy', '# Later'])
+    expect(store.tabs.map(({ filename }) => filename)).toEqual([
+      'architecture.md', 'architecture.md (Recovered Copy)', 'architecture.md (Recovered Copy 2)'
+    ])
+    expect(store.currentFile).toMatchObject({ pathname: '', markdown: '# Copy', isSaved: false })
+    expect(store.pendingUntitledRecoveries).toEqual([])
+
+    store.RESTORE_BUFFERED_STATE(JSON.parse(JSON.stringify(store.CREATE_BUFFERED_STATE())))
+    expect(store.currentFile).toMatchObject({
+      pathname: '', markdown: '# Copy', isSaved: false, recoveredCopy: copy
+    })
+
+    store.SWITCH_TO_RECOVERED_COPY_ORIGINAL(pathname)
+    expect(store.currentFile).toMatchObject({ pathname, markdown: '# Original', isSaved: false })
+
+    i18n.global.setLocaleMessage('zh-CN', zhCN)
+    i18n.global.locale.value = 'zh-CN'
+    store.RESTORE_BUFFERED_STATE(state)
+    expect(store.tabs.map(({ filename }) => filename)).toEqual([
+      'architecture.md', 'architecture.md（恢复副本）', 'architecture.md（恢复副本 2）'
+    ])
+  })
+
+  it('keeps a pending conflict retryable and reuses the open tab when protection succeeds', async() => {
+    const store = useEditorStore()
+    const draft = {
+      ...tab('copy', ''),
+      recoveredCopy: { pathname: '/docs/architecture.md', ordinal: 1 },
+      encoding: { encoding: 'utf8', isBom: true }
+    }
+    mocks.sendBufferedState.mockResolvedValueOnce(false)
+
+    await expect(store.OPEN_RECOVERED_COPY(draft)).resolves.toBe(false)
+    const opened = store.currentFile
+    expect(opened).toMatchObject({
+      markdown: '', pathname: '', isSaved: false, encoding: { isBom: true }
+    })
+    await expect(store.OPEN_RECOVERED_COPY(draft)).resolves.toBe(true)
+    expect(store.tabs).toEqual([opened])
+
+    store.LISTEN_FOR_SET_PATHNAME()
+    const on = vi.mocked(window.electron.ipcRenderer.on)
+    const setPath = on.mock.calls.find(([channel]) => channel === 'mt::set-pathname')?.[1]
+    expect(setPath).toBeTypeOf('function')
+    if (!opened || !setPath) throw new Error('missing recovered tab or save acknowledgement handler')
+    const newPath = '/docs/architecture-recovered.md'
+    setPath({} as never, { id: opened.id, pathname: newPath, filename: 'architecture-recovered.md' })
+
+    store.RESTORE_BUFFERED_STATE(JSON.parse(JSON.stringify(store.CREATE_BUFFERED_STATE())))
+    expect(store.tabs).toHaveLength(1)
+    expect(store.currentFile).toMatchObject({ pathname: newPath, isSaved: true, markdown: '' })
+    expect(store.currentFile?.recoveredCopy).toBeUndefined()
   })
 
   it('moves one recovery candidate into a new unsaved tab and removes it from future pending recovery snapshots', async() => {

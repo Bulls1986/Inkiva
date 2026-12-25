@@ -1,3 +1,4 @@
+import { getRecoveredCopy } from '@shared/recoveredCopy'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
 
 /**
@@ -71,46 +72,17 @@ const getCurrentFileId = (state: BufferStoreState): string | null => {
   return null
 }
 
-const sameRestoredPath = (pathA: string, pathB: string, platform: NodeJS.Platform): boolean => {
-  const keyA = canonicalPathKey(pathA, platform)
-  const keyB = canonicalPathKey(pathB, platform)
-  return keyA !== null && keyA === keyB
-}
-
-const shouldReplaceDuplicate = (existing: BufferStoreTab, candidate: BufferStoreTab): boolean => {
-  // Never discard an unsaved edit in favor of a clean copy from another
-  // stale window. If both copies have the same save status, keep the first
-  // one to make the merge deterministic.
-  return existing.isSaved !== false && candidate.isSaved === false
-}
-
-const resolveMappedId = (id: string, idMap: Map<string, string>): string => {
-  let resolved = id
-  const visited = new Set<string>()
-
-  while (!visited.has(resolved)) {
-    visited.add(resolved)
-    const next = idMap.get(resolved)
-    if (!next || next === resolved) break
-    resolved = next
-  }
-
-  return resolved
-}
-
-const remapAliases = (from: string, to: string, idMap: Map<string, string>): void => {
-  for (const [id, mappedId] of idMap) {
-    if (id === from || mappedId === from) {
-      idMap.set(id, to)
-    }
-  }
-  idMap.set(from, to)
+interface RestoredPathGroup {
+  originalIndex?: number
+  lastOrdinal: number
+  dirtyCopies: Map<string, BufferStoreTab>
+  copiesByOrdinal: Map<number, BufferStoreTab>
 }
 
 /**
  * Merge the states left by multiple editor windows into the state expected by
- * one restored editor window. Saved files are deduplicated by path; untitled
- * tabs are kept because each one is an independent recovery buffer.
+ * one restored editor window. Only the first dirty draft owns its disk path.
+ * Distinct conflicting drafts keep their contents as independent buffers.
  */
 export const mergeBufferStoreContents = (
   states: readonly BufferStoreState[],
@@ -121,55 +93,140 @@ export const mergeBufferStoreContents = (
     return createEmptyBufferStoreState()
   }
 
-  const tabs: BufferStoreTab[] = []
-  const idMap = new Map<string, string>()
-  const currentFileIds: string[] = []
-
-  for (const state of states) {
-    const currentFileId = getCurrentFileId(state)
-    if (currentFileId) currentFileIds.push(currentFileId)
-
-    for (const tab of state.tabs) {
-      const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
-      const existingIndex = pathname
-        ? tabs.findIndex((existing) => {
-          const existingPath = typeof existing.pathname === 'string' ? existing.pathname : ''
-          return sameRestoredPath(existingPath, pathname, platform)
-        })
-        : -1
-
-      if (existingIndex === -1) {
-        tabs.push(tab)
-        const tabId = getTabId(tab)
-        if (tabId) idMap.set(tabId, tabId)
-        continue
+  // Renderer tab counters are local to their window. Allocate distinct ids
+  // before merging so a second window cannot replace an unrelated draft.
+  const reservedIds = new Set(states.flatMap(({ tabs }) => tabs.map(getTabId)))
+  const usedIds = new Set<string>()
+  let nextId = 0
+  const windows = states.map((state) => {
+    const ids = new Map<string, string>()
+    const tabs = state.tabs.map((tab) => {
+      const incomingId = getTabId(tab)
+      if (!incomingId) return tab
+      let id = incomingId
+      if (usedIds.has(id)) {
+        do {
+          id = `restored-tab-${++nextId}`
+        } while (reservedIds.has(id))
       }
+      usedIds.add(id)
+      if (!ids.has(incomingId)) ids.set(incomingId, id)
+      return id === incomingId ? tab : { ...tab, id }
+    })
+    return { state, ids, tabs }
+  })
 
-      const existing = tabs[existingIndex]
-      const candidateId = getTabId(tab)
-      const existingId = getTabId(existing)
+  const pathGroups = new Map<string, RestoredPathGroup>()
+  const groupForPath = (pathname: string): RestoredPathGroup => {
+    const key = canonicalPathKey(pathname, platform)!
+    let group = pathGroups.get(key)
+    if (!group) {
+      group = { lastOrdinal: 0, dirtyCopies: new Map(), copiesByOrdinal: new Map() }
+      pathGroups.set(key, group)
+    }
+    return group
+  }
 
-      if (shouldReplaceDuplicate(existing, tab)) {
-        tabs[existingIndex] = tab
-        if (existingId && candidateId) {
-          remapAliases(existingId, candidateId, idMap)
-        } else if (candidateId) {
-          idMap.set(candidateId, candidateId)
+  // A consolidated snapshot may be read alongside a stale window snapshot.
+  // Reserve its copy numbers and reuse its tabs for repeated dirty content.
+  const sourceTabs = windows.flatMap(({ tabs }) => tabs)
+  const recoveredTabs = sourceTabs.flatMap((tab) => {
+    if (tab.pathname || tab.isSaved !== false || tab.isEncrypted === true) return []
+    const copy = getRecoveredCopy(tab.recoveredCopy)
+    if (!copy) return []
+    const group = groupForPath(copy.pathname)
+    group.lastOrdinal = Math.max(group.lastOrdinal, copy.ordinal)
+    return [{ tab, copy, group }]
+  })
+
+  const aliases = new Map<string, string>()
+  const alias = (from: BufferStoreTab, to: BufferStoreTab): void => {
+    const fromId = getTabId(from)
+    const toId = getTabId(to)
+    if (fromId && toId) aliases.set(fromId, toId)
+  }
+
+  const alreadyIsolated = new Map<BufferStoreTab, BufferStoreTab | null>()
+  for (const { tab, copy, group } of recoveredTabs) {
+    const previous = group.copiesByOrdinal.get(copy.ordinal)
+    if (previous && typeof tab.markdown === 'string' && previous.markdown === tab.markdown) {
+      alias(tab, previous)
+      alreadyIsolated.set(tab, null)
+      continue
+    }
+
+    const ordinal = previous ? ++group.lastOrdinal : copy.ordinal
+    const isolated = previous ? { ...tab, recoveredCopy: { ...copy, ordinal } } : tab
+    alreadyIsolated.set(tab, isolated)
+    group.copiesByOrdinal.set(ordinal, isolated)
+    if (typeof tab.markdown === 'string') group.dirtyCopies.set(tab.markdown, isolated)
+  }
+
+  const tabs: BufferStoreTab[] = []
+  for (const tab of sourceTabs) {
+    if (!tab.pathname) {
+      const isolated = alreadyIsolated.get(tab)
+      if (isolated !== null) tabs.push(isolated ?? tab)
+      continue
+    }
+
+    const group = groupForPath(tab.pathname)
+    const originalIndex = group.originalIndex
+    const dirty = tab.isSaved === false && tab.isEncrypted !== true
+    if (originalIndex === undefined) {
+      group.originalIndex = tabs.length
+      tabs.push(tab)
+    } else {
+      const original = tabs[originalIndex]
+      if (!dirty) {
+        alias(tab, original)
+      } else if (original.isSaved !== false) {
+        tabs[originalIndex] = tab
+        alias(original, tab)
+      } else {
+        const markdown = typeof tab.markdown === 'string' ? tab.markdown : undefined
+        const duplicate = markdown === undefined
+          ? undefined
+          : markdown === original.markdown
+            ? original
+            : group.dirtyCopies.get(markdown)
+        if (duplicate) {
+          alias(tab, duplicate)
+        } else {
+          const copy = {
+            ...tab,
+            pathname: '',
+            recoveredCopy: {
+              pathname: tab.pathname,
+              ordinal: ++group.lastOrdinal,
+              ...(typeof tab.protectedAt === 'number' && tab.protectedAt > 0
+                ? { protectedAt: tab.protectedAt }
+                : {})
+            }
+          }
+          tabs.push(copy)
+          if (markdown !== undefined) group.dirtyCopies.set(markdown, copy)
         }
-      } else if (candidateId && existingId) {
-        idMap.set(candidateId, existingId)
       }
     }
   }
 
-  const mergedCurrentFileId =
-    currentFileIds
-      .map((id) => resolveMappedId(id, idMap))
-      .find((id) => tabs.some((tab) => getTabId(tab) === id)) ?? null
+  const resolveId = (id: string, ids: Map<string, string>): string => {
+    let resolved = ids.get(id) ?? id
+    while (aliases.has(resolved)) resolved = aliases.get(resolved)!
+    return resolved
+  }
+  const finalIds = new Set(tabs.map(getTabId))
+  const mergedCurrentFileId = windows
+    .flatMap(({ state, ids }) => {
+      const id = getCurrentFileId(state)
+      return id ? [resolveId(id, ids)] : []
+    })
+    .find((id) => finalIds.has(id)) ?? null
 
   const restoreWarnings: unknown[] = []
   const warningKeys = new Set<string>()
-  for (const state of states) {
+  for (const { state, ids } of windows) {
     if (!Array.isArray(state.restoreWarnings)) continue
 
     for (const rawWarning of state.restoreWarnings) {
@@ -177,7 +234,7 @@ export const mergeBufferStoreContents = (
 
       const warning = { ...(rawWarning as Record<string, unknown>) }
       if (typeof warning.tabId === 'string' && warning.tabId) {
-        warning.tabId = resolveMappedId(warning.tabId, idMap)
+        warning.tabId = resolveId(warning.tabId, ids)
       }
 
       const key = [

@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access, readFile, stat, unlink } from 'node:fs/promises'
 import writeFileAtomic from 'write-file-atomic'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy } from '@shared/recoveredCopy'
 
 import type EditorBufferStore from '../editorBufferStore'
 import {
@@ -104,6 +105,7 @@ export class RecoveryCenterSession {
     const id = tabId(tab, index)
     const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
     const recoveryMarkdown = typeof tab.markdown === 'string' ? tab.markdown : null
+    const recoveredCopy = !pathname && !tab.isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
     const sourcePath = this._primarySource?.filePath ?? ''
     let diskMarkdown: string | null = null
     let diskError: string | null = null
@@ -129,6 +131,7 @@ export class RecoveryCenterSession {
       title,
       pathname,
       sourcePath,
+      ...(recoveredCopy ? { recoveredCopy } : {}),
       recoveryMarkdown,
       diskMarkdown,
       diskRevision: diskMarkdown === null ? null : hashContent(diskMarkdown),
@@ -163,9 +166,15 @@ export class RecoveryCenterSession {
 
   async openAsNewDocument(itemId: string): Promise<RecoveryOpenResult | null> {
     await this._ensurePlanLoaded()
-    const item = await this._getRevisionItem(itemId)
-    if (!item || item.recoveryMarkdown === null) return null
-    return { markdown: item.recoveryMarkdown, sourcePath: item.pathname }
+    const tab = this._pendingTabs.find((tab, index) => tabId(tab, index) === itemId)
+    if (!tab || typeof tab.markdown !== 'string') return null
+    const sourcePath = typeof tab.pathname === 'string' ? tab.pathname : ''
+    const recoveredCopy = !sourcePath && !tab.isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
+    return {
+      markdown: tab.markdown,
+      sourcePath,
+      ...(recoveredCopy ? { recoveredDraft: { ...tab, recoveredCopy } } : {})
+    }
   }
 
   async replaceFile(

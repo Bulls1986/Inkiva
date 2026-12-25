@@ -108,3 +108,63 @@ describe('file save recommended title extraction deferral (RC-2)', () => {
     )
   })
 })
+
+describe('recovered copy Save As', () => {
+  const original = '/tmp/inkiva-a402-test-original.md'
+  const destination = '/tmp/inkiva-a402-test-copy-new.md'
+  const file = {
+    id: 'a402-copy',
+    filename: 'notes.md (Recovered Copy)',
+    pathname: '',
+    markdown: '# Recovered draft',
+    options: {
+      encoding: { encoding: 'utf8', isBom: false },
+      lineEnding: 'lf' as const,
+      adjustLineEndingOnSave: false,
+      trimTrailingNewline: 2,
+      recoveredCopy: { pathname: original, ordinal: 1 }
+    },
+    revision: 1
+  }
+  const saveAs = async() => {
+    const handler = listeners.get('mt::response-file-save-as')
+    if (!handler) throw new Error('missing Save As handler')
+    await handler({ sender: {} }, file.id, file.filename, file.pathname, file.markdown,
+      file.options, undefined, file.revision)
+  }
+
+  it('refuses the original destination and leaves the recovery copy unlinked', async() => {
+    showSaveDialogSpy.mockResolvedValueOnce({ filePath: original, canceled: false })
+    await saveAs()
+    await vi.waitFor(() => expect(sendSpy).toHaveBeenCalled())
+
+    expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
+    expect(sendSpy).toHaveBeenCalledWith(
+      'mt::tab-save-failure', file.id, expect.any(String), file.revision, expect.anything()
+    )
+  })
+
+  it('binds the chosen path only after a successful retry', async() => {
+    showSaveDialogSpy.mockResolvedValueOnce({ filePath: destination, canceled: true })
+    await saveAs()
+    expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
+
+    showSaveDialogSpy.mockResolvedValueOnce({ filePath: destination, canceled: false })
+    writeMarkdownFileSpy.mockRejectedValueOnce(new Error('Disk is full'))
+    await saveAs()
+    await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledWith(
+      'mt::tab-save-failure', file.id, 'Disk is full', file.revision, expect.anything()
+    ))
+    expect(sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
+
+    showSaveDialogSpy.mockResolvedValueOnce({ filePath: destination, canceled: false })
+    await saveAs()
+    expect(writeMarkdownFileSpy).toHaveBeenLastCalledWith(
+      destination, file.markdown, file.options, file.revision, file.id
+    )
+    expect(sendSpy).toHaveBeenCalledWith('mt::set-pathname', {
+      id: file.id, pathname: destination, filename: 'inkiva-a402-test-copy-new.md', revision: 1
+    })
+  })
+})

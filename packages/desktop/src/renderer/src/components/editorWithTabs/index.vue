@@ -29,6 +29,7 @@
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
+        <tab-notifications recovered-copy />
         <div
           v-if="autosaveFailureBanner"
           class="remote-image-banner as-fail"

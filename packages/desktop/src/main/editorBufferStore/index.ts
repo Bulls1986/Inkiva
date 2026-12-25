@@ -11,7 +11,7 @@ import {
   normalizeBufferStoreState,
   type BufferStoreState
 } from './restore'
-import buildRestorePlan, { type RecoverySource, type RestorePlan } from '../session/restorePlan'
+import buildRestorePlan, { migrateRestoreState, type RecoverySource, type RestorePlan } from '../session/restorePlan'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
@@ -390,7 +390,21 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     }
     const content = await fsPromises.readFile(filePath, 'utf8')
     if (!content.trim()) throw new Error('Buffer store file is empty.')
-    return JSON.parse(content) as unknown
+    const raw: unknown = JSON.parse(content)
+    const state = migrateRestoreState(raw)
+    if (!state) return raw
+
+    // Legacy dirty named tabs have no protection timestamp of their own.
+    // Use the persisted window snapshot time for their recovery source label.
+    return {
+      ...state,
+      tabs: state.tabs.map((tab) =>
+        tab?.pathname && tab.isSaved === false &&
+        !(typeof tab.protectedAt === 'number' && tab.protectedAt > 0)
+          ? { ...tab, protectedAt: stat.mtimeMs }
+          : tab
+      )
+    }
   }
 
   async buildRestorePlan(): Promise<RestorePlan> {
