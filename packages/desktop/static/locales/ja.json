@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "内容のあるセルが {count} 件削除されます。",
       "resize": "サイズ変更"
     },
+    "recoveredCopy": {
+      "name": "{filename}（復元コピー）",
+      "numberedName": "{filename}（復元コピー {ordinal}）",
+      "source": "このタブは「{filename}」の復元コピーです（復元元：{pathname}、キャッシュ時刻：{time}）。",
+      "sourceWithoutTime": "このタブは「{filename}」の復元コピーです（復元元：{pathname}）。",
+      "description": "同じパスに内容の異なる未保存の下書きがあったため、ファイルパスに関連付けられていない別々のタブに復元しました。差分を確認し、新しいファイルとして保存するか、元の文書に手動で統合してください。",
+      "saveAs": "新しいファイルとして保存",
+      "compare": "元の文書に切り替えて比較",
+      "dismiss": "閉じる",
+      "unlinked": "ファイルパス未設定（復元コピー）",
+      "chooseNewPath": "この復元コピーを保存する新しいファイルパスを選択してください。"
+    },
     "notifications": {
       "notificationNotFound": "通知が見つかりません"
     },

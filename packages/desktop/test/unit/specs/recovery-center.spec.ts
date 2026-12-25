@@ -135,6 +135,35 @@ describe('recovery center', () => {
     expect(writeBufferStoreFile).not.toHaveBeenCalled()
   })
 
+  it('opens detached conflicts from the recovery center with their source and document state', async() => {
+    const dir = await createTempDir()
+    const pathname = path.join(dir, 'note.md')
+    const recoverySource = path.join(dir, 'buffer.json')
+    const plan = createPlan(pathname, recoverySource)
+    const original = plan.pendingTabs[0]!
+    const draft = {
+      ...original,
+      id: 'detached',
+      pathname: '',
+      markdown: '',
+      encoding: { encoding: 'utf8', isBom: true },
+      recoveredCopy: { pathname, ordinal: 2, protectedAt: 1700000000000 }
+    }
+    plan.pendingTabs.push(draft)
+    plan.state?.tabs.push(draft)
+    const session = new RecoveryCenterSession()
+    session.setRestorePlan(plan, {
+      safeMode: false,
+      bufferStore: { writeBufferStoreFile: vi.fn() } as never,
+      userDataPath: dir
+    })
+
+    await expect(session.openAsNewDocument('detached')).resolves.toMatchObject({
+      markdown: '', recoveredDraft: draft
+    })
+    expect((await session.getState()).items.map(({ id }) => id)).toContain('detached')
+  })
+
   it('blocks replacement when the disk changes after preview and preserves the external V3', async() => {
     const dir = await createTempDir()
     const filePath = path.join(dir, 'note.md')

@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "將刪除 {count} 個非空白儲存格。",
       "resize": "調整大小"
     },
+    "recoveredCopy": {
+      "name": "{filename}（復原副本）",
+      "numberedName": "{filename}（復原副本 {ordinal}）",
+      "source": "此分頁是「{filename}」的異常復原副本（來源：{pathname}，快取時間：{time}）。",
+      "sourceWithoutTime": "此分頁是「{filename}」的異常復原副本（來源：{pathname}）。",
+      "description": "同一路徑有內容不同的未儲存草稿，因此已將草稿分開復原至各自未繫結路徑的分頁。請核對差異後另存新檔，或手動合併至原始文件。",
+      "saveAs": "另存新檔",
+      "compare": "切回原始文件比對",
+      "dismiss": "知道了",
+      "unlinked": "未繫結路徑（復原副本）",
+      "chooseNewPath": "請選擇新檔案的路徑以儲存此復原副本。"
+    },
     "notifications": {
       "notificationNotFound": "找不到通知"
     },

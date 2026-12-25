@@ -25,6 +25,8 @@ import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, writeFile } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
+import { canonicalPathKey } from '../../session/pathCanonicalizer'
+import { getRecoveredCopy } from '@shared/recoveredCopy'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
 import { documentEncryptionSessions } from '../../encryption/encryptionSessionStore'
@@ -179,6 +181,105 @@ interface SavedCloseTabInfo {
   filename?: string
 }
 
+const recoveredCopySaves = new Set<string>()
+const recoveredCopyDestinations = new Set<string>()
+
+class RecoveredCopyTargetError extends Error {
+  constructor() {
+    super(t('editor.recoveredCopy.chooseNewPath'))
+  }
+}
+
+const saveFileInWindow = async(
+  win: BrowserWindow,
+  file: UnsavedFile
+): Promise<SavedCloseTabInfo | void> => {
+  const { id, filename, pathname, markdown, options, defaultPath, revision } = file
+  const recoveredCopy = getRecoveredCopy(options?.recoveredCopy)
+  const saveKey = `${win.id}:${id}`
+  if (recoveredCopy) {
+    if (recoveredCopySaves.has(saveKey)) return
+    recoveredCopySaves.add(saveKey)
+  }
+
+  const alreadyExistOnDisk = Boolean(pathname) && !recoveredCopy
+  let filePath = recoveredCopy ? undefined : pathname
+  let reservedDestination: string | undefined
+  try {
+    if (!filePath) {
+      let suggestedPath: string
+      if (recoveredCopy) {
+        const source = path.parse(recoveredCopy.pathname)
+        const number = recoveredCopy.ordinal > 1 ? `-${recoveredCopy.ordinal}` : ''
+        suggestedPath = path.join(source.dir, `${source.name}-recovered${number}${source.ext || '.md'}`)
+      } else {
+        const title = getRecommendTitleFromMarkdownString(markdown) || filename || 'Untitled'
+        suggestedPath = path.join(defaultPath || getPath('documents'), `${title}.md`)
+      }
+      const result = await dialog.showSaveDialog(win, { defaultPath: suggestedPath })
+      if (result.canceled || !result.filePath) return
+      filePath = result.filePath
+    }
+    filePath = path.resolve(filePath)
+    if (!path.extname(filePath)) filePath += '.md'
+
+    if (recoveredCopy) {
+      const key = canonicalPathKey(filePath)!
+      if (key === canonicalPathKey(recoveredCopy.pathname) || recoveredCopyDestinations.has(key)) {
+        throw new RecoveredCopyTargetError()
+      }
+      recoveredCopyDestinations.add(key)
+      reservedDestination = key
+
+      const exists = await fsPromises.lstat(filePath).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return false
+          throw error
+        }
+      )
+      if (exists) throw new RecoveredCopyTargetError()
+    }
+
+    const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
+      tabId: id,
+      filePath,
+      markdown,
+      options: options as MarkdownDocumentOptions,
+      revision
+    })
+    if (writeResult?.superseded) {
+      // Release the queued write without acknowledging newer dirty edits.
+      if (!recoveredCopy) win.webContents.send('mt::tab-saved', id, revision)
+      return
+    }
+
+    if (alreadyExistOnDisk) {
+      ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
+      win.webContents.send('mt::tab-saved', id, revision)
+      return { id, revision }
+    }
+
+    ipcMain.emit('window-add-file-path', win.id, filePath)
+    ipcMain.emit('menu-add-recently-used', filePath)
+    ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
+    const newFilename = path.basename(filePath)
+    win.webContents.send('mt::set-pathname', { id, pathname: filePath, filename: newFilename, revision })
+    return { id, pathname: filePath, filename: newFilename, revision }
+  } catch (error) {
+    log.error('Error while saving:', error)
+    const msg = error instanceof Error ? error.message : String(error)
+    const detail = error instanceof RecoveredCopyTargetError
+      ? { code: 'UNKNOWN', summary: msg }
+      : classifySaveError(error)
+    win.webContents.send('mt::tab-save-failure', id, msg, revision, detail)
+    throw error
+  } finally {
+    if (reservedDestination) recoveredCopyDestinations.delete(reservedDestination)
+    if (recoveredCopy) recoveredCopySaves.delete(saveKey)
+  }
+}
+
 const saveFileForResponse = async(
   e: IpcMainEvent,
   id: string,
@@ -190,87 +291,9 @@ const saveFileForResponse = async(
   revision?: number
 ): Promise<SavedCloseTabInfo | void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
-  if (!win) {
-    return Promise.resolve()
+  if (win) {
+    return saveFileInWindow(win, { id, filename, pathname, markdown, options, defaultPath, revision })
   }
-  // If the file doesn't exist on disk add it to the recently used documents later
-  // and execute file from filesystem watcher for a short time. The file may exists
-  // on disk nevertheless but is already tracked by Inkiva.
-  const alreadyExistOnDisk = !!pathname
-
-  let filePath = pathname
-
-  if (!filePath) {
-    let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
-    if (!recommendFilename) {
-      recommendFilename = filename || 'Untitled'
-    }
-    const { filePath: dialogPath, canceled } = await dialog.showSaveDialog(win, {
-      defaultPath: path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
-    })
-
-    if (dialogPath && !canceled) {
-      filePath = dialogPath
-    }
-  }
-
-  // Save dialog canceled by user - no error.
-  if (!filePath) {
-    return Promise.resolve()
-  }
-
-  filePath = path.resolve(filePath)
-  const extension = path.extname(filePath) || '.md'
-  filePath = !filePath.endsWith(extension) ? (filePath += extension) : filePath
-  // The IPC `SaveOptions` has every field optional, but writeMarkdownFile
-  // requires the strict `MarkdownDocumentOptions` shape — the renderer always
-  // populates every field for the unsaved-file dialog payload, so the cast
-  // is safe at this seam.
-  return writeTabMarkdownToDisk({
-    tabId: id,
-    filePath,
-    markdown,
-    options: options as MarkdownDocumentOptions,
-    revision
-  })
-    .then(({ expectedWatcherContent, writeResult }) => {
-      if (writeResult?.superseded) {
-        // A newer revision in this same tab already superseded this write.
-        // Acknowledge so autosaveQueue clears the stale in-flight request
-        // without updating watcher expectations or marking newer edits saved.
-        win.webContents.send('mt::tab-saved', id, revision)
-        return undefined
-      }
-      if (!alreadyExistOnDisk) {
-        ipcMain.emit('window-add-file-path', win.id, filePath)
-        ipcMain.emit('menu-add-recently-used', filePath)
-        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-
-        const newFilename = path.basename(filePath!)
-        win.webContents.send('mt::set-pathname', {
-          id,
-          pathname: filePath,
-          filename: newFilename,
-          revision
-        })
-        return {
-          id,
-          pathname: filePath,
-          filename: newFilename,
-          revision
-        }
-      } else {
-        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-        win.webContents.send('mt::tab-saved', id, revision)
-        return { id, revision }
-      }
-    })
-    .catch((err: unknown) => {
-      log.error('Error while saving:', err)
-      const msg = err instanceof Error ? err.message : String(err)
-      win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
-      throw err
-    })
 }
 
 const handleResponseForSave = async(
@@ -308,6 +331,11 @@ export const saveUnsavedFilesForUpdate = async(
   files: UnsavedFile[]
 ): Promise<boolean> => {
   for (const file of files) {
+    if (getRecoveredCopy(file.options?.recoveredCopy)) {
+      const saved = await saveFileInWindow(win, file).catch(() => undefined)
+      if (!saved) return false
+      continue
+    }
     const alreadyExistOnDisk = !!file.pathname
     let filePath = file.pathname
 
@@ -517,6 +545,12 @@ ipcMain.on(
     if (!win) {
       return
     }
+    if (getRecoveredCopy(options?.recoveredCopy)) {
+      await saveFileInWindow(win, { id, filename, pathname, markdown, options, defaultPath, revision })
+        .catch(() => undefined)
+      return
+    }
+
     let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
     if (!recommendFilename) {
       recommendFilename = filename || 'Untitled'

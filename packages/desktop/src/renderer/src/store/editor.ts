@@ -15,6 +15,7 @@ import {
   TrailingNewlineCommand
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
+import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
@@ -305,6 +306,7 @@ export type ClosedTabState = Pick<
   | 'trimTrailingNewline'
   | 'cursor'
   | 'scrollTop'
+  | 'recoveredCopy'
 > & {
   pinned: boolean
   isEncrypted?: boolean
@@ -433,6 +435,7 @@ export const useEditorStore = defineStore('editor', {
         cursor: file.isEncrypted ? null : cloneEditorValue(file.cursor),
         scrollTop: file.isEncrypted ? 0 : file.scrollTop,
         pinned: this.pinnedTabIds.includes(file.id),
+        ...(file.recoveredCopy ? { recoveredCopy: { ...file.recoveredCopy } } : {}),
         ...(file.isEncrypted ? { isEncrypted: true, isLocked: true } : {})
       }
       this.closedTabs = pushClosedTab(this.closedTabs, closedTab, MAX_CLOSED_TABS)
@@ -459,7 +462,8 @@ export const useEditorStore = defineStore('editor', {
         trimTrailingNewline: file.trimTrailingNewline,
         cursor: cloneEditorValue(file.cursor),
         scrollTop: file.scrollTop,
-        pinned: this.pinnedTabIds.includes(file.id)
+        pinned: this.pinnedTabIds.includes(file.id),
+        ...(file.recoveredCopy ? { recoveredCopy: { ...file.recoveredCopy } } : {})
       }
       this.retainedRecoveryTabs = [
         retained,
@@ -565,7 +569,7 @@ export const useEditorStore = defineStore('editor', {
           })
           return
         }
-        if (!tab.pathname && !tab.isSaved) {
+        if (!tab.pathname && !tab.isSaved && !tab.recoveredCopy) {
           pendingUntitledRecoveries.push({ ...tab, originalIndex })
         } else {
           visibleBufferedTabs.push(tab)
@@ -702,6 +706,28 @@ export const useEditorStore = defineStore('editor', {
       })
       await sendBufferedState()
       return restored.id
+    },
+
+    async OPEN_RECOVERED_COPY(
+      draft: Record<string, unknown> & { recoveredCopy: RecoveredCopy }
+    ): Promise<boolean> {
+      const { pathname, ordinal } = draft.recoveredCopy
+      const existing = this.tabs.find((tab) => tab.recoveredCopy?.ordinal === ordinal &&
+        window.fileUtils.isSamePathSync(tab.recoveredCopy.pathname, pathname))
+      if (existing) {
+        this.UPDATE_CURRENT_FILE(existing)
+      } else {
+        const restored = createDocumentState({ ...draft, pathname: '' })
+        this.SHOW_TAB_VIEW(false)
+        this.UPDATE_CURRENT_FILE(restored)
+        bus.emit('file-loaded', {
+          id: restored.id,
+          markdown: restored.markdown,
+          cursor: restored.cursor,
+          contentAlreadyLoaded: true
+        })
+      }
+      return await sendBufferedState() === true
     },
 
     async DISCARD_UNTITLED_RECOVERY(recoveryId: string): Promise<boolean> {
@@ -1307,6 +1333,17 @@ export const useEditorStore = defineStore('editor', {
       this._dispatchTabSave('mt::response-file-save', targetTabId, false)
     },
 
+    SWITCH_TO_RECOVERED_COPY_ORIGINAL(pathname: string): void {
+      const original = this.tabs.find((tab) =>
+        window.fileUtils.isSamePathSync(tab.pathname, pathname)
+      )
+      if (original) {
+        this.UPDATE_CURRENT_FILE(original)
+      } else {
+        window.electron.ipcRenderer.send('mt::open-file', pathname, {})
+      }
+    },
+
     // need pass some data to main process when `save` menu item clicked
     LISTEN_FOR_SAVE(): void {
       window.electron.ipcRenderer.on('mt::editor-ask-file-save', () => {
@@ -1350,7 +1387,7 @@ export const useEditorStore = defineStore('editor', {
         return
       }
       window.electron.ipcRenderer.send(
-        channel,
+        target.recoveredCopy ? 'mt::response-file-save-as' : channel,
         id,
         filename,
         pathname,
@@ -1465,6 +1502,7 @@ export const useEditorStore = defineStore('editor', {
           window.DIRNAME = window.path.dirname(pathname)
         }
         if (tab) {
+          const linkedRecoveredCopy = Boolean(tab.recoveredCopy && pathname && !identityMove)
           Object.assign(tab, { filename, pathname })
           if (identityMove) {
             useRecentDocumentsStore().MOVE_PATH({
@@ -1502,11 +1540,18 @@ export const useEditorStore = defineStore('editor', {
               savedRevision
             )
             delete tab.recoverySourcePath
+            if (pathname) delete tab.recoveredCopy
             this._clearOsReadOnlyIfActive(tab)
             this.CLEAR_SAVE_FAILURE_STATE(id)
             if (pathname) useRecentDocumentsStore().RECORD_FILE(pathname)
           }
-          debouncedSendBufferedState()
+          if (linkedRecoveredCopy) {
+            void sendBufferedState().catch((error) => {
+              console.error('Failed to persist the saved recovery copy path', error)
+            })
+          } else {
+            debouncedSendBufferedState()
+          }
         }
       })
 
@@ -1529,7 +1574,7 @@ export const useEditorStore = defineStore('editor', {
           debouncedSendBufferedState()
           return
         }
-        if (tab && savedRevision >= getDocumentRevision(tabId)) {
+        if (tab && !tab.recoveredCopy && savedRevision >= getDocumentRevision(tabId)) {
           const lastEditIndex = tab.history.lastEditIndex
           if (
             typeof lastEditIndex === 'number' &&
@@ -1668,7 +1713,7 @@ export const useEditorStore = defineStore('editor', {
               if (scratchDir) {
                 const revisionById = new Map<string, number>()
                 const eligibleDrafts = this.tabs
-                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked)
+                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked && !tab.recoveredCopy)
                   .map((tab) => {
                     const rev = getDocumentRevision(tab.id)
                     revisionById.set(tab.id, rev)
@@ -1895,6 +1940,7 @@ export const useEditorStore = defineStore('editor', {
             if (!tab) continue
             if (saved.pathname) {
               tab.pathname = saved.pathname
+              delete tab.recoveredCopy
               if (saved.filename) tab.filename = saved.filename
               if (this.currentFile?.id === saved.id) {
                 window.DIRNAME = window.path.dirname(saved.pathname)
@@ -3585,7 +3631,7 @@ export const useEditorStore = defineStore('editor', {
           this.ENSURE_DOCUMENT_DURABILITY(id),
           revision
         )
-      } else if (history !== undefined && tab.lastSavedHistoryId !== -1) {
+      } else if (history !== undefined && tab.lastSavedHistoryId !== -1 && !tab.recoveredCopy) {
         // Check here is to prevent it from overriding a restored .isSaved state
         tab.isSaved = true // An undo can trigger this
       }
@@ -4737,6 +4783,7 @@ interface BufferedTabState {
   viewportAnchorSlug: string | null
   tocCollapsedKeys: string[]
   protectedAt: number
+  recoveredCopy?: RecoveredCopy
   isEncrypted?: boolean
   isLocked?: boolean
 }
@@ -4744,6 +4791,7 @@ interface BufferedTabState {
 const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): BufferedTabState => {
   const protectedAt = (tab as Partial<BufferedTabState>).protectedAt
   const isEncrypted = Boolean(tab.isEncrypted)
+  const recoveredCopy = !tab.pathname && !isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
   return {
     id: tab.id,
     pathname: tab.pathname ?? defaultFileState.pathname,
@@ -4753,7 +4801,8 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
       : typeof tab.markdown === 'string'
         ? tab.markdown
         : defaultFileState.markdown,
-    isSaved: isEncrypted ? true : (tab.isSaved ?? defaultFileState.isSaved),
+    isSaved: !recoveredCopy && (isEncrypted || (tab.isSaved ?? defaultFileState.isSaved)),
+    ...(recoveredCopy ? { recoveredCopy } : {}),
     ...(isEncrypted ? { isEncrypted: true, isLocked: true } : {}),
     encoding: toSerializableValue(tab.encoding, defaultFileState.encoding),
     lineEnding: tab.lineEnding ?? defaultFileState.lineEnding,

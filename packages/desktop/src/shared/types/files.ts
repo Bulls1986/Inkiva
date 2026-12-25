@@ -1,3 +1,5 @@
+import type { RecoveredCopy } from '../recoveredCopy'
+
 // Core file/tab/document shapes shared between main and renderer.
 //
 // Concrete fields are populated as call-sites convert to TS in subsequent
@@ -118,6 +120,7 @@ export interface IFileState {
   blocks?: unknown
   isMixedLineEndings?: boolean
   recoverySourcePath?: string
+  recoveredCopy?: RecoveredCopy
   /** BL-075: Single-document local encryption state (never stored with plaintext). */
   isEncrypted?: boolean
   isLocked?: boolean
@@ -171,6 +174,7 @@ export interface SaveOptions {
   lineEnding?: LineEnding | string
   adjustLineEndingOnSave?: boolean
   trimTrailingNewline?: number
+  recoveredCopy?: RecoveredCopy
 }
 
 /**

@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "내용이 있는 셀 {count}개가 삭제됩니다.",
       "resize": "크기 조절"
     },
+    "recoveredCopy": {
+      "name": "{filename} (복구 사본)",
+      "numberedName": "{filename} (복구 사본 {ordinal})",
+      "source": "이 탭은 ‘{filename}’의 복구 사본입니다(원본 경로: {pathname}, 캐시 저장 시각: {time}).",
+      "sourceWithoutTime": "이 탭은 ‘{filename}’의 복구 사본입니다(원본 경로: {pathname}).",
+      "description": "같은 경로에 내용이 서로 다른 미저장 초안이 있어 파일 경로가 연결되지 않은 별도 탭에 복구했습니다. 차이를 확인한 뒤 새 파일로 저장하거나 원본 문서에 변경 내용을 직접 합치세요.",
+      "saveAs": "새 파일로 저장",
+      "compare": "원본 문서로 돌아가 비교",
+      "dismiss": "닫기",
+      "unlinked": "연결된 경로 없음 (복구 사본)",
+      "chooseNewPath": "이 복구 사본을 저장할 새 파일 경로를 선택하세요."
+    },
     "notifications": {
       "notificationNotFound": "알림을 찾을 수 없음"
     },

@@ -1,9 +1,12 @@
+import type { RecoveredCopy } from '../recoveredCopy'
+
 export interface RecoveryCenterItem {
   id: string
   kind: 'revision' | 'damaged-source'
   title: string
   pathname: string
   sourcePath: string
+  recoveredCopy?: RecoveredCopy
   recoveryMarkdown: string | null
   diskMarkdown: string | null
   diskRevision: string | null
@@ -20,6 +23,7 @@ export interface RecoveryCenterState {
 export interface RecoveryOpenResult {
   markdown: string
   sourcePath: string
+  recoveredDraft?: Record<string, unknown> & { recoveredCopy: RecoveredCopy }
 }
 
 export type RecoveryReplaceResult =
