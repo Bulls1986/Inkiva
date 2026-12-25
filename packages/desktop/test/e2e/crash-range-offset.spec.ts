@@ -27,6 +27,30 @@ import {
 } from './helpers'
 import { KERNEL_SELECTORS } from './kernelSelectors'
 
+const waitAnimationFrames = async(page: Page, frames = 2): Promise<void> => {
+  await page.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        let remaining = count
+        const step = (): void => {
+          if (remaining <= 0) {
+            resolve()
+            return
+          }
+          remaining -= 1
+          requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+      }),
+    frames
+  )
+}
+
+const waitForEditorContains = async(page: Page, text: string | RegExp): Promise<void> => {
+  await expect(page.locator('.editor-component')).toContainText(text, { timeout: 10_000 })
+  await waitAnimationFrames(page, 2)
+}
+
 test.describe('Crash: setStart Range offset', () => {
   let app: ElectronApplication
   let page: Page
@@ -46,20 +70,22 @@ test.describe('Crash: setStart Range offset', () => {
   test('Issue #2526: typing escaped <pre>...</pre> then re-selecting does not crash', async() => {
     // Type literal `\<pre\>some text\</pre\>` as the user described.
     await typeIntoEditor(page, '\\<pre\\>some text\\</pre\\>')
-    await page.waitForTimeout(200)
+    await waitForEditorContains(page, 'some text')
 
     // The user then clicks on / highlights the text. We simulate by selecting
     // all and then collapsing to caret to provoke setCursorRange across the
     // mixed inline DOM the paragraph now contains. ControlOrMeta+A maps to
     // Cmd+A on macOS and Ctrl+A elsewhere (Select All on both).
     await page.keyboard.press('ControlOrMeta+A')
-    await page.waitForTimeout(50)
+    await expect
+      .poll(() => page.evaluate(() => (window.getSelection()?.toString() ?? '').length > 0))
+      .toBe(true)
     await page.keyboard.press('ArrowRight')
-    await page.waitForTimeout(50)
+    await waitAnimationFrames(page, 2)
     await page.keyboard.press('Home')
-    await page.waitForTimeout(50)
+    await waitAnimationFrames(page, 2)
     await page.keyboard.press('End')
-    await page.waitForTimeout(150)
+    await waitAnimationFrames(page, 2)
 
     await expectNoRendererErrors(app)
   })
@@ -71,7 +97,7 @@ test.describe('Crash: setStart Range offset', () => {
     // character of the code into the block container.)
     const { setSourceMarkdown } = await import('./helpers')
     await setSourceMarkdown(page, app, '# Doc\n\n```js\nconst x = 1\n```\n\nafter\n')
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'const x = 1')
     await clearRendererErrors(app)
 
     // Click into the code block.
@@ -79,14 +105,14 @@ test.describe('Crash: setStart Range offset', () => {
       const block = document.querySelector('.editor-component .CodeMirror, .editor-component pre.mu-active')
       if (block) (block as HTMLElement).click()
     })
-    await page.waitForTimeout(150)
+    await waitAnimationFrames(page, 2)
 
     // Send several backspaces (this is what triggers the crash for users who
     // delete the code block from the keyboard instead of via the inline
     // toolbar's delete button).
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Backspace')
-      await page.waitForTimeout(40)
+      await waitAnimationFrames(page, 1)
     }
 
     await expectNoRendererErrors(app)
@@ -99,7 +125,7 @@ test.describe('Crash: setStart Range offset', () => {
     const md = '# Header\n\nThis has **bold**, *italic*, `code`, and $a+b$ math, ~~strike~~ end.\n'
     const { setSourceMarkdown } = await import('./helpers')
     await setSourceMarkdown(page, app, md)
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'strike')
     await placeCaretInEditor(page)
     await clearRendererErrors(app)
 
@@ -117,7 +143,7 @@ test.describe('Crash: setStart Range offset', () => {
     // Now type to trigger inputHandler -> partialRender -> setCursor at an
     // offset that no longer corresponds to a leaf in the new DOM.
     await page.keyboard.type(' xyz', { delay: 10 })
-    await page.waitForTimeout(200)
+    await waitForEditorContains(page, 'xyz')
 
     await expectNoRendererErrors(app)
   })
@@ -129,16 +155,17 @@ test.describe('Crash: setStart Range offset', () => {
     const md = '# H\n\nAlpha **bold** *italic* `code` $a+b$ end\n'
     const { setSourceMarkdown } = await import('./helpers')
     await setSourceMarkdown(page, app, md)
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'Alpha')
     await placeCaretInEditor(page)
     await clearRendererErrors(app)
 
     await page.keyboard.press('End')
     await page.keyboard.press('Enter')
     await page.keyboard.type('new line', { delay: 5 })
+    await waitForEditorContains(page, 'new line')
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(200)
+    await waitAnimationFrames(page, 2)
 
     await expectNoRendererErrors(app)
   })
@@ -147,7 +174,7 @@ test.describe('Crash: setStart Range offset', () => {
     const md = '- item with **bold** and `code`\n- second\n- third\n'
     const { setSourceMarkdown } = await import('./helpers')
     await setSourceMarkdown(page, app, md)
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'item with')
     await placeCaretInEditor(page)
     await clearRendererErrors(app)
 
@@ -162,12 +189,14 @@ test.describe('Crash: setStart Range offset', () => {
       sel?.removeAllRanges()
       sel?.addRange(range)
     }, `.editor-component ul li span.mu-paragraph-content, ${KERNEL_SELECTORS.paragraphText}`)
-    await page.waitForTimeout(100)
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.getSelection()?.rangeCount)))
+      .toBe(true)
     await page.keyboard.press('Enter')
     await page.keyboard.type('x', { delay: 5 })
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(200)
+    await waitAnimationFrames(page, 2)
 
     await expectNoRendererErrors(app)
   })
@@ -179,16 +208,18 @@ test.describe('Crash: setStart Range offset', () => {
     const md = '# H\n\nstart $\\int_0^1 x$ middle $\\frac{a}{b}$ end\n'
     const { setSourceMarkdown } = await import('./helpers')
     await setSourceMarkdown(page, app, md)
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'middle')
     await placeCaretInEditor(page)
     await clearRendererErrors(app)
 
     await page.keyboard.press('ControlOrMeta+A')
-    await page.waitForTimeout(50)
+    await expect
+      .poll(() => page.evaluate(() => (window.getSelection()?.toString() ?? '').length > 0))
+      .toBe(true)
     await page.keyboard.press('Delete')
-    await page.waitForTimeout(100)
+    await waitAnimationFrames(page, 2)
     await page.keyboard.type('replacement', { delay: 10 })
-    await page.waitForTimeout(200)
+    await waitForEditorContains(page, 'replacement')
 
     await expectNoRendererErrors(app)
   })
@@ -238,7 +269,7 @@ test.describe('Crash: paste-induced setCursorRange', () => {
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
       )
     }, { h: html, selector: KERNEL_SELECTORS.paragraphText })
-    await page.waitForTimeout(400)
+    await waitForEditorContains(page, 'Pasted')
     await expectNoRendererErrors(app)
   })
 
@@ -260,7 +291,8 @@ test.describe('Crash: paste-induced setCursorRange', () => {
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
       )
     }, { h: html, selector: KERNEL_SELECTORS.paragraphText })
-    await page.waitForTimeout(300)
+    // Inline Markdown markers remain in editor DOM textContent (e.g. "x**y**z *e*`c`").
+    await waitForEditorContains(page, /x(?:\*\*y\*\*|y)z/)
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('ArrowLeft')
     }

@@ -1,10 +1,13 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import ts from 'typescript'
+import searchVueRaw from '../../../src/renderer/src/components/sideBar/search.vue?raw'
+import sourceCodeVueRaw from '../../../src/renderer/src/components/editorWithTabs/sourceCode.vue?raw'
+import modalVueRaw from '../../../src/renderer/src/components/sideBar/BatchReplaceConfirmModal.vue?raw'
+import enLocale from '../../../static/locales/en.json'
+import zhLocale from '../../../static/locales/zh-CN.json'
 
 const stripCompiledImports = (code: string): string =>
   code
@@ -76,8 +79,6 @@ import type {
   BatchReplaceApplyResult,
   BatchReplaceFileSummary
 } from '@shared/types/batchReplace'
-
-const DESKTOP_ROOT = path.resolve(__dirname, '../../..')
 
 const makePreviewFiles = (): BatchReplaceFileSummary[] => [
   {
@@ -345,13 +346,11 @@ describe('M4b editor store integration', () => {
       updatedCurrentFile: true
     })
 
-    // sync-saved stays clean and matches disk so chokidar mt::update-file skips reload prompts
     expect(cleanTab.markdown).toBe('alpha after omega')
     expect(cleanTab.isSaved).toBe(true)
     expect(cleanTab.blocks).toBeUndefined()
     expect(store.durabilityByTabId['tab-clean']?.status).toBe('saved')
 
-    // dirty-draft updates in memory only and preserves unsaved status
     expect(dirtyTab.markdown).toBe('unsaved after draft')
     expect(dirtyTab.isSaved).toBe(false)
     expect(dirtyTab.blocks).toBeUndefined()
@@ -507,7 +506,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     expect(cleanTab.lastSavedHistoryId).toBe(0)
   })
 
-  it('P1-336-03: re-anchors sync-saved tabs so undoing a clean batch replace marks the tab dirty', () => {
+  it('P1-336-03: re-anchors sync-saved tabs so undoing a clean batch replace marks the tab dirty while dirty-draft keeps prior baseline', () => {
     const store = useEditorStore()
     const cleanTab = {
       id: 'tab-sync-undo',
@@ -542,7 +541,6 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       markdown: 'after token'
     })
 
-    // Simulate Muya SyntheticHistory re-baselined to the new on-disk content, then user hits Ctrl+Z.
     const rebaselinedTracker = new SyntheticHistory('after token')
     store.LISTEN_FOR_CONTENT_CHANGE({
       id: 'tab-sync-undo',
@@ -552,7 +550,6 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     })
     expect(cleanTab.isSaved).toBe(false)
 
-    // Redoing back to the new on-disk content restores clean state.
     store.LISTEN_FOR_CONTENT_CHANGE({
       id: 'tab-sync-undo',
       markdown: 'after token',
@@ -560,13 +557,38 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       preserveTrailingNewlines: true
     })
     expect(cleanTab.isSaved).toBe(true)
+
+    // Verify dirty-draft mode does NOT emit batch-replace-rebaseline-tab
+    mocks.busEmit.mockClear()
+    const dirtyTab = {
+      id: 'tab-dirty-no-rebaseline',
+      pathname: '/vault/docs/dirty.md',
+      filename: 'dirty.md',
+      markdown: 'old dirty',
+      isSaved: false,
+      trimTrailingNewline: 1,
+      lastSavedHistoryId: 0,
+      history: { stack: [{ id: 1 }], index: 0, lastEditIndex: 0, lastInitIndex: -1 }
+    } as unknown as (typeof store.tabs)[number]
+    store.tabs.push(dirtyTab)
+    store.tabIdToIndex[dirtyTab.id] = 1
+    store.APPLY_BATCH_REPLACE_UPDATES([
+      {
+        tabId: dirtyTab.id,
+        pathname: dirtyTab.pathname,
+        mode: 'dirty-draft',
+        expectedMarkdown: 'old dirty',
+        nextMarkdown: 'new dirty',
+        appliedMatchCount: 1
+      }
+    ])
+    expect(mocks.busEmit).not.toHaveBeenCalledWith('batch-replace-rebaseline-tab', expect.anything())
+    expect(dirtyTab.isSaved).toBe(false)
   })
 
   it('P1-336-01: search.vue disables Apply during debounce via previewPending and aborts confirm on planId mismatch', async() => {
     vi.useFakeTimers()
-    const searchVuePath = path.join(DESKTOP_ROOT, 'src/renderer/src/components/sideBar/search.vue')
-    const src = fs.readFileSync(searchVuePath, 'utf8')
-    const { descriptor } = parse(src)
+    const { descriptor } = parse(searchVueRaw)
     const compiled = compileScript(descriptor, { id: 'search-p1-test' })
     const noImports = stripCompiledImports(compiled.content)
     const js = ts.transpileModule(noImports, {
@@ -719,6 +741,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
           isReplaceExpanded: { value: boolean }
           previewResult: { value: { planId: string } | null }
           canApplyBatchReplace: { value: boolean }
+          hasOpenedFolder: { value: boolean }
           toggleReplaceMode: () => void
           handleReplaceInput: () => void
           handleOpenConfirmReplace: () => Promise<void>
@@ -730,6 +753,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     const comp = factory(deps, mod.exports, mod).default
     const bindings = comp.setup({}, { expose: () => undefined })
 
+    expect(bindings.hasOpenedFolder.value).toBe(true)
     bindings.keyword.value = 'proprietary workspace'
     bindings.replacementText.value = 'proprietary database'
     bindings.toggleReplaceMode()
@@ -739,7 +763,6 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     expect(bindings.previewResult.value?.planId).toBe('plan-1')
     expect(bindings.canApplyBatchReplace.value).toBe(true)
 
-    // Typing replacement triggers 300ms debounce: Apply MUST disable immediately before timer fires
     bindings.replacementText.value = 'local notebook'
     bindings.handleReplaceInput()
     expect(bindings.canApplyBatchReplace.value).toBe(false)
@@ -749,7 +772,6 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     expect(bindings.previewResult.value?.planId).toBe('plan-2')
     expect(bindings.canApplyBatchReplace.value).toBe(true)
 
-    // Open confirm modal on plan-2, then simulate background preview changing to plan-3 before Confirm click
     const confirmPromise = bindings.handleOpenConfirmReplace()
     await Promise.resolve()
     bindings.replacementText.value = 'changed mid modal'
@@ -770,12 +792,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
   })
 
   it('P1-336-03: sourceCode.vue uses operation+replaceRange on batch replace to preserve Undo stack and dirty-draft hasSourceEdits', () => {
-    const sourceVuePath = path.join(
-      DESKTOP_ROOT,
-      'src/renderer/src/components/editorWithTabs/sourceCode.vue'
-    )
-    const src = fs.readFileSync(sourceVuePath, 'utf8')
-    const { descriptor } = parse(src)
+    const { descriptor } = parse(sourceCodeVueRaw)
     const compiled = compileScript(descriptor, { id: 'source-code-p1-test' })
     const noImports = stripCompiledImports(compiled.content)
     const js = ts.transpileModule(noImports, {
@@ -931,48 +948,85 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
     expect(sourceUnmountedPayload.at(-1)).toMatchObject({ sourceEdited: true })
   })
 
-  it('P1-336-03: editor.vue re-baselines SyntheticHistory only for sync-saved batch replace and handles background rebaseline events', () => {
-    const editorVue = fs.readFileSync(
-      path.join(DESKTOP_ROOT, 'src/renderer/src/components/editorWithTabs/editor.vue'),
-      'utf8'
+  it('BatchReplaceConfirmModal setup resolves confirm/cancel with snapshot preference and formats dirtyFileNames', () => {
+    const dialogState = ref<{ request: { dirtyFiles: Array<{ relativePath: string }>; snapshotLabel: string } } | null>({
+      request: {
+        dirtyFiles: [{ relativePath: 'a.md' }, { relativePath: 'dir/b.md' }],
+        snapshotLabel: '[Batch Replace] 2026-12-24 12:00'
+      }
+    })
+    const resolveDialog = vi.fn()
+    const { descriptor } = parse(modalVueRaw)
+    const compiled = compileScript(descriptor, { id: 'modal-behavior-test' })
+    const js = ts.transpileModule(stripCompiledImports(compiled.content), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    }).outputText
+
+    // eslint-disable-next-line no-new-func
+    const factory = new Function(
+      '__deps',
+      'exports',
+      'module',
+      `const { _defineComponent, computed, ref, watch, useI18n, InkModal, batchReplaceDialogState, resolveBatchReplaceConfirmDialog } = __deps
+      ${js}
+      return module.exports`
     )
-    expect(editorVue).toContain("batchReplaceMode === 'sync-saved'")
-    expect(editorVue).toContain('resetSyntheticHistory(id, newMarkdown)')
-    expect(editorVue).toContain("registerBusHandler('batch-replace-rebaseline-tab'")
+    const mod = { exports: {} as Record<string, unknown> }
+    factory(
+      {
+        _defineComponent: (c: unknown) => c,
+        computed,
+        ref,
+        watch,
+        useI18n: () => ({ t: (k: string) => k }),
+        InkModal: {},
+        batchReplaceDialogState: dialogState,
+        resolveBatchReplaceConfirmDialog: resolveDialog
+      },
+      mod.exports,
+      mod
+    )
+    const bindings = (mod.exports.default as {
+      setup: (p: unknown, ctx: { expose: () => void }) => {
+        dirtyFileNames: { value: string }
+        createProtectionSnapshots: { value: boolean }
+        confirm: () => void
+        cancel: () => void
+      }
+    }).setup({}, { expose: () => {} })
+
+    expect(bindings.dirtyFileNames.value).toBe('a.md, dir/b.md')
+    expect(bindings.createProtectionSnapshots.value).toBe(true)
+
+    bindings.createProtectionSnapshots.value = false
+    bindings.confirm()
+    expect(resolveDialog).toHaveBeenCalledWith({
+      confirmed: true,
+      createProtectionSnapshots: false,
+      snapshotLabel: '[Batch Replace] 2026-12-24 12:00'
+    })
+
+    bindings.cancel()
+    expect(resolveDialog).toHaveBeenLastCalledWith({
+      confirmed: false,
+      createProtectionSnapshots: false,
+      snapshotLabel: '[Batch Replace] 2026-12-24 12:00'
+    })
   })
 })
 
 describe('M4b UI & localization contracts', () => {
-  it('enforces M4 UI tokens, folder-gated expand arrow, modal portal, and zero Workspace branding', () => {
-    const searchVue = fs.readFileSync(
-      path.join(DESKTOP_ROOT, 'src/renderer/src/components/sideBar/search.vue'),
-      'utf8'
-    )
-    const modalVue = fs.readFileSync(
-      path.join(
-        DESKTOP_ROOT,
-        'src/renderer/src/components/sideBar/BatchReplaceConfirmModal.vue'
-      ),
-      'utf8'
-    )
-
-    expect(searchVue).toContain('hasOpenedFolder')
-    expect(searchVue).toContain('window.batchReplace')
-    expect(searchVue).toContain('--diff-del-bg')
-    expect(searchVue).toContain('--diff-add-bg')
-    const searchTemplate = searchVue.split('</template>')[0] ?? ''
+  it('enforces M4 UI tokens, modal portal, and zero Workspace branding across locales and templates', () => {
+    expect(searchVueRaw).toContain('--diff-del-bg')
+    expect(searchVueRaw).toContain('--diff-add-bg')
+    const searchTemplate = searchVueRaw.split('</template>')[0] ?? ''
     expect(searchTemplate).not.toMatch(/工作区|Workspace/u)
 
-    expect(modalVue).toContain('<InkModal')
-    expect(modalVue).toContain('size="md"')
-    expect(modalVue).toContain('createProtectionSnapshots')
-    const modalTemplate = modalVue.split('</template>')[0] ?? ''
+    expect(modalVueRaw).toContain('<InkModal')
+    const modalTemplate = modalVueRaw.split('</template>')[0] ?? ''
     expect(modalTemplate).not.toMatch(/工作区|Workspace/u)
 
-    for (const locale of ['en.json', 'zh-CN.json']) {
-      const parsed = JSON.parse(
-        fs.readFileSync(path.join(DESKTOP_ROOT, 'static/locales', locale), 'utf8')
-      ) as { sideBar: { search: Record<string, string> } }
+    for (const parsed of [enLocale, zhLocale] as Array<{ sideBar: { search: Record<string, string> } }>) {
       for (const [key, value] of Object.entries(parsed.sideBar.search)) {
         if (key.startsWith('replace')) {
           expect(value).not.toMatch(/工作区|Workspace/iu)

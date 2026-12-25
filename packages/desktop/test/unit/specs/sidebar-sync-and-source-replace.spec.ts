@@ -1,23 +1,91 @@
-import { describe, it, expect, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, resolve } from 'node:path'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+import sourceCodeVueRaw from '../../../src/renderer/src/components/editorWithTabs/sourceCode.vue?raw'
+import searchResultItemVueRaw from '../../../src/renderer/src/components/sideBar/searchResultItem.vue?raw'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const desktopSrc = resolve(here, '../../../src')
+const ipcMocks = vi.hoisted(() => ({
+  emit: vi.fn(),
+  on: vi.fn(),
+  handle: vi.fn(),
+  send: vi.fn(),
+  invoke: vi.fn(async() => true)
+}))
 
-const loadSourceCodeBindings = (deps: Record<string, unknown>) => {
-  const vuePath = resolve(desktopSrc, 'renderer/src/components/editorWithTabs/sourceCode.vue')
-  const src = readFileSync(vuePath, 'utf8')
-  const { descriptor } = parse(src)
-  const compiled = compileScript(descriptor, { id: 'source-replace-test' })
-  const noImports = compiled.content
+vi.mock('electron', () => ({
+  app: { getPath: () => '/tmp/inkiva-sidebar-sync-test', on: vi.fn() },
+  BrowserWindow: class {},
+  dialog: { showMessageBox: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
+  ipcMain: { emit: ipcMocks.emit, on: ipcMocks.on, handle: ipcMocks.handle },
+  shell: { openExternal: vi.fn() },
+  nativeTheme: { shouldUseDarkColors: false }
+}))
+
+vi.mock('electron-log', () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}))
+
+vi.mock('electron-window-state', () => ({
+  default: vi.fn()
+}))
+
+vi.mock('../../../src/main/windows/base', () => ({
+  default: class BaseWindowStub {},
+  showWindowWhenRendererReady: vi.fn(),
+  WindowLifecycle: { LOADING: 'loading', READY: 'ready' },
+  WindowType: { EDITOR: 'editor' }
+}))
+
+vi.mock('../../../src/main/windows/utils', () => ({
+  ensureWindowPosition: vi.fn(),
+  zoomIn: vi.fn(),
+  zoomOut: vi.fn()
+}))
+
+vi.mock('../../../src/main/contextMenu/editor', () => ({
+  showEditorContextMenu: vi.fn()
+}))
+
+vi.mock('../../../src/main/filesystem/markdown', () => ({
+  loadMarkdownFile: vi.fn()
+}))
+
+vi.mock('../../../src/main/spellchecker', () => ({
+  attachSpellcheckerSessionEvents: vi.fn(),
+  setSpellCheckerLanguages: vi.fn()
+}))
+
+vi.mock('../../../src/main/config', () => ({
+  TITLE_BAR_HEIGHT: 32,
+  editorWinOptions: {},
+  isLinux: true,
+  isOsx: false,
+  isWindows: false
+}))
+
+vi.mock('ced', () => ({
+  default: vi.fn(() => 'UTF-8')
+}))
+
+vi.mock('@/bus', () => ({
+  default: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }
+}))
+
+vi.mock('@/services/notification', () => ({
+  default: { notify: vi.fn() }
+}))
+
+const stripCompiledImports = (content: string): string =>
+  content
     .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?\s*$/gm, '')
     .replace(/^\s*import\s+['"][^'"]+['"]\s*;?\s*$/gm, '')
-  const js = ts.transpileModule(noImports, {
+
+const loadSourceCodeBindings = (deps: Record<string, unknown>) => {
+  const { descriptor } = parse(sourceCodeVueRaw)
+  const compiled = compileScript(descriptor, { id: 'source-replace-test' })
+  const js = ts.transpileModule(stripCompiledImports(compiled.content), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
   }).outputText
   // eslint-disable-next-line no-new-func
@@ -38,6 +106,37 @@ const loadSourceCodeBindings = (deps: Record<string, unknown>) => {
   factory(deps, mod.exports, mod)
   return mod.exports as {
     default: { setup: (props: unknown, ctx: { expose: () => void }) => Record<string, unknown> }
+  }
+}
+
+const loadSearchResultItemBindings = (deps: Record<string, unknown>) => {
+  const { descriptor } = parse(searchResultItemVueRaw)
+  const compiled = compileScript(descriptor, { id: 'search-result-item-test' })
+  const js = ts.transpileModule(stripCompiledImports(compiled.content), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+  }).outputText
+  // eslint-disable-next-line no-new-func
+  const factory = new Function(
+    '__deps',
+    'exports',
+    'module',
+    `const { _defineComponent, ref, computed, useEditorStore, storeToRefs, bus, useI18n, ArrowRight } = __deps
+    ${js}`
+  )
+  const mod = { exports: {} as Record<string, unknown> }
+  factory(deps, mod.exports, mod)
+  return mod.exports as {
+    default: {
+      setup: (
+        props: { searchResult: unknown },
+        ctx: { expose: () => void }
+      ) => {
+        handleSearchResultClick: (match: {
+          range: [[number, number], [number, number]]
+          lineText: string
+        }) => void
+      }
+    }
   }
 }
 
@@ -170,7 +269,6 @@ const createSourceHarness = (initialMarkdown: string) => {
   )
   ;(bindings.sourceCodeContainer as { value: HTMLElement | null }).value = document.createElement('div')
   hooks.mounted?.()
-  // Ensure isSourceSurface() sees editor.value and currentTab
   ;(bindings.editor as { value: unknown }).value = cm
 
   return {
@@ -185,32 +283,131 @@ const createSourceHarness = (initialMarkdown: string) => {
   }
 }
 
-describe('P0-2 IPC contract & main-process path sync', () => {
-  it('declares mt::window-change-file-path and aligns window-change-file-path param order [windowId, pathname, oldPathname]', () => {
-    const ipcTypes = readFileSync(resolve(desktopSrc, 'shared/types/ipc.ts'), 'utf8')
-    expect(ipcTypes).toContain("'mt::window-change-file-path'")
-    expect(ipcTypes).toContain(
-      "'window-change-file-path': [windowId: number, pathname: string, oldPathname: string]"
-    )
+describe('P0-2 EditorWindow.changeOpenedFilePaths real behavior', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
   })
 
-  it('implements EditorWindow.changeOpenedFilePaths for single-file and directory prefix moves without adding unopened files', () => {
-    const winEditorSrc = readFileSync(resolve(desktopSrc, 'main/windows/editor.ts'), 'utf8')
-    const winMgrSrc = readFileSync(resolve(desktopSrc, 'main/app/windowManager.ts'), 'utf8')
-    expect(winEditorSrc).toContain('changeOpenedFilePaths(')
-    expect(winMgrSrc).toContain("ipcMain.on(\n      'mt::window-change-file-path'")
+  it('updates single-file and directory-prefix moves while leaving unrelated/unopened files untouched', async() => {
+    const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+    const fakeWin = { id: 7 }
+    const opened = [
+      '/vault/a.md',
+      '/vault/docs/one.md',
+      '/vault/docs-other/keep.md'
+    ]
+    const instance = Object.create(EditorWindow.prototype) as {
+      _openedFiles: string[]
+      browserWindow: typeof fakeWin
+      _getOpeningPathKey: (p: string) => string
+      changeOpenedFilePaths: (src: string, dest: string, pathKind?: 'file' | 'directory') => void
+    }
+    instance._openedFiles = opened
+    instance.browserWindow = fakeWin
+    instance._getOpeningPathKey = (p: string) => p
+
+    // Single file move
+    instance.changeOpenedFilePaths('/vault/a.md', '/vault/renamed-a.md', 'file')
+    expect(opened).toEqual([
+      '/vault/renamed-a.md',
+      '/vault/docs/one.md',
+      '/vault/docs-other/keep.md'
+    ])
+    expect(ipcMocks.emit).toHaveBeenCalledWith('watcher-unwatch-file', fakeWin, '/vault/a.md')
+    expect(ipcMocks.emit).toHaveBeenCalledWith('watcher-watch-file', fakeWin, '/vault/renamed-a.md')
+
+    // Directory move updates children only, never sibling prefix `docs-other` or unopened files
+    ipcMocks.emit.mockClear()
+    instance.changeOpenedFilePaths('/vault/docs', '/vault/archive/docs', 'directory')
+    expect(opened).toEqual([
+      '/vault/renamed-a.md',
+      '/vault/archive/docs/one.md',
+      '/vault/docs-other/keep.md'
+    ])
+    expect(ipcMocks.emit).toHaveBeenCalledWith('watcher-unwatch-file', fakeWin, '/vault/docs/one.md')
+    expect(ipcMocks.emit).toHaveBeenCalledWith('watcher-watch-file', fakeWin, '/vault/archive/docs/one.md')
+    expect(ipcMocks.emit).toHaveBeenCalledTimes(2)
+
+    // Unopened file move is a no-op
+    ipcMocks.emit.mockClear()
+    instance.changeOpenedFilePaths('/vault/unopened.md', '/vault/unopened2.md', 'file')
+    expect(opened).toHaveLength(3)
+    expect(ipcMocks.emit).not.toHaveBeenCalled()
   })
 })
 
-describe('P1-5 project.ts unlinkDir sync', () => {
-  it('calls SET_SAVE_STATUS_WHEN_REMOVE with isDirectory: true inside the unlinkDir handler', () => {
-    const projectSrc = readFileSync(resolve(desktopSrc, 'renderer/src/store/project.ts'), 'utf8')
-    const unlinkDirBlock = projectSrc.slice(
-      projectSrc.indexOf("case 'unlinkDir':"),
-      projectSrc.indexOf("case 'change':")
+describe('P1-5 project.ts unlinkDir sync behavior', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    ;(globalThis as unknown as { window?: Record<string, unknown> }).window = {
+      electron: {
+        process: { platform: 'linux', env: {} },
+        ipcRenderer: { send: ipcMocks.send, on: ipcMocks.on, invoke: ipcMocks.invoke }
+      },
+      path: {
+        sep: '/',
+        isAbsolute: (v: string) => v.startsWith('/'),
+        normalize: (v: string) => v.replace(/\\/g, '/'),
+        basename: (v: string) => v.split(/[\\/]/).at(-1) ?? v,
+        dirname: (v: string) => {
+          const i = v.lastIndexOf('/')
+          return i > 0 ? v.slice(0, i) : '/'
+        },
+        join: (...parts: string[]) => parts.join('/').replace(/\/+/g, '/'),
+        relative: (from: string, to: string) => to.replace(from, '').replace(/^\//, '')
+      },
+      fileUtils: {
+        isSamePathSync: (a: string, b: string) => a === b,
+        isChildOfDirectory: (dir: string, file: string) => file.startsWith(`${dir}/`)
+      }
+    }
+  })
+
+  it('calls SET_SAVE_STATUS_WHEN_REMOVE with isDirectory: true when unlinkDir arrives', async() => {
+    const { useProjectStore } = await import('@/store/project')
+    const { useEditorStore } = await import('@/store/editor')
+    const projectStore = useProjectStore()
+    const editorStore = useEditorStore()
+    const removeSpy = vi.spyOn(editorStore, 'SET_SAVE_STATUS_WHEN_REMOVE').mockImplementation(() => {})
+
+    projectStore.projectTree = {
+      pathname: '/vault',
+      name: 'vault',
+      isDirectory: true,
+      isFile: false,
+      isMarkdown: false,
+      folders: [
+        {
+          pathname: '/vault/notes',
+          name: 'notes',
+          isDirectory: true,
+          isFile: false,
+          isMarkdown: false,
+          folders: [],
+          files: []
+        }
+      ],
+      files: []
+    }
+    projectStore.LISTEN_FOR_UPDATE_PROJECT()
+
+    const treeHandler = ipcMocks.on.mock.calls.find(
+      ([channel]) => channel === 'mt::update-object-tree'
+    )?.[1] as ((_: unknown, payload: unknown) => void) | undefined
+    expect(treeHandler).toBeTypeOf('function')
+
+    treeHandler?.(null, {
+      type: 'unlinkDir',
+      change: { pathname: '/vault/notes' }
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(removeSpy).toHaveBeenCalledWith({ pathname: '/vault/notes', isDirectory: true })
+      },
+      { timeout: 2000 }
     )
-    expect(unlinkDirBlock).toContain('SET_SAVE_STATUS_WHEN_REMOVE')
-    expect(unlinkDirBlock).toContain('isDirectory: true')
   })
 })
 
@@ -223,7 +420,6 @@ describe('P1-3 & P1-4 sourceCode.vue search/replace and regex safety', () => {
     expect(h.searchResults.at(-1)?.matches).toHaveLength(3)
     expect(h.searchResults.at(-1)?.index).toBe(0)
 
-    // Move to middle match (index 1) and single-replace it
     h.bus.emit('find-action', 'next')
     h.bus.emit('replaceValue', { value: 'bar', opt: { isSingle: true } })
     expect(h.getDoc()).toBe('foo 1 bar 2 foo 3\n')
@@ -232,7 +428,6 @@ describe('P1-3 & P1-4 sourceCode.vue search/replace and regex safety', () => {
     expect(h.searchResults.at(-1)?.matches).toHaveLength(2)
     expect(h.searchResults.at(-1)?.index).toBe(1)
 
-    // Replace all in a single replaceRange inside cm.operation (1-step undo)
     h.cm.replaceRange.mockClear()
     h.bus.emit('replaceValue', { value: 'baz', opt: { isSingle: false } })
     expect(h.getDoc()).toBe('baz 1 bar 2 baz 3\n')
@@ -256,12 +451,66 @@ describe('P1-3 & P1-4 sourceCode.vue search/replace and regex safety', () => {
   })
 })
 
-describe('P2-8 searchResultItem.vue isCollapsed', () => {
+describe('P2-8 searchResultItem.vue isCollapsed runtime behavior', () => {
   it('computes isCollapsed true only when start and end line and column both match', () => {
-    const itemSrc = readFileSync(
-      resolve(desktopSrc, 'renderer/src/components/sideBar/searchResultItem.vue'),
-      'utf8'
+    const sendSpy = vi.fn()
+    ;(globalThis as unknown as { window?: Record<string, unknown> }).window = {
+      path: {
+        basename: (p: string, ext = '') => p.split('/').pop()?.replace(ext, '') ?? p,
+        extname: (p: string) => (p.includes('.') ? p.slice(p.lastIndexOf('.')) : '')
+      },
+      fileUtils: { isSamePathSync: (a: string, b: string) => a === b },
+      electron: { ipcRenderer: { send: sendSpy } }
+    }
+
+    const loaded = loadSearchResultItemBindings({
+      _defineComponent: (c: unknown) => c,
+      ref,
+      computed,
+      useEditorStore: () => ({
+        tabs: ref([]),
+        currentFile: ref(null),
+        UPDATE_CURRENT_FILE: vi.fn()
+      }),
+      storeToRefs: (s: Record<string, unknown>) => s,
+      bus: { emit: vi.fn() },
+      useI18n: () => ({ t: (k: string) => k }),
+      ArrowRight: {}
+    })
+
+    const bindings = loaded.default.setup(
+      { searchResult: { filePath: '/vault/doc.md', matches: [] } },
+      { expose: () => {} }
     )
-    expect(itemSrc).toContain('isCollapsed: range[0][0] === range[1][0] && range[0][1] === range[1][1]')
+
+    // Collapsed zero-width match
+    bindings.handleSearchResultClick({ range: [[2, 5], [2, 5]], lineText: 'hello' })
+    expect(sendSpy).toHaveBeenLastCalledWith('mt::open-file', '/vault/doc.md', {
+      cursor: {
+        isCollapsed: true,
+        anchor: { line: 2, ch: 5 },
+        focus: { line: 2, ch: 5 }
+      }
+    })
+
+    // Same line, different column -> NOT collapsed
+    bindings.handleSearchResultClick({ range: [[2, 5], [2, 9]], lineText: 'hello' })
+    expect(sendSpy).toHaveBeenLastCalledWith('mt::open-file', '/vault/doc.md', {
+      cursor: {
+        isCollapsed: false,
+        anchor: { line: 2, ch: 5 },
+        focus: { line: 2, ch: 9 }
+      }
+    })
+
+    // Different line, same column -> NOT collapsed
+    bindings.handleSearchResultClick({ range: [[2, 5], [4, 5]], lineText: 'hello' })
+    expect(sendSpy).toHaveBeenLastCalledWith('mt::open-file', '/vault/doc.md', {
+      cursor: {
+        isCollapsed: false,
+        anchor: { line: 2, ch: 5 },
+        focus: { line: 4, ch: 5 }
+      }
+    })
   })
 })

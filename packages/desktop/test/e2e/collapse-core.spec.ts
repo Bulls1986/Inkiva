@@ -11,6 +11,39 @@ import {
   waitForEditor
 } from './helpers'
 
+const waitScrollSettled = async(page: Page, stableFrames = 2): Promise<void> => {
+  await page.evaluate(
+    (needed) =>
+      new Promise<void>((resolve) => {
+        const readTop = () => {
+          const el = (document.querySelector('.mu-container')?.parentElement ??
+            document.querySelector('.editor-component[data-inkiva-kernel="inkivaya"]')) as HTMLElement | null
+          return el?.scrollTop ?? 0
+        }
+        let prev = readTop()
+        let stable = 0
+        let remaining = 30
+        const tick = (): void => {
+          const cur = readTop()
+          if (Math.abs(cur - prev) <= 0.5) {
+            stable += 1
+          } else {
+            stable = 0
+            prev = cur
+          }
+          remaining -= 1
+          if (stable >= needed || remaining <= 0) {
+            resolve()
+            return
+          }
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    stableFrames
+  )
+}
+
 // Merged from collapse-end-key-short.spec.ts
 test.describe('collapse: End key on short documents', () => {
   // D13 on short, non-virtualised documents: the trailing section has no child
@@ -53,7 +86,7 @@ test.describe('collapse: End key on short documents', () => {
       await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
     }
     await page.keyboard.press('Control+End')
-    await page.waitForTimeout(900)
+    await waitScrollSettled(page)
   }
 
   const setup = (doc: string) => {
@@ -81,7 +114,7 @@ test.describe('collapse: End key on short documents', () => {
           await toggleOf(page, 'Section 0006').click()
           await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(true)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Section 0006')
+          await expect.poll(() => caretBlock(page)).toContain('Section 0006')
           expect(await isCollapsed(page, 'Section 0006')).toBe(true)
         } finally {
           await app.close()
@@ -101,7 +134,7 @@ test.describe('collapse: End key on short documents', () => {
           await toggleOf(page, 'Section 0006').click()
           await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(true)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Section 0006')
+          await expect.poll(() => caretBlock(page)).toContain('Section 0006')
           expect(await isCollapsed(page, 'Section 0005')).toBe(true)
           expect(await isCollapsed(page, 'Section 0006')).toBe(true)
         } finally {
@@ -125,10 +158,10 @@ test.describe('collapse: End key on short documents', () => {
           await rootToggle.click()
           await expect.poll(async() => (await rootToggle.getAttribute('aria-expanded')) === 'false').toBe(true)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Single root')
+          await expect.poll(() => caretBlock(page)).toContain('Single root')
           await page.keyboard.press('Control+Home')
-          await page.waitForTimeout(600)
-          expect(await caretBlock(page)).toContain('Single root')
+          await waitScrollSettled(page)
+          await expect.poll(() => caretBlock(page)).toContain('Single root')
           expect(await rootToggle.getAttribute('aria-expanded')).toBe('false')
         } finally {
           await app.close()
@@ -149,7 +182,7 @@ test.describe('collapse: End key on short documents', () => {
           await toggleOf(page, 'Section 0006').click()
           await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(false)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Body of section 0006.')
+          await expect.poll(() => caretBlock(page)).toContain('Body of section 0006.')
         } finally {
           await app.close()
         }
@@ -167,12 +200,11 @@ test.describe('collapse: End key on short documents', () => {
           await toggleOf(page, 'Section 0006').click()
           await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(true)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Section 0006')
+          await expect.poll(() => caretBlock(page)).toContain('Section 0006')
           await toggleOf(page, 'Section 0006').click()
           await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(false)
           await page.keyboard.press('Control+End')
-          await page.waitForTimeout(900)
-          expect(await caretBlock(page)).toContain('Body of section 0006.')
+          await expect.poll(() => caretBlock(page)).toContain('Body of section 0006.')
         } finally {
           await app.close()
         }
@@ -190,12 +222,11 @@ test.describe('collapse: End key on short documents', () => {
           await toggleOf(page, 'Section 0002').click()
           await expect.poll(() => isCollapsed(page, 'Section 0002')).toBe(true)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Section 0002')
+          await expect.poll(() => caretBlock(page)).toContain('Section 0002')
           await toggleOf(page, 'Section 0002').click()
           await expect.poll(() => isCollapsed(page, 'Section 0002')).toBe(false)
           await page.keyboard.press('Control+End')
-          await page.waitForTimeout(900)
-          expect(await caretBlock(page)).toContain('Body of section 0002.')
+          await expect.poll(() => caretBlock(page)).toContain('Body of section 0002.')
         } finally {
           await app.close()
         }
@@ -211,7 +242,7 @@ test.describe('collapse: End key on short documents', () => {
         try {
           await waitForEditor(page)
           await pressEndFromTop(page)
-          expect(await caretBlock(page)).toContain('Body of section 0002.')
+          await expect.poll(() => caretBlock(page)).toContain('Body of section 0002.')
         } finally {
           await app.close()
         }
@@ -269,10 +300,9 @@ test.describe('collapse: End key with structures', () => {
           await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
         }
         await page.keyboard.press('Control+End')
-        await page.waitForTimeout(900)
+        await expect.poll(async() => (await caretInfo(page)).caretIsLast).toBe(true)
         const info = await caretInfo(page)
         console.log('CODE ' + JSON.stringify(info))
-        expect(info.caretIsLast).toBe(true)
       } finally {
         await app.close()
       }
@@ -294,10 +324,9 @@ test.describe('collapse: End key with structures', () => {
           await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
         }
         await page.keyboard.press('Control+End')
-        await page.waitForTimeout(900)
+        await expect.poll(async() => (await caretInfo(page)).caretIsLast).toBe(true)
         const info = await caretInfo(page)
         console.log('LIST ' + JSON.stringify(info))
-        expect(info.caretIsLast).toBe(true)
       } finally {
         await app.close()
       }
@@ -368,7 +397,7 @@ test.describe('collapse: position stability', () => {
             const targetOffset = h2.getBoundingClientRect().top - container.getBoundingClientRect().top
             container.scrollTop = Math.max(0, container.scrollTop + targetOffset - 120)
           })
-          await page.waitForTimeout(300)
+          await waitScrollSettled(page)
         } else {
           for (const ratio of [0, 0.25, 0.45, 0.65, 0.85, 1]) {
             await page.evaluate((r) => {
@@ -376,7 +405,7 @@ test.describe('collapse: position stability', () => {
               if (!container) return
               container.scrollTop = Math.floor(container.scrollHeight * r)
             }, ratio)
-            await page.waitForTimeout(100)
+            await waitScrollSettled(page)
             if ((await target.count()) > 0) break
           }
           await page.evaluate(() => {
@@ -388,7 +417,7 @@ test.describe('collapse: position stability', () => {
             const targetOffset = h2.getBoundingClientRect().top - container.getBoundingClientRect().top
             container.scrollTop = Math.max(0, container.scrollTop + targetOffset - 120)
           })
-          await page.waitForTimeout(300)
+          await waitScrollSettled(page)
         }
 
         await expect(target).toBeVisible()
@@ -407,7 +436,7 @@ test.describe('collapse: position stability', () => {
         await expect(ellipsis).toBeVisible()
         await ellipsis.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-        await page.waitForTimeout(300)
+        await waitScrollSettled(page)
 
         const afterEllipsisBox = await target.boundingBox()
         const afterEllipsisScrollTop = await getScrollTop(page)
@@ -428,7 +457,7 @@ test.describe('collapse: position stability', () => {
         await toggle.focus()
         await page.keyboard.press('Enter')
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-        await page.waitForTimeout(300)
+        await waitScrollSettled(page)
 
         const afterShortcutBox = await target.boundingBox()
         const afterShortcutScrollTop = await getScrollTop(page)
@@ -453,10 +482,10 @@ test.describe('collapse: position stability', () => {
         const tocTarget = page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Section 0120' }).first()
         await expect(tocTarget).toBeVisible({ timeout: 15_000 })
         await tocTarget.click()
-        await page.waitForTimeout(800)
 
         const target = headingLocator(page, 'Section 0120')
         await expect(target).toBeVisible({ timeout: 15_000 })
+        await waitScrollSettled(page)
 
         const beforeBox = await target.boundingBox()
         const beforeScrollTop = await getScrollTop(page)
@@ -468,7 +497,7 @@ test.describe('collapse: position stability', () => {
         await target.hover()
         await toggle.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-        await page.waitForTimeout(400)
+        await waitScrollSettled(page)
 
         const collapsedBox = await target.boundingBox()
         expect(collapsedBox).not.toBeNull()
@@ -476,7 +505,7 @@ test.describe('collapse: position stability', () => {
 
         await toggle.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-        await page.waitForTimeout(500)
+        await waitScrollSettled(page)
 
         const afterToggleBox = await target.boundingBox()
         const afterToggleScrollTop = await getScrollTop(page)
@@ -488,13 +517,13 @@ test.describe('collapse: position stability', () => {
         await target.hover()
         await toggle.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-        await page.waitForTimeout(300)
+        await waitScrollSettled(page)
 
         const ellipsis = target.getByTestId('heading-collapse-ellipsis')
         await expect(ellipsis).toBeVisible()
         await ellipsis.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-        await page.waitForTimeout(500)
+        await waitScrollSettled(page)
 
         const afterEllipsisBox = await target.boundingBox()
         const afterEllipsisScrollTop = await getScrollTop(page)
@@ -564,7 +593,6 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     await waitForEditor(first.page)
     await first.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await first.page.keyboard.press('Control+End')
-    await first.page.waitForTimeout(1800)
     await expect(heading(first.page, LAST)).toBeVisible({ timeout: 15000 })
     // the real document end must be on screen, not just a mounted block
     await expect(first.page.locator('.mu-container p, .mu-virtual-segment p, .editor-component[data-inkiva-kernel="inkivaya"] p').filter({ hasText: 'Child body 0240.' }).first())
@@ -581,13 +609,12 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     await waitForEditor(second.page)
     await second.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await second.page.keyboard.press('Control+End')
-    await second.page.waitForTimeout(1800)
 
     const restoredHeading = heading(second.page, LAST)
     await expect(restoredHeading).toBeVisible({ timeout: 15_000 })
     await expect(restoredHeading.getByTestId('heading-collapse-toggle')).toHaveAttribute('aria-expanded', 'false')
+    await expect.poll(async() => (await caretState(second.page)).inHeading).toBe(true)
     const caret = await caretState(second.page)
-    expect(caret.inHeading).toBe(true)
     expect(caret.caretText).toContain('Section 0240')
     expect(caret.visibleInViewport).toBe(true)
 
@@ -596,7 +623,6 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     await expect(restoredHeading.getByTestId('heading-collapse-toggle')).toHaveAttribute('aria-expanded', 'true')
     await second.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await second.page.keyboard.press('Control+End')
-    await second.page.waitForTimeout(1800)
     await expect(second.page.locator('.mu-container p, .mu-virtual-segment p, .editor-component[data-inkiva-kernel="inkivaya"] p').filter({ hasText: 'Child body 0240.' }).first())
       .toBeVisible({ timeout: 15_000 })
     await second.app.close()
