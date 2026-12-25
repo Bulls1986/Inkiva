@@ -32,26 +32,173 @@ export class WriteScopeRetiredError extends Error {
   }
 }
 
-const REGISTRY_SCOPE_RE = /^win:(-?\d+):g:(\d+):tab:([\s\S]+)$/
+const REGISTRY_SCOPE_RE = /^win:(-?\d+):g:(\d+):(?:inst:([^:]+):)?tab:([\s\S]+)$/
+const TRAILING_NUMBER_RE = /^(.*?)(\d+)$/
+const MAX_RETIRED_RAW_STRINGS_PER_WINDOW = 256
+const MAX_RETIRED_INTERVALS_PER_PREFIX = 128
+
+export interface WindowWriteGeneration {
+  windowGeneration: number
+  windowInstanceId: string
+}
+
+export interface WriteScopeIdentity {
+  windowGeneration?: number
+  tabInstanceId?: string
+  requestId?: string
+}
+
+export interface WriteScopeRegistryStats {
+  activeWindowCount: number
+  retiredIntervalCount: number
+  retiredRawStringCount: number
+  overflowedWindowCount: number
+}
+
+interface NumericIntervalTracker {
+  byPrefix: Map<string, Array<[number, number]>>
+  raw: Set<string>
+  overflowed: boolean
+}
+
+const createTracker = (): NumericIntervalTracker => ({
+  byPrefix: new Map(),
+  raw: new Set(),
+  overflowed: false
+})
+
+const insertInterval = (ranges: Array<[number, number]>, value: number): void => {
+  let left = 0
+  let right = ranges.length
+  while (left < right) {
+    const mid = (left + right) >> 1
+    if (ranges[mid][1] + 1 < value) {
+      left = mid + 1
+    } else {
+      right = mid
+    }
+  }
+  if (left < ranges.length && ranges[left][0] - 1 <= value) {
+    ranges[left][0] = Math.min(ranges[left][0], value)
+    ranges[left][1] = Math.max(ranges[left][1], value)
+    while (left + 1 < ranges.length && ranges[left + 1][0] - 1 <= ranges[left][1]) {
+      ranges[left][1] = Math.max(ranges[left][1], ranges[left + 1][1])
+      ranges.splice(left + 1, 1)
+    }
+  } else {
+    ranges.splice(left, 0, [value, value])
+  }
+}
+
+const containsInterval = (ranges: Array<[number, number]>, value: number): boolean => {
+  let left = 0
+  let right = ranges.length - 1
+  while (left <= right) {
+    const mid = (left + right) >> 1
+    const [start, end] = ranges[mid]
+    if (value < start) right = mid - 1
+    else if (value > end) left = mid + 1
+    else return true
+  }
+  return false
+}
+
+const recordRetiredToken = (tracker: NumericIntervalTracker, token: string): void => {
+  const match = TRAILING_NUMBER_RE.exec(token)
+  if (match) {
+    const prefix = match[1]
+    const num = Number(match[2])
+    if (Number.isSafeInteger(num) && num >= 0 && String(num) === match[2]) {
+      let ranges = tracker.byPrefix.get(prefix)
+      if (!ranges) {
+        if (tracker.byPrefix.size >= MAX_RETIRED_RAW_STRINGS_PER_WINDOW) {
+          tracker.overflowed = true
+          return
+        }
+        ranges = []
+        tracker.byPrefix.set(prefix, ranges)
+      }
+      insertInterval(ranges, num)
+      if (ranges.length > MAX_RETIRED_INTERVALS_PER_PREFIX) {
+        tracker.overflowed = true
+        ranges.length = MAX_RETIRED_INTERVALS_PER_PREFIX
+      }
+      return
+    }
+  }
+  if (tracker.raw.size >= MAX_RETIRED_RAW_STRINGS_PER_WINDOW) {
+    tracker.overflowed = true
+    return
+  }
+  tracker.raw.add(token)
+}
+
+const isTokenRetired = (tracker: NumericIntervalTracker | undefined, token: string): boolean => {
+  if (!tracker) return false
+  if (tracker.overflowed) return true
+  const match = TRAILING_NUMBER_RE.exec(token)
+  if (match) {
+    const num = Number(match[2])
+    if (Number.isSafeInteger(num) && num >= 0 && String(num) === match[2]) {
+      const ranges = tracker.byPrefix.get(match[1])
+      if (ranges && containsInterval(ranges, num)) return true
+      return false
+    }
+  }
+  return tracker.raw.has(token)
+}
+
+const isValidGeneration = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
 /**
  * Authoritative main-process lifecycle registry binding write scopes to
- * `(windowId, windowGeneration, tabId)`. Closed windows are retired in O(1)
- * memory by dropping their active generation so reused OS window IDs or
- * per-renderer `mt-0` counters can never collide with or resurrect prior writes.
+ * `(windowId, windowGeneration, tabInstanceId, tabId)`.
+ *
+ * - `issueWindowGeneration` mints a strictly monotonic generation at window
+ *   creation / reload and drops prior generation state in O(1).
+ * - `resolveBoundScope` NEVER allocates a generation on arrival, so stale or
+ *   unbound IPCs from a pre-reload renderer cannot claim the new generation.
+ * - Closed tab IDs / instance IDs with numeric suffixes coalesce into compact
+ *   sorted intervals so closing 10,000+ tabs stays O(1) without resurrection.
  */
 export class DocumentWriteScopeRegistry {
   private _nextGeneration = 1
   private readonly _activeWindows = new Map<number, number>()
-  private readonly _retiredTabsByWindow = new Map<number, Set<string>>()
+  private readonly _windowInstances = new Map<number, string>()
+  private readonly _retiredByWindow = new Map<number, NumericIntervalTracker>()
 
   private _getOrCreateGeneration(windowId: number): number {
     let gen = this._activeWindows.get(windowId)
     if (gen === undefined) {
       gen = this._nextGeneration++
       this._activeWindows.set(windowId, gen)
+      this._windowInstances.set(windowId, `w${windowId}-g${gen}`)
     }
     return gen
+  }
+
+  issueWindowGeneration(windowId: number): WindowWriteGeneration {
+    const gen = this._nextGeneration++
+    const windowInstanceId = `w${windowId}-g${gen}`
+    this._activeWindows.set(windowId, gen)
+    this._windowInstances.set(windowId, windowInstanceId)
+    this._retiredByWindow.delete(windowId)
+    return { windowGeneration: gen, windowInstanceId }
+  }
+
+  getActiveWindowGeneration(windowId: number): WindowWriteGeneration | null {
+    const gen = this._activeWindows.get(windowId)
+    if (gen === undefined) return null
+    return {
+      windowGeneration: gen,
+      windowInstanceId: this._windowInstances.get(windowId) ?? `w${windowId}-g${gen}`
+    }
+  }
+
+  isGenerationActive(windowId: number, windowGeneration: number | undefined): boolean {
+    if (!isValidGeneration(windowGeneration)) return false
+    return this._activeWindows.get(windowId) === windowGeneration
   }
 
   getScope(windowId: number, tabId: string): string {
@@ -59,22 +206,58 @@ export class DocumentWriteScopeRegistry {
     return `win:${windowId}:g:${gen}:tab:${tabId}`
   }
 
-  retireTab(windowId: number, tabId: string): string {
-    const gen = this._getOrCreateGeneration(windowId)
-    let retiredTabs = this._retiredTabsByWindow.get(windowId)
-    if (!retiredTabs) {
-      retiredTabs = new Set<string>()
-      this._retiredTabsByWindow.set(windowId, retiredTabs)
+  /**
+   * Resolve a sender-bound write scope WITHOUT allocating a generation.
+   * Returns null when the sender omitted a valid generation or tabInstanceId.
+   */
+  resolveBoundScope(
+    windowId: number,
+    tabId: string,
+    meta?: WriteScopeIdentity
+  ): string | null {
+    if (!meta || !isValidGeneration(meta.windowGeneration)) return null
+    if (typeof meta.tabInstanceId !== 'string' || !meta.tabInstanceId) return null
+    if (meta.tabInstanceId.includes(':')) return null
+    return `win:${windowId}:g:${meta.windowGeneration}:inst:${meta.tabInstanceId}:tab:${tabId}`
+  }
+
+  retireTab(windowId: number, tabId: string, meta?: WriteScopeIdentity): string | null {
+    let gen: number
+    let tokenToRetire: string
+    let returnedScope: string
+
+    if (meta !== undefined) {
+      if (!isValidGeneration(meta.windowGeneration)) return null
+      if (this._activeWindows.get(windowId) !== meta.windowGeneration) return null
+      gen = meta.windowGeneration
+      if (typeof meta.tabInstanceId === 'string' && meta.tabInstanceId && !meta.tabInstanceId.includes(':')) {
+        tokenToRetire = meta.tabInstanceId
+        returnedScope = `win:${windowId}:g:${gen}:inst:${meta.tabInstanceId}:tab:${tabId}`
+      } else {
+        tokenToRetire = tabId
+        returnedScope = `win:${windowId}:g:${gen}:tab:${tabId}`
+      }
+    } else {
+      gen = this._getOrCreateGeneration(windowId)
+      tokenToRetire = tabId
+      returnedScope = `win:${windowId}:g:${gen}:tab:${tabId}`
     }
-    retiredTabs.add(tabId)
-    return `win:${windowId}:g:${gen}:tab:${tabId}`
+
+    let tracker = this._retiredByWindow.get(windowId)
+    if (!tracker) {
+      tracker = createTracker()
+      this._retiredByWindow.set(windowId, tracker)
+    }
+    recordRetiredToken(tracker, tokenToRetire)
+    return returnedScope
   }
 
   retireWindow(windowId: number): string | null {
     const gen = this._activeWindows.get(windowId)
     if (gen === undefined) return null
     this._activeWindows.delete(windowId)
-    this._retiredTabsByWindow.delete(windowId)
+    this._windowInstances.delete(windowId)
+    this._retiredByWindow.delete(windowId)
     return `win:${windowId}:g:${gen}:`
   }
 
@@ -83,14 +266,40 @@ export class DocumentWriteScopeRegistry {
     if (!match) return false
     const windowId = Number(match[1])
     const gen = Number(match[2])
-    const tabId = match[3]
+    const instId = match[3]
+    const tabId = match[4]
     if (this._activeWindows.get(windowId) !== gen) return true
-    return this._retiredTabsByWindow.get(windowId)?.has(tabId) ?? false
+    const tracker = this._retiredByWindow.get(windowId)
+    if (!tracker) return false
+    if (instId !== undefined) {
+      return isTokenRetired(tracker, instId)
+    }
+    return isTokenRetired(tracker, tabId)
+  }
+
+  getStats(): WriteScopeRegistryStats {
+    let retiredIntervalCount = 0
+    let retiredRawStringCount = 0
+    let overflowedWindowCount = 0
+    for (const tracker of this._retiredByWindow.values()) {
+      for (const ranges of tracker.byPrefix.values()) {
+        retiredIntervalCount += ranges.length
+      }
+      retiredRawStringCount += tracker.raw.size
+      if (tracker.overflowed) overflowedWindowCount += 1
+    }
+    return {
+      activeWindowCount: this._activeWindows.size,
+      retiredIntervalCount,
+      retiredRawStringCount,
+      overflowedWindowCount
+    }
   }
 
   dispose(): void {
     this._activeWindows.clear()
-    this._retiredTabsByWindow.clear()
+    this._windowInstances.clear()
+    this._retiredByWindow.clear()
   }
 }
 
@@ -166,17 +375,14 @@ const addLru = <T>(set: Set<T>, value: T, maxSize: number): void => {
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
+  private readonly _evictedFloorByScope = new Map<string, number>()
   private readonly _retiredScopes = new Map<string, Set<string>>()
   private readonly _maxTrackedPaths: number
   private readonly _maxScopesPerPath: number
   private readonly _maxRetiredScopesPerPath: number
-  private readonly _hasExplicitTrackedPathCap: boolean
-  private readonly _hasExplicitScopeCap: boolean
   private readonly _externalIsScopeRetired?: (pathname: string, revisionScope: string) => boolean
 
   constructor(options: DocumentWriteQueueOptions = {}) {
-    this._hasExplicitTrackedPathCap = options.maxTrackedPaths !== undefined
-    this._hasExplicitScopeCap = options.maxScopesPerPath !== undefined
     this._maxTrackedPaths = options.maxTrackedPaths ?? DEFAULT_MAX_TRACKED_PATHS
     this._maxScopesPerPath = options.maxScopesPerPath ?? DEFAULT_MAX_SCOPES_PER_PATH
     this._maxRetiredScopesPerPath =
@@ -208,6 +414,12 @@ export class DocumentWriteQueue {
         return Promise.resolve(
           skippedResult(revision, revision < lastWritten)
         )
+      }
+      if (revisionScope !== undefined) {
+        const evictedFloor = this._evictedFloorByScope.get(revisionScope)
+        if (evictedFloor !== undefined && revision < evictedFloor) {
+          return Promise.resolve(skippedResult(revision, true))
+        }
       }
 
       if (existingEntry) {
@@ -288,6 +500,7 @@ export class DocumentWriteQueue {
     const key = getPathKey(pathname)
     this._cancelPending(key, (scope) => scope === revisionScope)
     this._deleteLastWritten(key, (scope) => scope === revisionScope)
+    this._evictedFloorByScope.delete(revisionScope)
     if (!this._externalIsScopeRetired?.(key, revisionScope)) {
       const retired = this._retiredScopes.get(key) ?? new Set<string>()
       addLru(retired, revisionScope, this._maxRetiredScopesPerPath)
@@ -303,6 +516,7 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
     }
+    this._evictedFloorByScope.delete(revisionScope)
   }
 
   retireWindow(windowScopePrefix: string): void {
@@ -315,6 +529,9 @@ export class DocumentWriteQueue {
     }
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, matchesWindow)
+    }
+    for (const scope of [...this._evictedFloorByScope.keys()]) {
+      if (matchesWindow(scope)) this._evictedFloorByScope.delete(scope)
     }
     for (const [key, retired] of [...this._retiredScopes.entries()]) {
       for (const scope of [...retired]) {
@@ -329,7 +546,17 @@ export class DocumentWriteQueue {
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
+    this._evictedFloorByScope.clear()
     this._retiredScopes.clear()
+  }
+
+  getStats(): { entries: number; trackedPaths: number; evictedFloors: number; retiredScopes: number } {
+    return {
+      entries: this._entries.size,
+      trackedPaths: this._lastWrittenRevisions.size,
+      evictedFloors: this._evictedFloorByScope.size,
+      retiredScopes: this._retiredScopes.size
+    }
   }
 
   private _isScopeRetiredByKey(key: string, revisionScope: string): boolean {
@@ -372,6 +599,14 @@ export class DocumentWriteQueue {
     }
   }
 
+  private _recordEvictedRevision(key: string, scope: string | undefined, revision: number): void {
+    if (scope === undefined || this._isScopeRetiredByKey(key, scope)) return
+    const prev = this._evictedFloorByScope.get(scope)
+    if (prev === undefined || revision > prev) {
+      this._evictedFloorByScope.set(scope, revision)
+    }
+  }
+
   private _recordLastWritten(key: string, revisionScope: string | undefined, revision: number): void {
     const byScope = this._lastWrittenRevisions.get(key) ?? new Map<string | undefined, number>()
     const previous = byScope.get(revisionScope)
@@ -381,23 +616,30 @@ export class DocumentWriteQueue {
       for (const scope of [...byScope.keys()]) {
         if (scope !== undefined && this._externalIsScopeRetired(key, scope)) {
           byScope.delete(scope)
+          this._evictedFloorByScope.delete(scope)
         }
       }
-      if (this._hasExplicitScopeCap) {
-        setLru(byScope, revisionScope, nextRev, this._maxScopesPerPath)
-      } else {
-        byScope.set(revisionScope, nextRev)
-      }
-      if (this._hasExplicitTrackedPathCap) {
-        setLru(this._lastWrittenRevisions, key, byScope, this._maxTrackedPaths)
-      } else {
-        this._lastWrittenRevisions.set(key, byScope)
-      }
-      return
     }
 
-    setLru(byScope, revisionScope, nextRev, this._maxScopesPerPath)
-    setLru(this._lastWrittenRevisions, key, byScope, this._maxTrackedPaths)
+    if (byScope.has(revisionScope)) byScope.delete(revisionScope)
+    byScope.set(revisionScope, nextRev)
+    while (byScope.size > this._maxScopesPerPath) {
+      const oldest = byScope.entries().next().value
+      if (!oldest) break
+      byScope.delete(oldest[0])
+      this._recordEvictedRevision(key, oldest[0], oldest[1])
+    }
+
+    if (this._lastWrittenRevisions.has(key)) this._lastWrittenRevisions.delete(key)
+    this._lastWrittenRevisions.set(key, byScope)
+    while (this._lastWrittenRevisions.size > this._maxTrackedPaths) {
+      const oldest = this._lastWrittenRevisions.entries().next().value
+      if (!oldest) break
+      this._lastWrittenRevisions.delete(oldest[0])
+      for (const [scope, rev] of oldest[1].entries()) {
+        this._recordEvictedRevision(oldest[0], scope, rev)
+      }
+    }
   }
 
   private _join(task: WriteTask): Promise<DocumentWriteResult> {

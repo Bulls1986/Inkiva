@@ -9,7 +9,9 @@ import {
   DocumentWriteQueue,
   DocumentWriteScopeRegistry,
   WriteScopeRetiredError,
-  type DocumentWriteResult
+  type DocumentWriteResult,
+  type WindowWriteGeneration,
+  type WriteScopeIdentity
 } from './writeQueue'
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { createSaveFailureError } from './saveError'
@@ -72,6 +74,31 @@ export const runInDocumentWriteQueue = <T>(
   return documentWriteQueue.enqueueTask(pathname, task)
 }
 
+export const issueDocumentWriteWindowGeneration = (windowId: number): WindowWriteGeneration => {
+  return documentWriteScopeRegistry.issueWindowGeneration(windowId)
+}
+
+export const getActiveDocumentWriteWindowGeneration = (
+  windowId: number
+): WindowWriteGeneration | null => {
+  return documentWriteScopeRegistry.getActiveWindowGeneration(windowId)
+}
+
+export const isDocumentWriteGenerationActive = (
+  windowId: number,
+  windowGeneration: number | undefined
+): boolean => {
+  return documentWriteScopeRegistry.isGenerationActive(windowId, windowGeneration)
+}
+
+export const resolveBoundDocumentWriteScope = (
+  windowId: number,
+  tabId: string,
+  writeMeta?: WriteScopeIdentity
+): string | null => {
+  return documentWriteScopeRegistry.resolveBoundScope(windowId, tabId, writeMeta)
+}
+
 export const getDocumentWriteScope = (windowId: number, tabId: string): string => {
   return documentWriteScopeRegistry.getScope(windowId, tabId)
 }
@@ -83,15 +110,25 @@ export const isDocumentWriteScopeRetired = (pathname: string, revisionScope: str
 export const retireDocumentWriteScope = (
   pathname: string,
   revisionScopeOrTabId: string,
-  windowId?: number
-): void => {
+  windowId?: number,
+  writeMeta?: WriteScopeIdentity
+): boolean => {
   if (windowId !== undefined) {
+    if (writeMeta !== undefined) {
+      const scope = documentWriteScopeRegistry.retireTab(windowId, revisionScopeOrTabId, writeMeta)
+      if (!scope) return false
+      documentWriteQueue.retireScope(pathname, scope)
+      documentWriteQueue.retireScopeEverywhere(scope)
+      return true
+    }
     const scope = documentWriteScopeRegistry.retireTab(windowId, revisionScopeOrTabId)
+    if (!scope) return false
     documentWriteQueue.retireScope(pathname, scope)
     documentWriteQueue.retireScopeEverywhere(scope)
-    return
+    return true
   }
   documentWriteQueue.retireScope(pathname, revisionScopeOrTabId)
+  return true
 }
 
 export const retireDocumentWriteWindow = (windowId: number): void => {
@@ -172,9 +209,16 @@ export const writeFile = async(
     write: async() => {
       const writeStartedAt = performance.now()
       const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
+      const assertNotRetired = (): void => {
+        if (revisionScope && documentWriteQueue.isScopeRetired(pathname, revisionScope)) {
+          throw new WriteScopeRetiredError(pathname, revisionScope)
+        }
+      }
+
       // BL-058: refuse to silently replace a read-only existing target
       // (POSIX rename bypass) before any mutation begins.
       await ensureExistingTargetWritable(pathname)
+      assertNotRetired()
       // write-file-atomic does not create parent directories; recreate a moved
       // or deleted folder first so an (auto)save into it still succeeds (#3509).
       // Only do this when the parent does not already exist. On Windows fs.mkdir
@@ -189,9 +233,7 @@ export const writeFile = async(
       }
       const ensureDirMs = roundDurationMs(performance.now() - ensureDirStart)
 
-      if (revisionScope && documentWriteQueue.isScopeRetired(pathname, revisionScope)) {
-        throw new WriteScopeRetiredError(pathname, revisionScope)
-      }
+      assertNotRetired()
 
       // Durable atomic save with four-point `tmpfileCreated` physical identity
       // receipt verification (C-02): migrate collapse state and image dimension
@@ -201,6 +243,7 @@ export const writeFile = async(
         pathname,
         content,
         encoding: options,
+        beforeCommit: assertNotRetired,
         onVerifiedRekey: async(previousKey, nextKey) => {
           try {
             await Promise.all([

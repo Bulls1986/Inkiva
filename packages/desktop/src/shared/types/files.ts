@@ -173,6 +173,12 @@ export interface SaveOptions {
   trimTrailingNewline?: number
 }
 
+export interface WriteScopeMeta {
+  windowGeneration?: number
+  tabInstanceId?: string
+  requestId?: string
+}
+
 /**
  * Per-tab payload sent with `mt::close-window-confirm` / `mt::save-tabs` /
  * `mt::save-and-close-tabs` when the renderer asks main to surface a
@@ -188,6 +194,8 @@ export interface UnsavedFile {
   defaultPath?: string
   /** Dirty revision used to suppress a stale duplicate save. */
   revision?: number
+  /** Main-issued generation + tab instance + request binding. */
+  writeMeta?: WriteScopeMeta
 }
 
 export interface BootstrapEditorConfig {
@@ -210,6 +218,10 @@ export interface BootstrapEditorConfig {
   userKeybindings?: unknown
   recentlyUsedFiles?: string[]
   windowId?: number
+  /** Authoritative write-scope generation issued by the main process on window create/reload. */
+  writeGeneration?: number
+  /** Opaque per-generation prefix used by this window to mint unique tab instance IDs. */
+  writeWindowInstanceId?: string
   [key: string]: unknown
 }
 

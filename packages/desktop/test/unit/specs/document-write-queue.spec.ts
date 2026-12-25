@@ -650,4 +650,209 @@ describe('DocumentWriteQueue', () => {
     queue.dispose()
     registry.dispose()
   })
+
+  it('A656-R2-01: rejects late A rev8 and close IPC after reload B rev1 and lets B rev2 write', async() => {
+    const mod = writeQueueModule as unknown as {
+      DocumentWriteScopeRegistry: new () => {
+        issueWindowGeneration?: (windowId: number) => { windowGeneration: number; windowInstanceId: string }
+        resolveBoundScope?: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        retireTab: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        isScopeRetired: (scope: string) => boolean
+        dispose: () => void
+      }
+    }
+    const registry = new mod.DocumentWriteScopeRegistry()
+    expect(registry.issueWindowGeneration, 'issueWindowGeneration must be exported').toBeTypeOf('function')
+    expect(registry.resolveBoundScope, 'resolveBoundScope must be exported').toBeTypeOf('function')
+
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname, scope) => registry.isScopeRetired(scope)
+    })
+    const disk: string[] = []
+
+    const genA = registry.issueWindowGeneration!(1)
+    const scopeA = registry.resolveBoundScope!(1, 'mt-0', {
+      windowGeneration: genA.windowGeneration,
+      tabInstanceId: `${genA.windowInstanceId}-t1`
+    })
+    expect(scopeA).toBeTruthy()
+    // Unbound request without generation must never claim active generation
+    expect(registry.resolveBoundScope!(1, 'mt-0', undefined)).toBeNull()
+
+    // Window 1 reloads -> gen B issued, gen A retired
+    const genB = registry.issueWindowGeneration!(1)
+    expect(genB.windowGeneration).toBeGreaterThan(genA.windowGeneration)
+    const scopeB = registry.resolveBoundScope!(1, 'mt-0', {
+      windowGeneration: genB.windowGeneration,
+      tabInstanceId: `${genB.windowInstanceId}-t1`
+    })
+    expect(scopeB).toBeTruthy()
+    expect(scopeB).not.toBe(scopeA)
+
+    await expect(
+      queue.enqueue({ pathname: '/tmp/reload-race.md', revision: 1, revisionScope: scopeB!, write: async() => { disk.push('B:rev1') } })
+    ).resolves.toMatchObject({ written: true, revision: 1 })
+
+    // Late A rev8 must be rejected and cannot overwrite B
+    await expect(
+      queue.enqueue({ pathname: '/tmp/reload-race.md', revision: 8, revisionScope: scopeA!, write: async() => { disk.push('A:late-rev8') } })
+    ).resolves.toMatchObject({ written: false, skipped: true, retired: true })
+
+    // Late A close must NOT retire B
+    const retiredByA = registry.retireTab(1, 'mt-0', {
+      windowGeneration: genA.windowGeneration,
+      tabInstanceId: `${genA.windowInstanceId}-t1`
+    })
+    expect(retiredByA).toBeNull()
+    expect(registry.isScopeRetired(scopeB!)).toBe(false)
+
+    // B rev2 continues to write normally
+    await expect(
+      queue.enqueue({ pathname: '/tmp/reload-race.md', revision: 2, revisionScope: scopeB!, write: async() => { disk.push('B:rev2') } })
+    ).resolves.toMatchObject({ written: true, revision: 2 })
+    expect(disk).toEqual(['B:rev1', 'B:rev2'])
+
+    queue.dispose()
+    registry.dispose()
+  })
+
+  it('A656-R2-02: aborts with zero stale writes when retired after 1st inspect, 2nd inspect, or before atomic replace', async() => {
+    const { atomicWriteWithIdentityReceipt } = await import('main_renderer/filesystem/atomicSaveReceipt')
+    const { WriteScopeRetiredError } = writeQueueModule
+    const makeId = (ino: bigint, size: bigint) => ({
+      key: `1:${ino}:100`,
+      realpath: '/tmp/gap.md',
+      dev: 1n,
+      ino,
+      birthtimeNs: 100n,
+      size
+    })
+
+    for (const pauseStage of ['first-inspect', 'second-inspect', 'before-replace'] as const) {
+      let retired = false
+      let diskWrites = 0
+      let inspectCount = 0
+      const assertNotRetired = () => {
+        if (retired) throw new WriteScopeRetiredError('/tmp/gap.md', 'win:1:g:1:inst:t1:tab:mt-0')
+      }
+
+      const promise = atomicWriteWithIdentityReceipt({
+        pathname: '/tmp/gap.md',
+        content: 'stale-old-content',
+        beforeCommit: assertNotRetired,
+        deps: {
+          inspect: async() => {
+            inspectCount += 1
+            if (pauseStage === 'first-inspect' && inspectCount === 1) {
+              await Promise.resolve()
+              retired = true
+            }
+            if (pauseStage === 'second-inspect' && inspectCount === 2) {
+              await Promise.resolve()
+              retired = true
+            }
+            return makeId(10n, 5n)
+          },
+          inspectTmpfileSync: () => ({ tmpDirReal: '/tmp', tmpKey: '1:11:100' }),
+          atomicWrite: async(
+            _file: string,
+            _data: string | Buffer,
+            opts: { encoding?: BufferEncoding; tmpfileCreated?: (tmpfile: string) => void }
+          ) => {
+            if (pauseStage === 'before-replace') {
+              await Promise.resolve()
+              retired = true
+            }
+            opts.tmpfileCreated?.('/tmp/gap.md.tmp')
+            diskWrites += 1
+          }
+        }
+      })
+
+      await expect(promise).rejects.toThrow(WriteScopeRetiredError)
+      expect(diskWrites, `pauseStage=${pauseStage} must write zero bytes`).toBe(0)
+    }
+  })
+
+  it('A656-R2-04: bounds registry after 10066 closed tabs and bounds queue after 1030 paths without resurrection', async() => {
+    const mod = writeQueueModule as unknown as {
+      DocumentWriteScopeRegistry: new () => {
+        issueWindowGeneration: (windowId: number) => { windowGeneration: number; windowInstanceId: string }
+        resolveBoundScope: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        retireTab: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        retireWindow: (windowId: number) => string | null
+        isScopeRetired: (scope: string) => boolean
+        getStats?: () => { retiredIntervalCount: number; retiredRawStringCount: number }
+        dispose: () => void
+      }
+    }
+    const registry = new mod.DocumentWriteScopeRegistry()
+    expect(registry.getStats, 'getStats must be exported on DocumentWriteScopeRegistry').toBeTypeOf('function')
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname, scope) => registry.isScopeRetired(scope)
+    })
+
+    const gen = registry.issueWindowGeneration(1)
+    let firstScope = ''
+    for (let i = 0; i < 10_066; i += 1) {
+      const tabId = `mt-${i}`
+      const tabInstanceId = `${gen.windowInstanceId}-t${i + 1}`
+      const scope = registry.resolveBoundScope(1, tabId, {
+        windowGeneration: gen.windowGeneration,
+        tabInstanceId
+      })!
+      if (i === 0) firstScope = scope
+      registry.retireTab(1, tabId, {
+        windowGeneration: gen.windowGeneration,
+        tabInstanceId
+      })
+    }
+    const regStats = registry.getStats!()
+    expect(regStats.retiredIntervalCount).toBeLessThanOrEqual(4)
+    expect(regStats.retiredRawStringCount).toBe(0)
+    expect(registry.isScopeRetired(firstScope)).toBe(true)
+
+    // Same active scope writing 1,030 distinct paths stays bounded at <= 1024
+    const liveScope = registry.resolveBoundScope(1, 'mt-99999', {
+      windowGeneration: gen.windowGeneration,
+      tabInstanceId: `${gen.windowInstanceId}-t20000`
+    })!
+    for (let i = 0; i < 1_030; i += 1) {
+      await queue.enqueue({
+        pathname: `/tmp/many-${i}.md`,
+        revision: 1,
+        revisionScope: liveScope,
+        write: async() => {}
+      })
+    }
+    const qStats = queue as unknown as {
+      _lastWrittenRevisions: Map<string, Map<string | undefined, number>>
+    }
+    expect(qStats._lastWrittenRevisions.size).toBeLessThanOrEqual(1_024)
+
+    // Closing the window releases all state
+    const prefix = registry.retireWindow(1)!
+    queue.retireWindow(prefix)
+    expect(qStats._lastWrittenRevisions.size).toBe(0)
+    expect(registry.isScopeRetired(liveScope)).toBe(true)
+
+    queue.dispose()
+    registry.dispose()
+  })
 })

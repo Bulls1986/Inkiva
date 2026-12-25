@@ -30,6 +30,13 @@ vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
   getDocumentWriteScope: vi.fn((winId: number, tabId: string) => `win:${winId}:g:1:tab:${tabId}`),
+  resolveBoundDocumentWriteScope: vi.fn((winId: number, tabId: string, meta?: { windowGeneration?: number; tabInstanceId?: string }) =>
+    meta?.windowGeneration && meta?.tabInstanceId
+      ? `win:${winId}:g:${meta.windowGeneration}:inst:${meta.tabInstanceId}:tab:${tabId}`
+      : null
+  ),
+  isDocumentWriteGenerationActive: vi.fn((_winId: number, gen?: number) => gen === 1),
+  isDocumentWriteScopeRetired: vi.fn(() => false),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))
@@ -64,7 +71,8 @@ describe('file save recommended title extraction deferral (RC-2)', () => {
       '# Heading\n\nBody',
       { encoding: { encoding: 'utf8', isBom: false }, lineEnding: 'lf', adjustLineEndingOnSave: false, trimTrailingNewline: 2 },
       undefined,
-      1
+      1,
+      { windowGeneration: 1, tabInstanceId: 'w1-g1-t1', requestId: 'req-1' }
     )
 
     expect(writeMarkdownFileSpy).toHaveBeenCalledTimes(1)
@@ -78,7 +86,8 @@ describe('file save recommended title extraction deferral (RC-2)', () => {
         pathname: '/docs/existing.md',
         markdown: '# Heading\n\nBody',
         options: { encoding: { encoding: 'utf8', isBom: false }, lineEnding: 'lf', adjustLineEndingOnSave: false, trimTrailingNewline: 2 } as never,
-        revision: 2
+        revision: 2,
+        writeMeta: { windowGeneration: 1, tabInstanceId: 'w1-g1-t1', requestId: 'req-2' }
       }]
     )
 
@@ -97,7 +106,8 @@ describe('file save recommended title extraction deferral (RC-2)', () => {
       '# Untitled Heading\n\nBody',
       { encoding: { encoding: 'utf8', isBom: false }, lineEnding: 'lf', adjustLineEndingOnSave: false, trimTrailingNewline: 2 },
       undefined,
-      1
+      1,
+      { windowGeneration: 1, tabInstanceId: 'w1-g1-t2', requestId: 'req-3' }
     )
 
     expect(getRecommendTitleSpy).toHaveBeenCalledTimes(1)

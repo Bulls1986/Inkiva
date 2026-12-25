@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
       path?: { sep: string; dirname: (p: string) => string; basename: (p: string) => string }
       fileUtils?: { isSamePathSync: (a: string, b: string) => boolean }
       electron?: {
+        process?: { platform: string; env: Record<string, string> }
         clipboard: { writeText: (value: string) => void }
         ipcRenderer: {
           send: typeof send
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => {
   }
   w.window.fileUtils ??= { isSamePathSync: (a: string, b: string) => a === b }
   w.window.electron = {
+    process: { platform: 'darwin', env: {} },
     clipboard: { writeText: () => {} },
     ipcRenderer: { send, on, invoke }
   }
@@ -295,7 +297,7 @@ describe('save queue & snapshot consistency regression tests', () => {
     expect(blockStart).toBeGreaterThan(-1)
     expect(blockEnd).toBeGreaterThan(blockStart)
     const block = wmSrc.slice(blockStart, blockEnd)
-    expect(block).toContain('retireDocumentWriteScope(pathname, tabId, win.id)')
+    expect(block).toContain('retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)')
   })
 
   it('retires replaced tab write scope without unwatching path on mt::set-pathname', () => {
@@ -365,5 +367,105 @@ describe('save queue & snapshot consistency regression tests', () => {
     )
     expect(editorWinSrc).toContain('retireDocumentWriteWindow(id)')
     expect(editorWinSrc).toContain('retireDocumentWriteWindow(this.id)')
+  })
+
+  it('A656-R2-03: ignores stale receipts (saved, set-pathname, skipped, failure, flush-close) and preserves newer manual save', async() => {
+    const editor = useEditorStore()
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_SET_PATHNAME()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    const bootstrap = mocks.handlers.get('mt::bootstrap-editor')
+    expect(bootstrap).toBeTypeOf('function')
+    bootstrap?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: 2,
+      writeWindowInstanceId: 'w1-g2'
+    })
+
+    const tabB = makeTab('mt-0', { pathname: '/tmp/doc.md', filename: 'doc.md', markdown: '# B rev1\n', isSaved: false })
+    editor.tabs = [tabB]
+    editor.currentFile = tabB
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tabB.id)
+    documentRevisionSnapshots.seedMarkdown(tabB.id, rev1, tabB.markdown)
+
+    // Schedule a manual save for B so we have the bound writeMeta & requestId
+    mocks.send.mockClear()
+    editor.FILE_SAVE(tabB.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    const saveCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save')
+    expect(saveCall).toBeTruthy()
+    const currentMeta = saveCall?.[8] as { windowGeneration?: number; tabInstanceId?: string; requestId?: string } | undefined
+    expect(currentMeta?.windowGeneration, 'FILE_SAVE must bind main-issued windowGeneration').toBe(2)
+    expect(currentMeta?.tabInstanceId, 'FILE_SAVE must bind tabInstanceId').toBeTruthy()
+    expect(currentMeta?.requestId, 'FILE_SAVE must bind requestId').toBeTruthy()
+
+    const staleMeta = { windowGeneration: 1, tabInstanceId: 'w1-g1-t1', requestId: 'old-req-1' }
+
+    // 1. Stale mt::tab-saved from gen 1 (even with rev=8) must NOT clear dirty on B
+    mocks.handlers.get('mt::tab-saved')?.({}, 'mt-0', 8, staleMeta)
+    expect(tabB.isSaved).toBe(false)
+
+    // 2. Stale mt::set-pathname from gen 1 must NOT rewrite path or clear dirty on B
+    mocks.handlers.get('mt::set-pathname')?.({}, {
+      id: 'mt-0',
+      pathname: '/tmp/old-a.md',
+      filename: 'old-a.md',
+      revision: 8,
+      writeMeta: staleMeta
+    })
+    expect(tabB.pathname).toBe('/tmp/doc.md')
+    expect(tabB.isSaved).toBe(false)
+
+    // 3. Stale mt::tab-save-skipped (retired) must NOT cancel B's pending manual save
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tabB.id)
+    documentRevisionSnapshots.seedMarkdown(tabB.id, rev2, '# B rev2 manual\n')
+    editor.FILE_SAVE(tabB.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    mocks.handlers.get('mt::tab-save-skipped')?.({}, 'mt-0', 8, 'retired', staleMeta)
+    // Acknowledge the real rev1 save -> queued rev2 manual save MUST still dispatch!
+    mocks.handlers.get('mt::tab-saved')?.({}, 'mt-0', rev1, currentMeta)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const rev2Calls = mocks.send.mock.calls.filter(
+      ([ch, id, , , , , , rev]) => ch === 'mt::response-file-save' && id === 'mt-0' && rev === rev2
+    )
+    expect(rev2Calls.length, 'queued manual save must not be cancelled by stale retired receipt').toBe(1)
+    expect(tabB.isSaved).toBe(false)
+
+    // 4. Stale mt::tab-save-failure must NOT mark failure or pause autosave
+    mocks.handlers.get('mt::tab-save-failure')?.({}, 'mt-0', 'old fail', 8, { code: 'EACCES', summary: 'denied' }, staleMeta)
+    expect(editor.saveFailureByTabId['mt-0']).toBeUndefined()
+    expect(editor.autosavePausedByTabId['mt-0']).toBeUndefined()
+
+    // 5. Stale mt::flush-saved-and-close-window must NOT close B (even if rev matches or higher!)
+    mocks.send.mockClear()
+    await mocks.handlers.get('mt::flush-saved-and-close-window')?.(
+      {},
+      [{ id: 'mt-0', revision: 8, windowGeneration: 1, tabInstanceId: 'w1-g1-t1' }],
+      { windowGeneration: 1, requestId: 'old-close-1' }
+    )
+    expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(0)
+    expect(tabB.isSaved).toBe(false)
+
+    // 6. Current-generation mt::flush-saved-and-close-window with older rev1 when B is at rev9 dirty must NOT close window
+    const rev9 = documentRevisionSnapshots.advanceContentRevision(tabB.id)
+    expect(rev9).toBeGreaterThan(rev2)
+    mocks.send.mockClear()
+    await mocks.handlers.get('mt::flush-saved-and-close-window')?.(
+      {},
+      [{ id: 'mt-0', revision: rev1, windowGeneration: 2, tabInstanceId: currentMeta?.tabInstanceId }],
+      { windowGeneration: 2, requestId: 'close-2' }
+    )
+    expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(0)
+    expect(tabB.isSaved).toBe(false)
   })
 })

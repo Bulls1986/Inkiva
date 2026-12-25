@@ -9,6 +9,9 @@ export interface AutosaveRequest {
   options: SaveOptions
   defaultPath?: string
   trigger?: 'autosave' | 'manual'
+  windowGeneration?: number
+  tabInstanceId?: string
+  requestId?: string
 }
 
 export interface AutosaveAck {
@@ -91,10 +94,13 @@ export class AutosaveQueue {
     return this.entries.get(id)?.inFlight ?? null
   }
 
-  acknowledge(id: string, revision?: number, error?: unknown): AutosaveAck | null {
+  acknowledge(id: string, revision?: number, error?: unknown, requestId?: string): AutosaveAck | null {
     const entry = this.entries.get(id)
     if (!entry?.inFlight) return null
     if (revision !== undefined && entry.inFlight.revision !== revision) return null
+    if (requestId !== undefined && entry.inFlight.requestId !== undefined && entry.inFlight.requestId !== requestId) {
+      return null
+    }
 
     const request = entry.inFlight
     entry.inFlight = null
@@ -120,6 +126,23 @@ export class AutosaveQueue {
     entry.timer = null
     entry.pending = null
     if (entry.inFlight === null) this.entries.delete(id)
+  }
+
+  /**
+   * Cancel queued pending work only when it belongs to the same tab instance
+   * and is not a newer explicit manual save.
+   */
+  cancelPendingForRetiredReceipt(id: string, tabInstanceId?: string, requestId?: string): void {
+    const entry = this.entries.get(id)
+    if (!entry?.pending) return
+    if (tabInstanceId !== undefined && entry.pending.tabInstanceId !== tabInstanceId) return
+    if (requestId !== undefined && entry.pending.requestId !== undefined && entry.pending.requestId !== requestId) {
+      return
+    }
+    if (entry.pending.trigger === 'manual' && entry.inFlight?.requestId !== entry.pending.requestId) {
+      return
+    }
+    this.cancel(id)
   }
 
   /**

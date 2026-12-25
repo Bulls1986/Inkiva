@@ -23,7 +23,13 @@ import { showTabBar } from './view'
 import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
-import { getDocumentWriteScope, normalizeAndResolvePath, writeFile } from '../../filesystem'
+import {
+  isDocumentWriteGenerationActive,
+  isDocumentWriteScopeRetired,
+  normalizeAndResolvePath,
+  resolveBoundDocumentWriteScope,
+  writeFile
+} from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
@@ -33,7 +39,7 @@ import { classifySaveError } from '../../filesystem/saveError'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
 import pandoc from '../../utils/pandoc'
 import { t } from '../../i18n'
-import type { UnsavedFile } from '@shared/types/files'
+import type { UnsavedFile, WriteScopeMeta } from '@shared/types/files'
 import type { TabOptions } from '@shared/types/files'
 import { parseNavigableMarkdownDestination } from '../../documentIntelligence/markdownLinks'
 import {
@@ -177,6 +183,35 @@ interface SavedCloseTabInfo {
   revision?: number
   pathname?: string
   filename?: string
+  windowGeneration?: number
+  tabInstanceId?: string
+  requestId?: string
+}
+
+const sendTabSaveSkipped = (
+  win: BrowserWindow,
+  id: string,
+  revision: number | undefined,
+  reason: 'superseded' | 'retired' | 'duplicate',
+  writeMeta?: WriteScopeMeta
+): void => {
+  if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+    win.webContents.send('mt::tab-save-skipped', id, revision, reason, writeMeta)
+  }
+}
+
+const areAllFilesInActiveGeneration = (win: BrowserWindow, files: UnsavedFile[]): number | null => {
+  if (!Array.isArray(files) || files.length === 0) return null
+  const firstGen = files[0]?.writeMeta?.windowGeneration
+  if (typeof firstGen !== 'number' || !isDocumentWriteGenerationActive(win.id, firstGen)) {
+    return null
+  }
+  for (const file of files) {
+    if (file.writeMeta?.windowGeneration !== firstGen) {
+      return null
+    }
+  }
+  return firstGen
 }
 
 const saveFileForResponse = async(
@@ -187,14 +222,20 @@ const saveFileForResponse = async(
   markdown: string,
   options: UnsavedFile['options'],
   defaultPath?: string,
-  revision?: number
+  revision?: number,
+  writeMeta?: WriteScopeMeta
 ): Promise<SavedCloseTabInfo | void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win || win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
     return Promise.resolve()
   }
-  // Capture main-process window+generation+tab write scope before any dialog await.
-  const revisionScope = getDocumentWriteScope(win.id, id)
+  // Bind strictly to sender-provided main-issued generation & tab instance.
+  // Never allocate or look up the current window generation on arrival.
+  const revisionScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
+  if (!revisionScope || (pathname && isDocumentWriteScopeRetired(pathname, revisionScope))) {
+    sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+    return Promise.resolve()
+  }
   // If the file doesn't exist on disk add it to the recently used documents later
   // and execute file from filesystem watcher for a short time. The file may exists
   // on disk nevertheless but is already tracked by Inkiva.
@@ -224,6 +265,10 @@ const saveFileForResponse = async(
   filePath = path.resolve(filePath)
   const extension = path.extname(filePath) || '.md'
   filePath = !filePath.endsWith(extension) ? (filePath += extension) : filePath
+  if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+    sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+    return Promise.resolve()
+  }
   // The IPC `SaveOptions` has every field optional, but writeMarkdownFile
   // requires the strict `MarkdownDocumentOptions` shape — the renderer always
   // populates every field for the unsaved-file dialog payload, so the cast
@@ -246,7 +291,12 @@ const saveFileForResponse = async(
         const reason = writeResult.retired
           ? 'retired'
           : (writeResult.superseded ? 'superseded' : 'duplicate')
-        win.webContents.send('mt::tab-save-skipped', id, revision, reason)
+        sendTabSaveSkipped(win, id, revision, reason, writeMeta)
+        return undefined
+      }
+      if (isDocumentWriteScopeRetired(filePath!, revisionScope)) {
+        // Scope retired strictly after atomic commit: do not mutate watcher or
+        // recently-used state for the replacement generation/tab.
         return undefined
       }
       if (!alreadyExistOnDisk) {
@@ -259,25 +309,35 @@ const saveFileForResponse = async(
           id,
           pathname: filePath,
           filename: newFilename,
-          revision
+          revision,
+          writeMeta
         })
         return {
           id,
           pathname: filePath,
           filename: newFilename,
-          revision
+          revision,
+          windowGeneration: writeMeta?.windowGeneration,
+          tabInstanceId: writeMeta?.tabInstanceId,
+          requestId: writeMeta?.requestId
         }
       } else {
         ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-        win.webContents.send('mt::tab-saved', id, revision)
-        return { id, revision }
+        win.webContents.send('mt::tab-saved', id, revision, writeMeta)
+        return {
+          id,
+          revision,
+          windowGeneration: writeMeta?.windowGeneration,
+          tabInstanceId: writeMeta?.tabInstanceId,
+          requestId: writeMeta?.requestId
+        }
       }
     })
     .catch((err: unknown) => {
       log.error('Error while saving:', err)
       if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
         const msg = err instanceof Error ? err.message : String(err)
-        win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+        win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
       }
       throw err
     })
@@ -291,9 +351,10 @@ const handleResponseForSave = async(
   markdown: string,
   options: UnsavedFile['options'],
   defaultPath?: string,
-  revision?: number
-): Promise<string | void> => {
-  const saved = await saveFileForResponse(
+  revision?: number,
+  writeMeta?: WriteScopeMeta
+): Promise<SavedCloseTabInfo | void> => {
+  return saveFileForResponse(
     e,
     id,
     filename,
@@ -301,9 +362,9 @@ const handleResponseForSave = async(
     markdown,
     options,
     defaultPath,
-    revision
+    revision,
+    writeMeta
   )
-  return saved?.id
 }
 
 /**
@@ -336,7 +397,11 @@ export const saveUnsavedFilesForUpdate = async(
     if (!filePath.endsWith(extension)) filePath += extension
 
     try {
-      const revisionScope = getDocumentWriteScope(win.id, file.id)
+      const revisionScope = resolveBoundDocumentWriteScope(win.id, file.id, file.writeMeta)
+      if (!revisionScope || isDocumentWriteScopeRetired(filePath, revisionScope)) {
+        sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
+        return false
+      }
       const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
         tabId: file.id,
         revisionScope,
@@ -347,16 +412,17 @@ export const saveUnsavedFilesForUpdate = async(
       })
 
       if (writeResult && !writeResult.written) {
-        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-          const reason = writeResult.retired
-            ? 'retired'
-            : (writeResult.superseded ? 'superseded' : 'duplicate')
-          win.webContents.send('mt::tab-save-skipped', file.id, file.revision, reason)
-        }
+        const reason = writeResult.retired
+          ? 'retired'
+          : (writeResult.superseded ? 'superseded' : 'duplicate')
+        sendTabSaveSkipped(win, file.id, file.revision, reason, file.writeMeta)
         return false
       }
 
       if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+        return false
+      }
+      if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
         return false
       }
 
@@ -368,17 +434,25 @@ export const saveUnsavedFilesForUpdate = async(
           id: file.id,
           pathname: filePath,
           filename: path.basename(filePath),
-          revision: file.revision
+          revision: file.revision,
+          writeMeta: file.writeMeta
         })
       } else {
         ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-        win.webContents.send('mt::tab-saved', file.id, file.revision)
+        win.webContents.send('mt::tab-saved', file.id, file.revision, file.writeMeta)
       }
     } catch (error) {
       log.error('Error while saving before update install:', error)
       if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
         const message = error instanceof Error ? error.message : String(error)
-        win.webContents.send('mt::tab-save-failure', file.id, message, file.revision, classifySaveError(error))
+        win.webContents.send(
+          'mt::tab-save-failure',
+          file.id,
+          message,
+          file.revision,
+          classifySaveError(error),
+          file.writeMeta
+        )
       }
       return false
     }
@@ -473,22 +547,31 @@ ipcMain.on('mt::save-tabs', (e, unsavedFiles: UnsavedFile[]) => {
         file.markdown,
         file.options,
         file.defaultPath,
-        file.revision
+        file.revision,
+        file.writeMeta
       )
     )
   ).catch(log.error)
 })
 
-ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[]) => {
+ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[], closeRequestId?: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
   }
+  const boundGeneration = areAllFilesInActiveGeneration(win, unsavedFiles)
+  if (boundGeneration === null) {
+    return
+  }
   const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
-  if (!userResult) {
+  if (!userResult || !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
   }
 
+  const closeMeta: WriteScopeMeta = {
+    windowGeneration: boundGeneration,
+    requestId: closeRequestId
+  }
   const { action } = userResult
   if (action === 'save') {
     Promise.all(
@@ -501,13 +584,26 @@ ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[]) => {
           file.markdown,
           file.options,
           file.defaultPath,
-          file.revision
+          file.revision,
+          file.writeMeta
         )
       )
     )
       .then((arr) => {
-        const tabIds = arr.filter((id): id is string => id != null)
-        win.webContents.send('mt::force-close-tabs-by-id', tabIds)
+        if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) return
+        const savedTabs = arr.filter((item): item is SavedCloseTabInfo => item != null)
+        const tabIds = savedTabs.map((item) => item.id)
+        if (tabIds.length > 0) {
+          win.webContents.send('mt::force-close-tabs-by-id', tabIds, false, {
+            windowGeneration: boundGeneration,
+            requestId: closeRequestId,
+            tabs: savedTabs.map((item) => ({
+              id: item.id,
+              tabInstanceId: item.tabInstanceId,
+              revision: item.revision
+            }))
+          })
+        }
       })
       .catch((err: unknown) => {
         log.error('Error while save all:', err)
@@ -515,12 +611,21 @@ ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[]) => {
   } else if (action === 'retain') {
     win.webContents.send(
       'mt::retain-and-close-tabs-by-id',
-      unsavedFiles.map((file) => file.id)
+      unsavedFiles.map((file) => file.id),
+      closeMeta
     )
   } else {
     const tabIds = unsavedFiles.map((f) => f.id)
     // Explicit discard: do not retain this draft in the renderer's reopen stack.
-    win.webContents.send('mt::force-close-tabs-by-id', tabIds, true)
+    win.webContents.send('mt::force-close-tabs-by-id', tabIds, true, {
+      windowGeneration: boundGeneration,
+      requestId: closeRequestId,
+      tabs: unsavedFiles.map((file) => ({
+        id: file.id,
+        tabInstanceId: file.writeMeta?.tabInstanceId,
+        revision: file.revision
+      }))
+    })
   }
 })
 
@@ -534,13 +639,18 @@ ipcMain.on(
     markdown: string,
     options: UnsavedFile['options'],
     defaultPath?: string,
-    revision?: number
+    revision?: number,
+    writeMeta?: WriteScopeMeta
   ) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     if (!win || win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
       return
     }
-    const revisionScope = getDocumentWriteScope(win.id, id)
+    const revisionScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
+    if (!revisionScope || (pathname && isDocumentWriteScopeRetired(pathname, revisionScope))) {
+      sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+      return
+    }
     let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
     if (!recommendFilename) {
       recommendFilename = filename || 'Untitled'
@@ -558,6 +668,10 @@ ipcMain.on(
 
     if (filePath && !canceled) {
       filePath = path.resolve(filePath)
+      if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+        sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+        return
+      }
       writeTabMarkdownToDisk({
         tabId: id,
         revisionScope,
@@ -574,7 +688,10 @@ ipcMain.on(
             const reason = writeResult.retired
               ? 'retired'
               : (writeResult.superseded ? 'superseded' : 'duplicate')
-            win.webContents.send('mt::tab-save-skipped', id, revision, reason)
+            sendTabSaveSkipped(win, id, revision, reason, writeMeta)
+            return
+          }
+          if (isDocumentWriteScopeRetired(filePath!, revisionScope)) {
             return
           }
           if (!alreadyExistOnDisk) {
@@ -587,7 +704,8 @@ ipcMain.on(
               id,
               pathname: filePath,
               filename: newFilename,
-              revision
+              revision,
+              writeMeta
             })
           } else if (pathname !== filePath) {
             // Update window file list and watcher.
@@ -599,34 +717,43 @@ ipcMain.on(
               id,
               pathname: filePath,
               filename: newFilename,
-              revision
+              revision,
+              writeMeta
             })
           } else {
             ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-            win.webContents.send('mt::tab-saved', id, revision)
+            win.webContents.send('mt::tab-saved', id, revision, writeMeta)
           }
         })
         .catch((err: unknown) => {
           log.error('Error while save as:', err)
           if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
             const msg = err instanceof Error ? err.message : String(err)
-            win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+            win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
           }
         })
     }
   }
 )
 
-ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => {
+ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], closeRequestId?: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
   }
+  const boundGeneration = areAllFilesInActiveGeneration(win, unsavedFiles)
+  if (boundGeneration === null) {
+    return
+  }
   const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
-  if (!userResult) {
+  if (!userResult || !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
   }
 
+  const closeMeta: WriteScopeMeta = {
+    windowGeneration: boundGeneration,
+    requestId: closeRequestId
+  }
   const { action } = userResult
   if (action === 'save') {
     Promise.all(
@@ -639,20 +766,23 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
           file.markdown,
           file.options,
           file.defaultPath,
-          file.revision
+          file.revision,
+          file.writeMeta
         )
       )
     )
       .then((results) => {
+        if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) return
         // A canceled Save As returns no entry. Keep the window open rather than
         // silently discarding an unsaved latest revision.
         const savedTabs = results.filter((saved): saved is SavedCloseTabInfo => saved != null)
         if (savedTabs.length === results.length) {
-          win.webContents.send('mt::flush-saved-and-close-window', savedTabs)
+          win.webContents.send('mt::flush-saved-and-close-window', savedTabs, closeMeta)
         }
       })
       .catch((err: unknown) => {
         log.error('Error while saving before quit:', err)
+        if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) return
         const msg = err instanceof Error ? err.message : String(err)
         // A failed latest-revision write is never a license to close the
         // window. Keep every failed document open and explain why.
@@ -666,11 +796,12 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[]) => 
         })
       })
   } else if (action === 'retain') {
-    win.webContents.send('mt::retain-and-close-window')
+    win.webContents.send('mt::retain-and-close-window', closeMeta)
   } else {
     win.webContents.send(
       'mt::discard-and-close-window',
-      unsavedFiles.map((file) => file.id)
+      unsavedFiles.map((file) => file.id),
+      closeMeta
     )
   }
 })

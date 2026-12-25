@@ -36,7 +36,8 @@ import type {
   LineEnding,
   FileChangeDetail,
   UnsavedFile,
-  SaveFailureDetail
+  SaveFailureDetail,
+  WriteScopeMeta
 } from './files'
 import type {
   CITATION_CHANNELS,
@@ -1200,7 +1201,7 @@ export interface IpcSendChannels {
   'mt::ask-for-user-preference': []
   'mt::clipboard::write-text': [text: string]
   'mt::close-window': [options?: { hotExitPreserve?: boolean }]
-  'mt::close-window-confirm': [unsavedFiles: UnsavedFile[]]
+  'mt::close-window-confirm': [unsavedFiles: UnsavedFile[], closeRequestId?: string]
   'mt::cmd-close-window': []
   'mt::cmd-import-file': []
   'mt::cmd-new-editor-window': []
@@ -1253,7 +1254,8 @@ export interface IpcSendChannels {
     markdown: string,
     options: SaveOptions,
     defaultPath: string,
-    revision?: number
+    revision?: number,
+    writeMeta?: WriteScopeMeta
   ]
   'mt::response-file-save-as': [
     id: string,
@@ -1262,7 +1264,8 @@ export interface IpcSendChannels {
     markdown: string,
     options: SaveOptions,
     defaultPath: string,
-    revision?: number
+    revision?: number,
+    writeMeta?: WriteScopeMeta
   ]
   'mt::response-print': []
   'mt::rg::ack': [searchId: string, batchId: number]
@@ -1274,7 +1277,7 @@ export interface IpcSendChannels {
   'mt::remote-image-guard-revoke-tab': [tabId: string]
   'mt::remote-image-guard-set-active-tab': [tabId: string | null]
   'mt::remote-image-guard-set-tab-allowed': [payload: { tabId: string; allowed: boolean }]
-  'mt::save-and-close-tabs': [tabs: UnsavedFile[]]
+  'mt::save-and-close-tabs': [tabs: UnsavedFile[], closeRequestId?: string]
   'mt::save-tabs': [tabs: UnsavedFile[]]
   'mt::select-default-directory-to-open': []
   'mt::set-user-data': [partial: unknown]
@@ -1302,8 +1305,8 @@ export interface IpcSendChannels {
   'mt::window-initialized': []
   [WINDOW_PRELOAD_READY_CHANNEL]: []
   'mt::document-editable': []
-  'mt::window-tab-closed': [pathname: string, tabId?: string]
-  'mt::window-tab-write-retired': [pathname: string, tabId?: string]
+  'mt::window-tab-closed': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
+  'mt::window-tab-write-retired': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
   'mt::window-change-file-path': [payload: { src: string; dest: string; pathKind?: 'file' | 'directory' }]
   'mt::window-closed-tabs-state': [hasClosedTabs: boolean]
   'mt::window-toggle-always-on-top': []
@@ -1378,18 +1381,30 @@ export interface IpcMainEventChannels {
   'mt::export-success': [payload: { type: string; filePath: string; missingImageCount?: number }]
   'mt::css-snippets-updated': [items: CssSnippetItem[]]
   'mt::file-saved': [tabId: string]
-  'mt::force-close-tabs-by-id': [tabIds: string[], discard?: boolean]
+  'mt::force-close-tabs-by-id': [
+    tabIds: string[],
+    discard?: boolean,
+    closeMeta?: {
+      windowGeneration?: number
+      requestId?: string
+      tabs?: Array<{ id: string; tabInstanceId?: string; revision?: number }>
+    }
+  ]
   [GIT_CHANNELS.headChanged]: [event: GitHeadChangedEvent]
-  'mt::retain-and-close-tabs-by-id': [tabIds: string[]]
-  'mt::retain-and-close-window': []
-  'mt::discard-and-close-window': [tabIds: string[]]
+  'mt::retain-and-close-tabs-by-id': [tabIds: string[], closeMeta?: WriteScopeMeta]
+  'mt::retain-and-close-window': [closeMeta?: WriteScopeMeta]
+  'mt::discard-and-close-window': [tabIds: string[], closeMeta?: WriteScopeMeta]
   'mt::flush-saved-and-close-window': [
     savedTabs: Array<{
       id: string
       revision?: number
       pathname?: string
       filename?: string
-    }>
+      windowGeneration?: number
+      tabInstanceId?: string
+      requestId?: string
+    }>,
+    closeMeta?: WriteScopeMeta
   ]
   'mt::invalidate-image-cache': []
   'mt::keybindings-response': [bindings: unknown]
@@ -1448,6 +1463,7 @@ export interface IpcMainEventChannels {
       pathname: string
       filename: string
       revision?: number
+      writeMeta?: WriteScopeMeta
       identityMove?: {
         fromPath: string
         pathKind: 'file' | 'directory'
@@ -1472,9 +1488,20 @@ export interface IpcMainEventChannels {
   ]
   [CITATION_CHANNELS.libraryUpdated]: [snapshot: CitationLibrarySnapshot]
   'mt::switch-tab-by-index': [index: number]
-  'mt::tab-save-failure': [tabId: string, message: string, revision?: number, failure?: SaveFailureDetail]
-  'mt::tab-save-skipped': [tabId: string, revision?: number, reason?: 'superseded' | 'retired' | 'duplicate']
-  'mt::tab-saved': [tabId: string, revision?: number]
+  'mt::tab-save-failure': [
+    tabId: string,
+    message: string,
+    revision?: number,
+    failure?: SaveFailureDetail,
+    writeMeta?: WriteScopeMeta
+  ]
+  'mt::tab-save-skipped': [
+    tabId: string,
+    revision?: number,
+    reason?: 'superseded' | 'retired' | 'duplicate',
+    writeMeta?: WriteScopeMeta
+  ]
+  'mt::tab-saved': [tabId: string, revision?: number, writeMeta?: WriteScopeMeta]
   'mt::tabs-cycle-left': []
   'mt::tabs-cycle-right': []
   'mt::toggle-view-layout-entry': [entry: string]

@@ -18,7 +18,7 @@ import { WindowType } from '../windows/base'
 import type { WindowTypeValue } from '../windows/base'
 import type EditorWindow from '../windows/editor'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import type { TabOptions } from '@shared/types/files'
+import type { TabOptions, WriteScopeMeta } from '@shared/types/files'
 
 class WindowActivityList {
   // Oldest             Newest
@@ -439,12 +439,15 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       ;(editor as EditorWindow).openTab(filePath, options, true)
     })
 
-    ipcMain.on('mt::window-tab-closed', (e, pathname: string, tabId?: string) => {
+    ipcMain.on('mt::window-tab-closed', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
-      if (typeof tabId === 'string' && tabId) {
-        retireDocumentWriteScope(pathname, tabId, win.id)
-      }
+      if (typeof tabId !== 'string' || !tabId) return
+      // Require a sender-bound active window generation so a delayed close IPC
+      // from a pre-reload renderer can never retire or unwatch the new tab.
+      if (!writeMeta || typeof writeMeta.windowGeneration !== 'number') return
+      const retired = retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)
+      if (!retired) return
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)
@@ -452,12 +455,12 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       }
     })
 
-    ipcMain.on('mt::window-tab-write-retired', (e, pathname: string, tabId?: string) => {
+    ipcMain.on('mt::window-tab-write-retired', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
-      if (typeof tabId === 'string' && tabId) {
-        retireDocumentWriteScope(pathname, tabId, win.id)
-      }
+      if (typeof tabId !== 'string' || !tabId) return
+      if (!writeMeta || typeof writeMeta.windowGeneration !== 'number') return
+      retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)
     })
 
     ipcMain.on(
