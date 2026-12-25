@@ -98,7 +98,10 @@ export class AutosaveQueue {
     const entry = this.entries.get(id)
     if (!entry?.inFlight) return null
     if (revision !== undefined && entry.inFlight.revision !== revision) return null
-    if (requestId !== undefined && entry.inFlight.requestId !== undefined && entry.inFlight.requestId !== requestId) {
+    if (
+      entry.inFlight.requestId !== undefined &&
+      (typeof requestId !== 'string' || entry.inFlight.requestId !== requestId)
+    ) {
       return null
     }
 
@@ -136,7 +139,10 @@ export class AutosaveQueue {
     const entry = this.entries.get(id)
     if (!entry?.pending) return
     if (tabInstanceId !== undefined && entry.pending.tabInstanceId !== tabInstanceId) return
-    if (requestId !== undefined && entry.pending.requestId !== undefined && entry.pending.requestId !== requestId) {
+    if (
+      entry.pending.requestId !== undefined &&
+      (typeof requestId !== 'string' || entry.pending.requestId !== requestId)
+    ) {
       return
     }
     if (entry.pending.trigger === 'manual' && entry.inFlight?.requestId !== entry.pending.requestId) {

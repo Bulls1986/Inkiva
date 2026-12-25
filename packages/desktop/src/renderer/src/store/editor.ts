@@ -331,7 +331,49 @@ const cloneEditorValue = <T>(value: T): T => {
 
 const CLOSE_FLUSH_TIMEOUT_MS = 2000
 
-const flushBufferedStateBeforeClose = async(): Promise<void> => {
+interface CloseGuardSnapshot {
+  windowGeneration: number | null
+  revisions: Map<string, number>
+}
+
+const sendCloseWindow = (hotExitPreserve = false): void => {
+  const payload: { hotExitPreserve?: boolean; windowGeneration?: number } = {}
+  if (hotExitPreserve) payload.hotExitPreserve = true
+  if (activeWindowGeneration !== null) payload.windowGeneration = activeWindowGeneration
+  if (Object.keys(payload).length > 0) {
+    window.electron.ipcRenderer.send('mt::close-window', payload)
+  } else {
+    window.electron.ipcRenderer.send('mt::close-window')
+  }
+}
+
+const captureCloseGuardSnapshot = (tabs: readonly IFileState[]): CloseGuardSnapshot => ({
+  windowGeneration: activeWindowGeneration,
+  revisions: new Map(tabs.map((tab) => [tab.id, getDocumentRevision(tab.id)]))
+})
+
+const hasCloseGuardChanged = (
+  tabs: readonly IFileState[],
+  snapshot: CloseGuardSnapshot,
+  options?: { allowUnsaved?: boolean }
+): boolean => {
+  if (activeWindowGeneration !== snapshot.windowGeneration) return true
+  for (const tab of tabs) {
+    const prevRev = snapshot.revisions.get(tab.id)
+    if (prevRev === undefined || getDocumentRevision(tab.id) !== prevRev) {
+      return true
+    }
+    if (!options?.allowUnsaved && !tab.isSaved) {
+      return true
+    }
+  }
+  return false
+}
+
+const flushBufferedStateBeforeClose = async(
+  getTabs: () => readonly IFileState[]
+): Promise<void> => {
+  const snapshot = captureCloseGuardSnapshot(getTabs())
   let timeoutId: ReturnType<typeof setTimeout> | undefined
   try {
     const flushPromise = sendBufferedState()
@@ -347,7 +389,13 @@ const flushBufferedStateBeforeClose = async(): Promise<void> => {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId)
     }
-    window.electron.ipcRenderer.send('mt::close-window')
+    if (hasCloseGuardChanged(getTabs(), snapshot)) {
+      if (activeWindowGeneration === snapshot.windowGeneration) {
+        debouncedSendBufferedState()
+      }
+    } else {
+      sendCloseWindow()
+    }
   }
 }
 
@@ -462,6 +510,14 @@ const isReceiptCurrentForTab = (
     return false
   }
   return true
+}
+
+const isRequestIdCurrentForInFlight = (
+  inFlight: AutosaveRequest | null,
+  writeMeta?: WriteScopeMeta
+): boolean => {
+  if (inFlight?.requestId === undefined) return true
+  return typeof writeMeta?.requestId === 'string' && writeMeta.requestId === inFlight.requestId
 }
 
 const isCloseMetaCurrent = (
@@ -1731,7 +1787,10 @@ export const useEditorStore = defineStore('editor', {
           console.error('[ERROR] Cannot change file path from unknown tab.')
           return
         }
-        if ((!identityMove || writeMeta !== undefined) && !isReceiptCurrentForTab(id, writeMeta)) {
+        if (!isReceiptCurrentForTab(id, writeMeta)) {
+          return
+        }
+        if (!identityMove && !isRequestIdCurrentForInFlight(autosaveQueue.peekInFlight(id), writeMeta)) {
           return
         }
 
@@ -1822,11 +1881,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (
-          writeMeta?.requestId !== undefined &&
-          inFlight?.requestId !== undefined &&
-          inFlight.requestId !== writeMeta.requestId
-        ) {
+        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
           return
         }
         const autosaveAck = autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta?.requestId)
@@ -1868,11 +1923,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (
-          writeMeta?.requestId !== undefined &&
-          inFlight?.requestId !== undefined &&
-          inFlight.requestId !== writeMeta.requestId
-        ) {
+        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
           return
         }
         // Release in-flight autosave state without marking the tab saved,
@@ -1893,11 +1944,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (
-          writeMeta?.requestId !== undefined &&
-          inFlight?.requestId !== undefined &&
-          inFlight.requestId !== writeMeta.requestId
-        ) {
+        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
           return
         }
         const inFlightTrigger = inFlight?.trigger
@@ -1997,17 +2044,34 @@ export const useEditorStore = defineStore('editor', {
           void (async() => {
             let didFlushDrafts = false
             let needsConfirm = false
+            const closeSnapshot = captureCloseGuardSnapshot(this.tabs)
+            const hasNewUnsavedEncrypted = (): boolean =>
+              this.GET_UNSAVED_FILES().some((file) => {
+                const tab = this.tabs.find((t) => t.id === file.id)
+                if (!tab) return false
+                return Boolean(tab.isEncrypted) || isEncryptedDocumentContent(snapshotMarkdownForFile(tab))
+              })
             try {
               // Persist recovery state first before mutating any untitled draft
               // into a scratch file on disk, so a failed/cancelled close never
               // leaves an untitled tab irreversibly bound to a temp file.
               const persisted = await withHotExitTimeout(sendBufferedState(), 'buffer state')
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
               if (persisted !== true) {
                 const remainingUnsaved = this.GET_UNSAVED_FILES()
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
-                  window.electron.ipcRenderer.send('mt::close-window')
+                  sendCloseWindow()
+                }
+                return
+              }
+              if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true }) || hasNewUnsavedEncrypted()) {
+                const remainingUnsaved = this.GET_UNSAVED_FILES()
+                if (remainingUnsaved.length > 0) {
+                  sendCloseWindowConfirm(remainingUnsaved)
+                } else {
+                  debouncedSendBufferedState()
                 }
                 return
               }
@@ -2096,36 +2160,54 @@ export const useEditorStore = defineStore('editor', {
                 }
               }
 
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
               if (didFlushDrafts) {
+                const postDraftSnapshot = captureCloseGuardSnapshot(this.tabs)
                 const updatedPersisted = await withHotExitTimeout(
                   sendBufferedState(),
                   'updated buffer state'
                 )
-                if (updatedPersisted !== true) {
+                if (activeWindowGeneration !== postDraftSnapshot.windowGeneration) return
+                if (
+                  updatedPersisted !== true ||
+                  hasCloseGuardChanged(this.tabs, postDraftSnapshot, { allowUnsaved: true }) ||
+                  hasNewUnsavedEncrypted()
+                ) {
                   needsConfirm = true
                 }
               }
 
-              if (needsConfirm) {
+              if (
+                needsConfirm ||
+                hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true }) ||
+                hasNewUnsavedEncrypted()
+              ) {
                 const remainingUnsaved = this.GET_UNSAVED_FILES()
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                   return
                 }
+                if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                  debouncedSendBufferedState()
+                  return
+                }
               }
 
               if (didFlushDrafts) {
-                window.electron.ipcRenderer.send('mt::close-window', { hotExitPreserve: true })
+                sendCloseWindow(true)
               } else {
-                window.electron.ipcRenderer.send('mt::close-window')
+                sendCloseWindow()
               }
             } catch (err) {
               console.error('Failed to persist Hot Exit recovery state', err)
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
               const remainingUnsaved = this.GET_UNSAVED_FILES()
               if (remainingUnsaved.length > 0) {
                 sendCloseWindowConfirm(remainingUnsaved)
+              } else if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                debouncedSendBufferedState()
               } else {
-                window.electron.ipcRenderer.send('mt::close-window')
+                sendCloseWindow()
               }
             } finally {
               closingWithoutConfirm = false
@@ -2158,7 +2240,7 @@ export const useEditorStore = defineStore('editor', {
         // when main synchronously destroys the window.
         if (closingWithoutConfirm) return
         closingWithoutConfirm = true
-        void flushBufferedStateBeforeClose().finally(() => {
+        void flushBufferedStateBeforeClose(() => this.tabs).finally(() => {
           closingWithoutConfirm = false
         })
       })
@@ -2240,10 +2322,17 @@ export const useEditorStore = defineStore('editor', {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) return
         pendingCloseWindowTx = null
         this.flushActiveEditorForSave()
+        const snapshot = captureCloseGuardSnapshot(this.tabs)
         try {
           const persisted = await sendBufferedState()
+          if (hasCloseGuardChanged(this.tabs, snapshot, { allowUnsaved: true })) {
+            if (activeWindowGeneration === snapshot.windowGeneration) {
+              debouncedSendBufferedState()
+            }
+            return
+          }
           if (persisted === true) {
-            window.electron.ipcRenderer.send('mt::close-window')
+            sendCloseWindow()
           }
         } catch (error) {
           console.error('Failed to retain window drafts for recovery', error)
@@ -2262,7 +2351,7 @@ export const useEditorStore = defineStore('editor', {
           )
           this.CLOSE_TABS(tabIdList, false)
         }
-        await flushBufferedStateBeforeClose()
+        await flushBufferedStateBeforeClose(() => this.tabs)
       })
       window.electron.ipcRenderer.on('mt::flush-saved-and-close-window', async(_, savedTabs, closeMeta) => {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) {
@@ -2328,7 +2417,7 @@ export const useEditorStore = defineStore('editor', {
           debouncedSendBufferedState()
           return
         }
-        await flushBufferedStateBeforeClose()
+        await flushBufferedStateBeforeClose(() => this.tabs)
       })
     },
 
@@ -2410,13 +2499,16 @@ export const useEditorStore = defineStore('editor', {
       const rootPath = projectStore.projectTree?.pathname ?? null
       await runAssetsGuardedRename({
         tabId: id,
+        writeMeta: buildTabWriteMeta(id, 'move'),
         fromPath: pathname,
         toPath: targetPath,
         rootPath,
         openTabs,
         fallbackRename: async() => {
+          const writeMeta = buildTabWriteMeta(id, 'move')
           const res = await window.assetsRename.execute({
             tabId: id,
+            ...(writeMeta ? { writeMeta } : {}),
             fromPath: pathname,
             toPath: targetPath,
             rootPath,
@@ -2591,15 +2683,18 @@ export const useEditorStore = defineStore('editor', {
         const rootPath = projectStore.projectTree?.pathname ?? null
         await runAssetsGuardedRename({
           tabId: id,
+          writeMeta: buildTabWriteMeta(id, 'rename'),
           fromPath: pathname,
           toPath: newPathname,
           rootPath,
           openTabs: this.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
           fallbackRename: () => {
+            const writeMeta = buildTabWriteMeta(id, 'rename')
             window.electron.ipcRenderer.send('mt::rename', {
               id,
               pathname,
-              newPathname
+              newPathname,
+              ...(writeMeta ? { writeMeta } : {})
             })
           },
           onExecuted: (result) => {

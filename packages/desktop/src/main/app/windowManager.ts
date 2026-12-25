@@ -9,7 +9,12 @@ import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
   WATCHER_STABILITY_POLL_INTERVAL
 } from '../filesystem/watcher'
-import { retireDocumentWriteScope, retireDocumentWriteWindow } from '../filesystem'
+import {
+  getActiveDocumentWriteWindowGeneration,
+  isDocumentWriteGenerationActive,
+  retireDocumentWriteScope,
+  retireDocumentWriteWindow
+} from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { onInternalChannel } from '../utils/internalIpc'
 import type BaseWindow from '../windows/base'
@@ -417,8 +422,23 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
 
   private _listenForIpcMain(): void {
     // Force close a BrowserWindow
-    ipcMain.on('mt::close-window', (e, options?: { hotExitPreserve?: boolean }) => {
+    ipcMain.on('mt::close-window', (e, options?: { hotExitPreserve?: boolean; windowGeneration?: number }) => {
       const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win || win.isDestroyed?.()) return
+      const activeGen = getActiveDocumentWriteWindowGeneration(win.id)
+      if (activeGen !== null) {
+        if (
+          typeof options?.windowGeneration !== 'number' ||
+          !isDocumentWriteGenerationActive(win.id, options.windowGeneration)
+        ) {
+          return
+        }
+      } else if (
+        options?.windowGeneration !== undefined &&
+        !isDocumentWriteGenerationActive(win.id, options.windowGeneration)
+      ) {
+        return
+      }
       // Before closing, update the buffer store if needed
       this.editorBufferStore.handleClose(
         (win as unknown as { restoreBufferId?: string })?.restoreBufferId,

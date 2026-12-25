@@ -468,4 +468,220 @@ describe('save queue & snapshot consistency regression tests', () => {
     expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(0)
     expect(tabB.isSaved).toBe(false)
   })
+
+  it('A656-R3-01: aborts mt::close-window when a new edit arrives during flushBufferedStateBeforeClose or Hot Exit flush', async() => {
+    const editor = useEditorStore()
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_CLOSE()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    mocks.handlers.get('mt::bootstrap-editor')?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: 5,
+      writeWindowInstanceId: 'w1-g5'
+    })
+
+    const tab = makeTab('mt-flush', {
+      pathname: '/tmp/flush-edit.md',
+      filename: 'flush-edit.md',
+      markdown: '# v1\n',
+      isSaved: true
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# v1\n')
+
+    // Case 1: clean close where user edits during sendBufferedState()
+    let resolveFlush: ((v: boolean) => void) | undefined
+    mocks.invoke.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+      resolveFlush = resolve
+    }))
+    mocks.send.mockClear()
+    mocks.handlers.get('mt::ask-for-close')?.({})
+    // Edit arrives mid-flush!
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# v2 typed during flush\n')
+    tab.markdown = '# v2 typed during flush\n'
+    tab.isSaved = false
+    resolveFlush?.(true)
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(
+      mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window'),
+      'new edit during clean close flush must prevent mt::close-window'
+    ).toHaveLength(0)
+
+    // Case 2: flush-saved-and-close-window where user edits during post-save flush
+    tab.isSaved = true
+    const rev3 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev3, '# v3\n')
+    editor.FILE_SAVE(tab.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const saveCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save')
+    const currentMeta = saveCall?.[8] as { windowGeneration?: number; tabInstanceId?: string; requestId?: string } | undefined
+
+    let resolveFlush2: ((v: boolean) => void) | undefined
+    mocks.invoke.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+      resolveFlush2 = resolve
+    }))
+    mocks.send.mockClear()
+    const closePromise = mocks.handlers.get('mt::flush-saved-and-close-window')?.(
+      {},
+      [{ id: tab.id, revision: rev3, windowGeneration: 5, tabInstanceId: currentMeta?.tabInstanceId }],
+      { windowGeneration: 5, requestId: 'close-5' }
+    )
+    const rev4 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev4, '# v4 mid-flush\n')
+    tab.markdown = '# v4 mid-flush\n'
+    tab.isSaved = false
+    resolveFlush2?.(true)
+    await closePromise
+    expect(
+      mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window'),
+      'new edit during flush-saved-and-close-window must prevent mt::close-window'
+    ).toHaveLength(0)
+
+    // Case 3: Hot Exit enabled where a new edit arrives during sendBufferedState()
+    const { usePreferencesStore } = await import('@/store/preferences')
+    const prefs = usePreferencesStore()
+    prefs.hotExitEnabled = true
+    prefs.hotExitScratchDirectory = ''
+    tab.isSaved = true
+    const rev5 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev5, '# v5\n')
+    let resolveFlush3: ((v: boolean) => void) | undefined
+    mocks.invoke.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+      resolveFlush3 = resolve
+    }))
+    mocks.send.mockClear()
+    mocks.handlers.get('mt::ask-for-close')?.({})
+    const rev6 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev6, '# v6 hot-exit mid-flush\n')
+    tab.markdown = '# v6 hot-exit mid-flush\n'
+    tab.isSaved = false
+    resolveFlush3?.(true)
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(
+      mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window'),
+      'new edit during Hot Exit flush must prevent mt::close-window'
+    ).toHaveLength(0)
+    prefs.hotExitEnabled = false
+  })
+
+  it('A656-R3-02: rejects identityMove without writeMeta, accepts valid identityMove, and rejects receipts missing requestId', async() => {
+    const editor = useEditorStore()
+    const moveHistoryPath = vi.fn().mockResolvedValue(1)
+    Object.assign(window, {
+      documentIntelligence: { moveHistoryPath }
+    })
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_SET_PATHNAME()
+
+    mocks.handlers.get('mt::bootstrap-editor')?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: 3,
+      writeWindowInstanceId: 'w1-g3'
+    })
+
+    const tab = makeTab('mt-id', {
+      pathname: '/tmp/original.md',
+      filename: 'original.md',
+      markdown: '# draft\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, tab.markdown)
+
+    mocks.send.mockClear()
+    editor.FILE_SAVE(tab.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const saveCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save')
+    const currentMeta = saveCall?.[8] as { windowGeneration: number; tabInstanceId: string; requestId: string }
+    expect(currentMeta?.requestId).toBeTruthy()
+
+    // 1. identityMove missing writeMeta MUST be rejected when windowGeneration is active
+    mocks.handlers.get('mt::set-pathname')?.({}, {
+      id: tab.id,
+      pathname: '/tmp/spoofed.md',
+      filename: 'spoofed.md',
+      identityMove: { fromPath: '/tmp/original.md', pathKind: 'file' }
+    })
+    expect(tab.pathname, 'identityMove without writeMeta must not rename tab').toBe('/tmp/original.md')
+    expect(moveHistoryPath).not.toHaveBeenCalled()
+
+    // 2. mt::tab-saved missing requestId MUST NOT clear dirty while inFlight.requestId exists
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev1, {
+      windowGeneration: currentMeta.windowGeneration,
+      tabInstanceId: currentMeta.tabInstanceId
+    })
+    expect(tab.isSaved, 'mt::tab-saved without requestId must not clear dirty').toBe(false)
+
+    // 3. mt::tab-save-skipped missing requestId MUST NOT release/cancel queued manual save
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# draft v2\n')
+    editor.FILE_SAVE(tab.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    mocks.handlers.get('mt::tab-save-skipped')?.({}, tab.id, rev1, 'retired', {
+      windowGeneration: currentMeta.windowGeneration,
+      tabInstanceId: currentMeta.tabInstanceId
+    })
+
+    // 4. mt::tab-save-failure missing requestId MUST NOT record failure or pause autosave
+    mocks.handlers.get('mt::tab-save-failure')?.(
+      {},
+      tab.id,
+      'stale failure',
+      rev1,
+      { code: 'EACCES', summary: 'denied' },
+      { windowGeneration: currentMeta.windowGeneration, tabInstanceId: currentMeta.tabInstanceId }
+    )
+    expect(editor.saveFailureByTabId[tab.id]).toBeUndefined()
+    expect(editor.autosavePausedByTabId[tab.id]).toBeUndefined()
+
+    // 5. Positive case: valid requestId ack clears inFlight and drains rev2
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev1, currentMeta)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const rev2Calls = mocks.send.mock.calls.filter(
+      ([ch, id, , , , , , rev]) => ch === 'mt::response-file-save' && id === tab.id && rev === rev2
+    )
+    expect(rev2Calls).toHaveLength(1)
+
+    // 6. Positive case: valid identityMove WITH current writeMeta DOES rename tab and move history
+    mocks.handlers.get('mt::set-pathname')?.({}, {
+      id: tab.id,
+      pathname: '/tmp/renamed.md',
+      filename: 'renamed.md',
+      writeMeta: {
+        windowGeneration: currentMeta.windowGeneration,
+        tabInstanceId: currentMeta.tabInstanceId,
+        requestId: 'rename-3-mt-id-1'
+      },
+      identityMove: { fromPath: '/tmp/original.md', pathKind: 'file' }
+    })
+    expect(tab.pathname).toBe('/tmp/renamed.md')
+    expect(tab.filename).toBe('renamed.md')
+    expect(moveHistoryPath).toHaveBeenCalledWith({
+      fromPath: '/tmp/original.md',
+      toPath: '/tmp/renamed.md',
+      pathKind: 'file'
+    })
+  })
 })

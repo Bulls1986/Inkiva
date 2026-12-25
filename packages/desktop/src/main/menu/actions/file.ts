@@ -927,6 +927,7 @@ interface RenamePayload {
   id: string
   pathname: string
   newPathname: string
+  writeMeta?: WriteScopeMeta
 }
 
 ipcMain.handle('mt::pick-move-destination', async(e, defaultPath: string) => {
@@ -945,10 +946,14 @@ ipcMain.handle('mt::pick-move-destination', async(e, defaultPath: string) => {
   return filePath
 })
 
-ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) => {
+ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: RenamePayload) => {
   if (pathname === newPathname) return
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
+    return
+  }
+  const boundGeneration = writeMeta?.windowGeneration
+  if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
   }
 
@@ -957,10 +962,14 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
   const finishRenameSuccess = (): void => {
     documentEncryptionSessions.movePath(pathname, newPathname)
     ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
+    if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return
+    }
     e.sender.send('mt::set-pathname', {
       id,
       pathname: newPathname,
       filename: path.basename(newPathname),
+      ...(writeMeta ? { writeMeta } : {}),
       identityMove: {
         fromPath: pathname,
         pathKind: 'file'
@@ -969,6 +978,9 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
   }
 
   const doRename = async(): Promise<void> => {
+    if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return
+    }
     try {
       if (isCaseOnly) {
         const parsed = path.parse(newPathname)
@@ -1022,9 +1034,13 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
 
 ipcMain.on(
   'mt::response-file-move-to',
-  async(e, { id, pathname }: { id: string; pathname: string }) => {
+  async(e, { id, pathname, writeMeta }: { id: string; pathname: string; writeMeta?: WriteScopeMeta }) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     if (!win) {
+      return
+    }
+    const boundGeneration = writeMeta?.windowGeneration
+    if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
     const { filePath, canceled } = await dialog.showSaveDialog(win, {
@@ -1034,6 +1050,9 @@ ipcMain.on(
     })
 
     if (filePath && !canceled) {
+      if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+        return
+      }
       fsRename(pathname, filePath, (err: NodeJS.ErrnoException | null) => {
         if (err) {
           log.error(`mt::rename: Cannot rename "${pathname}" to "${filePath}".\n${err.stack}`)
@@ -1047,10 +1066,14 @@ ipcMain.on(
 
         documentEncryptionSessions.movePath(pathname, filePath)
         ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
+        if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+          return
+        }
         e.sender.send('mt::set-pathname', {
           id,
           pathname: filePath,
           filename: path.basename(filePath),
+          ...(writeMeta ? { writeMeta } : {}),
           identityMove: {
             fromPath: pathname,
             pathKind: 'file'

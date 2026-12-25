@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import type { WriteScopeMeta } from '@shared/types/files'
 import type {
   AssetsRenameExecuteResult,
   AssetsRenameInspectResult,
@@ -61,6 +62,7 @@ export const resolveAssetsRenameDialog = (decision: AssetsRenameDecision): void 
 
 export interface RunAssetsGuardedRenameOptions {
   tabId?: string
+  writeMeta?: WriteScopeMeta
   fromPath: string
   toPath: string
   rootPath?: string | null
@@ -105,6 +107,7 @@ export const runAssetsGuardedRename = async(
 
   const result = await window.assetsRename.execute({
     tabId: options.tabId,
+    ...(options.writeMeta ? { writeMeta: options.writeMeta } : {}),
     fromPath: options.fromPath,
     toPath: options.toPath,
     rootPath: options.rootPath ?? null,

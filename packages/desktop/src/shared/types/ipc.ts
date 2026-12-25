@@ -1200,7 +1200,7 @@ export interface IpcSendChannels {
   'mt::ask-for-user-data': []
   'mt::ask-for-user-preference': []
   'mt::clipboard::write-text': [text: string]
-  'mt::close-window': [options?: { hotExitPreserve?: boolean }]
+  'mt::close-window': [options?: { hotExitPreserve?: boolean; windowGeneration?: number }]
   'mt::close-window-confirm': [unsavedFiles: UnsavedFile[], closeRequestId?: string]
   'mt::cmd-close-window': []
   'mt::cmd-import-file': []
@@ -1229,7 +1229,7 @@ export interface IpcSendChannels {
   'mt::open-keybindings-config': []
   'mt::open-setting-window': [category?: string]
   'mt::rename': [
-    payload: { id: string; pathname: string; newPathname: string }
+    payload: { id: string; pathname: string; newPathname: string; writeMeta?: WriteScopeMeta }
   ]
   'mt::request-keybindings': []
   'mt::set-editor-format-menus-enabled': [windowId: number, enabled: boolean]
@@ -1246,7 +1246,7 @@ export interface IpcSendChannels {
       blockRemoteImages?: boolean
     }
   ]
-  'mt::response-file-move-to': [payload: { id: string; pathname: string }]
+  'mt::response-file-move-to': [payload: { id: string; pathname: string; writeMeta?: WriteScopeMeta }]
   'mt::response-file-save': [
     id: string,
     filename: string,

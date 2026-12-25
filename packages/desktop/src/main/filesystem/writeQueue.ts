@@ -36,6 +36,9 @@ const REGISTRY_SCOPE_RE = /^win:(-?\d+):g:(\d+):(?:inst:([^:]+):)?tab:([\s\S]+)$
 const TRAILING_NUMBER_RE = /^(.*?)(\d+)$/
 const MAX_RETIRED_RAW_STRINGS_PER_WINDOW = 256
 const MAX_RETIRED_INTERVALS_PER_PREFIX = 128
+const BITMAP_CHUNK_BITS = 4096
+const BITMAP_CHUNK_WORDS = BITMAP_CHUNK_BITS / 32
+const MAX_BITMAP_CHUNKS_PER_PREFIX = 64
 
 export interface WindowWriteGeneration {
   windowGeneration: number
@@ -51,21 +54,93 @@ export interface WriteScopeIdentity {
 export interface WriteScopeRegistryStats {
   activeWindowCount: number
   retiredIntervalCount: number
+  retiredBitmapChunkCount: number
   retiredRawStringCount: number
   overflowedWindowCount: number
 }
 
 interface NumericIntervalTracker {
   byPrefix: Map<string, Array<[number, number]>>
+  bitmaps: Map<string, Map<number, Uint32Array>>
   raw: Set<string>
   overflowed: boolean
 }
 
 const createTracker = (): NumericIntervalTracker => ({
   byPrefix: new Map(),
+  bitmaps: new Map(),
   raw: new Set(),
   overflowed: false
 })
+
+const setBitmapBit = (chunk: Uint32Array, offset: number): void => {
+  chunk[offset >>> 5] |= 1 << (offset & 31)
+}
+
+const hasBitmapBit = (chunk: Uint32Array, offset: number): boolean =>
+  (chunk[offset >>> 5] & (1 << (offset & 31))) !== 0
+
+const promoteDensestIntervalChunk = (
+  tracker: NumericIntervalTracker,
+  prefix: string,
+  ranges: Array<[number, number]>
+): boolean => {
+  const counts = new Map<number, number>()
+  let bestChunkId = -1
+  let bestCount = 0
+  for (const [start, end] of ranges) {
+    const startChunk = Math.floor(start / BITMAP_CHUNK_BITS)
+    const endChunk = Math.floor(end / BITMAP_CHUNK_BITS)
+    if (startChunk !== endChunk) continue
+    const next = (counts.get(startChunk) ?? 0) + 1
+    counts.set(startChunk, next)
+    if (next > bestCount) {
+      bestCount = next
+      bestChunkId = startChunk
+    }
+  }
+  if (bestChunkId < 0 || bestCount < 2) {
+    return false
+  }
+
+  let prefixBitmaps = tracker.bitmaps.get(prefix)
+  if (!prefixBitmaps) {
+    if (tracker.bitmaps.size >= MAX_RETIRED_RAW_STRINGS_PER_WINDOW) {
+      return false
+    }
+    prefixBitmaps = new Map()
+    tracker.bitmaps.set(prefix, prefixBitmaps)
+  }
+
+  let chunk = prefixBitmaps.get(bestChunkId)
+  if (!chunk) {
+    if (prefixBitmaps.size >= MAX_BITMAP_CHUNKS_PER_PREFIX) {
+      return false
+    }
+    chunk = new Uint32Array(BITMAP_CHUNK_WORDS)
+    prefixBitmaps.set(bestChunkId, chunk)
+  }
+
+  const chunkBase = bestChunkId * BITMAP_CHUNK_BITS
+  const remaining: Array<[number, number]> = []
+  for (const range of ranges) {
+    const [start, end] = range
+    const startChunk = Math.floor(start / BITMAP_CHUNK_BITS)
+    const endChunk = Math.floor(end / BITMAP_CHUNK_BITS)
+    if (startChunk === bestChunkId && endChunk === bestChunkId) {
+      for (let v = start; v <= end; v += 1) {
+        setBitmapBit(chunk, v - chunkBase)
+      }
+    } else {
+      remaining.push(range)
+    }
+  }
+  ranges.length = 0
+  for (const range of remaining) {
+    ranges.push(range)
+  }
+  return true
+}
 
 const insertInterval = (ranges: Array<[number, number]>, value: number): void => {
   let left = 0
@@ -109,6 +184,12 @@ const recordRetiredToken = (tracker: NumericIntervalTracker, token: string): voi
     const prefix = match[1]
     const num = Number(match[2])
     if (Number.isSafeInteger(num) && num >= 0 && String(num) === match[2]) {
+      const chunkId = Math.floor(num / BITMAP_CHUNK_BITS)
+      const existingChunk = tracker.bitmaps.get(prefix)?.get(chunkId)
+      if (existingChunk) {
+        setBitmapBit(existingChunk, num - chunkId * BITMAP_CHUNK_BITS)
+        return
+      }
       let ranges = tracker.byPrefix.get(prefix)
       if (!ranges) {
         if (tracker.byPrefix.size >= MAX_RETIRED_RAW_STRINGS_PER_WINDOW) {
@@ -120,8 +201,10 @@ const recordRetiredToken = (tracker: NumericIntervalTracker, token: string): voi
       }
       insertInterval(ranges, num)
       if (ranges.length > MAX_RETIRED_INTERVALS_PER_PREFIX) {
-        tracker.overflowed = true
-        ranges.length = MAX_RETIRED_INTERVALS_PER_PREFIX
+        if (!promoteDensestIntervalChunk(tracker, prefix, ranges)) {
+          tracker.overflowed = true
+          ranges.length = MAX_RETIRED_INTERVALS_PER_PREFIX
+        }
       }
       return
     }
@@ -140,6 +223,9 @@ const isTokenRetired = (tracker: NumericIntervalTracker | undefined, token: stri
   if (match) {
     const num = Number(match[2])
     if (Number.isSafeInteger(num) && num >= 0 && String(num) === match[2]) {
+      const chunkId = Math.floor(num / BITMAP_CHUNK_BITS)
+      const chunk = tracker.bitmaps.get(match[1])?.get(chunkId)
+      if (chunk && hasBitmapBit(chunk, num - chunkId * BITMAP_CHUNK_BITS)) return true
       const ranges = tracker.byPrefix.get(match[1])
       if (ranges && containsInterval(ranges, num)) return true
       return false
@@ -279,11 +365,15 @@ export class DocumentWriteScopeRegistry {
 
   getStats(): WriteScopeRegistryStats {
     let retiredIntervalCount = 0
+    let retiredBitmapChunkCount = 0
     let retiredRawStringCount = 0
     let overflowedWindowCount = 0
     for (const tracker of this._retiredByWindow.values()) {
       for (const ranges of tracker.byPrefix.values()) {
         retiredIntervalCount += ranges.length
+      }
+      for (const chunks of tracker.bitmaps.values()) {
+        retiredBitmapChunkCount += chunks.size
       }
       retiredRawStringCount += tracker.raw.size
       if (tracker.overflowed) overflowedWindowCount += 1
@@ -291,6 +381,7 @@ export class DocumentWriteScopeRegistry {
     return {
       activeWindowCount: this._activeWindows.size,
       retiredIntervalCount,
+      retiredBitmapChunkCount,
       retiredRawStringCount,
       overflowedWindowCount
     }
@@ -375,7 +466,8 @@ const addLru = <T>(set: Set<T>, value: T, maxSize: number): void => {
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
-  private readonly _evictedFloorByScope = new Map<string, number>()
+  private readonly _evictedFloorByPath = new Map<string, Map<string, number>>()
+  private _evictedFloorCount = 0
   private readonly _retiredScopes = new Map<string, Set<string>>()
   private readonly _maxTrackedPaths: number
   private readonly _maxScopesPerPath: number
@@ -416,9 +508,11 @@ export class DocumentWriteQueue {
         )
       }
       if (revisionScope !== undefined) {
-        const evictedFloor = this._evictedFloorByScope.get(revisionScope)
-        if (evictedFloor !== undefined && revision < evictedFloor) {
-          return Promise.resolve(skippedResult(revision, true))
+        const evictedFloor = this._getEvictedFloor(key, revisionScope)
+        if (evictedFloor !== undefined && revision <= evictedFloor) {
+          return Promise.resolve(
+            skippedResult(revision, revision < evictedFloor)
+          )
         }
       }
 
@@ -500,7 +594,7 @@ export class DocumentWriteQueue {
     const key = getPathKey(pathname)
     this._cancelPending(key, (scope) => scope === revisionScope)
     this._deleteLastWritten(key, (scope) => scope === revisionScope)
-    this._evictedFloorByScope.delete(revisionScope)
+    this._deleteEvictedFloor(key, revisionScope)
     if (!this._externalIsScopeRetired?.(key, revisionScope)) {
       const retired = this._retiredScopes.get(key) ?? new Set<string>()
       addLru(retired, revisionScope, this._maxRetiredScopesPerPath)
@@ -516,7 +610,9 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
     }
-    this._evictedFloorByScope.delete(revisionScope)
+    for (const key of [...this._evictedFloorByPath.keys()]) {
+      this._deleteEvictedFloor(key, revisionScope)
+    }
   }
 
   retireWindow(windowScopePrefix: string): void {
@@ -530,8 +626,16 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, matchesWindow)
     }
-    for (const scope of [...this._evictedFloorByScope.keys()]) {
-      if (matchesWindow(scope)) this._evictedFloorByScope.delete(scope)
+    for (const [key, floors] of [...this._evictedFloorByPath.entries()]) {
+      for (const scope of [...floors.keys()]) {
+        if (matchesWindow(scope)) {
+          floors.delete(scope)
+          this._evictedFloorCount -= 1
+        }
+      }
+      if (floors.size === 0) {
+        this._evictedFloorByPath.delete(key)
+      }
     }
     for (const [key, retired] of [...this._retiredScopes.entries()]) {
       for (const scope of [...retired]) {
@@ -546,7 +650,8 @@ export class DocumentWriteQueue {
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
-    this._evictedFloorByScope.clear()
+    this._evictedFloorByPath.clear()
+    this._evictedFloorCount = 0
     this._retiredScopes.clear()
   }
 
@@ -554,7 +659,7 @@ export class DocumentWriteQueue {
     return {
       entries: this._entries.size,
       trackedPaths: this._lastWrittenRevisions.size,
-      evictedFloors: this._evictedFloorByScope.size,
+      evictedFloors: this._evictedFloorCount,
       retiredScopes: this._retiredScopes.size
     }
   }
@@ -599,11 +704,59 @@ export class DocumentWriteQueue {
     }
   }
 
+  private _getEvictedFloor(key: string, scope: string): number | undefined {
+    return this._evictedFloorByPath.get(key)?.get(scope)
+  }
+
+  private _deleteEvictedFloor(key: string, scope: string): void {
+    const floors = this._evictedFloorByPath.get(key)
+    if (!floors?.has(scope)) return
+    floors.delete(scope)
+    this._evictedFloorCount -= 1
+    if (floors.size === 0) {
+      this._evictedFloorByPath.delete(key)
+    }
+  }
+
   private _recordEvictedRevision(key: string, scope: string | undefined, revision: number): void {
     if (scope === undefined || this._isScopeRetiredByKey(key, scope)) return
-    const prev = this._evictedFloorByScope.get(scope)
-    if (prev === undefined || revision > prev) {
-      this._evictedFloorByScope.set(scope, revision)
+    let floors = this._evictedFloorByPath.get(key)
+    if (!floors) {
+      floors = new Map<string, number>()
+    } else {
+      // Refresh path LRU position
+      this._evictedFloorByPath.delete(key)
+    }
+
+    const prev = floors.get(scope)
+    const nextFloor = prev === undefined || revision > prev ? revision : prev
+    if (prev !== undefined) {
+      floors.delete(scope)
+    } else {
+      this._evictedFloorCount += 1
+    }
+    floors.set(scope, nextFloor)
+    this._evictedFloorByPath.set(key, floors)
+
+    while (floors.size > this._maxScopesPerPath) {
+      const oldestScope = floors.keys().next().value
+      if (oldestScope === undefined) break
+      floors.delete(oldestScope)
+      this._evictedFloorCount -= 1
+    }
+
+    while (this._evictedFloorCount > this._maxTrackedPaths || this._evictedFloorByPath.size > this._maxTrackedPaths) {
+      const oldestEntry = this._evictedFloorByPath.entries().next().value
+      if (!oldestEntry) break
+      const [oldestPath, oldestFloors] = oldestEntry
+      const oldestScope = oldestFloors.keys().next().value
+      if (oldestScope !== undefined) {
+        oldestFloors.delete(oldestScope)
+        this._evictedFloorCount -= 1
+      }
+      if (oldestFloors.size === 0) {
+        this._evictedFloorByPath.delete(oldestPath)
+      }
     }
   }
 
@@ -612,11 +765,15 @@ export class DocumentWriteQueue {
     const previous = byScope.get(revisionScope)
     const nextRev = previous === undefined || revision > previous ? revision : previous
 
+    if (revisionScope !== undefined) {
+      this._deleteEvictedFloor(key, revisionScope)
+    }
+
     if (this._externalIsScopeRetired) {
       for (const scope of [...byScope.keys()]) {
         if (scope !== undefined && this._externalIsScopeRetired(key, scope)) {
           byScope.delete(scope)
-          this._evictedFloorByScope.delete(scope)
+          this._deleteEvictedFloor(key, scope)
         }
       }
     }

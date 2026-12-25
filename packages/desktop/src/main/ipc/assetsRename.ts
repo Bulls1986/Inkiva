@@ -37,6 +37,7 @@ import {
   type OpenTabsProbeResult
 } from '../assetsRename/assetsRenameService'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
+import { isDocumentWriteGenerationActive } from '../filesystem'
 import { loadMarkdownFile, writeMarkdownFile } from '../filesystem/markdown'
 
 const TABS_PROBE_TIMEOUT_MS = 1500
@@ -184,17 +185,41 @@ export const registerAssetsRenameHandlers = (
       if (request.rootPath && !isSameOrWithinTrustedRoot(trustedRoot, request.rootPath)) {
         throw new Error('Requested assets rename root escapes trusted workspace')
       }
+      const senderWin = BrowserWindow.fromWebContents(event.sender)
+      const { writeMeta } = request
+      if (
+        writeMeta !== undefined &&
+        senderWin &&
+        !isDocumentWriteGenerationActive(senderWin.id, writeMeta.windowGeneration)
+      ) {
+        return {
+          ok: false,
+          error: 'Document rename cancelled because the window reloaded',
+          assetsRenamed: false,
+          oldAssetsDir: null,
+          newAssetsDir: null,
+          fromPath: request.fromPath,
+          toPath: request.toPath,
+          rewrittenCount: 0,
+          isShared: false,
+          sharedByDocuments: []
+        }
+      }
       const result = await service.execute({ ...request, rootPath: trustedRoot })
       if (result.ok) {
         documentEncryptionSessions.movePath(result.fromPath, result.toPath)
         const win = BrowserWindow.fromWebContents(event.sender)
         if (win && !win.isDestroyed()) {
           ipcMain.emit('window-change-file-path', win.id, result.toPath, result.fromPath)
-          if (request.tabId) {
+          if (
+            request.tabId &&
+            (writeMeta === undefined || isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration))
+          ) {
             event.sender.send('mt::set-pathname', {
               id: request.tabId,
               pathname: result.toPath,
               filename: path.basename(result.toPath),
+              ...(writeMeta ? { writeMeta } : {}),
               identityMove: {
                 fromPath: result.fromPath,
                 pathKind: 'file'
