@@ -12,7 +12,8 @@ import {
   LocalHistoryService,
   StaleLocalHistoryRestoreError
 } from 'main_renderer/documentIntelligence/localHistoryService'
-import { encodeMarkdownBuffer } from 'main_renderer/filesystem/markdown'
+import { writeTabMarkdownToDisk } from 'main_renderer/encryption/encryptedSaveHelper'
+import { encodeMarkdownBuffer, type MarkdownDocumentOptions } from 'main_renderer/filesystem/markdown'
 import { useDocumentIntelligenceStore } from '../../../src/renderer/src/store/documentIntelligence'
 import { useEditorStore } from '../../../src/renderer/src/store/editor'
 
@@ -558,6 +559,353 @@ describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected 
       expect(tab.lineEnding).toBe('lf')
       expect(tab.adjustLineEndingOnSave).toBe(false)
       expect(readFileSync(filePath)).toEqual(Buffer.from('a\r\nb\nc\n', 'utf8'))
+    })
+
+    it('re-saves restored mixed-EOL snapshot byte-for-byte via FILE_SAVE -> writeTabMarkdownToDisk even with missing format metadata', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'mixed-resave.md')
+      const originalDisk = Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('old\r\nline\r\n', 'utf8')])
+      const mixedContent = 'a\r\nb\nc\n'
+      const expectedBytes = Buffer.from(mixedContent, 'utf8')
+      writeFileSync(filePath, originalDisk)
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-mixed').mockReturnValueOnce('snap-rollback')
+      })
+      // Missing encoding, isBom, and lineEnding metadata.
+      await history.createSnapshot({ filePath, content: mixedContent })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const savePromises: Promise<unknown>[] = []
+      const sendMock = vi.fn((channel: string, ...args: unknown[]) => {
+        if (channel === 'mt::response-file-save') {
+          const [id, , pathname, markdown, options, , revision] = args as [
+            string,
+            string,
+            string,
+            string,
+            MarkdownDocumentOptions,
+            string | undefined,
+            number | undefined
+          ]
+          savePromises.push(
+            writeTabMarkdownToDisk({
+              tabId: id,
+              filePath: pathname,
+              markdown,
+              options,
+              revision
+            })
+          )
+        }
+      })
+      ;(window as unknown as { electron: { ipcRenderer: { send: unknown } } }).electron.ipcRenderer.send = sendMock
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-mixed-resave',
+        pathname: filePath,
+        filename: 'mixed-resave.md',
+        markdown: 'old\nline\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: true },
+        lineEnding: 'crlf',
+        adjustLineEndingOnSave: true,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+      editorStore.updateTabIdToIndex()
+
+      expect(await docIntelStore.RESTORE_SNAPSHOT('snap-mixed')).toBe(true)
+      expect(readFileSync(filePath)).toEqual(expectedBytes)
+
+      editorStore.FILE_SAVE(tab.id)
+      await Promise.all(savePromises)
+
+      expect(savePromises).toHaveLength(1)
+      expect(readFileSync(filePath)).toEqual(expectedBytes)
+      expect(tab.encoding).toEqual({ encoding: 'utf8', isBom: false })
+      expect(tab.lineEnding).toBe('lf')
+      expect(tab.adjustLineEndingOnSave).toBe(false)
+    })
+
+    it('re-saves restored GBK mixed-EOL snapshot byte-for-byte via FILE_SAVE -> writeTabMarkdownToDisk', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'mixed-gbk.md')
+      writeFileSync(filePath, Buffer.from('old\n', 'utf8'))
+
+      const mixedGbkText = '第一行\r\n第二行\n第三行\r\n'
+      const expectedBytes = iconv.encode(mixedGbkText, 'gbk', { addBOM: false })
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-mixed-gbk').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({
+        filePath,
+        content: mixedGbkText,
+        encoding: 'gbk',
+        isBom: false
+      })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const savePromises: Promise<unknown>[] = []
+      ;(window as unknown as { electron: { ipcRenderer: { send: unknown } } }).electron.ipcRenderer.send = vi.fn(
+        (channel: string, ...args: unknown[]) => {
+          if (channel === 'mt::response-file-save') {
+            const [id, , pathname, markdown, options, , revision] = args as [
+              string,
+              string,
+              string,
+              string,
+              MarkdownDocumentOptions,
+              string | undefined,
+              number | undefined
+            ]
+            savePromises.push(
+              writeTabMarkdownToDisk({
+                tabId: id,
+                filePath: pathname,
+                markdown,
+                options,
+                revision
+              })
+            )
+          }
+        }
+      )
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-mixed-gbk',
+        pathname: filePath,
+        filename: 'mixed-gbk.md',
+        markdown: 'old\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        adjustLineEndingOnSave: false,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+      editorStore.updateTabIdToIndex()
+
+      expect(await docIntelStore.RESTORE_SNAPSHOT('snap-mixed-gbk')).toBe(true)
+      expect(readFileSync(filePath)).toEqual(expectedBytes)
+
+      editorStore.FILE_SAVE(tab.id)
+      await Promise.all(savePromises)
+
+      expect(savePromises).toHaveLength(1)
+      expect(readFileSync(filePath)).toEqual(expectedBytes)
+    })
+
+    it('never writes back old mixed-EOL content after editing (even if reverted to the same LF text)', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'mixed-edited.md')
+      const mixedContent = 'a\r\nb\nc\n'
+      writeFileSync(filePath, Buffer.from('old\n', 'utf8'))
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-mixed').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({ filePath, content: mixedContent })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const ipcListeners = new Map<string, (...args: unknown[]) => void>()
+      const savePromises: Promise<unknown>[] = []
+      const electronIpc = (window as unknown as {
+        electron: { ipcRenderer: { on: unknown; send: unknown } }
+      }).electron.ipcRenderer
+      electronIpc.on = vi.fn((channel: string, cb: (...args: unknown[]) => void) => {
+        ipcListeners.set(channel, cb)
+      })
+      electronIpc.send = vi.fn(
+        (channel: string, ...args: unknown[]) => {
+          if (channel === 'mt::response-file-save') {
+            const [id, , pathname, markdown, options, , revision] = args as [
+              string,
+              string,
+              string,
+              string,
+              MarkdownDocumentOptions,
+              string | undefined,
+              number | undefined
+            ]
+            const p = writeTabMarkdownToDisk({
+              tabId: id,
+              filePath: pathname,
+              markdown,
+              options,
+              revision
+            }).then((res) => {
+              ipcListeners.get('mt::tab-saved')?.({}, id, revision)
+              return res
+            })
+            savePromises.push(p)
+          }
+        }
+      )
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      editorStore.LISTEN_FOR_SET_PATHNAME()
+      const tab = {
+        id: 'tab-mixed-edited',
+        pathname: filePath,
+        filename: 'mixed-edited.md',
+        markdown: 'old\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        adjustLineEndingOnSave: false,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+      editorStore.updateTabIdToIndex()
+
+      expect(await docIntelStore.RESTORE_SNAPSHOT('snap-mixed')).toBe(true)
+
+      // 1. User edits content -> must save new edited text, never old mixed-EOL text.
+      editorStore.LISTEN_FOR_CONTENT_CHANGE({
+        id: tab.id,
+        markdown: 'a\nb edited\nc\n',
+        preserveTrailingNewlines: true,
+        skipAutoSave: true
+      })
+      editorStore.FILE_SAVE(tab.id)
+      await Promise.all(savePromises)
+      expect(readFileSync(filePath)).toEqual(Buffer.from('a\nb edited\nc\n', 'utf8'))
+
+      // 2. Even if user edits back to the original LF text, old preserved rawMarkdown must stay cleared.
+      savePromises.length = 0
+      editorStore.LISTEN_FOR_CONTENT_CHANGE({
+        id: tab.id,
+        markdown: 'a\nb\nc\n',
+        preserveTrailingNewlines: true,
+        skipAutoSave: true
+      })
+      editorStore.FILE_SAVE(tab.id)
+      await Promise.all(savePromises)
+      expect(readFileSync(filePath)).toEqual(Buffer.from('a\nb\nc\n', 'utf8'))
+    })
+
+    it('drops preserved mixed-EOL content when user explicitly changes line ending via SET_LINE_ENDING', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'mixed-eol-switch.md')
+      writeFileSync(filePath, Buffer.from('old\n', 'utf8'))
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-mixed').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({ filePath, content: 'a\r\nb\nc\n' })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const savePromises: Promise<unknown>[] = []
+      ;(window as unknown as { electron: { ipcRenderer: { send: unknown } } }).electron.ipcRenderer.send = vi.fn(
+        (channel: string, ...args: unknown[]) => {
+          if (channel === 'mt::response-file-save') {
+            const [id, , pathname, markdown, options, , revision] = args as [
+              string,
+              string,
+              string,
+              string,
+              MarkdownDocumentOptions,
+              string | undefined,
+              number | undefined
+            ]
+            savePromises.push(
+              writeTabMarkdownToDisk({
+                tabId: id,
+                filePath: pathname,
+                markdown,
+                options,
+                revision
+              })
+            )
+          }
+        }
+      )
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-mixed-switch',
+        pathname: filePath,
+        filename: 'mixed-eol-switch.md',
+        markdown: 'old\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        adjustLineEndingOnSave: false,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+      editorStore.updateTabIdToIndex()
+
+      expect(await docIntelStore.RESTORE_SNAPSHOT('snap-mixed')).toBe(true)
+
+      editorStore.SET_LINE_ENDING('lf')
+      editorStore.FILE_SAVE(tab.id)
+      await Promise.all(savePromises)
+      expect(readFileSync(filePath)).toEqual(Buffer.from('a\nb\nc\n', 'utf8'))
     })
   })
 })

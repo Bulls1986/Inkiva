@@ -513,10 +513,12 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       snapshot.lineEnding ?? (!isMixedLineEndings && /\r\n/.test(snapshot.content) ? 'crlf' : 'lf')
     const nextAdjustLineEndingOnSave = nextLineEnding === 'crlf'
 
+    const normalizedMarkdown = snapshot.content.replace(/\r\n/g, '\n')
     editorStore.loadChange({
       pathname: latest.pathname,
       data: {
-        markdown: snapshot.content.replace(/\r\n/g, '\n'),
+        markdown: normalizedMarkdown,
+        ...(isMixedLineEndings ? { rawMarkdown: snapshot.content } : {}),
         filename: latest.filename,
         encoding: nextEncoding,
         lineEnding: nextLineEnding,

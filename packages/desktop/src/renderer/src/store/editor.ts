@@ -174,6 +174,12 @@ interface FileChangePayload {
     trimTrailingNewline?: number
     encoding?: IFileState['encoding']
     markdown: string
+    /**
+     * Exact pre-normalization disk text for mixed-EOL restores so an unedited
+     * re-save writes byte-for-byte identical mixed line endings without
+     * mutating the editor's internal LF-normalized model.
+     */
+    rawMarkdown?: string
     filename: string
     isFileReadOnly?: boolean
     readOnlySource?: 'none' | 'os-readonly'
@@ -349,8 +355,28 @@ const nextDocumentRevision = (id: string): number =>
 
 const getDocumentRevision = (id: string): number => documentRevisionSnapshots.currentRevision(id)
 
-const snapshotMarkdownForFile = (file: IFileState): string =>
-  documentRevisionSnapshots.readMarkdown(file.id, getDocumentRevision(file.id)) ?? file.markdown
+const preservedMixedEolByTabId = new Map<
+  string,
+  { revision: number; lfMarkdown: string; rawMarkdown: string }
+>()
+
+const resolveSaveMarkdown = (tabId: string, fallback: string, revision?: number): string => {
+  const preserved = preservedMixedEolByTabId.get(tabId)
+  if (
+    preserved &&
+    preserved.lfMarkdown === fallback &&
+    (revision === undefined || revision === preserved.revision)
+  ) {
+    return preserved.rawMarkdown
+  }
+  return fallback
+}
+
+const snapshotMarkdownForFile = (file: IFileState): string => {
+  const revision = getDocumentRevision(file.id)
+  const markdown = documentRevisionSnapshots.readMarkdown(file.id, revision) ?? file.markdown
+  return resolveSaveMarkdown(file.id, markdown, revision)
+}
 
 const autosaveQueue = new AutosaveQueue({
   send: (request: AutosaveRequest) => {
@@ -887,8 +913,21 @@ export const useEditorStore = defineStore('editor', {
       // Disk reload replaces the authoritative content even when CodeMirror
       // suppresses its local change event. Give the new on-disk text a fresh
       // content revision immediately so no old derived snapshot can survive.
+      tab.isMixedLineEndings = Boolean(isMixedLineEndings)
+      preservedMixedEolByTabId.delete(oldId)
       const reloadRevision = nextDocumentRevision(oldId)
       documentRevisionSnapshots.seedMarkdown(oldId, reloadRevision, markdown)
+      if (
+        isMixedLineEndings &&
+        typeof data.rawMarkdown === 'string' &&
+        data.rawMarkdown.replace(/\r\n/g, '\n') === markdown
+      ) {
+        preservedMixedEolByTabId.set(oldId, {
+          revision: reloadRevision,
+          lfMarkdown: markdown,
+          rawMarkdown: data.rawMarkdown
+        })
+      }
       if (oldHistory) {
         tab.history = oldHistory
       }
@@ -1339,7 +1378,11 @@ export const useEditorStore = defineStore('editor', {
       const options = deepClone(getOptionsFromState(target))
       const defaultPath = getRootFolderFromState(useProjectStore())
       const revision = getDocumentRevision(id)
-      const markdown = documentRevisionSnapshots.readMarkdown(id, revision) ?? target.markdown
+      const markdown = resolveSaveMarkdown(
+        id,
+        documentRevisionSnapshots.readMarkdown(id, revision) ?? target.markdown,
+        revision
+      )
       autosaveQueue.cancel(id)
       if (channel === 'mt::response-file-save' && pathname) {
         autosaveQueue.schedule(
@@ -2070,6 +2113,7 @@ export const useEditorStore = defineStore('editor', {
       const nextMarkdown = result.rewrittenMarkdown
       if (tab.markdown === nextMarkdown) return
       const nextRevision = nextDocumentRevision(tab.id)
+      preservedMixedEolByTabId.delete(tab.id)
       documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, nextMarkdown)
       tab.markdown = nextMarkdown
       if (this.currentFile?.id === tab.id) {
@@ -2098,6 +2142,7 @@ export const useEditorStore = defineStore('editor', {
         if (!tab) continue
         if (tab.markdown === item.updatedMarkdown) continue
         const nextRevision = nextDocumentRevision(tab.id)
+        preservedMixedEolByTabId.delete(tab.id)
         documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, item.updatedMarkdown)
         tab.markdown = item.updatedMarkdown
         if (!item.writtenToDisk) {
@@ -2454,6 +2499,7 @@ export const useEditorStore = defineStore('editor', {
 
           tab.blocks = undefined
           const nextRevision = nextDocumentRevision(tab.id)
+          preservedMixedEolByTabId.delete(tab.id)
           documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, update.nextMarkdown)
           tab.markdown = update.nextMarkdown
           tab.isSaved = true
@@ -2880,6 +2926,7 @@ export const useEditorStore = defineStore('editor', {
       }
 
       const { pathname } = file
+      preservedMixedEolByTabId.delete(file.id)
       if (pathname && (options?.notifyMain ?? true)) {
         evictLastPersistedViewState(pathname)
         window.electron.ipcRenderer.send('mt::window-tab-closed', pathname, file.id)
@@ -3029,6 +3076,7 @@ export const useEditorStore = defineStore('editor', {
 
         if (closed && rememberClosed) this._recordClosedTab(closed)
 
+        preservedMixedEolByTabId.delete(id)
         if (pathname) {
           evictLastPersistedViewState(pathname)
           window.electron.ipcRenderer.send('mt::window-tab-closed', pathname, id)
@@ -3594,6 +3642,7 @@ export const useEditorStore = defineStore('editor', {
           tab.lastSavedHistoryId !== tab.history.lastInitIndex) // Edge Case: Undo to original content (lastEditIndex === -1) after saving means we cant use the lastEditIndex. Compare it against the lastInitIndex instead.
       const isDirty = history === undefined ? markdown !== oldMarkdown : historyMarksDirty
       if (isDirty) {
+        preservedMixedEolByTabId.delete(id)
         tab.isSaved = false
         this.durabilityByTabId[id] = markDocumentDirty(
           this.ENSURE_DOCUMENT_DURABILITY(id),
@@ -3602,6 +3651,10 @@ export const useEditorStore = defineStore('editor', {
       } else if (history !== undefined && tab.lastSavedHistoryId !== -1) {
         // Check here is to prevent it from overriding a restored .isSaved state
         tab.isSaved = true // An undo can trigger this
+      }
+      const preserved = preservedMixedEolByTabId.get(id)
+      if (preserved && (markdown !== preserved.lfMarkdown || revision !== preserved.revision)) {
+        preservedMixedEolByTabId.delete(id)
       }
 
       // A queued/in-flight write may contain an older dirty revision. When a
@@ -3621,7 +3674,11 @@ export const useEditorStore = defineStore('editor', {
           revision,
           filename,
           pathname,
-          markdown: documentRevisionSnapshots.readMarkdown(id, revision) ?? markdown,
+          markdown: resolveSaveMarkdown(
+            id,
+            documentRevisionSnapshots.readMarkdown(id, revision) ?? markdown,
+            revision
+          ),
           options
         })
       }
@@ -3807,7 +3864,9 @@ export const useEditorStore = defineStore('editor', {
     SET_LINE_ENDING(lineEnding: LineEnding | string): void {
       if (!this.currentFile) return
       const { lineEnding: oldLineEnding } = this.currentFile
-      if (lineEnding !== oldLineEnding) {
+      if (lineEnding !== oldLineEnding || this.currentFile.isMixedLineEndings) {
+        preservedMixedEolByTabId.delete(this.currentFile.id)
+        this.currentFile.isMixedLineEndings = false
         this.currentFile.lineEnding = lineEnding
         this.currentFile.adjustLineEndingOnSave = lineEnding !== 'lf'
         this.UPDATE_LINE_ENDING_MENU()
@@ -3841,6 +3900,7 @@ export const useEditorStore = defineStore('editor', {
         if (!this.currentFile) return
         const { trimTrailingNewline } = this.currentFile
         if (trimTrailingNewline !== value) {
+          preservedMixedEolByTabId.delete(this.currentFile.id)
           this.currentFile.trimTrailingNewline = value as number
           debouncedSendBufferedState()
         }
