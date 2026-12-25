@@ -348,11 +348,10 @@ test.describe('Item 256 — save -> clean -> edit -> dirty -> undo-to-saved cycl
     // engine's exact rendered form.
     const savedText = await wysiwygText(page)
 
-    // 2) Real save (same IPC the main process sends after writing to disk):
+    // 2) Real save via the File > Save IPC path (generates valid windowGeneration,
+    //    tabInstanceId, requestId and writes to disk before main emits mt::tab-saved):
     //    records the current synthetic id as lastSavedHistoryId and clears dirty.
-    const tabId = await activeTabId(page)
-    expect(tabId).toBeTruthy()
-    await sendIpcToRenderer(app, 'mt::tab-saved', tabId)
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
     await expect.poll(() => isTabDirty(page)).toBe(false)
 
     // 3) A fresh edit past the saved state re-marks the tab dirty.

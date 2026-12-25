@@ -416,26 +416,93 @@ let writeRequestSeq = 0
 let writeOpSeq = 0
 const tabWriteIdentityById = new Map<string, { windowGeneration: number; tabInstanceId: string }>()
 const issuedWriteRequestIdsByTab = new Map<string, Set<string>>()
-const lastCommittedPathOpSeqByTab = new Map<string, number>()
+const lastCommittedPathOpByTab = new Map<string, { opSeq: number; requestId?: string }>()
+const lastSaveFailureByTab = new Map<string, { opSeq?: number; requestSeq?: number; revision: number }>()
 
-const recordCommittedPathOpSeq = (tabId: string, opSeq: number | undefined): void => {
+const parseWriteRequestSeq = (requestId: string | undefined): number | undefined => {
+  if (!requestId) return undefined
+  const match = /-(\d+)$/.exec(requestId)
+  if (!match) return undefined
+  const seq = Number(match[1])
+  return Number.isSafeInteger(seq) && seq > 0 ? seq : undefined
+}
+
+const recordCommittedPathOpSeq = (
+  tabId: string,
+  opSeq: number | undefined,
+  requestId?: string
+): void => {
   if (!tabId || typeof opSeq !== 'number' || !Number.isSafeInteger(opSeq) || opSeq <= 0) return
-  const prev = lastCommittedPathOpSeqByTab.get(tabId) ?? 0
-  if (opSeq > prev) {
-    lastCommittedPathOpSeqByTab.set(tabId, opSeq)
+  const prev = lastCommittedPathOpByTab.get(tabId)
+  if (!prev || opSeq > prev.opSeq) {
+    lastCommittedPathOpByTab.set(tabId, { opSeq, ...(requestId ? { requestId } : {}) })
   }
 }
 
 const isPathOpSeqStale = (
   tabId: string,
   opSeq: number | undefined,
-  options?: { rejectEqual?: boolean; rejectMissingWhenCommitted?: boolean }
-): boolean => {
-  const committed = lastCommittedPathOpSeqByTab.get(tabId) ?? 0
-  if (typeof opSeq === 'number' && Number.isSafeInteger(opSeq) && opSeq > 0) {
-    return options?.rejectEqual ? opSeq <= committed : opSeq < committed
+  options?: {
+    rejectEqual?: boolean
+    rejectMissingWhenCommitted?: boolean
+    allowSameRequestId?: string
   }
-  return options?.rejectMissingWhenCommitted === true && committed > 0
+): boolean => {
+  const committed = lastCommittedPathOpByTab.get(tabId)
+  const committedSeq = committed?.opSeq ?? 0
+  if (typeof opSeq === 'number' && Number.isSafeInteger(opSeq) && opSeq > 0) {
+    if (opSeq < committedSeq) return true
+    if (opSeq === committedSeq) {
+      if (
+        options?.allowSameRequestId &&
+        committed?.requestId &&
+        committed.requestId === options.allowSameRequestId
+      ) {
+        return false
+      }
+      return Boolean(options?.rejectEqual)
+    }
+    return false
+  }
+  return options?.rejectMissingWhenCommitted === true && committedSeq > 0
+}
+
+const isBasePathOpSeqStale = (tabId: string, writeMeta?: WriteScopeMeta): boolean => {
+  const committedSeq = lastCommittedPathOpByTab.get(tabId)?.opSeq ?? 0
+  if (committedSeq === 0) return false
+  if (typeof writeMeta?.opSeq === 'number' && Number.isSafeInteger(writeMeta.opSeq) && writeMeta.opSeq > 0) {
+    return writeMeta.opSeq < committedSeq
+  }
+  if (typeof writeMeta?.basePathOpSeq === 'number' && Number.isSafeInteger(writeMeta.basePathOpSeq)) {
+    return writeMeta.basePathOpSeq < committedSeq
+  }
+  return true
+}
+
+const isReceiptOlderThanSaveFailure = (
+  tabId: string,
+  revision: number,
+  writeMeta: WriteScopeMeta | undefined,
+  activeFailure: unknown
+): boolean => {
+  if (!activeFailure) return false
+  const failure = lastSaveFailureByTab.get(tabId)
+  if (!failure) return false
+  if (revision > failure.revision) return false
+  if (
+    typeof writeMeta?.opSeq === 'number' &&
+    Number.isSafeInteger(writeMeta.opSeq) &&
+    writeMeta.opSeq > 0 &&
+    typeof failure.opSeq === 'number' &&
+    failure.opSeq > 0
+  ) {
+    return writeMeta.opSeq < failure.opSeq
+  }
+  const incomingReqSeq = parseWriteRequestSeq(writeMeta?.requestId)
+  if (incomingReqSeq !== undefined && failure.requestSeq !== undefined) {
+    return incomingReqSeq < failure.requestSeq
+  }
+  return false
 }
 
 const recordIssuedWriteRequestId = (tabId: string, requestId: string): void => {
@@ -482,7 +549,7 @@ export const getDocumentWriteTrackerStats = () => {
   return {
     tabIdentityCount: tabWriteIdentityById.size,
     issuedWriteRequestIdsCount,
-    lastCommittedPathOpCount: lastCommittedPathOpSeqByTab.size,
+    lastCommittedPathOpCount: lastCommittedPathOpByTab.size,
     hasPendingCloseWindowTx: pendingCloseWindowTx !== null,
     hasPendingCloseTabsTx: pendingCloseTabsTx !== null
   }
@@ -500,7 +567,8 @@ const setActiveWindowWriteGeneration = (
   writeOpSeq = 0
   tabWriteIdentityById.clear()
   issuedWriteRequestIdsByTab.clear()
-  lastCommittedPathOpSeqByTab.clear()
+  lastCommittedPathOpByTab.clear()
+  lastSaveFailureByTab.clear()
   pendingCloseWindowTx = null
   pendingCloseTabsTx = null
 }
@@ -526,7 +594,8 @@ const takeTabWriteIdentity = (
   const identity = ensureTabWriteIdentity(tabId)
   tabWriteIdentityById.delete(tabId)
   issuedWriteRequestIdsByTab.delete(tabId)
-  lastCommittedPathOpSeqByTab.delete(tabId)
+  lastCommittedPathOpByTab.delete(tabId)
+  lastSaveFailureByTab.delete(tabId)
   return identity
 }
 
@@ -546,7 +615,9 @@ const buildTabWriteMeta = (
     windowGeneration: identity.windowGeneration,
     tabInstanceId: identity.tabInstanceId,
     requestId,
-    ...(options?.includeOpSeq ? { opSeq: ++writeOpSeq } : {})
+    ...(options?.includeOpSeq
+      ? { opSeq: ++writeOpSeq }
+      : { basePathOpSeq: lastCommittedPathOpByTab.get(tabId)?.opSeq ?? 0 })
   }
 }
 
@@ -723,11 +794,13 @@ const autosaveQueue = new AutosaveQueue({
     const writeMeta =
       request.windowGeneration !== undefined ||
       request.tabInstanceId !== undefined ||
-      request.requestId !== undefined
+      request.requestId !== undefined ||
+      request.basePathOpSeq !== undefined
         ? {
           windowGeneration: request.windowGeneration,
           tabInstanceId: request.tabInstanceId,
-          requestId: request.requestId
+          requestId: request.requestId,
+          ...(request.basePathOpSeq !== undefined ? { basePathOpSeq: request.basePathOpSeq } : {})
         }
         : undefined
     if (writeMeta) {
@@ -1774,7 +1847,8 @@ export const useEditorStore = defineStore('editor', {
             trigger: 'manual',
             windowGeneration: writeMeta?.windowGeneration,
             tabInstanceId: writeMeta?.tabInstanceId,
-            requestId: writeMeta?.requestId
+            requestId: writeMeta?.requestId,
+            basePathOpSeq: writeMeta?.basePathOpSeq
           },
           0
         )
@@ -1836,6 +1910,7 @@ export const useEditorStore = defineStore('editor', {
     CLEAR_SAVE_FAILURE_STATE(tabId: string): void {
       delete this.saveFailureByTabId[tabId]
       delete this.autosavePausedByTabId[tabId]
+      lastSaveFailureByTab.delete(tabId)
       this.DISMISS_SAVE_FAILURE_MODAL(tabId)
     },
 
@@ -1899,7 +1974,11 @@ export const useEditorStore = defineStore('editor', {
         if (activeWindowGeneration !== null && (typeof writeMeta?.requestId !== 'string' || !writeMeta.requestId)) {
           return
         }
-        if (!identityMove && !isRequestIdCurrentForInFlight(id, autosaveQueue.peekInFlight(id), writeMeta)) {
+        if (
+          !identityMove &&
+          activeWindowGeneration !== null &&
+          issuedWriteRequestIdsByTab.get(id)?.has(writeMeta!.requestId!) !== true
+        ) {
           return
         }
         if (
@@ -1912,7 +1991,18 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(id, writeMeta?.requestId)
-        recordCommittedPathOpSeq(id, writeMeta?.opSeq)
+        recordCommittedPathOpSeq(id, writeMeta?.opSeq, writeMeta?.requestId)
+
+        // Any queued or in-flight save targeting the previous pathname is now
+        // obsolete. Release it so subsequent saves to the new pathname are not
+        // blocked and pending latest edits are retargeted to the new file.
+        const prevInFlight = autosaveQueue.peekInFlight(id)
+        const hadStaleInFlight = Boolean(prevInFlight && prevInFlight.pathname !== pathname)
+        const hadStaleAutosaveInFlight = hadStaleInFlight && prevInFlight?.trigger === 'autosave'
+        if (hadStaleInFlight && prevInFlight) {
+          autosaveQueue.supersedeInFlight(id, prevInFlight.requestId)
+        }
+        const canceledPending = autosaveQueue.cancelPendingForPathChange(id, pathname)
 
         // If a tab with the same file path already exists we need to close the tab.
         // The existing tab is overwritten by this tab, so close it silently
@@ -1941,7 +2031,8 @@ export const useEditorStore = defineStore('editor', {
           } else {
             tabWriteIdentityById.delete(existingTab.id)
             issuedWriteRequestIdsByTab.delete(existingTab.id)
-            lastCommittedPathOpSeqByTab.delete(existingTab.id)
+            lastCommittedPathOpByTab.delete(existingTab.id)
+            lastSaveFailureByTab.delete(existingTab.id)
           }
           this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
@@ -1981,7 +2072,10 @@ export const useEditorStore = defineStore('editor', {
             })
           } else {
             const savedRevision = revision ?? getDocumentRevision(id)
-            if (savedRevision >= getDocumentRevision(id)) {
+            if (
+              savedRevision >= getDocumentRevision(id) &&
+              !isReceiptOlderThanSaveFailure(id, savedRevision, writeMeta, this.saveFailureByTabId[id])
+            ) {
               tab.isSaved = true
               this.durabilityByTabId[id] = markFileSaved(
                 this.ENSURE_DOCUMENT_DURABILITY(id),
@@ -1992,6 +2086,49 @@ export const useEditorStore = defineStore('editor', {
               this.CLEAR_SAVE_FAILURE_STATE(id)
             }
             if (pathname) useRecentDocumentsStore().RECORD_FILE(pathname)
+          }
+          if ((canceledPending || hadStaleInFlight) && !tab.isSaved && pathname) {
+            const latestRevision = getDocumentRevision(id)
+            const latestMarkdown = resolveSaveMarkdown(
+              id,
+              documentRevisionSnapshots.readMarkdown(id, latestRevision) ?? tab.markdown,
+              latestRevision
+            )
+            const latestOptions = getOptionsFromState(tab)
+            if (canceledPending?.trigger === 'manual') {
+              const manualMeta = buildTabWriteMeta(id, 'save')
+              autosaveQueue.schedule(
+                {
+                  id,
+                  revision: latestRevision,
+                  filename,
+                  pathname,
+                  markdown: latestMarkdown,
+                  options: deepClone(latestOptions),
+                  defaultPath: getRootFolderFromState(useProjectStore()),
+                  trigger: 'manual',
+                  windowGeneration: manualMeta?.windowGeneration,
+                  tabInstanceId: manualMeta?.tabInstanceId,
+                  requestId: manualMeta?.requestId,
+                  basePathOpSeq: manualMeta?.basePathOpSeq
+                },
+                0
+              )
+              autosaveQueue.flush(id)
+            } else if (
+              canceledPending?.trigger === 'autosave' ||
+              hadStaleAutosaveInFlight ||
+              usePreferencesStore().autoSave
+            ) {
+              this.HANDLE_AUTO_SAVE({
+                id,
+                revision: latestRevision,
+                filename,
+                pathname,
+                markdown: latestMarkdown,
+                options: latestOptions
+              })
+            }
           }
           debouncedSendBufferedState()
         }
@@ -2007,13 +2144,13 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
-        if (writeMeta?.opSeq !== undefined && isPathOpSeqStale(tabId, writeMeta.opSeq)) {
-          if (inFlight?.requestId && writeMeta.requestId === inFlight.requestId) {
+        if (isBasePathOpSeqStale(tabId, writeMeta)) {
+          if (inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
             autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta.requestId)
           }
           return
         }
-        recordCommittedPathOpSeq(tabId, writeMeta?.opSeq)
+        recordCommittedPathOpSeq(tabId, writeMeta?.opSeq, writeMeta?.requestId)
         const autosaveAck = autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta?.requestId)
         const savedRevision =
           revision ?? autosaveAck?.request.revision ?? getDocumentRevision(tabId)
@@ -2025,7 +2162,11 @@ export const useEditorStore = defineStore('editor', {
           debouncedSendBufferedState()
           return
         }
-        if (tab && savedRevision >= getDocumentRevision(tabId)) {
+        if (
+          tab &&
+          savedRevision >= getDocumentRevision(tabId) &&
+          !isReceiptOlderThanSaveFailure(tabId, savedRevision, writeMeta, this.saveFailureByTabId[tabId])
+        ) {
           this.durabilityByTabId[tabId] = markFileSaved(
             this.ENSURE_DOCUMENT_DURABILITY(tabId),
             savedRevision
@@ -2054,6 +2195,16 @@ export const useEditorStore = defineStore('editor', {
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
         if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
+          // Non-queued operations (Save As, Rename, Move, AssetsRename) can be
+          // canceled or superseded while an ordinary save is in flight. Release
+          // their issued requestId without disturbing the unrelated in-flight save.
+          if (
+            activeWindowGeneration !== null &&
+            writeMeta?.requestId &&
+            issuedWriteRequestIdsByTab.get(tabId)?.has(writeMeta.requestId) === true
+          ) {
+            consumeIssuedWriteRequestId(tabId, writeMeta.requestId)
+          }
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
@@ -2079,8 +2230,8 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
-        if (writeMeta?.opSeq !== undefined && isPathOpSeqStale(tabId, writeMeta.opSeq)) {
-          if (inFlight?.requestId && writeMeta.requestId === inFlight.requestId) {
+        if (isBasePathOpSeqStale(tabId, writeMeta)) {
+          if (inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
             autosaveQueue.acknowledge(tabId, revision, msg, writeMeta.requestId)
           }
           return
@@ -2120,6 +2271,23 @@ export const useEditorStore = defineStore('editor', {
         // BL-058 zero-data-loss invariant: never clear dirty flag or drop buffer.
         tab.isSaved = false
         const detail = normalizeSaveFailureDetail(failure, msg)
+        const failureReqSeq = parseWriteRequestSeq(writeMeta?.requestId)
+        const prevFailure = lastSaveFailureByTab.get(tabId)
+        const shouldUpdateFailure =
+          !prevFailure ||
+          failedRevision > prevFailure.revision ||
+          (failedRevision === prevFailure.revision &&
+            (typeof writeMeta?.opSeq === 'number' && typeof prevFailure.opSeq === 'number'
+              ? writeMeta.opSeq >= prevFailure.opSeq
+              : failureReqSeq !== undefined &&
+                (prevFailure.requestSeq === undefined || failureReqSeq >= prevFailure.requestSeq)))
+        if (shouldUpdateFailure) {
+          lastSaveFailureByTab.set(tabId, {
+            opSeq: writeMeta?.opSeq,
+            requestSeq: failureReqSeq,
+            revision: failedRevision
+          })
+        }
         this.saveFailureByTabId[tabId] = {
           tabId,
           pathname: tab.pathname,
@@ -2573,7 +2741,8 @@ export const useEditorStore = defineStore('editor', {
             if (
               isPathOpSeqStale(saved.id, writeMeta?.opSeq, {
                 rejectEqual: Boolean(saved.pathname),
-                rejectMissingWhenCommitted: Boolean(saved.pathname)
+                rejectMissingWhenCommitted: Boolean(saved.pathname),
+                allowSameRequestId: tx && writeMeta?.requestId === tx.requestId ? tx.requestId : undefined
               })
             ) {
               consumeIssuedWriteRequestId(saved.id, writeMeta?.requestId)
@@ -2581,7 +2750,7 @@ export const useEditorStore = defineStore('editor', {
               continue
             }
             consumeIssuedWriteRequestId(saved.id, writeMeta?.requestId)
-            recordCommittedPathOpSeq(saved.id, writeMeta?.opSeq)
+            recordCommittedPathOpSeq(saved.id, writeMeta?.opSeq, writeMeta?.requestId)
             if (saved.pathname) {
               tab.pathname = saved.pathname
               if (saved.filename) tab.filename = saved.filename
@@ -2713,6 +2882,7 @@ export const useEditorStore = defineStore('editor', {
             openTabs
           })
           if (!res.ok) {
+            consumeIssuedWriteRequestId(id, moveMeta?.requestId)
             notice.notify({
               title: 'Move failed',
               type: 'error',
@@ -4432,7 +4602,8 @@ export const useEditorStore = defineStore('editor', {
           trigger: 'autosave',
           windowGeneration: writeMeta?.windowGeneration,
           tabInstanceId: writeMeta?.tabInstanceId,
-          requestId: writeMeta?.requestId
+          requestId: writeMeta?.requestId,
+          basePathOpSeq: writeMeta?.basePathOpSeq
         },
         autoSaveDelay
       )

@@ -78,6 +78,7 @@ vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
   isDocumentWriteGenerationActive: (winId: number, gen?: number) =>
     mocks.isGenerationActiveSpy(winId, gen),
+  getCommittedDocumentPath: vi.fn(() => undefined),
   isDocumentPathOpStale: vi.fn(() => false),
   tryCommitDocumentPathOp: vi.fn(() => true),
   normalizeAndResolvePath: vi.fn((p: string) => p),
@@ -290,5 +291,42 @@ describe('encrypted document rename/move session sync (P1-6)', () => {
         identityMove: { fromPath: oldPath, pathKind: 'file' }
       })
     )
+  })
+
+  it('emits mt::tab-save-skipped superseded and suppresses rewrittenMarkdown when assetsRename finishes after newer path op committed', async() => {
+    const fsMod = await import('main_renderer/filesystem')
+    vi.mocked(fsMod.tryCommitDocumentPathOp).mockReturnValueOnce(false)
+
+    const oldPath = path.resolve('/tmp/late-assets-old.md')
+    const newPath = path.resolve('/tmp/late-assets-new.md')
+    const validMeta = { windowGeneration: 2, tabInstanceId: 'w11-g2-t9', requestId: 'assets-late-1', opSeq: 1 }
+
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
+    const assetsHandler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    mocks.executeSpy.mockResolvedValueOnce({
+      ok: true,
+      fromPath: oldPath,
+      toPath: newPath,
+      rewrittenMarkdown: '# stale rewrite\n',
+      rewrittenCount: 1
+    })
+
+    mocks.sendSpy.mockClear()
+    const res = await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { tabId: 'tab-late-assets', fromPath: oldPath, toPath: newPath, renameAssetsDir: false, writeMeta: validMeta }
+    ) as { rewrittenMarkdown?: string; rewrittenCount?: number } | undefined
+
+    expect(mocks.sendSpy).toHaveBeenCalledWith(
+      'mt::tab-save-skipped',
+      'tab-late-assets',
+      undefined,
+      'superseded',
+      validMeta
+    )
+    expect(mocks.sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
+    expect(res?.rewrittenMarkdown).toBeUndefined()
+    expect(res?.rewrittenCount).toBe(0)
   })
 })

@@ -178,6 +178,7 @@ export interface WriteScopeMeta {
   tabInstanceId?: string
   requestId?: string
   opSeq?: number
+  basePathOpSeq?: number
 }
 
 /**

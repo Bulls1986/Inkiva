@@ -38,6 +38,7 @@ import {
 } from '../assetsRename/assetsRenameService'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
+  getCommittedDocumentPath,
   isDocumentPathOpStale,
   isDocumentWriteGenerationActive,
   tryCommitDocumentPathOp
@@ -213,19 +214,39 @@ export const registerAssetsRenameHandlers = (
       const result = await service.execute({ ...request, rootPath: trustedRoot })
       if (result.ok) {
         const win = BrowserWindow.fromWebContents(event.sender)
+        const previousCommittedPath =
+          win && !win.isDestroyed() && request.tabId
+            ? getCommittedDocumentPath(win.id, request.tabId, writeMeta)
+            : undefined
         const canCommit =
           !win ||
           win.isDestroyed() ||
           !request.tabId ||
           writeMeta === undefined ||
           (isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration) &&
-            tryCommitDocumentPathOp(win.id, request.tabId, writeMeta))
+            tryCommitDocumentPathOp(win.id, request.tabId, writeMeta, result.toPath))
         if (!canCommit) {
-          return result
+          if (win && !win.isDestroyed() && request.tabId && writeMeta) {
+            event.sender.send(
+              'mt::tab-save-skipped',
+              request.tabId,
+              undefined,
+              'superseded',
+              writeMeta
+            )
+          }
+          return {
+            ...result,
+            rewrittenMarkdown: undefined,
+            rewrittenCount: 0
+          }
         }
         documentEncryptionSessions.movePath(result.fromPath, result.toPath)
         if (win && !win.isDestroyed()) {
-          ipcMain.emit('window-change-file-path', win.id, result.toPath, result.fromPath)
+          const effectiveOldPathname = previousCommittedPath || result.fromPath
+          if (effectiveOldPathname !== result.toPath) {
+            ipcMain.emit('window-change-file-path', win.id, result.toPath, effectiveOldPathname)
+          }
           if (request.tabId) {
             event.sender.send('mt::set-pathname', {
               id: request.tabId,

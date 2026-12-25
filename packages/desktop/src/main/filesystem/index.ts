@@ -107,6 +107,14 @@ export const isDocumentWriteScopeRetired = (pathname: string, revisionScope: str
   return documentWriteQueue.isScopeRetired(pathname, revisionScope)
 }
 
+export const getCommittedDocumentPath = (
+  windowId: number,
+  tabId: string,
+  writeMeta?: WriteScopeIdentity
+): string | undefined => {
+  return documentWriteScopeRegistry.getCommittedPath(windowId, tabId, writeMeta)
+}
+
 export const isDocumentPathOpStale = (
   windowId: number,
   tabId: string,
@@ -118,9 +126,10 @@ export const isDocumentPathOpStale = (
 export const tryCommitDocumentPathOp = (
   windowId: number,
   tabId: string,
-  writeMeta?: WriteScopeIdentity
+  writeMeta?: WriteScopeIdentity,
+  nextPathname?: string
 ): boolean => {
-  return documentWriteScopeRegistry.tryCommitPathOp(windowId, tabId, writeMeta)
+  return documentWriteScopeRegistry.tryCommitPathOp(windowId, tabId, writeMeta, nextPathname)
 }
 
 export const getDocumentWriteScopeStats = () => {

@@ -50,6 +50,12 @@ export interface WriteScopeIdentity {
   tabInstanceId?: string
   requestId?: string
   opSeq?: number
+  basePathOpSeq?: number
+}
+
+interface CommittedPathOpState {
+  opSeq: number
+  pathname?: string
 }
 
 export interface WriteScopeRegistryStats {
@@ -256,7 +262,7 @@ export class DocumentWriteScopeRegistry {
   private readonly _activeWindows = new Map<number, number>()
   private readonly _windowInstances = new Map<number, string>()
   private readonly _retiredByWindow = new Map<number, NumericIntervalTracker>()
-  private readonly _lastCommittedPathOpSeqByWindow = new Map<number, Map<string, number>>()
+  private readonly _lastCommittedPathOpSeqByWindow = new Map<number, Map<string, CommittedPathOpState>>()
 
   private _getOrCreateGeneration(windowId: number): number {
     let gen = this._activeWindows.get(windowId)
@@ -366,20 +372,43 @@ export class DocumentWriteScopeRegistry {
       : tabId
   }
 
+  getCommittedPath(windowId: number, tabId: string, meta?: WriteScopeIdentity): string | undefined {
+    if (meta?.windowGeneration !== undefined && !this.isGenerationActive(windowId, meta.windowGeneration)) {
+      return undefined
+    }
+    return this._lastCommittedPathOpSeqByWindow.get(windowId)?.get(this._getPathOpKey(tabId, meta))?.pathname
+  }
+
   isPathOpStale(windowId: number, tabId: string, meta?: WriteScopeIdentity): boolean {
     if (meta?.windowGeneration !== undefined) {
       if (!this.isGenerationActive(windowId, meta.windowGeneration)) {
         return true
       }
     }
-    const current = this._lastCommittedPathOpSeqByWindow.get(windowId)?.get(this._getPathOpKey(tabId, meta)) ?? 0
+    const current =
+      this._lastCommittedPathOpSeqByWindow.get(windowId)?.get(this._getPathOpKey(tabId, meta))?.opSeq ?? 0
     if (typeof meta?.opSeq === 'number' && Number.isSafeInteger(meta.opSeq) && meta.opSeq > 0) {
       return meta.opSeq <= current
     }
-    return current > 0
+    if (current === 0) {
+      return false
+    }
+    if (
+      typeof meta?.basePathOpSeq === 'number' &&
+      Number.isSafeInteger(meta.basePathOpSeq) &&
+      meta.basePathOpSeq >= current
+    ) {
+      return false
+    }
+    return true
   }
 
-  tryCommitPathOp(windowId: number, tabId: string, meta?: WriteScopeIdentity): boolean {
+  tryCommitPathOp(
+    windowId: number,
+    tabId: string,
+    meta?: WriteScopeIdentity,
+    nextPathname?: string
+  ): boolean {
     if (meta?.windowGeneration !== undefined) {
       if (!this.isGenerationActive(windowId, meta.windowGeneration)) {
         return false
@@ -394,7 +423,12 @@ export class DocumentWriteScopeRegistry {
         windowOps = new Map()
         this._lastCommittedPathOpSeqByWindow.set(windowId, windowOps)
       }
-      windowOps.set(this._getPathOpKey(tabId, meta), meta.opSeq)
+      const key = this._getPathOpKey(tabId, meta)
+      const prev = windowOps.get(key)
+      windowOps.set(key, {
+        opSeq: meta.opSeq,
+        ...(nextPathname ? { pathname: nextPathname } : prev?.pathname ? { pathname: prev.pathname } : {})
+      })
     }
     return true
   }

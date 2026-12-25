@@ -24,6 +24,7 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import {
+  getCommittedDocumentPath,
   isDocumentPathOpStale,
   isDocumentWriteGenerationActive,
   isDocumentWriteScopeRetired,
@@ -243,7 +244,7 @@ const saveFileForResponse = async(
   // and execute file from filesystem watcher for a short time. The file may exists
   // on disk nevertheless but is already tracked by Inkiva.
   const alreadyExistOnDisk = !!pathname
-  const enforcesPathOpOrder = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
+  const enforcesPathOpOrder = !alreadyExistOnDisk || writeMeta !== undefined
   if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
     sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
     return Promise.resolve()
@@ -283,10 +284,12 @@ const saveFileForResponse = async(
     return Promise.resolve()
   }
   let pathOpCommitResult: boolean | undefined
+  let previousCommittedPath: string | undefined
   const commitPathOpOnce = (): boolean => {
     if (!enforcesPathOpOrder) return true
     if (pathOpCommitResult === undefined) {
-      pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta)
+      previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+      pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, filePath)
     }
     return pathOpCommitResult
   }
@@ -326,8 +329,13 @@ const saveFileForResponse = async(
         return undefined
       }
       if (!alreadyExistOnDisk) {
-        ipcMain.emit('window-add-file-path', win.id, filePath)
-        ipcMain.emit('menu-add-recently-used', filePath)
+        const effectiveOldPathname = previousCommittedPath || pathname
+        if (!effectiveOldPathname) {
+          ipcMain.emit('window-add-file-path', win.id, filePath)
+          ipcMain.emit('menu-add-recently-used', filePath)
+        } else if (effectiveOldPathname !== filePath) {
+          ipcMain.emit('window-change-file-path', win.id, filePath, effectiveOldPathname)
+        }
         ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
         const newFilename = path.basename(filePath!)
@@ -728,9 +736,11 @@ ipcMain.on(
       return
     }
     let pathOpCommitResult: boolean | undefined
+    let previousCommittedPath: string | undefined
     const commitPathOpOnce = (): boolean => {
       if (pathOpCommitResult === undefined) {
-        pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta)
+        previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+        pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, filePath)
       }
       return pathOpCommitResult
     }
@@ -762,8 +772,13 @@ ipcMain.on(
           return
         }
         if (!alreadyExistOnDisk) {
-          ipcMain.emit('window-add-file-path', win.id, filePath)
-          ipcMain.emit('menu-add-recently-used', filePath)
+          const effectiveOldPathname = previousCommittedPath || pathname
+          if (!effectiveOldPathname) {
+            ipcMain.emit('window-add-file-path', win.id, filePath)
+            ipcMain.emit('menu-add-recently-used', filePath)
+          } else if (effectiveOldPathname !== filePath) {
+            ipcMain.emit('window-change-file-path', win.id, filePath, effectiveOldPathname)
+          }
           ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
           const newFilename = path.basename(filePath!)
@@ -774,9 +789,13 @@ ipcMain.on(
             revision,
             writeMeta
           })
-        } else if (pathname !== filePath) {
-          // Update window file list and watcher.
-          ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
+        } else if (pathname !== filePath || (previousCommittedPath && previousCommittedPath !== filePath)) {
+          // Update window file list and watcher from the last actually-committed path
+          // so two concurrent Save As completing in order never leak the intermediate watch.
+          const effectiveOldPathname = previousCommittedPath || pathname
+          if (effectiveOldPathname && effectiveOldPathname !== filePath) {
+            ipcMain.emit('window-change-file-path', win.id, filePath, effectiveOldPathname)
+          }
           ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
           const newFilename = path.basename(filePath!)
@@ -1048,12 +1067,16 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
-    if (!tryCommitDocumentPathOp(win.id, id, writeMeta)) {
+    const previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+    if (!tryCommitDocumentPathOp(win.id, id, writeMeta, newPathname)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
     documentEncryptionSessions.movePath(pathname, newPathname)
-    ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
+    const effectiveOldPathname = previousCommittedPath || pathname
+    if (effectiveOldPathname !== newPathname) {
+      ipcMain.emit('window-change-file-path', win.id, newPathname, effectiveOldPathname)
+    }
     e.sender.send('mt::set-pathname', {
       id,
       pathname: newPathname,
@@ -1175,12 +1198,16 @@ ipcMain.on(
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         return
       }
-      if (!tryCommitDocumentPathOp(win.id, id, writeMeta)) {
+      const previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+      if (!tryCommitDocumentPathOp(win.id, id, writeMeta, filePath)) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
         return
       }
       documentEncryptionSessions.movePath(pathname, filePath)
-      ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
+      const effectiveOldPathname = previousCommittedPath || pathname
+      if (effectiveOldPathname !== filePath) {
+        ipcMain.emit('window-change-file-path', win.id, filePath, effectiveOldPathname)
+      }
       e.sender.send('mt::set-pathname', {
         id,
         pathname: filePath,

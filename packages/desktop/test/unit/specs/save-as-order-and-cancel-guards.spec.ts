@@ -864,4 +864,491 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     if (!decryptedOne.ok) throw new Error('expected one.md to decrypt')
     expect(decryptedOne.plaintext).toBe('# stale A\n')
   })
+
+  it('SAVEAS-R6-01: Save As completing while ordinary save is in-flight updates pathname and routes subsequent save C to two.md', async() => {
+    const dir = makeTempDir()
+    const origPath = path.join(dir, 'r6-01-orig.md')
+    const twoPath = path.join(dir, 'r6-01-two.md')
+    writeFileSync(origPath, '# orig\n', 'utf8')
+
+    const { editor } = setupWindowAndEditor()
+    const tab = makeTab('tab-r6-01', {
+      pathname: origPath,
+      filename: 'r6-01-orig.md',
+      markdown: '# A\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# A\n')
+
+    // Intercept ordinary save IPC so it stays in-flight while Save As completes
+    const origSend = window.electron.ipcRenderer.send
+    const heldSaves: unknown[][] = []
+    window.electron.ipcRenderer.send = ((...args: unknown[]) => {
+      if (args[0] === 'mt::response-file-save' && args[3] === origPath) {
+        heldSaves.push(args)
+        mocks.rendererSendSpy(...args)
+        return
+      }
+      ;(origSend as (...a: unknown[]) => void)(...args)
+    }) as typeof window.electron.ipcRenderer.send
+
+    try {
+      editor.FILE_SAVE(tab.id)
+      expect(heldSaves).toHaveLength(1)
+
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: twoPath, canceled: false })
+      editor.FILE_SAVE_AS(tab.id)
+      await flushAsync(12)
+
+      expect(tab.pathname, 'R6-01: Save As receipt must not be dropped by in-flight ordinary save').toBe(twoPath)
+
+      // Subsequent ordinary save C must write ONLY to two.md, not orig.md
+      const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# C\n')
+      tab.markdown = '# C\n'
+      tab.isSaved = false
+      editor.FILE_SAVE(tab.id)
+      await flushAsync(12)
+
+      expect(readFileSync(twoPath, 'utf8'), 'R6-01: save C must land in two.md').toBe('# C\n')
+      expect(readFileSync(origPath, 'utf8'), 'R6-01: orig.md must remain untouched').toBe('# orig\n')
+
+      // Deliver the held ordinary save to main now; must be skipped and not regress state
+      const held = heldSaves[0]
+      await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...held.slice(1))
+      await flushAsync(10)
+      expect(tab.pathname).toBe(twoPath)
+      expect(readFileSync(origPath, 'utf8')).toBe('# orig\n')
+      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    } finally {
+      window.electron.ipcRenderer.send = origSend
+    }
+  })
+
+  it('SAVEAS-R6-02: edit B during in-flight Save As (plaintext & encrypted) does not write B to old path, falsely mark saved, or regress encryption session', async() => {
+    const dir = makeTempDir()
+    const origPath = path.join(dir, 'r6-02-orig.md')
+    const twoPath = path.join(dir, 'r6-02-two.md')
+    writeFileSync(origPath, '# orig\n', 'utf8')
+
+    const { editor } = setupWindowAndEditor()
+    const tab = makeTab('tab-r6-02', {
+      pathname: origPath,
+      filename: 'r6-02-orig.md',
+      markdown: '# A\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# A\n')
+
+    const dSaveAs = makeDeferred<{ filePath: string; canceled: boolean }>()
+    mocks.showSaveDialogSpy.mockImplementationOnce(() => dSaveAs.promise)
+    editor.FILE_SAVE_AS(tab.id)
+
+    // User edits B while Save As is pending and autosave fires toward origPath
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# B\n')
+    tab.markdown = '# B\n'
+    tab.isSaved = false
+
+    const origSend = window.electron.ipcRenderer.send
+    const heldAutosaves: unknown[][] = []
+    window.electron.ipcRenderer.send = ((...args: unknown[]) => {
+      if (args[0] === 'mt::response-file-save' && args[3] === origPath) {
+        heldAutosaves.push(args)
+        mocks.rendererSendSpy(...args)
+        return
+      }
+      ;(origSend as (...a: unknown[]) => void)(...args)
+    }) as typeof window.electron.ipcRenderer.send
+
+    try {
+      editor.HANDLE_AUTO_SAVE({
+        id: tab.id,
+        revision: rev2,
+        filename: tab.filename,
+        pathname: origPath,
+        markdown: '# B\n',
+        options: {
+          encoding: { encoding: 'utf8', isBom: false },
+          lineEnding: 'lf',
+          adjustLineEndingOnSave: false,
+          trimTrailingNewline: 3
+        }
+      })
+      await flushAsync(4)
+      // Wait for default autosave timer (if any) or trigger manual flush by running held timer via direct call
+      if (heldAutosaves.length === 0) {
+        editor.FILE_SAVE(tab.id)
+        await flushAsync(4)
+      }
+      expect(heldAutosaves).toHaveLength(1)
+
+      // Save As completes to two.md (with revision 1 content A)
+      dSaveAs.resolve({ filePath: twoPath, canceled: false })
+      await flushAsync(12)
+      expect(tab.pathname).toBe(twoPath)
+      expect(tab.isSaved).toBe(false)
+
+      // Now stale autosave/save targeting origPath reaches main
+      const held = heldAutosaves[0]
+      await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...held.slice(1))
+      await flushAsync(12)
+
+      expect(readFileSync(origPath, 'utf8'), 'R6-02: stale autosave B must not overwrite orig.md').toBe('# orig\n')
+      expect(tab.isSaved, 'R6-02: stale autosave must not mark tab saved while two.md still has A').toBe(false)
+      expect(readFileSync(twoPath, 'utf8')).toBe('# A\n')
+
+      // Now test encrypted session does not regress when stale save arrives after Save As commits
+      const encOrig = path.join(dir, 'r6-02-enc-orig.md')
+      const encTwo = path.join(dir, 'r6-02-enc-two.md')
+      const { derivedKey, salt, scrypt, envelope: encOrigEnv } = await encryptDocumentEnvelope('# enc-orig\n', 'pw-r602')
+      writeFileSync(encOrig, encOrigEnv, 'utf8')
+      documentEncryptionSessions.setSession({
+        tabId: 'tab-r6-02-enc',
+        windowId: 42,
+        pathname: encOrig,
+        derivedKey,
+        salt,
+        scrypt
+      })
+      const encTab = makeTab('tab-r6-02-enc', {
+        pathname: encOrig,
+        filename: 'r6-02-enc-orig.md',
+        markdown: '# enc-A\n',
+        isSaved: false,
+        isEncrypted: true
+      })
+      editor.tabs.push(encTab)
+      editor.updateTabIdToIndex()
+      const encRev1 = documentRevisionSnapshots.advanceContentRevision(encTab.id)
+      documentRevisionSnapshots.seedMarkdown(encTab.id, encRev1, '# enc-A\n')
+
+      const dEncSaveAs = makeDeferred<{ filePath: string; canceled: boolean }>()
+      mocks.showSaveDialogSpy.mockImplementationOnce(() => dEncSaveAs.promise)
+      editor.FILE_SAVE_AS(encTab.id)
+
+      const encRev2 = documentRevisionSnapshots.advanceContentRevision(encTab.id)
+      documentRevisionSnapshots.seedMarkdown(encTab.id, encRev2, '# enc-B\n')
+      encTab.markdown = '# enc-B\n'
+      encTab.isSaved = false
+
+      const heldEncSaves: unknown[][] = []
+      window.electron.ipcRenderer.send = ((...args: unknown[]) => {
+        if (args[0] === 'mt::response-file-save' && args[3] === encOrig) {
+          heldEncSaves.push(args)
+          mocks.rendererSendSpy(...args)
+          return
+        }
+        ;(origSend as (...a: unknown[]) => void)(...args)
+      }) as typeof window.electron.ipcRenderer.send
+
+      editor.FILE_SAVE(encTab.id)
+      await flushAsync(4)
+      expect(heldEncSaves).toHaveLength(1)
+
+      dEncSaveAs.resolve({ filePath: encTwo, canceled: false })
+      await flushAsync(12)
+      expect(encTab.pathname).toBe(encTwo)
+      expect(documentEncryptionSessions.getSession(encTab.id)?.pathname).toBe(encTwo)
+      expect(encTab.isSaved).toBe(false)
+
+      // Deliver stale encrypted save targeting encOrig; must be skipped and not regress session or dirty state
+      await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...heldEncSaves[0].slice(1))
+      await flushAsync(12)
+      expect(documentEncryptionSessions.getSession(encTab.id)?.pathname, 'R6-02: encryption session pathname must stay encTwo').toBe(encTwo)
+      expect(encTab.isSaved, 'R6-02: stale encrypted autosave must not mark encTab saved').toBe(false)
+      const encOrigDec = await decryptDocumentEnvelope(readFileSync(encOrig, 'utf8'), 'pw-r602')
+      expect(encOrigDec.ok && encOrigDec.plaintext).toBe('# enc-orig\n')
+      const encTwoDec = await decryptDocumentEnvelope(readFileSync(encTwo, 'utf8'), 'pw-r602')
+      expect(encTwoDec.ok && encTwoDec.plaintext).toBe('# enc-A\n')
+
+      // Saving now writes latest encrypted B to encTwo cleanly
+      editor.FILE_SAVE(encTab.id)
+      await flushAsync(12)
+      const encTwoAfter = await decryptDocumentEnvelope(readFileSync(encTwo, 'utf8'), 'pw-r602')
+      expect(encTwoAfter.ok && encTwoAfter.plaintext).toBe('# enc-B\n')
+      expect(encTab.isSaved).toBe(true)
+    } finally {
+      window.electron.ipcRenderer.send = origSend
+    }
+  })
+
+  it('SAVEAS-R6-03: two concurrent Save As completing in order update watcher from previous committed path (one -> two) with zero leaked watch on close', async() => {
+    const dir = makeTempDir()
+    const origPath = path.join(dir, 'r6-03-orig.md')
+    const onePath = path.join(dir, 'r6-03-one.md')
+    const twoPath = path.join(dir, 'r6-03-two.md')
+    writeFileSync(origPath, '# orig\n', 'utf8')
+
+    const { editor } = setupWindowAndEditor()
+    const tab = makeTab('tab-r6-03', {
+      pathname: origPath,
+      filename: 'r6-03-orig.md',
+      markdown: '# v1\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# v1\n')
+
+    const dA = makeDeferred<{ filePath: string; canceled: boolean }>()
+    const dB = makeDeferred<{ filePath: string; canceled: boolean }>()
+    mocks.showSaveDialogSpy
+      .mockImplementationOnce(() => dA.promise)
+      .mockImplementationOnce(() => dB.promise)
+
+    mocks.emitSpy.mockClear()
+    editor.FILE_SAVE_AS(tab.id)
+    editor.FILE_SAVE_AS(tab.id)
+
+    // Complete A first (orig -> one), then B second (must be one -> two, NOT orig -> two!)
+    dA.resolve({ filePath: onePath, canceled: false })
+    await flushAsync(10)
+    dB.resolve({ filePath: twoPath, canceled: false })
+    await flushAsync(10)
+
+    const changeCalls = mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')
+    expect(changeCalls).toEqual([
+      ['window-change-file-path', 42, onePath, origPath],
+      ['window-change-file-path', 42, twoPath, onePath]
+    ])
+  })
+
+  it('SAVEAS-R6-04: legitimate save-and-close-window succeeds exactly once for untitled and mixed tabs while rejecting cross-tx opSeq', async() => {
+    const dir = makeTempDir()
+    const existingPath = path.join(dir, 'r6-04-existing.md')
+    const untitledPath = path.join(dir, 'r6-04-untitled.md')
+    const mixedUntitledPath = path.join(dir, 'r6-04-mixed-untitled.md')
+    writeFileSync(existingPath, '# old\n', 'utf8')
+
+    // Case 1: single untitled tab (T6c)
+    {
+      const { editor } = setupWindowAndEditor()
+      const untitledTab = makeTab('t6c1', {
+        pathname: '',
+        filename: 'Untitled-1',
+        markdown: '# only untitled\n',
+        isSaved: false
+      })
+      editor.tabs = [untitledTab]
+      editor.currentFile = untitledTab
+      editor.updateTabIdToIndex()
+      const r1 = documentRevisionSnapshots.advanceContentRevision(untitledTab.id)
+      documentRevisionSnapshots.seedMarkdown(untitledTab.id, r1, '# only untitled\n')
+
+      mocks.showMessageBoxSpy.mockResolvedValueOnce({ response: 0 })
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: untitledPath, canceled: false })
+      mocks.rendererSendSpy.mockClear()
+      mocks.rendererHandlers.get('mt::ask-for-close')?.({})
+      await flushAsync(15)
+
+      expect(readFileSync(untitledPath, 'utf8')).toBe('# only untitled\n')
+      expect(untitledTab.isSaved).toBe(true)
+      expect(
+        mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window'),
+        'R6-04 / T6c: single untitled tab save-and-close must emit mt::close-window once'
+      ).toHaveLength(1)
+    }
+
+    // Case 2: mixed existing + untitled tabs (T6b)
+    {
+      const { editor } = setupWindowAndEditor()
+      const existingTab = makeTab('t6b1', {
+        pathname: existingPath,
+        filename: 'r6-04-existing.md',
+        markdown: '# updated existing\n',
+        isSaved: false
+      })
+      const untitledTab = makeTab('t6b2', {
+        pathname: '',
+        filename: 'Untitled-2',
+        markdown: '# mixed untitled\n',
+        isSaved: false
+      })
+      editor.tabs = [existingTab, untitledTab]
+      editor.currentFile = untitledTab
+      editor.updateTabIdToIndex()
+      const r1 = documentRevisionSnapshots.advanceContentRevision(existingTab.id)
+      documentRevisionSnapshots.seedMarkdown(existingTab.id, r1, '# updated existing\n')
+      const r2 = documentRevisionSnapshots.advanceContentRevision(untitledTab.id)
+      documentRevisionSnapshots.seedMarkdown(untitledTab.id, r2, '# mixed untitled\n')
+
+      mocks.showMessageBoxSpy.mockResolvedValueOnce({ response: 0 })
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: mixedUntitledPath, canceled: false })
+      mocks.rendererSendSpy.mockClear()
+      mocks.rendererHandlers.get('mt::ask-for-close')?.({})
+      await flushAsync(15)
+
+      expect(readFileSync(existingPath, 'utf8')).toBe('# updated existing\n')
+      expect(readFileSync(mixedUntitledPath, 'utf8')).toBe('# mixed untitled\n')
+      expect(
+        mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window'),
+        'R6-04 / T6b: mixed existing+untitled save-and-close must emit mt::close-window once'
+      ).toHaveLength(1)
+
+      // Cross-transaction receipt reusing the SAME opSeq must STILL be rejected
+      const r3 = documentRevisionSnapshots.advanceContentRevision(untitledTab.id)
+      documentRevisionSnapshots.seedMarkdown(untitledTab.id, r3, '# dirty again\n')
+      untitledTab.isSaved = false
+      const setPathPayload = [...mocks.mainSendSpy.mock.calls]
+        .reverse()
+        .find(([ch, p]) => ch === 'mt::set-pathname' && (p as { id: string }).id === untitledTab.id)?.[1] as {
+        writeMeta: { windowGeneration: number; tabInstanceId: string; opSeq: number }
+      }
+      mocks.rendererSendSpy.mockClear()
+      await mocks.rendererHandlers.get('mt::flush-saved-and-close-window')?.(
+        {},
+        [
+          {
+            id: untitledTab.id,
+            revision: r3,
+            pathname: mixedUntitledPath,
+            filename: 'r6-04-mixed-untitled.md',
+            windowGeneration: setPathPayload.writeMeta.windowGeneration,
+            tabInstanceId: setPathPayload.writeMeta.tabInstanceId,
+            requestId: 'cross-tx-reused-opseq',
+            opSeq: setPathPayload.writeMeta.opSeq
+          }
+        ],
+        {
+          windowGeneration: setPathPayload.writeMeta.windowGeneration,
+          requestId: 'cross-tx-reused-opseq'
+        }
+      )
+      expect(mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(0)
+      expect(untitledTab.isSaved).toBe(false)
+    }
+  })
+
+  it('SAVEAS-R6-05: older Save As succeeding after newer same-revision Save As failed must not clear newer failure alert', async() => {
+    const dir = makeTempDir()
+    const origPath = path.join(dir, 'r6-05-orig.md')
+    const onePath = path.join(dir, 'r6-05-one.md')
+    const twoPath = path.join(dir, 'r6-05-two.md')
+    writeFileSync(origPath, '# orig\n', 'utf8')
+
+    const { editor } = setupWindowAndEditor()
+    const tab = makeTab('tab-r6-05', {
+      pathname: origPath,
+      filename: 'r6-05-orig.md',
+      markdown: '# v1\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# v1\n')
+
+    const dOld = makeDeferred<{ filePath: string; canceled: boolean }>()
+    const dNew = makeDeferred<{ filePath: string; canceled: boolean }>()
+    mocks.showSaveDialogSpy
+      .mockImplementationOnce(() => dOld.promise)
+      .mockImplementationOnce(() => dNew.promise)
+
+    mocks.rendererSendSpy.mockClear()
+    editor.FILE_SAVE_AS(tab.id)
+    editor.FILE_SAVE_AS(tab.id)
+    const sentSaveAs = mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::response-file-save-as')
+    const newMeta = sentSaveAs[1][8] as {
+      windowGeneration: number
+      tabInstanceId: string
+      requestId: string
+      opSeq: number
+    }
+
+    // Newer Save As B fails at rev1
+    mocks.rendererHandlers.get('mt::tab-save-failure')?.(
+      {},
+      tab.id,
+      'ENOSPC: disk full on two.md',
+      rev1,
+      { code: 'ENOSPC', summary: 'disk full' },
+      newMeta
+    )
+    expect(editor.saveFailureByTabId[tab.id]).toBeTruthy()
+    expect(tab.isSaved).toBe(false)
+
+    // Older Save As A succeeds late at the SAME rev1
+    dOld.resolve({ filePath: onePath, canceled: false })
+    await flushAsync(12)
+
+    expect(
+      editor.saveFailureByTabId[tab.id],
+      'R6-05: older Save As success must not clear failure state of newer same-revision Save As'
+    ).toBeTruthy()
+    expect(tab.isSaved, 'R6-05: tab must stay dirty when newer Save As failure is active').toBe(false)
+    expect(readFileSync(onePath, 'utf8')).toBe('# v1\n')
+
+    // Clean up dNew
+    dNew.resolve({ filePath: '', canceled: true })
+    await flushAsync(4)
+    expect(twoPath).toBeTruthy()
+  })
+
+  it('SAVEAS-R6-06: canceling Save As while ordinary save is in-flight releases saveas requestId with zero residual', async() => {
+    const dir = makeTempDir()
+    const origPath = path.join(dir, 'r6-06-orig.md')
+    writeFileSync(origPath, '# orig\n', 'utf8')
+
+    const { editor } = setupWindowAndEditor()
+    const tab = makeTab('tab-r6-06', {
+      pathname: origPath,
+      filename: 'r6-06-orig.md',
+      markdown: '# v1\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# v1\n')
+
+    const dSaveAs = makeDeferred<{ filePath: string; canceled: boolean }>()
+    mocks.showSaveDialogSpy.mockImplementationOnce(() => dSaveAs.promise)
+    editor.FILE_SAVE_AS(tab.id)
+
+    const origSend = window.electron.ipcRenderer.send
+    const heldSaves: unknown[][] = []
+    window.electron.ipcRenderer.send = ((...args: unknown[]) => {
+      if (args[0] === 'mt::response-file-save' && args[3] === origPath) {
+        heldSaves.push(args)
+        return
+      }
+      ;(origSend as (...a: unknown[]) => void)(...args)
+    }) as typeof window.electron.ipcRenderer.send
+
+    try {
+      // Ordinary save enters autosaveQueue inFlight
+      editor.FILE_SAVE(tab.id)
+      expect(heldSaves).toHaveLength(1)
+
+      // Now cancel Save As while ordinary save is still inFlight (T5b-probe)
+      dSaveAs.resolve({ filePath: '', canceled: true })
+      await flushAsync(10)
+
+      // Only the 1 in-flight ordinary save requestId should remain!
+      expect(
+        getDocumentWriteTrackerStats().issuedWriteRequestIdsCount,
+        'T5b-probe: canceled saveas requestId must be released even while ordinary save is in-flight'
+      ).toBe(1)
+
+      // Complete the ordinary save -> count drops to 0
+      await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...heldSaves[0].slice(1))
+      await flushAsync(10)
+      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    } finally {
+      window.electron.ipcRenderer.send = origSend
+    }
+  })
 })

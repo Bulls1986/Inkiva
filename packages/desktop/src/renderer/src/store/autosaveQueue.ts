@@ -12,6 +12,7 @@ export interface AutosaveRequest {
   windowGeneration?: number
   tabInstanceId?: string
   requestId?: string
+  basePathOpSeq?: number
 }
 
 export interface AutosaveAck {
@@ -98,6 +99,47 @@ export class AutosaveQueue {
 
   peekInFlight(id: string): AutosaveRequest | null {
     return this.entries.get(id)?.inFlight ?? null
+  }
+
+  /**
+   * Cancel a queued pending write whose target pathname no longer matches the
+   * tab's committed pathname, returning it so the caller can retarget the
+   * latest document content to the new path.
+   */
+  cancelPendingForPathChange(id: string, newPathname: string): AutosaveRequest | null {
+    const entry = this.entries.get(id)
+    if (!entry?.pending || entry.pending.pathname === newPathname) return null
+    if (entry.timer !== null) {
+      this.clearTimer(entry.timer)
+      entry.timer = null
+    }
+    const canceled = entry.pending
+    entry.pending = null
+    this.onDiscard?.(canceled)
+    if (entry.inFlight === null) {
+      this.entries.delete(id)
+    }
+    return canceled
+  }
+
+  /**
+   * Release an in-flight write whose target pathname was superseded by a
+   * committed Save As / Rename / Move so subsequent saves to the new path
+   * are never blocked waiting behind the obsolete path's IPC receipt.
+   */
+  supersedeInFlight(id: string, expectedRequestId?: string): AutosaveRequest | null {
+    const entry = this.entries.get(id)
+    if (!entry?.inFlight) return null
+    if (expectedRequestId !== undefined && entry.inFlight.requestId !== expectedRequestId) {
+      return null
+    }
+    const superseded = entry.inFlight
+    entry.inFlight = null
+    this.onDiscard?.(superseded)
+    if (entry.pending === null && entry.timer === null) {
+      this.entries.delete(id)
+    }
+    return superseded
   }
 
   acknowledge(id: string, revision?: number, error?: unknown, requestId?: string): AutosaveAck | null {
