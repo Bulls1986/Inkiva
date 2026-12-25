@@ -205,6 +205,19 @@ export function appendLocalImageCacheBust(url: string | null, version: number): 
   return `${base}?${kept.join('&')}${hash}`
 }
 
+const decodePathSegmentsOnce = (rawPath: string): string =>
+  rawPath
+    .split(/([\\/])/)
+    .map((part) => {
+      if (!part || part === '/' || part === '\\') return part
+      try {
+        return decodeURIComponent(part)
+      } catch {
+        return part
+      }
+    })
+    .join('')
+
 export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string | null {
   const trimmed = rawSrc.trim()
   if (!trimmed) return null
@@ -220,19 +233,19 @@ export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string
   if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !WINDOWS_ABS_RE.test(trimmed)) {
     return null
   }
-  if (WINDOWS_ABS_RE.test(trimmed)) {
-    return toLocalMediaUrl(trimmed)
-  }
   const mucacheMatch = MUCACHE_SUFFIX_RE.exec(trimmed)
   const pathPart = mucacheMatch ? trimmed.slice(0, mucacheMatch.index) : trimmed
   const mucacheSuffix = mucacheMatch ? `&mucache=${encodeURIComponent(mucacheMatch[1])}` : ''
+  if (WINDOWS_ABS_RE.test(pathPart)) {
+    return `${toLocalMediaUrl(decodePathSegmentsOnce(pathPart))}${mucacheSuffix}`
+  }
   const normalizedRaw = pathPart.replace(/\\/g, '/')
   if (normalizedRaw.startsWith('/')) {
-    return `${toLocalMediaUrl(normalizePosixPath(normalizedRaw))}${mucacheSuffix}`
+    return `${toLocalMediaUrl(normalizePosixPath(decodePathSegmentsOnce(normalizedRaw)))}${mucacheSuffix}`
   }
   const normalizedDir = dirname.replace(/\\/g, '/').replace(/\/+$/, '')
   if (!normalizedDir) return `${normalizedRaw}${mucacheMatch ? `?mucache=${mucacheMatch[1]}` : ''}`
-  const combined = normalizePosixPath(`${normalizedDir}/${normalizedRaw}`)
+  const combined = normalizePosixPath(`${normalizedDir}/${decodePathSegmentsOnce(normalizedRaw)}`)
   const prefixed = WINDOWS_ABS_RE.test(combined) || combined.startsWith('/') ? combined : `/${combined}`
   return `${toLocalMediaUrl(prefixed)}${mucacheSuffix}`
 }

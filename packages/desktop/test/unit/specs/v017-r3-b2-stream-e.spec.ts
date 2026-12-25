@@ -167,6 +167,7 @@ describe('v0.17.0 R3 Batch 2 Stream E: webSecurity, inkiva-media://, and unsuppo
     expect(pngRes.headers.get('content-type')).toBe('image/png')
     expect(pngRes.headers.get('x-content-type-options')).toBe('nosniff')
     expect(pngRes.headers.get('cache-control')).toBe('no-store')
+    expect(pngRes.headers.get('access-control-allow-origin')).toBe('*')
     expect(pngRes.headers.get('content-security-policy')).toBeNull()
     expect(Buffer.from(await pngRes.arrayBuffer())).toEqual(pngBytes)
 
@@ -175,6 +176,7 @@ describe('v0.17.0 R3 Batch 2 Stream E: webSecurity, inkiva-media://, and unsuppo
     expect(headRes.status).toBe(200)
     expect(headRes.headers.get('content-type')).toBe('image/png')
     expect(headRes.headers.get('content-length')).toBe(String(pngBytes.length))
+    expect(headRes.headers.get('access-control-allow-origin')).toBe('*')
     expect((await headRes.arrayBuffer()).byteLength).toBe(0)
 
     // SVG includes CSP sandbox
@@ -182,6 +184,7 @@ describe('v0.17.0 R3 Batch 2 Stream E: webSecurity, inkiva-media://, and unsuppo
     expect(svgRes.status).toBe(200)
     expect(svgRes.headers.get('content-type')).toBe('image/svg+xml')
     expect(svgRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(svgRes.headers.get('access-control-allow-origin')).toBe('*')
     expect(svgRes.headers.get('content-security-policy')).toBe('sandbox')
 
     // PDF allowed
@@ -189,6 +192,7 @@ describe('v0.17.0 R3 Batch 2 Stream E: webSecurity, inkiva-media://, and unsuppo
     expect(pdfRes.status).toBe(200)
     expect(pdfRes.headers.get('content-type')).toBe('application/pdf')
     expect(pdfRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(pdfRes.headers.get('access-control-allow-origin')).toBe('*')
   })
 
   it('blocks disallowed methods, hostnames, double encoding, traversal, symlink escape, sensitive segments, bad extensions, and >50MiB', async() => {
@@ -282,6 +286,48 @@ describe('v0.17.0 R3 Batch 2 Stream E: webSecurity, inkiva-media://, and unsuppo
     expect(resolveInkivayaImageSrc('https://example.com/a.png', '/tmp/doc')).toBe('https://example.com/a.png')
     expect(resolveInkivayaImageSrc('data:image/png;base64,AAA', '/tmp/doc')).toBe('data:image/png;base64,AAA')
     expect(resolveInkivayaImageSrc('javascript:alert(1)', '/tmp/doc')).toBeNull()
+
+    // P0-2 regression: Markdown percent-encoded spaces (%20) with CJK must not double-encode to %2520
+    const cnDir = '/tmp/inkiva-e2e-图片虚拟化-HsFAMo'
+    const encodedRel = resolveInkivayaImageSrc('./资源%20图片/架构图%2001.png', cnDir)
+    expect(encodedRel).not.toContain('%2520')
+    expect(fromLocalMediaUrl(encodedRel!)).toBe(`${cnDir}/资源 图片/架构图 01.png`)
+
+    const encodedBareRel = resolveInkivayaImageSrc('资源%20图片/架构图%2001.png', cnDir)
+    expect(encodedBareRel).not.toContain('%2520')
+    expect(fromLocalMediaUrl(encodedBareRel!)).toBe(`${cnDir}/资源 图片/架构图 01.png`)
+
+    const encodedAbs = resolveInkivayaImageSrc('/tmp/资源%20图片/架构图%2001.png', cnDir)
+    expect(encodedAbs).not.toContain('%2520')
+    expect(fromLocalMediaUrl(encodedAbs!)).toBe('/tmp/资源 图片/架构图 01.png')
+
+    // Preserve literal % characters, encoded %25, literal %20 in dirname, and %252e%252e safety boundary
+    expect(fromLocalMediaUrl(resolveInkivayaImageSrc('./100%.png', cnDir)!)).toBe(`${cnDir}/100%.png`)
+    expect(fromLocalMediaUrl(resolveInkivayaImageSrc('./100%25.png', cnDir)!)).toBe(`${cnDir}/100%.png`)
+    expect(fromLocalMediaUrl(resolveInkivayaImageSrc('./资源%20图片/100%.png', cnDir)!)).toBe(
+      `${cnDir}/资源 图片/100%.png`
+    )
+    expect(fromLocalMediaUrl(resolveInkivayaImageSrc('./a%20b.png', '/tmp/dir%20literal')!)).toBe(
+      '/tmp/dir%20literal/a b.png'
+    )
+    expect(fromLocalMediaUrl(resolveInkivayaImageSrc('./sub/%252e%252e/secret.png', cnDir)!)).toBe(
+      `${cnDir}/sub/%2e%2e/secret.png`
+    )
+
+    // P2 regression: Windows absolute path with ?mucache= splits query outside path=
+    const winMucache = resolveInkivayaImageSrc('C:\\a%20b\\图%201.png?mucache=3', cnDir)
+    expect(winMucache).toBe(
+      `inkiva-media://local?path=${encodeURIComponent('C:\\a b\\图 1.png')}&mucache=3`
+    )
+    expect(fromLocalMediaUrl(winMucache!)).toBe('C:\\a b\\图 1.png')
+
+    // P0-1 regression: ImageLightbox binds crossorigin="anonymous" only for inkiva-media://
+    const lightboxSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/renderer/src/components/lightbox/ImageLightbox.vue'),
+      'utf8'
+    )
+    expect(lightboxSource).toContain(':crossorigin="isLocalMediaDisplaySrc ? \'anonymous\' : undefined"')
+    expect(lightboxSource).toMatch(/isLocalMediaDisplaySrc[\s\S]*inkiva-media:/)
 
     // Cache bust works for both inkiva-media:// and file://
     const mediaBase = 'inkiva-media://local?path=%2Ftmp%2Fphoto.png'

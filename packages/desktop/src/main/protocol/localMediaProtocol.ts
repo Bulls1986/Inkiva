@@ -154,7 +154,8 @@ export function createLocalMediaProtocolHandler(
       'Content-Type': mimeType,
       'Content-Length': String(stat.size),
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'no-store'
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*'
     }
     if (realExt === '.svg') {
       headers['Content-Security-Policy'] = 'sandbox'
