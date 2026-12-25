@@ -7,15 +7,14 @@ import { launchElectron, waitForEditor, waitForMenuReady } from './helpers'
 
 // Checklist 122 — integration coverage for the Phase G "G1" blocker: a
 // relative-path image (`![](assets/cat.png)`) in a saved document must resolve
-// to a DIRNAME-anchored `file://` URL so Chromium can load it off disk. The
-// engine-unit half is pinned by packages/muya/src/utils/__tests__/image.spec.ts
-// (getImageSrc). This spec drives the REAL built Electron app: it saves a doc
-// next to a sibling `assets/cat.png`, opens it (so the renderer populates
-// `window.DIRNAME` from the document directory), and asserts the rendered
-// `<img>` src is `file://<docDir>/assets/cat.png` — not the broken,
-// non-anchored `file://assets/cat.png` form the migration regressed to.
+// to a DIRNAME-anchored `inkiva-media://local?path=...` URL so Chromium can
+// load it off disk with `webSecurity: true`. This spec drives the REAL built
+// Electron app: it saves a doc next to a sibling `assets/cat.png`, opens it
+// (so the renderer populates `window.DIRNAME` from the document directory),
+// and asserts the rendered `<img>` loads cleanly with an anchored local media
+// URL pointing to `<docDir>/assets/cat.png`.
 
-// A 1x1 transparent PNG so `loadImage` resolves (the engine swaps the wrapper
+// A 1x1 transparent PNG so image loading resolves (the engine swaps the wrapper
 // to `.mu-image-success` only when the file actually loads off disk).
 const ONE_BY_ONE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -33,7 +32,16 @@ const writeDocWithRelativeImage = (): { docPath: string; docDir: string } => {
   return { docPath, docDir }
 }
 
-test.describe('Relative-path image resolves to a DIRNAME-anchored file:// URL', () => {
+const decodeLocalMediaPath = (rawSrc: string): string => {
+  const parsed = new URL(rawSrc)
+  expect(parsed.protocol).toBe('inkiva-media:')
+  expect(parsed.hostname).toBe('local')
+  const decoded = parsed.searchParams.get('path')
+  expect(decoded).toBeTruthy()
+  return (decoded as string).replace(/\\/g, '/')
+}
+
+test.describe('Relative-path image resolves to a DIRNAME-anchored inkiva-media:// URL', () => {
   let app: ElectronApplication | null = null
   let page: Page
   let docDir: string
@@ -61,57 +69,52 @@ test.describe('Relative-path image resolves to a DIRNAME-anchored file:// URL', 
 
   test('window.DIRNAME tracks the opened document directory', async() => {
     // The renderer populates window.DIRNAME from the open file's dirname; the
-    // engine reads it to anchor relative image paths (image.ts getImageSrc).
+    // engine reads it to anchor relative image paths.
     await expect
       .poll(async() => page.evaluate(() => window.DIRNAME), { timeout: 10000 })
       .toBeTruthy()
     const dirname = await page.evaluate(() => window.DIRNAME)
-    // file:// URLs always use forward slashes, and so does the engine's
-    // resolveRelativePath; compare against the normalised doc dir.
     expect(dirname.replace(/\\/g, '/')).toBe(docDir.replace(/\\/g, '/'))
   })
 
-  test('renders an <img> whose src is file://<docDir>/assets/cat.png', async() => {
+  test('renders a loaded <img> whose src is inkiva-media://local?path=<docDir>/assets/cat.png', async() => {
     const imgLocator = page.locator('.editor-component .mu-image-container img')
     await imgLocator.first().waitFor({ state: 'attached', timeout: 10000 })
 
-    // Wait for loadImageAsync to settle: a successful off-disk load swaps the
-    // wrapper to `.mu-image-success` and sets the <img> src to the resolved
-    // (optionally cache-busted) file:// URL.
+    // Wait for image load to settle: a successful off-disk load swaps the
+    // wrapper to `.mu-image-success` and populates naturalWidth > 0.
     await expect
       .poll(async() => page.locator('.editor-component .mu-inline-image.mu-image-success').count(), {
         timeout: 10000
       })
       .toBeGreaterThanOrEqual(1)
 
+    const loaded = await imgLocator.first().evaluate((el) => {
+      const img = el as HTMLImageElement
+      return img.complete && img.naturalWidth > 0
+    })
+    expect(loaded).toBe(true)
+
     const src = await imgLocator.first().getAttribute('src')
     expect(src).not.toBeNull()
     const value = src as string
 
-    // DIRNAME-anchored: must be a real file:// URL, never the regressed
-    // non-anchored `file://assets/cat.png` (no leading slash after file://).
-    expect(value.startsWith('file://')).toBe(true)
-    expect(value).not.toContain('file://file://')
+    // Must use the read-only inkiva-media://local?path=... protocol under webSecurity: true.
+    expect(value.startsWith('inkiva-media://local?path=')).toBe(true)
+    expect(value).not.toContain('file://')
 
-    // Strip any cache-busting query (`?mucache=…`/`&mucache=…`) the engine
-    // appends to local files, then assert the path ends with the anchored
-    // relative path and contains the document directory.
-    const withoutQuery = value.split('?')[0]
-    expect(withoutQuery.endsWith('assets/cat.png')).toBe(true)
-    const expectedSrc = `file://${docDir.replace(/\\/g, '/')}/assets/cat.png`
-    expect(withoutQuery).toBe(expectedSrc)
+    const decodedPath = decodeLocalMediaPath(value)
+    expect(decodedPath.endsWith('assets/cat.png')).toBe(true)
+    expect(decodedPath).toBe(`${docDir.replace(/\\/g, '/')}/assets/cat.png`)
   })
 
-  test('the anchored file:// URL points at a file that exists on disk', async() => {
+  test('the anchored inkiva-media:// URL points at a file that exists on disk', async() => {
     const src = await page
       .locator('.editor-component .mu-image-container img')
       .first()
       .getAttribute('src')
     expect(src).not.toBeNull()
-    const withoutQuery = (src as string).split('?')[0]
-    // Convert the file:// URL back to a filesystem path and confirm the engine
-    // resolved it to the on-disk sibling we wrote in setup.
-    const onDiskPath = withoutQuery.replace(/^file:\/\//, '')
+    const onDiskPath = decodeLocalMediaPath(src as string)
     expect(fs.existsSync(onDiskPath)).toBe(true)
     expect(onDiskPath).toBe(path.join(docDir, 'assets', 'cat.png').replace(/\\/g, '/'))
   })

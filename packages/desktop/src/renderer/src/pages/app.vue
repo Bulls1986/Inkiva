@@ -211,6 +211,10 @@ import type { FrontmatterTemplatesServiceApi } from '@/services/frontmatterTempl
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
+import {
+  formatEncryptionErrorMessage,
+  type EncryptionFailureReason
+} from '@shared/types/encryption'
 import ExportBackgroundToast from '@/components/exportCenter/ExportBackgroundToast.vue'
 import { offOpenExportCenter, onOpenExportCenter } from '@/components/exportCenter/exportCenterBus'
 import {
@@ -366,6 +370,11 @@ const handleEncryptionLockNow = (): void => {
   editorStore.LOCK_ENCRYPTED_TAB().catch(() => undefined)
 }
 
+const resolveEncryptionErrorMessage = (res: {
+  reason?: EncryptionFailureReason
+  message?: string
+}): string => formatEncryptionErrorMessage(res, t, te)
+
 const handleEncryptionSubmit = async (payload: {
   mode: EncryptionModalMode
   password?: string
@@ -401,10 +410,7 @@ const handleEncryptionSubmit = async (payload: {
         dismissedUnlockTabIds.value.delete(tabId)
         encryptionModalOpen.value = false
       } else {
-        encryptionModalError.value =
-          res.reason === 'wrong-password'
-            ? t('encryption.wrongPassword')
-            : res.message || t('encryption.operationFailed')
+        encryptionModalError.value = resolveEncryptionErrorMessage(res)
         encryptionModalRef.value?.focusPrimaryInput?.()
       }
       return
@@ -425,10 +431,7 @@ const handleEncryptionSubmit = async (payload: {
           showConfirm: false
         })
       } else {
-        encryptionModalError.value =
-          res.reason === 'wrong-password'
-            ? t('encryption.wrongPassword')
-            : res.message || t('encryption.operationFailed')
+        encryptionModalError.value = resolveEncryptionErrorMessage(res)
       }
       return
     }
@@ -444,10 +447,7 @@ const handleEncryptionSubmit = async (payload: {
           showConfirm: false
         })
       } else {
-        encryptionModalError.value =
-          res.reason === 'wrong-password'
-            ? t('encryption.wrongPassword')
-            : res.message || t('encryption.operationFailed')
+        encryptionModalError.value = resolveEncryptionErrorMessage(res)
       }
     }
   } finally {
@@ -482,7 +482,7 @@ const handleExportSuccess = (_event: unknown, payload: unknown): void => {
   }
 }
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const mainStore = useMainStore()
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()

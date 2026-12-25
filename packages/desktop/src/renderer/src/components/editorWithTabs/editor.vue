@@ -554,6 +554,7 @@ import {
 import { collectFooterTexts, type HeaderFooterTexts } from '@/services/pageNumberLayoutCheck'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
+import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 import type { Handler } from 'mitt'
 type AuthorImageDimensionsModule = typeof import('@shared/pdf/authorImageDimensions')
 let authorImageDimensionsModulePromise: Promise<AuthorImageDimensionsModule> | null = null
@@ -3007,7 +3008,7 @@ class SimpleImageViewer {
   _init (url: string) {
     this.container.innerHTML = ''
     this.img = document.createElement('img')
-    this.img.src = url
+    this.img.src = toLocalMediaUrl(url)
     this.img.style.cssText =
       'max-width:90vw;max-height:90vh;object-fit:contain;transform-origin:center center;user-select:none;display:block;'
     this.img.draggable = false

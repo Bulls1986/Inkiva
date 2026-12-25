@@ -224,7 +224,7 @@ export const registerEncryptionHandlers = (): void => {
           if (decrypted.reason === 'unsupported-params') {
             return {
               ok: false,
-              reason: 'unsupported-version',
+              reason: 'unsupported-params',
               message: 'Unsupported encryption KDF parameters (exceeds memory limit).'
             }
           }

@@ -62,19 +62,19 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
     document.body.innerHTML = ''
   })
 
-  it('resolves relative image paths against dirname without duplicating file://', () => {
+  it('resolves relative image paths against dirname as inkiva-media:// without duplicating file://', () => {
     expect(resolveInkivayaImageSrc('assets/cat.png', '/tmp/doc')).toBe(
-      'file:///tmp/doc/assets/cat.png'
+      `inkiva-media://local?path=${encodeURIComponent('/tmp/doc/assets/cat.png')}`
     )
     expect(resolveInkivayaImageSrc('./guide.assets/diagram.png', '/tmp/doc')).toBe(
-      'file:///tmp/doc/guide.assets/diagram.png'
+      `inkiva-media://local?path=${encodeURIComponent('/tmp/doc/guide.assets/diagram.png')}`
     )
     expect(resolveInkivayaImageSrc('https://example.com/a.png', '/tmp/doc')).toBe(
       'https://example.com/a.png'
     )
     expect(resolveInkivayaImageSrc(SVG_DATA_URI, '/tmp/doc')).toBe(SVG_DATA_URI)
     expect(resolveInkivayaImageSrc('file:///tmp/doc/x.png', '/tmp/doc')).toBe(
-      'file:///tmp/doc/x.png'
+      `inkiva-media://local?path=${encodeURIComponent('/tmp/doc/x.png')}`
     )
     expect(resolveInkivayaImageSrc('javascript:alert(1)', '/tmp/doc')).toBeNull()
   })
@@ -142,7 +142,9 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
       'http://127.0.0.1:9123/inline.png'
     ])
     const localImg = container.querySelector('img[src*="local.png"]')
-    expect(localImg?.getAttribute('src')).toBe('file:///tmp/bl057/local.png')
+    expect(localImg?.getAttribute('src')).toBe(
+      `inkiva-media://local?path=${encodeURIComponent('/tmp/bl057/local.png')}`
+    )
 
     blocked = false
     handle.refresh()
@@ -296,14 +298,14 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
 
     expect(decoded).toEqual([
       {
-        sourceUrl: 'file:///tmp/pdf-doc/editor-only.png',
+        sourceUrl: `inkiva-media://local?path=${encodeURIComponent('/tmp/pdf-doc/editor-only.png')}`,
         rawSrc: 'editor-only.png',
         naturalWidth: 420,
         naturalHeight: 240,
         alt: '编辑器解码后即删除'
       },
       {
-        sourceUrl: 'file:///tmp/pdf-doc/html-bilateral.png',
+        sourceUrl: `inkiva-media://local?path=${encodeURIComponent('/tmp/pdf-doc/html-bilateral.png')}`,
         rawSrc: 'html-bilateral.png?mucache=99',
         naturalWidth: 600,
         naturalHeight: 300,

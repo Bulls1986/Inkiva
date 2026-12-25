@@ -1,6 +1,6 @@
 import './globalSetting'
 import path from 'path'
-import { app, dialog, crashReporter } from 'electron'
+import { app, dialog, crashReporter, protocol } from 'electron'
 import log from 'electron-log'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 
@@ -31,6 +31,20 @@ import {
   flushImageDimensionsOnQuit,
   hasPdfImageDimensionStore
 } from './pdfPreview/imageDimensionService'
+
+// Register custom read-only local media protocol synchronously before app.whenReady().
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'inkiva-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true
+    }
+  }
+])
 
 // Set version strings into global and process.versions
 process.env.INKIVA_VERSION = INKIVA_VERSION

@@ -117,17 +117,18 @@ describe('Wave 1B: inkivayaImageTools.invalidateImageCache', () => {
 
     const localBefore = pLocal.querySelector('img')?.getAttribute('src')
     const remoteBefore = pRemote.querySelector('img')?.getAttribute('src')
-    expect(localBefore).toBe('file:///tmp/docs/photo.png')
+    const expectedBase = `inkiva-media://local?path=${encodeURIComponent('/tmp/docs/photo.png')}`
+    expect(localBefore).toBe(expectedBase)
     expect(remoteBefore).toBe('https://cdn.example.com/a.png')
 
     expect(typeof handle.invalidateImageCache).toBe('function')
     handle.invalidateImageCache()
-    expect(pLocal.querySelector('img')?.getAttribute('src')).toBe('file:///tmp/docs/photo.png?mucache=1')
+    expect(pLocal.querySelector('img')?.getAttribute('src')).toBe(`${expectedBase}&mucache=1`)
     expect(pRemote.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.com/a.png')
     expect(mock.getMarkdown()).toBe(initialMd)
 
     handle.invalidateImageCache()
-    expect(pLocal.querySelector('img')?.getAttribute('src')).toBe('file:///tmp/docs/photo.png?mucache=2')
+    expect(pLocal.querySelector('img')?.getAttribute('src')).toBe(`${expectedBase}&mucache=2`)
     expect(mock.host.replaceContent).not.toHaveBeenCalled()
   })
 })

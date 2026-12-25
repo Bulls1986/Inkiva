@@ -55,6 +55,10 @@ export function resolveWindowWorkspaceRoot(event: IpcMainInvokeEvent): string | 
   return windowWorkspaceRoots.get(win.id) ?? null
 }
 
+export function getAllWindowWorkspaceRoots(): string[] {
+  return Array.from(windowWorkspaceRoots.values())
+}
+
 export function registerWorkspaceReadHandlers(
   resolveRoot: (event: IpcMainInvokeEvent) => string | null = resolveWindowWorkspaceRoot
 ): void {

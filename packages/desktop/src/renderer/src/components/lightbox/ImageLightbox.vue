@@ -36,6 +36,7 @@
             }"
             :src="displaySrc"
             :alt="alt"
+            :crossorigin="isLocalMediaDisplaySrc ? 'anonymous' : undefined"
             draggable="false"
             data-testid="image-lightbox-img"
             @load="syncOverlayCanvas"
@@ -221,6 +222,10 @@ const displaySrc = computed(() => {
   const sep = props.src.includes('?') ? '&' : '?'
   return `${props.src}${sep}_redact=${cacheBustVersion.value}`
 })
+
+const isLocalMediaDisplaySrc = computed(() =>
+  /^inkiva-media:\/\//i.test((displaySrc.value ?? '').trim())
+)
 
 const ADAPTIVE_DARK_DIAGRAM_TYPES = new Set(['mermaid', 'vega-lite'])
 

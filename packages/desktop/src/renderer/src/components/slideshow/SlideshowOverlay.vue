@@ -129,6 +129,7 @@ import { useI18n } from 'vue-i18n'
 import { getHeadlessMarkdownRenderer } from '@/util/headlessMarkdownRenderer'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
+import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 import { normalizeApplicationTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import {
@@ -182,9 +183,9 @@ const rewriteLocalImages = (value: string, pathname: string): string => {
   if (!pathname) return value
   const dirname = window.path.dirname(pathname)
   return value.replace(
-    /(<img\b[^>]*?\ssrc=")(?!https?:|file:|data:)([^"]+)(")/gi,
+    /(<img\b[^>]*?\ssrc=")(?!https?:|data:|inkiva-media:)([^"]+)(")/gi,
     (_match, prefix: string, src: string, suffix: string) =>
-      `${prefix}${resolveLocalImageSrc(src, dirname)}${suffix}`
+      `${prefix}${toLocalMediaUrl(resolveLocalImageSrc(src, dirname))}${suffix}`
   )
 }
 

@@ -239,4 +239,98 @@ describe('Layer 3/4: Markdown author image extraction, dimension priority & PR-A
       computePdfLayoutSignature({ pageSize: 'A4', pageNumbers: true, pageNumberPattern: 'Page %page% / %total%' })
     )
   })
+
+  it('normalizes inkiva-media:// URLs to canonical file:// identities for editor->PDF matching', () => {
+    expect(
+      normalizeSourceIdentityUrl(
+        `inkiva-media://local?path=${encodeURIComponent('/tmp/workspace/editor-only.png')}`
+      )
+    ).toBe('file:///tmp/workspace/editor-only.png')
+    expect(
+      normalizeSourceIdentityUrl(
+        `inkiva-media://local?path=${encodeURIComponent('/tmp/doc/a b#c?d.png')}&mucache=42#frag`
+      )
+    ).toBe('file:///tmp/doc/a b#c?d.png')
+    expect(
+      normalizeSourceIdentityUrl(
+        `inkiva-media://local?path=${encodeURIComponent('E:\\docs\\pic 1.png')}&mucache=3`
+      )
+    ).toBe('file://e:/docs/pic 1.png')
+    expect(
+      normalizeSourceIdentityUrl(
+        `inkiva-media://local?path=${encodeURIComponent('\\\\Server\\Share\\pic 1.png')}`
+      )
+    ).toBe('file://server/Share/pic 1.png')
+    expect(
+      normalizeSourceIdentityUrl(
+        `inkiva-media://local?path=${encodeURIComponent('/tmp/bad%ZZname.png')}`
+      )
+    ).toBe('file:///tmp/bad%ZZname.png')
+
+    // Invalid or non-local inkiva-media URLs must never collapse onto a local file:// identity.
+    const badHost = `inkiva-media://evil?path=${encodeURIComponent('/tmp/workspace/editor-only.png')}`
+    expect(normalizeSourceIdentityUrl(badHost)).toBe(badHost)
+    expect(normalizeSourceIdentityUrl('inkiva-media://local?path=')).toBe('inkiva-media://local?path=')
+    expect(normalizeSourceIdentityUrl('inkiva-media://local?path=%2Ftmp%2Fa%00b.png')).toBe(
+      'inkiva-media://local?path=%2Ftmp%2Fa%00b.png'
+    )
+
+    const md = [
+      '![编辑器解码后即删除](editor-only.png)',
+      '',
+      '重复 ![重名图](dup.png) 验证歧义。',
+      '',
+      '重复 ![重名图](dup.png) 验证歧义。'
+    ].join('\n')
+    const refs = extractAuthorImageReferencesFromMarkdown(md, (raw) =>
+      normalizeSourceIdentityUrl(`file:///tmp/workspace/${raw}`)
+    )
+
+    // Live editor emits inkiva-media:// while export refs resolve to file://.
+    expect(
+      matchDecodedEvidenceToRef(
+        {
+          rawSrc: 'editor-only.png',
+          sourceUrl: `inkiva-media://local?path=${encodeURIComponent('/tmp/workspace/editor-only.png')}`,
+          alt: '编辑器解码后即删除'
+        },
+        refs
+      )?.occurrenceKey
+    ).toBe('occ-0')
+
+    // Duplicate ambiguity guard and cross-directory isolation still hold.
+    expect(
+      matchDecodedEvidenceToRef(
+        {
+          rawSrc: 'dup.png',
+          sourceUrl: `inkiva-media://local?path=${encodeURIComponent('/tmp/workspace/dup.png')}`,
+          alt: '重名图'
+        },
+        refs
+      )
+    ).toBeNull()
+    expect(
+      matchDecodedEvidenceToRef(
+        {
+          rawSrc: 'editor-only.png',
+          sourceUrl: `inkiva-media://local?path=${encodeURIComponent('/tmp/other/editor-only.png')}`,
+          alt: '编辑器解码后即删除'
+        },
+        refs
+      )
+    ).toBeNull()
+
+    expect(
+      isResolvedDimensionCompatible(
+        refs[0],
+        `inkiva-media://local?path=${encodeURIComponent('/tmp/workspace/editor-only.png')}`
+      )
+    ).toBe(true)
+    expect(
+      isResolvedDimensionCompatible(
+        refs[0],
+        `inkiva-media://local?path=${encodeURIComponent('/tmp/other/editor-only.png')}`
+      )
+    ).toBe(false)
+  })
 })

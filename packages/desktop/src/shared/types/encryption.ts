@@ -63,6 +63,7 @@ export type EncryptionFailureReason =
   | 'wrong-password'
   | 'invalid-envelope'
   | 'unsupported-version'
+  | 'unsupported-params'
   | 'not-encrypted'
   | 'session-missing'
   | 'io-error'
@@ -168,3 +169,19 @@ export const toPlainLockDocumentRequest = (
   tabId: String(req.tabId ?? ''),
   ...(typeof req.pathname === 'string' && req.pathname ? { pathname: req.pathname } : {})
 })
+
+export const formatEncryptionErrorMessage = (
+  res: { reason?: EncryptionFailureReason; message?: string },
+  t: (key: string) => string,
+  te: (key: string) => boolean
+): string => {
+  if (res.reason === 'wrong-password') {
+    return t('encryption.wrongPassword')
+  }
+  if (res.reason === 'unsupported-params') {
+    return te('encryption.unsupportedParams')
+      ? t('encryption.unsupportedParams')
+      : (res.message || t('encryption.operationFailed'))
+  }
+  return res.message || t('encryption.operationFailed')
+}

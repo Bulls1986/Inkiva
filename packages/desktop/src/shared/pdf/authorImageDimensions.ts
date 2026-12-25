@@ -1,3 +1,4 @@
+import { fromLocalMediaUrl } from '../media/localMediaUrl'
 import type {
   PdfDimensionRecordReference,
   PdfResolvedImageDimension
@@ -8,22 +9,7 @@ export interface ExtractedAuthorImageRef extends PdfDimensionRecordReference {
   alt: string
 }
 
-/**
- * Canonicalize `file://` URLs across Muya (`file://E:/dir/img.png`),
- * Chromium percent-encoding, UNC shares (`file:////Server/Share`), and
- * Node/Desktop (`file://E:\dir\img.png` or `file:///E:/dir/img.png`) so
- * HMAC-SHA256 `sourceIdentity` digests always match across editor and PDF stages.
- */
-export const normalizeSourceIdentityUrl = (url: string): string => {
-  const trimmed = url.trim()
-  if (!trimmed || !/^file:/i.test(trimmed)) return trimmed
-  let normalized = trimmed.replace(/\\/g, '/').split('#')[0].split('?')[0]
-  try {
-    normalized = decodeURIComponent(normalized)
-  } catch {
-    // Keep undecoded percent sequences on malformed input.
-  }
-  normalized = normalized.replace(/\\/g, '/')
+const canonicalizeFileUrl = (normalized: string): string => {
   if (/^file:\/\/localhost\//i.test(normalized)) {
     normalized = `file:///${normalized.slice('file://localhost/'.length)}`
   }
@@ -42,6 +28,32 @@ export const normalizeSourceIdentityUrl = (url: string): string => {
     return `file://${uncTwoSlashMatch[1].toLowerCase()}${uncTwoSlashMatch[2] ?? ''}`
   }
   return normalized
+}
+
+/**
+ * Canonicalize `file://` and `inkiva-media://local?path=...` URLs across
+ * Inkivaya/Muya, Chromium percent-encoding, UNC shares (`file:////Server/Share`),
+ * and Node/Desktop (`file://E:\dir\img.png` or `file:///E:/dir/img.png`) so
+ * HMAC-SHA256 `sourceIdentity` digests always match across editor and PDF stages.
+ */
+export const normalizeSourceIdentityUrl = (url: string): string => {
+  const trimmed = url.trim()
+  if (!trimmed) return trimmed
+  if (/^inkiva-media:\/\//i.test(trimmed)) {
+    const localPath = fromLocalMediaUrl(trimmed)
+    if (!localPath) return trimmed
+    // fromLocalMediaUrl already strips ?mucache/#fragment and decodes `path` strictly once,
+    // so skip query/fragment splitting and decodeURIComponent to preserve literal `#`, `?`, `%`.
+    return canonicalizeFileUrl(`file://${localPath.replace(/\\/g, '/')}`)
+  }
+  if (!/^file:/i.test(trimmed)) return trimmed
+  let normalized = trimmed.replace(/\\/g, '/').split('#')[0].split('?')[0]
+  try {
+    normalized = decodeURIComponent(normalized)
+  } catch {
+    // Keep undecoded percent sequences on malformed input.
+  }
+  return canonicalizeFileUrl(normalized.replace(/\\/g, '/'))
 }
 
 export interface DecodedImageEvidenceLike {
