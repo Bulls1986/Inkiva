@@ -567,4 +567,93 @@ describe('EPUB parser termination guards (B01/B02)', () => {
     expect(chXml).toContain('After empty heading')
     expect(chXml).toContain('<code>ok</code>')
   })
+
+  it('unifies ATX heading parsing across mergeBookChapters and built-in EPUB nav, title, and body anchors', async() => {
+    const dir = await makeTempDir()
+    const chPath = path.join(dir, 'ch1.md')
+    await fs.writeFile(
+      chPath,
+      [
+        '# ###',
+        '---',
+        '',
+        '## ###',
+        '',
+        '   ###   ##  ',
+        '  #   ',
+        '',
+        '## Second ##',
+        '',
+        'Body paragraph with `ok` and `unclosed',
+        '',
+        '## End',
+        '',
+        '## C#',
+        '',
+        '```md',
+        '## Ignored In Fence',
+        '```',
+        '',
+        '#tag stays text'
+      ].join('\n'),
+      'utf8'
+    )
+    const mergeUrl = pathToFileURL(
+      path.resolve(desktopRoot, 'src/main/bookExport/bookMergeService.ts')
+    ).href
+    const epubUrl = pathToFileURL(
+      path.resolve(desktopRoot, 'src/main/bookExport/bookEpubService.ts')
+    ).href
+    const script = [
+      `import { mergeBookChapters } from ${JSON.stringify(mergeUrl)}`,
+      `import { buildEpub3Archive } from ${JSON.stringify(epubUrl)}`,
+      'const dir = process.env.EPUB_TEST_DIR',
+      'const chPath = process.env.EPUB_TEST_CH',
+      'const merged = await mergeBookChapters({',
+      '  chapters: [chPath], baseDir: dir, title: "Unified Headings", author: "Author", language: "en",',
+      '  includeCover: false, includeToc: true, pageBreakBetweenChapters: false, blockRemoteImages: true',
+      '})',
+      'const buf = await buildEpub3Archive(merged)',
+      'process.stdout.write(buf.toString("base64"))'
+    ].join('\n')
+
+    const res = runIsolatedEpubScript(
+      script,
+      { EPUB_TEST_DIR: dir, EPUB_TEST_CH: chPath },
+      3000
+    )
+    const epubBuf = Buffer.from(expectIsolatedRenderSuccess(res), 'base64')
+    const entries = parseZipEntries(epubBuf)
+    const byName = new Map(entries.map((e) => [e.name, e.data.toString('utf8')]))
+    const navXml = byName.get('OEBPS/nav.xhtml') ?? ''
+    const chXml = byName.get('OEBPS/chapter-001.xhtml') ?? ''
+    const ncxXml = byName.get('OEBPS/toc.ncx') ?? ''
+
+    const titleMatch = /<title>([^<]*)<\/title>/.exec(chXml)
+    expect(titleMatch?.[1]).toBe('Second')
+
+    const navLinks = Array.from(
+      navXml.matchAll(/<a href="(chapter-\d+\.xhtml#[^"]+)">([^<]*)<\/a>/g),
+      (m) => ({ href: m[1], text: m[2] })
+    )
+    const bodyHeadings = Array.from(
+      chXml.matchAll(/<h([1-6]) id="([^"]+)">([^<]*)<\/h\1>/g),
+      (m) => ({ level: Number(m[1]), href: `chapter-001.xhtml#${m[2]}`, text: m[3] })
+    )
+
+    const expected = [
+      { href: 'chapter-001.xhtml#second', text: 'Second' },
+      { href: 'chapter-001.xhtml#end', text: 'End' },
+      { href: 'chapter-001.xhtml#c', text: 'C#' }
+    ]
+
+    expect(navLinks).toEqual(expected)
+    expect(bodyHeadings.map(({ href, text }) => ({ href, text }))).toEqual(expected)
+    expect(ncxXml).toContain('<navLabel><text>Second</text></navLabel>')
+    expect(ncxXml).toContain('<content src="chapter-001.xhtml#second" />')
+    expect(chXml).not.toMatch(/<h[1-6][^>]*>\s*<\/h[1-6]>/)
+    expect(chXml).toContain('<p>#tag stays text</p>')
+    expect(chXml).toContain('<code>ok</code>')
+    expect(chXml).toContain('`unclosed')
+  })
 })
