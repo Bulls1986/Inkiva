@@ -24,11 +24,15 @@ const FILE_PATH_BATCH_SIZE = 64
 const MAX_IN_FLIGHT_BATCHES = 2
 const MAX_QUEUED_BATCHES = 2
 
-const removeActiveSearch = (searchId: string, cancel: () => void): void => {
-  const entry = activeSearches.get(searchId)
+const MAX_STDERR_BYTES = 64 * 1024
+
+const makeSearchKey = (sender: WebContents, searchId: string): string => `${sender.id}:${searchId}`
+
+const removeActiveSearch = (key: string, cancel: () => void): void => {
+  const entry = activeSearches.get(key)
   if (entry?.cancel === cancel) {
     entry.dispose()
-    activeSearches.delete(searchId)
+    activeSearches.delete(key)
   }
 }
 
@@ -56,14 +60,14 @@ const terminateChild = (child: ChildProcess): void => {
 }
 
 const registerActiveSearch = (
-  searchId: string,
+  key: string,
   sender: WebContents,
   cancel: () => void,
   ack: (batchId: number) => boolean
 ): void => {
   const onDestroyed = (): void => cancel()
   sender.once('destroyed', onDestroyed)
-  activeSearches.set(searchId, {
+  activeSearches.set(key, {
     sender,
     cancel,
     ack,
@@ -165,7 +169,7 @@ const prepareGlobs = (
 ): string[] => {
   const output: string[] = []
   for (let pattern of globs || []) {
-    pattern = pattern.replace(new RegExp(`\\${sep || path.sep}`, 'g'), '/')
+    pattern = pattern.split(sep || path.sep).join('/')
     if (pattern.length === 0) continue
     const projectName = path.basename(projectRootPath)
     if (pattern === projectName) {
@@ -241,7 +245,7 @@ const startTextSearch = (
   const maybeFinish = (): void => {
     if (finished || cancelled || pendingDirs !== 0 || !gate.isEmpty) return
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     gate.close()
     sendIfAlive(sender, 'mt::rg::done', { searchId })
   }
@@ -254,7 +258,7 @@ const startTextSearch = (
     sources.clear()
     drainers.clear()
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     sendIfAlive(sender, 'mt::rg::error', {
       searchId,
       error: err instanceof Error ? err.message : String(err)
@@ -272,7 +276,7 @@ const startTextSearch = (
     sources.clear()
     drainers.clear()
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
   }
 
@@ -291,7 +295,7 @@ const startTextSearch = (
     }
   )
 
-  registerActiveSearch(searchId, sender, cancel, (batchId) => gate.ack(batchId))
+  registerActiveSearch(makeSearchKey(sender, searchId), sender, cancel, (batchId) => gate.ack(batchId))
 
   for (const directoryPath of directories) {
     let regexpStr: string | null = null
@@ -481,7 +485,11 @@ const startTextSearch = (
     })
     child.on('error', (err) => fail(err))
     child.stderr?.on('data', (chunk: Buffer | string) => {
-      bufferError += chunk
+      if (bufferError.length < MAX_STDERR_BYTES) {
+        const next = String(chunk)
+        const remaining = MAX_STDERR_BYTES - bufferError.length
+        bufferError += next.length > remaining ? next.slice(0, remaining) : next
+      }
     })
     child.stdout?.on('end', () => {
       outputEnded = true
@@ -537,7 +545,7 @@ const startFileSearch = (
   const maybeFinish = (): void => {
     if (finished || cancelled || pendingDirs !== 0 || !gate.isEmpty) return
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     gate.close()
     sendIfAlive(sender, 'mt::rg::done', { searchId })
   }
@@ -550,7 +558,7 @@ const startFileSearch = (
     sources.clear()
     drainers.clear()
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     sendIfAlive(sender, 'mt::rg::error', {
       searchId,
       error: err instanceof Error ? err.message : String(err)
@@ -568,7 +576,7 @@ const startFileSearch = (
     sources.clear()
     drainers.clear()
     finished = true
-    removeActiveSearch(searchId, cancel)
+    removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
   }
 
@@ -587,7 +595,7 @@ const startFileSearch = (
     }
   )
 
-  registerActiveSearch(searchId, sender, cancel, (batchId) => gate.ack(batchId))
+  registerActiveSearch(makeSearchKey(sender, searchId), sender, cancel, (batchId) => gate.ack(batchId))
 
   for (const directoryPath of directories) {
     const args = ['--files']
@@ -687,7 +695,11 @@ const startFileSearch = (
     })
     child.on('error', (err) => fail(err))
     child.stderr?.on('data', (chunk: Buffer | string) => {
-      bufferError += chunk
+      if (bufferError.length < MAX_STDERR_BYTES) {
+        const next = String(chunk)
+        const remaining = MAX_STDERR_BYTES - bufferError.length
+        bufferError += next.length > remaining ? next.slice(0, remaining) : next
+      }
     })
     child.stdout?.on('end', () => {
       outputEnded = true
@@ -706,17 +718,20 @@ const startFileSearch = (
 export const registerRipgrepHandlers = (): void => {
   ipcMain.handle('mt::rg::start', (event, req: RipgrepRequest) => {
     const { searchId, mode, directories, pattern, options } = req
-    activeSearches.get(searchId)?.cancel()
+    const key = `${event.sender.id}:${searchId}`
+    activeSearches.get(key)?.cancel()
     if (mode === 'files') startFileSearch(event.sender, searchId, directories, options || {})
     else startTextSearch(event.sender, searchId, directories, pattern, options || {})
     return { searchId }
   })
   ipcMain.on('mt::rg::cancel', (event, searchId: string) => {
-    const entry = activeSearches.get(searchId)
+    const key = `${event.sender.id}:${searchId}`
+    const entry = activeSearches.get(key)
     if (entry && entry.sender === event.sender) entry.cancel()
   })
   ipcMain.on('mt::rg::ack', (event, searchId: string, batchId: number) => {
-    const entry = activeSearches.get(searchId)
+    const key = `${event.sender.id}:${searchId}`
+    const entry = activeSearches.get(key)
     if (entry && entry.sender === event.sender) entry.ack(batchId)
   })
 }

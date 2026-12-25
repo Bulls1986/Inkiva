@@ -71,7 +71,7 @@ export const CODE_LANGUAGE_ENTRIES: readonly CodeLanguageEntry[] = [
 
 export const PLAIN_TEXT_ENTRY: CodeLanguageEntry = {
   id: '',
-  label: '纯文本 (Plain Text)',
+  label: 'Plain Text',
   displayAlias: 'none',
   aliases: ['plain', 'plaintext', 'text', 'txt', 'none', '纯文本', '清除'],
   color: '#94A3B8',

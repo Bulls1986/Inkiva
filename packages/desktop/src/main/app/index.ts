@@ -1,6 +1,6 @@
 import path from 'path'
 import fsPromises from 'fs/promises'
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import dayjs from 'dayjs'
 import log from 'electron-log'
 import { app, BrowserWindow, clipboard, dialog, nativeTheme, session, shell, ipcMain, webContents } from 'electron'
@@ -1421,7 +1421,7 @@ class App {
       if (isOsx) {
         // Use macOs `screencapture` command line when in macOs system.
         const screenshotFileName = await this.getScreenshotFileName()
-        exec('screencapture -i -c', async(err) => {
+        execFile('screencapture', ['-i', '-c'], async(err) => {
           if (err) {
             log.error(err)
             return
@@ -1441,7 +1441,9 @@ class App {
           } catch (writeErr) {
             log.error(writeErr)
           }
-          win.webContents.send('mt::screenshot-captured', savedPath)
+          if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+            win.webContents.send('mt::screenshot-captured', savedPath)
+          }
         })
       } else {
         // TODO: Do nothing, maybe we'll add screenCapture later on Linux and Windows.

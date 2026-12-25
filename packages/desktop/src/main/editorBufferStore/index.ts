@@ -168,11 +168,14 @@ const serializeForFingerprint = (
 // other main classes.
 type EditorBufferStoreEvents = Record<string, unknown[]>
 
+const MAX_BUFFER_STORE_FILE_BYTES = 50 * 1024 * 1024
+
 class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   editorBufferStorePath: string
   bufferStores: Record<string, BufferStoreEntry> | null
   serviceName: string
   encryptKeys: string[]
+  private bufferStoresScanned = false
   private _pendingWrites: Map<string, PendingWrite>
   private _lastWrittenStateFingerprints: Map<string, string>
 
@@ -205,8 +208,9 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   }
 
   getAllBufferStores(): Record<string, BufferStoreEntry> {
-    if (!this.bufferStores) {
+    if (!this.bufferStores || !this.bufferStoresScanned) {
       this.bufferStores = this.findEditorBufferStores(this.editorBufferStorePath)
+      this.bufferStoresScanned = true
     }
 
     return this.bufferStores
@@ -257,8 +261,9 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       return
     }
 
-    if (!this.bufferStores) {
+    if (!this.bufferStores || !this.bufferStoresScanned) {
       this.bufferStores = this.findEditorBufferStores(this.editorBufferStorePath)
+      this.bufferStoresScanned = true
     }
 
     if (!(restoreBufferId in this.bufferStores)) {
@@ -287,25 +292,31 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
         this._getLastWrittenStateFingerprints().delete(filePath)
       }
     } catch (e) {
-      console.error('Failed to read or parse buffer store file during cleanup', e)
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        console.error('Failed to read or parse buffer store file during cleanup', e)
+      }
     }
   }
 
   findEditorBufferStores(dir: string): Record<string, BufferStoreEntry> {
     const results: Record<string, BufferStoreEntry> = {}
-    if (!fs.existsSync(dir)) {
-      return results
-    }
-
-    const entries = fs.readdirSync(dir, { withFileTypes: true })
-
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name)
-
-      if (entry.isFile() && entry.name.endsWith('_editor_buffer_store.json')) {
-        const id = entry.name.replace('_editor_buffer_store.json', '')
-        results[id] = { id, filePath: fullPath }
+    try {
+      if (!fs.existsSync(dir)) {
+        return results
       }
+
+      const entries = fs.readdirSync(dir, { withFileTypes: true })
+
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name)
+
+        if (entry.isFile() && entry.name.endsWith('_editor_buffer_store.json')) {
+          const id = entry.name.replace('_editor_buffer_store.json', '')
+          results[id] = { id, filePath: fullPath }
+        }
+      }
+    } catch (error) {
+      console.error('Failed to scan editor buffer store directory', error)
     }
 
     return results
@@ -350,11 +361,19 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   }
 
   readBufferStoreFile(filePath: string): BufferStoreState {
+    const stat = fs.statSync(filePath)
+    if (stat.size > MAX_BUFFER_STORE_FILE_BYTES) {
+      throw new Error(`Buffer store file exceeds size limit (50 MB): ${filePath}`)
+    }
     const content = fs.readFileSync(filePath, 'utf8')
     return this._parseBufferStore(content)
   }
 
   async readBufferStoreFileAsync(filePath: string): Promise<BufferStoreState> {
+    const stat = await fsPromises.stat(filePath)
+    if (stat.size > MAX_BUFFER_STORE_FILE_BYTES) {
+      throw new Error(`Buffer store file exceeds size limit (50 MB): ${filePath}`)
+    }
     const content = await fsPromises.readFile(filePath, 'utf8')
     return this._parseBufferStore(content)
   }
@@ -365,6 +384,10 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
    * handled consistently before any restore tabs are created.
    */
   async readRawBufferStoreFileAsync(filePath: string): Promise<unknown> {
+    const stat = await fsPromises.stat(filePath)
+    if (stat.size > MAX_BUFFER_STORE_FILE_BYTES) {
+      throw new Error(`Buffer store file exceeds size limit (50 MB): ${filePath}`)
+    }
     const content = await fsPromises.readFile(filePath, 'utf8')
     if (!content.trim()) throw new Error('Buffer store file is empty.')
     return JSON.parse(content) as unknown

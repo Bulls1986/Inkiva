@@ -86,7 +86,15 @@
   "fileSortBy": {
     "description": "General--Sort files in opened folder by created time, modified time and title.",
     "enum": ["modified", "created", "title"],
-    "default": "modified"
+    "default": "created"
+  },
+  "treePathExcludePatterns": {
+    "description": "General--Glob patterns excluded from the sidebar file tree.",
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "default": []
   },
   "fileSortOrder": {
     "description": "General--Sort order for files in opened folders: ascending or descending.",
@@ -147,7 +155,7 @@
   "wrapCodeBlocks": {
     "description": "Editor--Wrap text inside code blocks",
     "type": "boolean",
-    "default": true
+    "default": false
   },
   "editorLineWidth": {
     "description": "Editor--Defines the maximum editor area width as a percentage of the available editor space.",
@@ -171,7 +179,7 @@
   "codeBlockLineNumbers": {
     "description": "Editor--Whether to show the line numbers",
     "type": "boolean",
-    "default": true
+    "default": false
   },
   "trimUnnecessaryCodeBlockEmptyLines": {
     "description": "Editor--Trim the beginning and ending empty lines in code block",

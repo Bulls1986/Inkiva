@@ -23,6 +23,7 @@ const handlersBySender = new Map<number, OrphanImageHandlers>()
 export const setOrphanImagesContext = (context: OrphanImagesRuntimeContext): void => {
   runtimeContext = context
   service = null
+  handlersBySender.clear()
 }
 
 const getService = (): OrphanImageService => {

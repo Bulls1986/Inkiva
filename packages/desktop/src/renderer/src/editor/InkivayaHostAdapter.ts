@@ -649,7 +649,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private hadEmptyHintDom = false
   private collapsibleDirty = true
   private copyAnchorHandler: ((slug: string) => void) | null = null
-  private emptyHint = '输入 / 插入段落'
+  private emptyHint =
+    typeof document !== 'undefined' &&
+    !(document.documentElement?.lang || 'en').trim().toLowerCase().startsWith('zh')
+      ? 'Type / to insert...'
+      : '输入 / 插入段落'
+
   private lastNonCollapsedSelection: {
     docVersion: number
     startGlobal: number
@@ -1878,7 +1883,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     for (let i = 0; i < paragraphs.length; i++) {
       const p = paragraphs[i] as HTMLElement
       const isEmpty = (p.textContent ?? '').length === 0
-      if (isEmpty && paragraphs.length === 1) {
+      if (isEmpty && paragraphs.length === 1 && !this.options.hideQuickInsertHint) {
         if (p.getAttribute?.('empty-hint') !== this.emptyHint) {
           p.setAttribute?.('empty-hint', this.emptyHint)
         }
@@ -2984,6 +2989,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.options = { ...this.options, ...partial }
     if (partial.spellcheckEnabled !== undefined && this.container) {
       this.container.setAttribute('spellcheck', partial.spellcheckEnabled ? 'true' : 'false')
+    }
+    if (partial.hideQuickInsertHint !== undefined) {
+      this.syncEmptyHints()
     }
     if (this.editor) {
       if (partial.readOnly !== undefined) {

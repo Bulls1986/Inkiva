@@ -1,3 +1,4 @@
+import { isRef, watch } from 'vue'
 import {
   Setting as GeneralIcon,
   Edit as EditorIcon,
@@ -231,6 +232,8 @@ export const getTranslatedSearchContent: CachedTranslator = (() => {
   return fn
 })()
 
+let stopLocaleWatch: (() => void) | null = null
+
 // Add language change listener
 export const setupLanguageChangeListener = (): void => {
   // Listen for language change events
@@ -253,33 +256,27 @@ export const setupLanguageChangeListener = (): void => {
     }
   }
 
-  // Listen for locale changes in the i18n instance
+  if (stopLocaleWatch) {
+    stopLocaleWatch()
+    stopLocaleWatch = null
+  }
+
+  // Listen for locale changes reactively instead of leaking a polling timer.
   if (window.__VUE_I18N__) {
     try {
       const g = resolveGlobal(window.__VUE_I18N__)
       if (g && g.locale && typeof g.locale !== 'string' && g.locale.value !== undefined) {
-        // Use Vue's reactive system to listen for language changes
+        getTranslatedSearchContent.lastLanguage = resolveLocale(g)
+        if (isRef(g.locale)) {
+          stopLocaleWatch = watch(g.locale, () => {
+            handleLanguageChange()
+          })
+        }
       }
     } catch (e) {
       console.warn('⚠️ Failed to set up language change listener:', e)
     }
   }
-
-  // Add a polling fallback mechanism as a backup
-  setInterval(() => {
-    try {
-      if (window.__VUE_I18N__) {
-        const g = resolveGlobal(window.__VUE_I18N__)
-        const currentLanguage = resolveLocale(g)
-        if (currentLanguage !== getTranslatedSearchContent.lastLanguage) {
-          getTranslatedSearchContent.lastLanguage = currentLanguage
-          handleLanguageChange()
-        }
-      }
-    } catch {
-      // Ignore errors and continue checking
-    }
-  }, 1000) // Check once per second
 
   // Record the initial language
   try {

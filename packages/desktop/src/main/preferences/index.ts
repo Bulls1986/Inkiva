@@ -158,7 +158,11 @@ class Preference extends TypedEmitter<PreferenceEvents> {
     settings: Record<string, unknown> | null | undefined
   ): PreferenceMutationResult {
     if (!settings || Array.isArray(settings) || typeof settings !== 'object') {
-      return { ok: false, error: 'Invalid preference payload' }
+      return {
+        ok: false,
+        error: 'Invalid preference payload',
+        errorCode: 'INVALID_PAYLOAD'
+      } as PreferenceMutationResult
     }
 
     const normalizedSettings: Record<string, unknown> = {
@@ -185,7 +189,11 @@ class Preference extends TypedEmitter<PreferenceEvents> {
       autoSaveDelay !== undefined &&
       (typeof autoSaveDelay !== 'number' || !Number.isFinite(autoSaveDelay) || autoSaveDelay < 1000 || autoSaveDelay > 10000)
     ) {
-      return { ok: false, error: 'Auto save delay must be between 1000 and 10000 ms' }
+      return {
+        ok: false,
+        error: 'Auto save delay must be between 1000 and 10000 ms',
+        errorCode: 'INVALID_AUTO_SAVE_DELAY'
+      } as PreferenceMutationResult
     }
 
     try {
@@ -195,7 +203,11 @@ class Preference extends TypedEmitter<PreferenceEvents> {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Preference could not be saved'
       log.error('Failed to persist preferences', error)
-      return { ok: false, error: message }
+      return {
+        ok: false,
+        error: message,
+        errorCode: 'PERSIST_FAILED'
+      } as PreferenceMutationResult
     }
   }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { LocalTemplateEntry } from '@shared/types/templates'
+import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 
 export const TEMPLATES_DIR_NAME = 'templates'
 export const MAX_TEMPLATE_FILE_BYTES = 256 * 1024
@@ -23,6 +24,18 @@ export const assertSafeTemplateFileName = (fileName: string): string => {
   return fileName
 }
 
+export const isTemplatePathWithinRoot = (
+  rootReal: string,
+  targetReal: string,
+  platform: NodeJS.Platform = process.platform
+): boolean => {
+  const caseFold = platform === 'win32' || platform === 'darwin'
+  const normalizedRoot = caseFold ? path.resolve(rootReal).toLowerCase() : path.resolve(rootReal)
+  const normalizedTarget = caseFold ? path.resolve(targetReal).toLowerCase() : path.resolve(targetReal)
+  if (normalizedTarget === normalizedRoot) return false
+  return isPathWithinRealRoot(normalizedRoot, normalizedTarget)
+}
+
 export class TemplatesService {
   private readonly _templatesDir: string
 
@@ -39,7 +52,7 @@ export class TemplatesService {
     const rootReal = await fs.realpath(this._templatesDir)
     const candidate = path.join(rootReal, safeName)
     const targetReal = await fs.realpath(candidate)
-    if (!targetReal.startsWith(`${rootReal}${path.sep}`)) {
+    if (!isTemplatePathWithinRoot(rootReal, targetReal)) {
       throw new Error(`Template path escapes templates directory: ${fileName}`)
     }
     return targetReal
