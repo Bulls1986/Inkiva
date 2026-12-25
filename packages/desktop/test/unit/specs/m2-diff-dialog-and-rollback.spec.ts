@@ -1,7 +1,12 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path, { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  LocalHistoryService,
+  StaleLocalHistoryRestoreError
+} from 'main_renderer/documentIntelligence/localHistoryService'
 import { useDocumentIntelligenceStore } from '../../../src/renderer/src/store/documentIntelligence'
 import { useEditorStore } from '../../../src/renderer/src/store/editor'
 
@@ -134,5 +139,145 @@ describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected 
 
     docIntelStore.CLOSE_DIFF_DIALOG()
     expect(docIntelStore.diffDialogState).toBeNull()
+  })
+
+  describe('CRLF disk vs LF editor restore contract (store fallback entry)', () => {
+    const tempDirs: string[] = []
+    const makeTempDir = (): string => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'inkiva-di-crlf-store-'))
+      tempDirs.push(dir)
+      return dir
+    }
+
+    afterEach(() => {
+      for (const dir of tempDirs.splice(0)) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('restores unedited CRLF file via RESTORE_SNAPSHOT fallback and preserves lossless CRLF rollback', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'fallback.md')
+      const originalDisk = 'alpha\r\nbeta\r\n'
+      const targetDisk = 'restored alpha\r\nrestored beta\r\n'
+      writeFileSync(filePath, Buffer.from(originalDisk, 'utf8'))
+
+      const ids = ['snap-target', 'snap-rollback']
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: () => ids.shift() ?? 'snap-extra'
+      })
+      await history.createSnapshot({
+        filePath,
+        content: targetDisk,
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-crlf',
+        pathname: filePath,
+        filename: 'fallback.md',
+        markdown: 'alpha\nbeta\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'crlf',
+        adjustLineEndingOnSave: true,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      const ok = await docIntelStore.RESTORE_SNAPSHOT('snap-target')
+      expect(ok).toBe(true)
+      expect(readFileSync(filePath)).toEqual(Buffer.from(targetDisk, 'utf8'))
+
+      const rollback = await history.getSnapshot(filePath, 'snap-rollback')
+      expect(rollback).toMatchObject({
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf',
+        content: originalDisk
+      })
+    })
+
+    it.each([
+      {
+        label: 'CRLF disk converted externally to LF',
+        editorLineEnding: 'crlf' as const,
+        externalDisk: 'alpha\nbeta\n'
+      },
+      {
+        label: 'LF disk converted externally to CRLF',
+        editorLineEnding: 'lf' as const,
+        externalDisk: 'alpha\r\nbeta\r\n'
+      }
+    ])('rejects RESTORE_SNAPSHOT fallback on EOL-only external change: $label', async({ editorLineEnding, externalDisk }) => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'fallback-eol.md')
+      writeFileSync(filePath, Buffer.from(externalDisk, 'utf8'))
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: () => 'snap-target'
+      })
+      await history.createSnapshot({
+        filePath,
+        content: 'old\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: editorLineEnding
+      })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-eol',
+        pathname: filePath,
+        filename: 'fallback-eol.md',
+        markdown: 'alpha\nbeta\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: editorLineEnding,
+        adjustLineEndingOnSave: editorLineEnding === 'crlf',
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      await expect(docIntelStore.RESTORE_SNAPSHOT('snap-target')).rejects.toBeInstanceOf(
+        StaleLocalHistoryRestoreError
+      )
+      expect(readFileSync(filePath)).toEqual(Buffer.from(externalDisk, 'utf8'))
+    })
   })
 })

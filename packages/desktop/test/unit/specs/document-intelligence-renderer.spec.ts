@@ -1,4 +1,8 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LocalHistoryService } from 'main_renderer/documentIntelligence/localHistoryService'
 import type {
   LocalHistoryEntry,
   LocalHistorySnapshot,
@@ -483,5 +487,138 @@ describe('renderer document intelligence coordinator', () => {
     )
 
     coordinator.dispose()
+  })
+
+  describe('CRLF disk vs LF editor restore contract (coordinator entry)', () => {
+    const tempDirs: string[] = []
+    const makeTempDir = (): string => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'inkiva-di-crlf-coord-'))
+      tempDirs.push(dir)
+      return dir
+    }
+
+    beforeEach(() => {
+      vi.useRealTimers()
+    })
+
+    afterEach(() => {
+      for (const dir of tempDirs.splice(0)) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('restores unedited CRLF file from LF editor state and preserves lossless CRLF rollback', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'note.md')
+      const originalDisk = 'line 1\r\nline 2\r\n'
+      const targetDisk = 'restored 1\r\nrestored 2\r\n'
+      writeFileSync(filePath, Buffer.from(originalDisk, 'utf8'))
+
+      const ids = ['snap-target', 'snap-rollback']
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: () => ids.shift() ?? 'snap-extra'
+      })
+      await history.createSnapshot({
+        filePath,
+        content: targetDisk,
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      const api = createApi()
+      vi.mocked(api.listSnapshots).mockImplementation((p) => history.listSnapshots(p))
+      vi.mocked(api.getSnapshot).mockImplementation((p, id) => history.getSnapshot(p, id))
+      vi.mocked(api.restoreSnapshot).mockImplementation((req) => history.restoreSnapshot(req))
+
+      const coordinator = new DocumentIntelligenceCoordinator({ api })
+      coordinator.updateDocuments(
+        [
+          document('line 1\nline 2\n', {
+            pathname: filePath,
+            isSaved: true,
+            lineEnding: 'crlf'
+          })
+        ],
+        'doc-1'
+      )
+
+      const restored = await coordinator.restoreSnapshot('snap-target')
+
+      expect(restored).not.toBeNull()
+      expect(readFileSync(filePath)).toEqual(Buffer.from(targetDisk, 'utf8'))
+
+      const rollback = await history.getSnapshot(filePath, 'snap-rollback')
+      expect(rollback).toMatchObject({
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf',
+        content: originalDisk
+      })
+
+      // Restoring rollback reproduces exact original CRLF bytes.
+      await history.restoreSnapshot({ filePath, id: 'snap-rollback' })
+      expect(readFileSync(filePath)).toEqual(Buffer.from(originalDisk, 'utf8'))
+
+      coordinator.dispose()
+    })
+
+    it.each([
+      {
+        label: 'CRLF disk converted externally to LF',
+        editorLineEnding: 'crlf' as const,
+        externalDisk: 'line 1\nline 2\n'
+      },
+      {
+        label: 'CRLF disk converted externally to mixed EOL',
+        editorLineEnding: 'crlf' as const,
+        externalDisk: 'line 1\r\nline 2\n'
+      },
+      {
+        label: 'LF disk converted externally to CRLF',
+        editorLineEnding: 'lf' as const,
+        externalDisk: 'line 1\r\nline 2\r\n'
+      }
+    ])('rejects restore on EOL-only external change: $label', async({ editorLineEnding, externalDisk }) => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'note-eol.md')
+      writeFileSync(filePath, Buffer.from(externalDisk, 'utf8'))
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: () => 'snap-target'
+      })
+      await history.createSnapshot({
+        filePath,
+        content: 'old\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: editorLineEnding
+      })
+
+      const api = createApi()
+      vi.mocked(api.listSnapshots).mockImplementation((p) => history.listSnapshots(p))
+      vi.mocked(api.getSnapshot).mockImplementation((p, id) => history.getSnapshot(p, id))
+      vi.mocked(api.restoreSnapshot).mockImplementation((req) => history.restoreSnapshot(req))
+
+      const coordinator = new DocumentIntelligenceCoordinator({ api })
+      coordinator.updateDocuments(
+        [
+          document('line 1\nline 2\n', {
+            pathname: filePath,
+            isSaved: true,
+            lineEnding: editorLineEnding
+          })
+        ],
+        'doc-1'
+      )
+
+      await expect(coordinator.restoreSnapshot('snap-target')).resolves.toBeNull()
+      expect(coordinator.getState().error).toBe('restore-stale')
+      expect(readFileSync(filePath)).toEqual(Buffer.from(externalDisk, 'utf8'))
+
+      coordinator.dispose()
+    })
   })
 })

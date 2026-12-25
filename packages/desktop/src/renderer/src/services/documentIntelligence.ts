@@ -114,6 +114,16 @@ const isStaleRestoreError = (error: unknown): boolean => {
 }
 
 /**
+ * Reconstruct expected on-disk text from the editor's LF-normalized markdown
+ * and its recorded file line ending so strict equality still rejects EOL-only
+ * external modifications (CRLF↔LF or mixed EOL) without loosening main checks.
+ */
+const toExpectedDiskContent = (
+  markdown: string,
+  lineEnding?: 'lf' | 'crlf'
+): string => (lineEnding === 'crlf' ? markdown.replace(/\r?\n/g, '\r\n') : markdown)
+
+/**
  * Coalesces renderer document lifecycle changes before crossing the preload
  * boundary. The coordinator is framework-agnostic so timer and stale-response
  * behavior can be covered without mounting the application shell.
@@ -474,7 +484,7 @@ export class DocumentIntelligenceCoordinator {
     // diagnostics after this operation has already reported them.
     this.selectionVersion += 1
     const version = this.selectionVersion
-    const expectedContent = current.markdown
+    const expectedContent = toExpectedDiskContent(current.markdown, current.lineEnding)
     this.patchState({ restoringSnapshotId: id, error: null })
     try {
       const snapshot = await this.runBackground(

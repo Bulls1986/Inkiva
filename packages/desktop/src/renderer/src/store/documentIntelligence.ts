@@ -44,6 +44,11 @@ export interface DiffDialogState {
   onKeepLocal?: () => void
 }
 
+const toExpectedDiskContent = (
+  markdown: string,
+  lineEnding?: 'lf' | 'crlf'
+): string => (lineEnding === 'crlf' ? markdown.replace(/\r?\n/g, '\r\n') : markdown)
+
 const toDocument = (
   tab: ReturnType<typeof useEditorStore>['tabs'][number]
 ): DocumentIntelligenceDocument => ({
@@ -470,12 +475,16 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       pathname: current.pathname,
       markdown: current.markdown
     }
+    const expectedCurrentContent = toExpectedDiskContent(
+      current.markdown,
+      current.lineEnding === 'lf' || current.lineEnding === 'crlf' ? current.lineEnding : undefined
+    )
     const snapshot: LocalHistorySnapshot | null = coordinator
       ? await coordinator.restoreSnapshot(id, { protectUnsaved: true })
       : ((await window.documentIntelligence?.restoreSnapshot?.({
         id,
         filePath: current.pathname,
-        expectedCurrentContent: current.markdown
+        expectedCurrentContent
       })) ?? null)
     if (!snapshot) return false
 
