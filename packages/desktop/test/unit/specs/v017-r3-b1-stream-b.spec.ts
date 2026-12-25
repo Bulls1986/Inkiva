@@ -8,6 +8,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: () => null },
   ipcMain: { handle: vi.fn(), on: vi.fn(), emit: vi.fn() }
 }))
+vi.mock('ced', () => ({ default: vi.fn(() => 'UTF-8') }))
 
 import { resolveBatchOutputPath, BatchExportService } from '../../../src/main/batchExport/batchExportService'
 import { validateBatchReplacePattern } from '../../../src/main/batchReplace/batchReplaceEngine'
