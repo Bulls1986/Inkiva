@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  hasVisibleModalDialog,
   isImeComposing,
   replaceSourceImageById,
   SEARCH_REGEX_MAX_LENGTH,
@@ -144,7 +145,8 @@ describe('v0.17.0 Round 3 Batch 1 Stream C (UI contrast, A11y, Motion, IME, Rege
   it('R3-02..03 & R3-12..21: guards IME composition in search bar and all 10 dialogs/popovers, and hardens regex checks', () => {
     const searchVue = readRenderer('components/search/index.vue')
     expect(searchVue).toMatch(/const docKeyup = \(event: KeyboardEvent\) => \{\s*if \(!showSearch\.value\) return\s*if \(isImeComposing\(event\)\) return/)
-    expect(searchVue).toMatch(/document\.querySelector\('\[aria-modal="true"\]'\)/)
+    expect(searchVue).toContain('if (hasVisibleModalDialog()) return')
+    expect(searchVue).not.toContain("document.querySelector('[aria-modal=\"true\"]')")
     expect(searchVue).toMatch(/const handleEnterKey = \(event: KeyboardEvent\) => \{\s*if \(isImeComposing\(event\)\) return/)
     expect(searchVue).toContain('validateSearchRegex(')
 
@@ -231,5 +233,50 @@ describe('v0.17.0 Round 3 Batch 1 Stream C (UI contrast, A11y, Motion, IME, Rege
       'Before ![diagram](https://cdn.example.com/1.png) and ![other](https://example.com/2.png) after'
     )
     expect(replaced.match?.[0]).toBe('![img[1].a+b](blob:local-1)')
+  })
+
+  it('runtime behavior: hasVisibleModalDialog ignores hidden Element Plus overlays and detects visible modals', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    try {
+      // Closed <el-dialog>: .el-overlay has display:none while inner dialog keeps aria-modal="true"
+      const hiddenOverlay = document.createElement('div')
+      hiddenOverlay.className = 'el-overlay'
+      hiddenOverlay.style.display = 'none'
+      const hiddenElDialog = document.createElement('div')
+      hiddenElDialog.setAttribute('role', 'dialog')
+      hiddenElDialog.setAttribute('aria-modal', 'true')
+      hiddenOverlay.appendChild(hiddenElDialog)
+      container.appendChild(hiddenOverlay)
+      expect(hasVisibleModalDialog(container)).toBe(false)
+
+      // Hidden by visibility:hidden
+      const visibilityHidden = document.createElement('div')
+      visibilityHidden.setAttribute('aria-modal', 'true')
+      visibilityHidden.style.visibility = 'hidden'
+      container.appendChild(visibilityHidden)
+      expect(hasVisibleModalDialog(container)).toBe(false)
+
+      // Hidden by HTML hidden attribute
+      const attrHidden = document.createElement('div')
+      attrHidden.setAttribute('aria-modal', 'true')
+      attrHidden.hidden = true
+      container.appendChild(attrHidden)
+      expect(hasVisibleModalDialog(container)).toBe(false)
+
+      // Visible modal blocks Escape
+      const visibleOverlay = document.createElement('div')
+      visibleOverlay.style.display = 'block'
+      const visibleDialog = document.createElement('div')
+      visibleDialog.setAttribute('role', 'dialog')
+      visibleDialog.setAttribute('aria-modal', 'true')
+      visibleOverlay.appendChild(visibleDialog)
+      container.appendChild(visibleOverlay)
+      expect(hasVisibleModalDialog(container)).toBe(true)
+
+      expect(hasVisibleModalDialog(null)).toBe(false)
+    } finally {
+      container.remove()
+    }
   })
 })

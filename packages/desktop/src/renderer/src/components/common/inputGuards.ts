@@ -7,6 +7,38 @@ export interface ImeLikeEvent {
 export const isImeComposing = (event: ImeLikeEvent | null | undefined): boolean =>
   Boolean(event && (event.isComposing || event.keyCode === 229))
 
+/**
+ * Returns true only when at least one `[aria-modal="true"]` element is visible.
+ * Element Plus `<el-dialog>` keeps closed overlays mounted with `v-show="false"`
+ * (`display: none` on `.el-overlay`), so a bare `querySelector('[aria-modal="true"]')`
+ * would falsely block Escape handling even when no dialog is open.
+ */
+export const hasVisibleModalDialog = (
+  root: ParentNode | null | undefined = typeof document !== 'undefined' ? document : null
+): boolean => {
+  if (!root) return false
+  const nodes = root.querySelectorAll('[aria-modal="true"]')
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) continue
+    let cur: HTMLElement | null = node
+    let isHidden = false
+    while (cur) {
+      if (cur.hidden) {
+        isHidden = true
+        break
+      }
+      const style = typeof window !== 'undefined' ? window.getComputedStyle(cur) : null
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+        isHidden = true
+        break
+      }
+      cur = cur.parentElement
+    }
+    if (!isHidden) return true
+  }
+  return false
+}
+
 export const SEARCH_REGEX_MAX_LENGTH = 256
 const NESTED_QUANTIFIER_RE = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d)/
 
@@ -61,7 +93,7 @@ export const replaceSourceImageById = (
   alt: string,
   result: string
 ): { nextLine: string; match: RegExpExecArray | null } => {
-  const imagePattern = new RegExp(`!\\[${escapeRegExp(id)}\\]\\([^)]*\\)`)
+  const imagePattern = new RegExp(`(!\\[${escapeRegExp(id)}\\]\\([^)]*\\))`)
   const match = imagePattern.exec(line)
   return {
     nextLine: line.replace(imagePattern, `![${alt}](${result})`),

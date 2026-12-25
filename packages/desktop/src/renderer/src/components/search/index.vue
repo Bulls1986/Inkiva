@@ -185,7 +185,7 @@ import { useEditorStore } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import debounce from '@/util/debounce'
-import { isImeComposing, validateSearchRegex } from '@/components/common/inputGuards'
+import { hasVisibleModalDialog, isImeComposing, validateSearchRegex } from '@/components/common/inputGuards'
 import { ArrowDown, ArrowUp, RefreshRight, Switch } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
@@ -316,7 +316,7 @@ const listenFindPrev = () => {
 const docKeyup = (event: KeyboardEvent) => {
   if (!showSearch.value) return
   if (isImeComposing(event)) return
-  if (document.querySelector('[aria-modal="true"]')) return
+  if (hasVisibleModalDialog()) return
   if (event.key === 'Escape') {
     emptySearch(true)
   }
