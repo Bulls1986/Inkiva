@@ -413,8 +413,30 @@ let activeWindowGeneration: number | null = null
 let activeWindowInstanceId = ''
 let tabInstanceSeq = 0
 let writeRequestSeq = 0
+let writeOpSeq = 0
 const tabWriteIdentityById = new Map<string, { windowGeneration: number; tabInstanceId: string }>()
 const issuedWriteRequestIdsByTab = new Map<string, Set<string>>()
+const lastCommittedPathOpSeqByTab = new Map<string, number>()
+
+const recordCommittedPathOpSeq = (tabId: string, opSeq: number | undefined): void => {
+  if (!tabId || typeof opSeq !== 'number' || !Number.isSafeInteger(opSeq) || opSeq <= 0) return
+  const prev = lastCommittedPathOpSeqByTab.get(tabId) ?? 0
+  if (opSeq > prev) {
+    lastCommittedPathOpSeqByTab.set(tabId, opSeq)
+  }
+}
+
+const isPathOpSeqStale = (
+  tabId: string,
+  opSeq: number | undefined,
+  options?: { rejectEqual?: boolean; rejectMissingWhenCommitted?: boolean }
+): boolean => {
+  const committed = lastCommittedPathOpSeqByTab.get(tabId) ?? 0
+  if (typeof opSeq === 'number' && Number.isSafeInteger(opSeq) && opSeq > 0) {
+    return options?.rejectEqual ? opSeq <= committed : opSeq < committed
+  }
+  return options?.rejectMissingWhenCommitted === true && committed > 0
+}
 
 const recordIssuedWriteRequestId = (tabId: string, requestId: string): void => {
   if (!tabId || !requestId) return
@@ -445,6 +467,27 @@ interface PendingCloseTx {
 let pendingCloseWindowTx: PendingCloseTx | null = null
 let pendingCloseTabsTx: PendingCloseTx | null = null
 
+const releasePendingCloseTx = (tx: PendingCloseTx | null): void => {
+  if (!tx) return
+  for (const tabId of tx.tabs.keys()) {
+    consumeIssuedWriteRequestId(tabId, tx.requestId)
+  }
+}
+
+export const getDocumentWriteTrackerStats = () => {
+  let issuedWriteRequestIdsCount = 0
+  for (const issued of issuedWriteRequestIdsByTab.values()) {
+    issuedWriteRequestIdsCount += issued.size
+  }
+  return {
+    tabIdentityCount: tabWriteIdentityById.size,
+    issuedWriteRequestIdsCount,
+    lastCommittedPathOpCount: lastCommittedPathOpSeqByTab.size,
+    hasPendingCloseWindowTx: pendingCloseWindowTx !== null,
+    hasPendingCloseTabsTx: pendingCloseTabsTx !== null
+  }
+}
+
 const setActiveWindowWriteGeneration = (
   generation: number,
   windowInstanceId?: string
@@ -454,8 +497,10 @@ const setActiveWindowWriteGeneration = (
     typeof windowInstanceId === 'string' && windowInstanceId
       ? windowInstanceId
       : `w-g${generation}`
+  writeOpSeq = 0
   tabWriteIdentityById.clear()
   issuedWriteRequestIdsByTab.clear()
+  lastCommittedPathOpSeqByTab.clear()
   pendingCloseWindowTx = null
   pendingCloseTabsTx = null
 }
@@ -481,13 +526,18 @@ const takeTabWriteIdentity = (
   const identity = ensureTabWriteIdentity(tabId)
   tabWriteIdentityById.delete(tabId)
   issuedWriteRequestIdsByTab.delete(tabId)
+  lastCommittedPathOpSeqByTab.delete(tabId)
   return identity
 }
 
 const nextWriteRequestId = (tabId: string, prefix: string): string =>
   `${prefix}-${activeWindowGeneration ?? 0}-${tabId}-${++writeRequestSeq}`
 
-const buildTabWriteMeta = (tabId: string, prefix: string): WriteScopeMeta | undefined => {
+const buildTabWriteMeta = (
+  tabId: string,
+  prefix: string,
+  options?: { includeOpSeq?: boolean }
+): WriteScopeMeta | undefined => {
   const identity = ensureTabWriteIdentity(tabId)
   if (!identity) return undefined
   const requestId = nextWriteRequestId(tabId, prefix)
@@ -495,7 +545,8 @@ const buildTabWriteMeta = (tabId: string, prefix: string): WriteScopeMeta | unde
   return {
     windowGeneration: identity.windowGeneration,
     tabInstanceId: identity.tabInstanceId,
-    requestId
+    requestId,
+    ...(options?.includeOpSeq ? { opSeq: ++writeOpSeq } : {})
   }
 }
 
@@ -606,7 +657,8 @@ const stampUnsavedFilesForTx = (
           writeMeta: {
             windowGeneration: identity.windowGeneration,
             tabInstanceId: identity.tabInstanceId,
-            requestId
+            requestId,
+            opSeq: ++writeOpSeq
           }
         }
         : {})
@@ -624,6 +676,7 @@ const stampUnsavedFilesForTx = (
 }
 
 const sendCloseWindowConfirm = (unsavedFiles: UnsavedFile[]): void => {
+  releasePendingCloseTx(pendingCloseWindowTx)
   const { requestId, files, tx } = stampUnsavedFilesForTx(unsavedFiles, 'close-win')
   pendingCloseWindowTx = tx
   if (activeWindowGeneration !== null) {
@@ -634,6 +687,7 @@ const sendCloseWindowConfirm = (unsavedFiles: UnsavedFile[]): void => {
 }
 
 const sendSaveAndCloseTabs = (unsavedFiles: UnsavedFile[]): void => {
+  releasePendingCloseTx(pendingCloseTabsTx)
   const { requestId, files, tx } = stampUnsavedFilesForTx(unsavedFiles, 'close-tabs')
   pendingCloseTabsTx = tx
   if (activeWindowGeneration !== null) {
@@ -1640,7 +1694,13 @@ export const useEditorStore = defineStore('editor', {
         .filter((file) => !file.isSaved)
         .map((file) => {
           const { id, filename, pathname } = file
-          const writeMeta = buildTabWriteMeta(id, 'unsaved')
+          const identity = ensureTabWriteIdentity(id)
+          const writeMeta = identity
+            ? {
+              windowGeneration: identity.windowGeneration,
+              tabInstanceId: identity.tabInstanceId
+            }
+            : undefined
           return {
             id,
             filename,
@@ -1695,7 +1755,11 @@ export const useEditorStore = defineStore('editor', {
         documentRevisionSnapshots.readMarkdown(id, revision) ?? target.markdown,
         revision
       )
-      const writeMeta = buildTabWriteMeta(id, channel === 'mt::response-file-save-as' ? 'saveas' : 'save')
+      const writeMeta = buildTabWriteMeta(
+        id,
+        channel === 'mt::response-file-save-as' ? 'saveas' : 'save',
+        { includeOpSeq: channel === 'mt::response-file-save-as' || !pathname }
+      )
       autosaveQueue.cancel(id)
       if (channel === 'mt::response-file-save' && pathname) {
         autosaveQueue.schedule(
@@ -1838,7 +1902,17 @@ export const useEditorStore = defineStore('editor', {
         if (!identityMove && !isRequestIdCurrentForInFlight(id, autosaveQueue.peekInFlight(id), writeMeta)) {
           return
         }
+        if (
+          isPathOpSeqStale(id, writeMeta?.opSeq, {
+            rejectEqual: true,
+            rejectMissingWhenCommitted: true
+          })
+        ) {
+          consumeIssuedWriteRequestId(id, writeMeta?.requestId)
+          return
+        }
         consumeIssuedWriteRequestId(id, writeMeta?.requestId)
+        recordCommittedPathOpSeq(id, writeMeta?.opSeq)
 
         // If a tab with the same file path already exists we need to close the tab.
         // The existing tab is overwritten by this tab, so close it silently
@@ -1867,6 +1941,7 @@ export const useEditorStore = defineStore('editor', {
           } else {
             tabWriteIdentityById.delete(existingTab.id)
             issuedWriteRequestIdsByTab.delete(existingTab.id)
+            lastCommittedPathOpSeqByTab.delete(existingTab.id)
           }
           this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
@@ -1932,6 +2007,13 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
+        if (writeMeta?.opSeq !== undefined && isPathOpSeqStale(tabId, writeMeta.opSeq)) {
+          if (inFlight?.requestId && writeMeta.requestId === inFlight.requestId) {
+            autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta.requestId)
+          }
+          return
+        }
+        recordCommittedPathOpSeq(tabId, writeMeta?.opSeq)
         const autosaveAck = autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta?.requestId)
         const savedRevision =
           revision ?? autosaveAck?.request.revision ?? getDocumentRevision(tabId)
@@ -1997,6 +2079,12 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
+        if (writeMeta?.opSeq !== undefined && isPathOpSeqStale(tabId, writeMeta.opSeq)) {
+          if (inFlight?.requestId && writeMeta.requestId === inFlight.requestId) {
+            autosaveQueue.acknowledge(tabId, revision, msg, writeMeta.requestId)
+          }
+          return
+        }
         const inFlightTrigger = inFlight?.trigger
         if (inFlightTrigger === 'autosave') {
           // Drop queued pending autosave revisions so an unrecoverable permission
@@ -2305,17 +2393,37 @@ export const useEditorStore = defineStore('editor', {
           console.error('Failed to update buffered state before update install', error)
         }
 
+        const unsavedFiles = this.GET_UNSAVED_FILES().map((file) => {
+          const writeMeta = buildTabWriteMeta(file.id, 'update-save', {
+            includeOpSeq: !file.pathname
+          })
+          return {
+            ...file,
+            ...(writeMeta ? { writeMeta } : {})
+          }
+        })
         window.electron.ipcRenderer.send(
           'mt::update-preflight-response',
           requestId,
-          this.GET_UNSAVED_FILES()
+          unsavedFiles
         )
       })
     },
 
     LISTEN_FOR_SAVE_CLOSE(): void {
+      window.electron.ipcRenderer.on('mt::close-window-cancelled', (_, closeMeta) => {
+        if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) return
+        releasePendingCloseTx(pendingCloseWindowTx)
+        pendingCloseWindowTx = null
+      })
+      window.electron.ipcRenderer.on('mt::save-and-close-tabs-cancelled', (_, closeMeta) => {
+        if (!isCloseMetaCurrent(closeMeta, pendingCloseTabsTx)) return
+        releasePendingCloseTx(pendingCloseTabsTx)
+        pendingCloseTabsTx = null
+      })
       window.electron.ipcRenderer.on('mt::force-close-tabs-by-id', (_, tabIdList, discard, closeMeta) => {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseTabsTx)) return
+        releasePendingCloseTx(pendingCloseTabsTx)
         pendingCloseTabsTx = null
         if (Array.isArray(tabIdList) && tabIdList.length) {
           let eligibleIds = tabIdList
@@ -2346,6 +2454,7 @@ export const useEditorStore = defineStore('editor', {
       })
       window.electron.ipcRenderer.on('mt::retain-and-close-tabs-by-id', async(_, tabIdList, closeMeta) => {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseTabsTx)) return
+        releasePendingCloseTx(pendingCloseTabsTx)
         pendingCloseTabsTx = null
         if (!Array.isArray(tabIdList) || tabIdList.length === 0) return
         this.flushActiveEditorForSave()
@@ -2370,6 +2479,7 @@ export const useEditorStore = defineStore('editor', {
       })
       window.electron.ipcRenderer.on('mt::retain-and-close-window', async(_, closeMeta) => {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) return
+        releasePendingCloseTx(pendingCloseWindowTx)
         pendingCloseWindowTx = null
         this.flushActiveEditorForSave()
         const snapshot = captureCloseGuardSnapshot(this.tabs)
@@ -2390,6 +2500,7 @@ export const useEditorStore = defineStore('editor', {
       })
       window.electron.ipcRenderer.on('mt::discard-and-close-window', async(_, tabIdList, closeMeta) => {
         if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) return
+        releasePendingCloseTx(pendingCloseWindowTx)
         pendingCloseWindowTx = null
         if (Array.isArray(tabIdList) && tabIdList.length > 0) {
           const discardedIds = new Set(tabIdList)
@@ -2423,11 +2534,13 @@ export const useEditorStore = defineStore('editor', {
             const writeMeta: WriteScopeMeta | undefined =
               saved.windowGeneration !== undefined ||
               saved.tabInstanceId !== undefined ||
-              saved.requestId !== undefined
+              saved.requestId !== undefined ||
+              saved.opSeq !== undefined
                 ? {
                   windowGeneration: saved.windowGeneration,
                   tabInstanceId: saved.tabInstanceId,
-                  requestId: saved.requestId
+                  requestId: saved.requestId,
+                  opSeq: saved.opSeq
                 }
                 : undefined
             if (activeWindowGeneration !== null) {
@@ -2457,7 +2570,18 @@ export const useEditorStore = defineStore('editor', {
               canClose = false
               continue
             }
+            if (
+              isPathOpSeqStale(saved.id, writeMeta?.opSeq, {
+                rejectEqual: Boolean(saved.pathname),
+                rejectMissingWhenCommitted: Boolean(saved.pathname)
+              })
+            ) {
+              consumeIssuedWriteRequestId(saved.id, writeMeta?.requestId)
+              canClose = false
+              continue
+            }
             consumeIssuedWriteRequestId(saved.id, writeMeta?.requestId)
+            recordCommittedPathOpSeq(saved.id, writeMeta?.opSeq)
             if (saved.pathname) {
               tab.pathname = saved.pathname
               if (saved.filename) tab.filename = saved.filename
@@ -2482,6 +2606,7 @@ export const useEditorStore = defineStore('editor', {
             }
           }
         }
+        releasePendingCloseTx(tx)
         if (this.tabs.some((tab) => !tab.isSaved)) {
           canClose = false
         }
@@ -2502,7 +2627,7 @@ export const useEditorStore = defineStore('editor', {
         .map((file) => {
           const { id, filename, pathname } = file
           const options = deepClone(getOptionsFromState(file))
-          const writeMeta = buildTabWriteMeta(id, 'save-all')
+          const writeMeta = buildTabWriteMeta(id, 'save-all', { includeOpSeq: true })
           return {
             id,
             filename,
@@ -2538,7 +2663,7 @@ export const useEditorStore = defineStore('editor', {
       if (!pathname) {
         // if current file is a newly created file, just save it!
         const revision = getDocumentRevision(id)
-        const writeMeta = buildTabWriteMeta(id, 'save')
+        const writeMeta = buildTabWriteMeta(id, 'save', { includeOpSeq: true })
         if (writeMeta) {
           window.electron.ipcRenderer.send(
             'mt::response-file-save',
@@ -2569,18 +2694,18 @@ export const useEditorStore = defineStore('editor', {
       if (!targetPath || targetPath === pathname) return
       const openTabs = this.GET_OPEN_TABS_FOR_ASSETS_CHECK()
       const rootPath = projectStore.projectTree?.pathname ?? null
-      await runAssetsGuardedRename({
+      const moveMeta = buildTabWriteMeta(id, 'move', { includeOpSeq: true })
+      const moveOutcome = await runAssetsGuardedRename({
         tabId: id,
-        writeMeta: buildTabWriteMeta(id, 'move'),
+        writeMeta: moveMeta,
         fromPath: pathname,
         toPath: targetPath,
         rootPath,
         openTabs,
         fallbackRename: async() => {
-          const writeMeta = buildTabWriteMeta(id, 'move')
           const res = await window.assetsRename.execute({
             tabId: id,
-            ...(writeMeta ? { writeMeta } : {}),
+            ...(moveMeta ? { writeMeta: moveMeta } : {}),
             fromPath: pathname,
             toPath: targetPath,
             rootPath,
@@ -2606,6 +2731,9 @@ export const useEditorStore = defineStore('editor', {
           })
         }
       })
+      if (moveOutcome === 'cancelled' || moveOutcome === 'aborted') {
+        consumeIssuedWriteRequestId(id, moveMeta?.requestId)
+      }
     },
 
     LISTEN_FOR_MOVE_TO(): void {
@@ -2714,7 +2842,7 @@ export const useEditorStore = defineStore('editor', {
       if (!pathname) {
         // if current file is a newly created file, just save it!
         const revision = getDocumentRevision(id)
-        const writeMeta = buildTabWriteMeta(id, 'save')
+        const writeMeta = buildTabWriteMeta(id, 'save', { includeOpSeq: true })
         if (writeMeta) {
           window.electron.ipcRenderer.send(
             'mt::response-file-save',
@@ -2753,20 +2881,20 @@ export const useEditorStore = defineStore('editor', {
         const newPathname = window.path.join(window.path.dirname(pathname), newFilename)
         const projectStore = useProjectStore()
         const rootPath = projectStore.projectTree?.pathname ?? null
-        await runAssetsGuardedRename({
+        const renameMeta = buildTabWriteMeta(id, 'rename', { includeOpSeq: true })
+        const renameOutcome = await runAssetsGuardedRename({
           tabId: id,
-          writeMeta: buildTabWriteMeta(id, 'rename'),
+          writeMeta: renameMeta,
           fromPath: pathname,
           toPath: newPathname,
           rootPath,
           openTabs: this.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
           fallbackRename: () => {
-            const writeMeta = buildTabWriteMeta(id, 'rename')
             window.electron.ipcRenderer.send('mt::rename', {
               id,
               pathname,
               newPathname,
-              ...(writeMeta ? { writeMeta } : {})
+              ...(renameMeta ? { writeMeta: renameMeta } : {})
             })
           },
           onExecuted: (result) => {
@@ -2780,6 +2908,9 @@ export const useEditorStore = defineStore('editor', {
             })
           }
         })
+        if (renameOutcome === 'cancelled' || renameOutcome === 'aborted') {
+          consumeIssuedWriteRequestId(id, renameMeta?.requestId)
+        }
       }
     },
 

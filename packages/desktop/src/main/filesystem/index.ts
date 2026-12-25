@@ -107,6 +107,26 @@ export const isDocumentWriteScopeRetired = (pathname: string, revisionScope: str
   return documentWriteQueue.isScopeRetired(pathname, revisionScope)
 }
 
+export const isDocumentPathOpStale = (
+  windowId: number,
+  tabId: string,
+  writeMeta?: WriteScopeIdentity
+): boolean => {
+  return documentWriteScopeRegistry.isPathOpStale(windowId, tabId, writeMeta)
+}
+
+export const tryCommitDocumentPathOp = (
+  windowId: number,
+  tabId: string,
+  writeMeta?: WriteScopeIdentity
+): boolean => {
+  return documentWriteScopeRegistry.tryCommitPathOp(windowId, tabId, writeMeta)
+}
+
+export const getDocumentWriteScopeStats = () => {
+  return documentWriteScopeRegistry.getStats()
+}
+
 export const retireDocumentWriteScope = (
   pathname: string,
   revisionScopeOrTabId: string,

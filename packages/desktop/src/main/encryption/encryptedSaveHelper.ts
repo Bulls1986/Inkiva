@@ -27,8 +27,22 @@ export const writeTabMarkdownToDisk = async(input: {
   markdown: string
   options: MarkdownDocumentOptions
   revision?: number
+  /**
+   * Optional single-shot guard invoked after writing an encrypted envelope and
+   * before rebinding the active encryption session's pathname, so a late
+   * Save As completion can never regress session pathname back to an older path.
+   */
+  onBeforePathnameUpdate?: () => boolean
 }): Promise<EncryptedAwareSaveResult> => {
-  const { tabId, revisionScope = tabId, filePath, markdown, options, revision } = input
+  const {
+    tabId,
+    revisionScope = tabId,
+    filePath,
+    markdown,
+    options,
+    revision,
+    onBeforePathnameUpdate
+  } = input
   const extension = path.extname(filePath) || '.md'
 
   if (documentEncryptionSessions.hasActiveSession(tabId)) {
@@ -51,7 +65,12 @@ export const writeTabMarkdownToDisk = async(input: {
       revisionScope
     )
     if (!writeResult || writeResult.written) {
-      documentEncryptionSessions.updatePathname(tabId, filePath)
+      if (onBeforePathnameUpdate ? onBeforePathnameUpdate() : true) {
+        documentEncryptionSessions.updatePathname(tabId, filePath)
+      } else {
+        // Keep ciphertext path marked encrypted without regressing the session's active pathname.
+        documentEncryptionSessions.markEncryptedPath(filePath)
+      }
     }
     return {
       isEncrypted: true,

@@ -49,6 +49,7 @@ export interface WriteScopeIdentity {
   windowGeneration?: number
   tabInstanceId?: string
   requestId?: string
+  opSeq?: number
 }
 
 export interface WriteScopeRegistryStats {
@@ -57,6 +58,7 @@ export interface WriteScopeRegistryStats {
   retiredBitmapChunkCount: number
   retiredRawStringCount: number
   overflowedWindowCount: number
+  lastCommittedPathOpCount: number
 }
 
 interface NumericIntervalTracker {
@@ -254,6 +256,7 @@ export class DocumentWriteScopeRegistry {
   private readonly _activeWindows = new Map<number, number>()
   private readonly _windowInstances = new Map<number, string>()
   private readonly _retiredByWindow = new Map<number, NumericIntervalTracker>()
+  private readonly _lastCommittedPathOpSeqByWindow = new Map<number, Map<string, number>>()
 
   private _getOrCreateGeneration(windowId: number): number {
     let gen = this._activeWindows.get(windowId)
@@ -271,6 +274,7 @@ export class DocumentWriteScopeRegistry {
     this._activeWindows.set(windowId, gen)
     this._windowInstances.set(windowId, windowInstanceId)
     this._retiredByWindow.delete(windowId)
+    this._lastCommittedPathOpSeqByWindow.delete(windowId)
     return { windowGeneration: gen, windowInstanceId }
   }
 
@@ -336,6 +340,13 @@ export class DocumentWriteScopeRegistry {
       this._retiredByWindow.set(windowId, tracker)
     }
     recordRetiredToken(tracker, tokenToRetire)
+    const windowOps = this._lastCommittedPathOpSeqByWindow.get(windowId)
+    if (windowOps) {
+      windowOps.delete(tokenToRetire)
+      if (windowOps.size === 0) {
+        this._lastCommittedPathOpSeqByWindow.delete(windowId)
+      }
+    }
     return returnedScope
   }
 
@@ -345,7 +356,47 @@ export class DocumentWriteScopeRegistry {
     this._activeWindows.delete(windowId)
     this._windowInstances.delete(windowId)
     this._retiredByWindow.delete(windowId)
+    this._lastCommittedPathOpSeqByWindow.delete(windowId)
     return `win:${windowId}:g:${gen}:`
+  }
+
+  private _getPathOpKey(tabId: string, meta?: WriteScopeIdentity): string {
+    return typeof meta?.tabInstanceId === 'string' && meta.tabInstanceId && !meta.tabInstanceId.includes(':')
+      ? meta.tabInstanceId
+      : tabId
+  }
+
+  isPathOpStale(windowId: number, tabId: string, meta?: WriteScopeIdentity): boolean {
+    if (meta?.windowGeneration !== undefined) {
+      if (!this.isGenerationActive(windowId, meta.windowGeneration)) {
+        return true
+      }
+    }
+    const current = this._lastCommittedPathOpSeqByWindow.get(windowId)?.get(this._getPathOpKey(tabId, meta)) ?? 0
+    if (typeof meta?.opSeq === 'number' && Number.isSafeInteger(meta.opSeq) && meta.opSeq > 0) {
+      return meta.opSeq <= current
+    }
+    return current > 0
+  }
+
+  tryCommitPathOp(windowId: number, tabId: string, meta?: WriteScopeIdentity): boolean {
+    if (meta?.windowGeneration !== undefined) {
+      if (!this.isGenerationActive(windowId, meta.windowGeneration)) {
+        return false
+      }
+    }
+    if (this.isPathOpStale(windowId, tabId, meta)) {
+      return false
+    }
+    if (typeof meta?.opSeq === 'number' && Number.isSafeInteger(meta.opSeq) && meta.opSeq > 0) {
+      let windowOps = this._lastCommittedPathOpSeqByWindow.get(windowId)
+      if (!windowOps) {
+        windowOps = new Map()
+        this._lastCommittedPathOpSeqByWindow.set(windowId, windowOps)
+      }
+      windowOps.set(this._getPathOpKey(tabId, meta), meta.opSeq)
+    }
+    return true
   }
 
   isScopeRetired(scope: string): boolean {
@@ -379,12 +430,17 @@ export class DocumentWriteScopeRegistry {
       retiredRawStringCount += tracker.raw.size
       if (tracker.overflowed) overflowedWindowCount += 1
     }
+    let lastCommittedPathOpCount = 0
+    for (const windowOps of this._lastCommittedPathOpSeqByWindow.values()) {
+      lastCommittedPathOpCount += windowOps.size
+    }
     return {
       activeWindowCount: this._activeWindows.size,
       retiredIntervalCount,
       retiredBitmapChunkCount,
       retiredRawStringCount,
-      overflowedWindowCount
+      overflowedWindowCount,
+      lastCommittedPathOpCount
     }
   }
 
@@ -392,6 +448,7 @@ export class DocumentWriteScopeRegistry {
     this._activeWindows.clear()
     this._windowInstances.clear()
     this._retiredByWindow.clear()
+    this._lastCommittedPathOpSeqByWindow.clear()
   }
 }
 

@@ -24,10 +24,12 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import {
+  isDocumentPathOpStale,
   isDocumentWriteGenerationActive,
   isDocumentWriteScopeRetired,
   normalizeAndResolvePath,
   resolveBoundDocumentWriteScope,
+  tryCommitDocumentPathOp,
   writeFile
 } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
@@ -186,13 +188,14 @@ interface SavedCloseTabInfo {
   windowGeneration?: number
   tabInstanceId?: string
   requestId?: string
+  opSeq?: number
 }
 
 const sendTabSaveSkipped = (
   win: BrowserWindow,
   id: string,
   revision: number | undefined,
-  reason: 'superseded' | 'retired' | 'duplicate',
+  reason: 'superseded' | 'retired' | 'duplicate' | 'canceled',
   writeMeta?: WriteScopeMeta
 ): void => {
   if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
@@ -240,6 +243,11 @@ const saveFileForResponse = async(
   // and execute file from filesystem watcher for a short time. The file may exists
   // on disk nevertheless but is already tracked by Inkiva.
   const alreadyExistOnDisk = !!pathname
+  const enforcesPathOpOrder = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
+  if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
+    sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+    return Promise.resolve()
+  }
 
   let filePath = pathname
 
@@ -259,6 +267,7 @@ const saveFileForResponse = async(
 
   // Save dialog canceled by user - no error.
   if (!filePath) {
+    sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
     return Promise.resolve()
   }
 
@@ -268,6 +277,18 @@ const saveFileForResponse = async(
   if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
     sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
     return Promise.resolve()
+  }
+  if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
+    sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+    return Promise.resolve()
+  }
+  let pathOpCommitResult: boolean | undefined
+  const commitPathOpOnce = (): boolean => {
+    if (!enforcesPathOpOrder) return true
+    if (pathOpCommitResult === undefined) {
+      pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta)
+    }
+    return pathOpCommitResult
   }
   // The IPC `SaveOptions` has every field optional, but writeMarkdownFile
   // requires the strict `MarkdownDocumentOptions` shape — the renderer always
@@ -279,7 +300,8 @@ const saveFileForResponse = async(
     filePath,
     markdown,
     options: options as MarkdownDocumentOptions,
-    revision
+    revision,
+    onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
   })
     .then(({ expectedWatcherContent, writeResult }) => {
       if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
@@ -297,6 +319,10 @@ const saveFileForResponse = async(
       if (isDocumentWriteScopeRetired(filePath!, revisionScope)) {
         // Scope retired strictly after atomic commit: do not mutate watcher or
         // recently-used state for the replacement generation/tab.
+        return undefined
+      }
+      if (!commitPathOpOnce()) {
+        sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
         return undefined
       }
       if (!alreadyExistOnDisk) {
@@ -319,7 +345,8 @@ const saveFileForResponse = async(
           revision,
           windowGeneration: writeMeta?.windowGeneration,
           tabInstanceId: writeMeta?.tabInstanceId,
-          requestId: writeMeta?.requestId
+          requestId: writeMeta?.requestId,
+          opSeq: writeMeta?.opSeq
         }
       } else {
         ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
@@ -329,13 +356,18 @@ const saveFileForResponse = async(
           revision,
           windowGeneration: writeMeta?.windowGeneration,
           tabInstanceId: writeMeta?.tabInstanceId,
-          requestId: writeMeta?.requestId
+          requestId: writeMeta?.requestId,
+          opSeq: writeMeta?.opSeq
         }
       }
     })
     .catch((err: unknown) => {
       log.error('Error while saving:', err)
       if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+        if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
+          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+          throw err
+        }
         const msg = err instanceof Error ? err.message : String(err)
         win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
       }
@@ -563,15 +595,21 @@ ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[], clos
   if (boundGeneration === null) {
     return
   }
-  const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
-  if (!userResult || !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
-    return
-  }
-
   const closeMeta: WriteScopeMeta = {
     windowGeneration: boundGeneration,
     requestId: closeRequestId
   }
+  const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
+  if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+    return
+  }
+  if (!userResult) {
+    if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+      win.webContents.send('mt::save-and-close-tabs-cancelled', closeMeta)
+    }
+    return
+  }
+
   const { action } = userResult
   if (action === 'save') {
     Promise.all(
@@ -603,10 +641,15 @@ ipcMain.on('mt::save-and-close-tabs', async(e, unsavedFiles: UnsavedFile[], clos
               revision: item.revision
             }))
           })
+        } else if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send('mt::save-and-close-tabs-cancelled', closeMeta)
         }
       })
       .catch((err: unknown) => {
         log.error('Error while save all:', err)
+        if (isDocumentWriteGenerationActive(win.id, boundGeneration) && !win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send('mt::save-and-close-tabs-cancelled', closeMeta)
+        }
       })
   } else if (action === 'retain') {
     win.webContents.send(
@@ -651,6 +694,10 @@ ipcMain.on(
       sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
       return
     }
+    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+      return
+    }
     let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
     if (!recommendFilename) {
       recommendFilename = filename || 'Untitled'
@@ -666,73 +713,96 @@ ipcMain.on(
         pathname || path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
     })
 
-    if (filePath && !canceled) {
-      filePath = path.resolve(filePath)
-      if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
-        sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
-        return
-      }
-      writeTabMarkdownToDisk({
-        tabId: id,
-        revisionScope,
-        filePath,
-        markdown,
-        options: options as MarkdownDocumentOptions,
-        revision
-      })
-        .then(({ expectedWatcherContent, writeResult }) => {
-          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
-            return
-          }
-          if (writeResult && !writeResult.written) {
-            const reason = writeResult.retired
-              ? 'retired'
-              : (writeResult.superseded ? 'superseded' : 'duplicate')
-            sendTabSaveSkipped(win, id, revision, reason, writeMeta)
-            return
-          }
-          if (isDocumentWriteScopeRetired(filePath!, revisionScope)) {
-            return
-          }
-          if (!alreadyExistOnDisk) {
-            ipcMain.emit('window-add-file-path', win.id, filePath)
-            ipcMain.emit('menu-add-recently-used', filePath)
-            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-
-            const newFilename = path.basename(filePath!)
-            win.webContents.send('mt::set-pathname', {
-              id,
-              pathname: filePath,
-              filename: newFilename,
-              revision,
-              writeMeta
-            })
-          } else if (pathname !== filePath) {
-            // Update window file list and watcher.
-            ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
-            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-
-            const newFilename = path.basename(filePath!)
-            win.webContents.send('mt::set-pathname', {
-              id,
-              pathname: filePath,
-              filename: newFilename,
-              revision,
-              writeMeta
-            })
-          } else {
-            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
-            win.webContents.send('mt::tab-saved', id, revision, writeMeta)
-          }
-        })
-        .catch((err: unknown) => {
-          log.error('Error while save as:', err)
-          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-            const msg = err instanceof Error ? err.message : String(err)
-            win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
-          }
-        })
+    if (!filePath || canceled) {
+      sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
+      return
     }
+
+    filePath = path.resolve(filePath)
+    if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+      sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+      return
+    }
+    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+      return
+    }
+    let pathOpCommitResult: boolean | undefined
+    const commitPathOpOnce = (): boolean => {
+      if (pathOpCommitResult === undefined) {
+        pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta)
+      }
+      return pathOpCommitResult
+    }
+    writeTabMarkdownToDisk({
+      tabId: id,
+      revisionScope,
+      filePath,
+      markdown,
+      options: options as MarkdownDocumentOptions,
+      revision,
+      onBeforePathnameUpdate: commitPathOpOnce
+    })
+      .then(({ expectedWatcherContent, writeResult }) => {
+        if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+          return
+        }
+        if (writeResult && !writeResult.written) {
+          const reason = writeResult.retired
+            ? 'retired'
+            : (writeResult.superseded ? 'superseded' : 'duplicate')
+          sendTabSaveSkipped(win, id, revision, reason, writeMeta)
+          return
+        }
+        if (isDocumentWriteScopeRetired(filePath!, revisionScope)) {
+          return
+        }
+        if (!commitPathOpOnce()) {
+          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+          return
+        }
+        if (!alreadyExistOnDisk) {
+          ipcMain.emit('window-add-file-path', win.id, filePath)
+          ipcMain.emit('menu-add-recently-used', filePath)
+          ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
+
+          const newFilename = path.basename(filePath!)
+          win.webContents.send('mt::set-pathname', {
+            id,
+            pathname: filePath,
+            filename: newFilename,
+            revision,
+            writeMeta
+          })
+        } else if (pathname !== filePath) {
+          // Update window file list and watcher.
+          ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
+          ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
+
+          const newFilename = path.basename(filePath!)
+          win.webContents.send('mt::set-pathname', {
+            id,
+            pathname: filePath,
+            filename: newFilename,
+            revision,
+            writeMeta
+          })
+        } else {
+          ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
+          win.webContents.send('mt::tab-saved', id, revision, writeMeta)
+        }
+      })
+      .catch((err: unknown) => {
+        log.error('Error while save as:', err)
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+            sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+            return
+          }
+          const msg = err instanceof Error ? err.message : String(err)
+          win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
+        }
+      })
   }
 )
 
@@ -745,15 +815,21 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
   if (boundGeneration === null) {
     return
   }
-  const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
-  if (!userResult || !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
-    return
-  }
-
   const closeMeta: WriteScopeMeta = {
     windowGeneration: boundGeneration,
     requestId: closeRequestId
   }
+  const userResult = await showUnsavedFilesMessage(win, unsavedFiles)
+  if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+    return
+  }
+  if (!userResult) {
+    if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+      win.webContents.send('mt::close-window-cancelled', closeMeta)
+    }
+    return
+  }
+
   const { action } = userResult
   if (action === 'save') {
     Promise.all(
@@ -778,11 +854,16 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
         const savedTabs = results.filter((saved): saved is SavedCloseTabInfo => saved != null)
         if (savedTabs.length === results.length) {
           win.webContents.send('mt::flush-saved-and-close-window', savedTabs, closeMeta)
+        } else if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send('mt::close-window-cancelled', closeMeta)
         }
       })
       .catch((err: unknown) => {
         log.error('Error while saving before quit:', err)
         if (!isDocumentWriteGenerationActive(win.id, boundGeneration)) return
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send('mt::close-window-cancelled', closeMeta)
+        }
         const msg = err instanceof Error ? err.message : String(err)
         // A failed latest-revision write is never a license to close the
         // window. Keep every failed document open and explain why.
@@ -956,15 +1037,23 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
   if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
   }
+  if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+    sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+    return
+  }
 
   const isCaseOnly = isCaseOnlyRenameOnVolume(pathname, newPathname)
 
   const finishRenameSuccess = (): void => {
-    documentEncryptionSessions.movePath(pathname, newPathname)
-    ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
+    if (!tryCommitDocumentPathOp(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      return
+    }
+    documentEncryptionSessions.movePath(pathname, newPathname)
+    ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
     e.sender.send('mt::set-pathname', {
       id,
       pathname: newPathname,
@@ -979,6 +1068,10 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
 
   const doRename = async(): Promise<void> => {
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return
+    }
+    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
     try {
@@ -1006,6 +1099,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err))
       log.error(`mt::rename: Cannot rename "${pathname}" to "${newPathname}".\n${errorObj.stack}`)
+      sendTabSaveSkipped(win, id, undefined, 'canceled', writeMeta)
       e.sender.send('mt::show-notification', {
         title: 'Rename failed',
         type: 'error',
@@ -1028,6 +1122,8 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
 
     if (response === 0) {
       await doRename()
+    } else {
+      sendTabSaveSkipped(win, id, undefined, 'canceled', writeMeta)
     }
   }
 })
@@ -1043,44 +1139,59 @@ ipcMain.on(
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
+    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      return
+    }
     const { filePath, canceled } = await dialog.showSaveDialog(win, {
       buttonLabel: 'Move to',
       nameFieldLabel: 'Filename:',
       defaultPath: pathname
     })
 
-    if (filePath && !canceled) {
+    if (!filePath || canceled) {
+      sendTabSaveSkipped(win, id, undefined, 'canceled', writeMeta)
+      return
+    }
+    if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return
+    }
+    if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      return
+    }
+    fsRename(pathname, filePath, (err: NodeJS.ErrnoException | null) => {
+      if (err) {
+        log.error(`mt::rename: Cannot rename "${pathname}" to "${filePath}".\n${err.stack}`)
+        sendTabSaveSkipped(win, id, undefined, 'canceled', writeMeta)
+        e.sender.send('mt::show-notification', {
+          title: 'Move failed',
+          type: 'error',
+          message: err.message
+        })
+        return
+      }
+
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         return
       }
-      fsRename(pathname, filePath, (err: NodeJS.ErrnoException | null) => {
-        if (err) {
-          log.error(`mt::rename: Cannot rename "${pathname}" to "${filePath}".\n${err.stack}`)
-          e.sender.send('mt::show-notification', {
-            title: 'Move failed',
-            type: 'error',
-            message: err.message
-          })
-          return
+      if (!tryCommitDocumentPathOp(win.id, id, writeMeta)) {
+        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        return
+      }
+      documentEncryptionSessions.movePath(pathname, filePath)
+      ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
+      e.sender.send('mt::set-pathname', {
+        id,
+        pathname: filePath,
+        filename: path.basename(filePath),
+        ...(writeMeta ? { writeMeta } : {}),
+        identityMove: {
+          fromPath: pathname,
+          pathKind: 'file'
         }
-
-        documentEncryptionSessions.movePath(pathname, filePath)
-        ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
-        if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
-          return
-        }
-        e.sender.send('mt::set-pathname', {
-          id,
-          pathname: filePath,
-          filename: path.basename(filePath),
-          ...(writeMeta ? { writeMeta } : {}),
-          identityMove: {
-            fromPath: pathname,
-            pathKind: 'file'
-          }
-        })
       })
-    }
+    })
   }
 )
 

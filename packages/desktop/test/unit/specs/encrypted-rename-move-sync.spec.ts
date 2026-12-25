@@ -78,6 +78,8 @@ vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
   isDocumentWriteGenerationActive: (winId: number, gen?: number) =>
     mocks.isGenerationActiveSpy(winId, gen),
+  isDocumentPathOpStale: vi.fn(() => false),
+  tryCommitDocumentPathOp: vi.fn(() => true),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))

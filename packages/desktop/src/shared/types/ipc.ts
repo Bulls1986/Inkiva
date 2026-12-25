@@ -1391,6 +1391,8 @@ export interface IpcMainEventChannels {
     }
   ]
   [GIT_CHANNELS.headChanged]: [event: GitHeadChangedEvent]
+  'mt::close-window-cancelled': [closeMeta?: WriteScopeMeta]
+  'mt::save-and-close-tabs-cancelled': [closeMeta?: WriteScopeMeta]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[], closeMeta?: WriteScopeMeta]
   'mt::retain-and-close-window': [closeMeta?: WriteScopeMeta]
   'mt::discard-and-close-window': [tabIds: string[], closeMeta?: WriteScopeMeta]
@@ -1403,6 +1405,7 @@ export interface IpcMainEventChannels {
       windowGeneration?: number
       tabInstanceId?: string
       requestId?: string
+      opSeq?: number
     }>,
     closeMeta?: WriteScopeMeta
   ]
@@ -1498,7 +1501,7 @@ export interface IpcMainEventChannels {
   'mt::tab-save-skipped': [
     tabId: string,
     revision?: number,
-    reason?: 'superseded' | 'retired' | 'duplicate',
+    reason?: 'superseded' | 'retired' | 'duplicate' | 'canceled',
     writeMeta?: WriteScopeMeta
   ]
   'mt::tab-saved': [tabId: string, revision?: number, writeMeta?: WriteScopeMeta]

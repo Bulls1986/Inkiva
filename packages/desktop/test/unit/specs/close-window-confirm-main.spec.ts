@@ -41,6 +41,8 @@ vi.mock('main_renderer/filesystem', () => ({
   ),
   isDocumentWriteGenerationActive: vi.fn((_winId: number, gen?: number) => gen === 1),
   isDocumentWriteScopeRetired: vi.fn(() => false),
+  isDocumentPathOpStale: vi.fn(() => false),
+  tryCommitDocumentPathOp: vi.fn(() => true),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))
