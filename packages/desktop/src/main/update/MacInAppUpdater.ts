@@ -1,5 +1,6 @@
 import { execFile as execFileCb, spawn as spawnCb } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -41,15 +42,29 @@ while kill -0 "$PARENT_PID" 2>/dev/null; do
   sleep 0.1
 done
 
+restore_backup() {
+  # If the target is occupied, mv could nest the backup inside another bundle.
+  [ ! -e "$TARGET_APP" ] && [ ! -L "$TARGET_APP" ] &&
+    mv "$BACKUP_APP" "$TARGET_APP"
+}
+
 mv "$TARGET_APP" "$BACKUP_APP"
 if ! mv "$STAGED_APP" "$TARGET_APP"; then
-  mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true
-  rm -rf "$STAGING_DIR" 2>/dev/null || true
+  if restore_backup; then
+    rm -rf "$STAGING_DIR" 2>/dev/null || true
+  fi
   exit 1
 fi
 
-rm -rf "$BACKUP_APP" "$STAGING_DIR" 2>/dev/null || true
-open -n "$TARGET_APP"
+if ! open -n "$TARGET_APP"; then
+  if mv "$TARGET_APP" "$STAGED_APP" && restore_backup; then
+    rm -rf "$STAGING_DIR" 2>/dev/null || true
+    open -n "$TARGET_APP" || true
+  fi
+  exit 1
+fi
+
+rm -rf "$STAGING_DIR" 2>/dev/null || true
 `
 
 export interface GitHubReleaseAssetLike {
@@ -418,22 +433,28 @@ export class MacInAppUpdater {
     const scriptPath = path.posix.join(this._tmpDir(), `inkiva-mac-apply-${this._pid()}-${rand}.sh`)
     await fs.writeFile(scriptPath, DETACHED_APPLY_SCRIPT, { encoding: 'utf8', mode: 0o700 })
 
-    const child = this._spawn(
-      '/bin/sh',
-      [
-        scriptPath,
-        String(this._pid()),
-        prepared.targetAppPath,
-        prepared.stagedAppPath,
-        prepared.backupAppPath,
-        prepared.stagingDir
-      ],
-      {
-        detached: true,
-        stdio: 'ignore'
-      }
-    )
-    child.unref()
+    try {
+      const child = this._spawn(
+        '/bin/sh',
+        [
+          scriptPath,
+          String(this._pid()),
+          prepared.targetAppPath,
+          prepared.stagedAppPath,
+          prepared.backupAppPath,
+          prepared.stagingDir
+        ],
+        {
+          detached: true,
+          stdio: 'ignore'
+        }
+      )
+      await once(child, 'spawn')
+      child.unref()
+    } catch (error) {
+      await fs.rm(scriptPath, { force: true }).catch(() => {})
+      throw error
+    }
   }
 
   private async cleanupPrepared(): Promise<void> {
@@ -537,7 +558,7 @@ export class MacInAppUpdater {
   }
 
   private async verifyStagedAppBundle(stagingDir: string, expectedVersion: string): Promise<string> {
-    const fs = getRawFsModule().promises
+    const { constants, promises: fs } = getRawFsModule()
     const entries = await fs.readdir(stagingDir, { withFileTypes: true })
     const appBundles = entries.filter((entry) => entry.isDirectory() && entry.name.endsWith('.app'))
     if (appBundles.length !== 1 || appBundles[0].name !== 'Inkiva.app') {
@@ -554,6 +575,9 @@ export class MacInAppUpdater {
     if (!execStat || !execStat.isFile()) {
       throw new Error('Staged Inkiva.app is missing Contents/MacOS/Inkiva executable')
     }
+    await fs.access(executablePath, constants.X_OK).catch(() => {
+      throw new Error('Staged Contents/MacOS/Inkiva is not executable')
+    })
 
     const plistRaw = await fs.readFile(infoPlistPath, 'utf8')
     let plistVersion = extractShortVersionFromPlistXml(plistRaw)

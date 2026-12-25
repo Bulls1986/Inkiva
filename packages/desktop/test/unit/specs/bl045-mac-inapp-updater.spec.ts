@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process'
+import { spawnSync, type spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
 import { promises as fs, existsSync } from 'node:fs'
 import os from 'node:os'
@@ -49,11 +50,15 @@ const makeReadableStream = (chunks: Buffer[], onRead?: () => void): ReadableStre
   })
 }
 
-const createStagedBundle = async(stagingDir: string, version: string): Promise<void> => {
+const createStagedBundle = async(
+  stagingDir: string,
+  version: string,
+  executableMode = 0o755
+): Promise<void> => {
   const macOsDir = path.join(stagingDir, 'Inkiva.app', 'Contents', 'MacOS')
   const contentsDir = path.join(stagingDir, 'Inkiva.app', 'Contents')
   await fs.mkdir(macOsDir, { recursive: true })
-  await fs.writeFile(path.join(macOsDir, 'Inkiva'), '#!/bin/sh\n', 'utf8')
+  await fs.writeFile(path.join(macOsDir, 'Inkiva'), '#!/bin/sh\n', { mode: executableMode })
   await fs.writeFile(
     path.join(contentsDir, 'Info.plist'),
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -397,6 +402,173 @@ describe('BL-045 macOS in-app updater core', () => {
     }
   })
 
+  it.skipIf(process.platform === 'win32').each([
+    ['promotion and restore fail', 'promotion-and-restore', 1, 'target=missing backup=old'],
+    ['launch fails', 'launch', 1, 'target=old backup=missing'],
+    ['launch and restore fail', 'launch-and-restore', 1, 'target=missing backup=old'],
+    ['launch fails and the new bundle cannot be moved aside', 'launch-and-move-aside', 1, 'target=new backup=old'],
+    ['launch succeeds', 'success', 0, 'target=new backup=missing']
+  ])('protects the installed bundle when %s', (_label, failure, status, finalState) => {
+    // Run the real script, but model the application paths and LaunchServices in memory.
+    const simulatedCommands = `
+target=old
+backup=missing
+staged=new
+mv() {
+  case "$1:$2" in
+    target.app:stage/target.app.backup)
+      backup="$target"
+      target=missing
+      ;;
+    stage/Inkiva.app:target.app)
+      [ "$FAILURE" != promotion-and-restore ] || return 1
+      target="$staged"
+      staged=missing
+      ;;
+    target.app:stage/Inkiva.app)
+      [ "$FAILURE" != launch-and-move-aside ] || return 1
+      staged="$target"
+      target=missing
+      ;;
+    stage/target.app.backup:target.app)
+      case "$FAILURE" in promotion-and-restore|launch-and-restore) return 1 ;; esac
+      [ "$target" = missing ] || return 1
+      target="$backup"
+      backup=missing
+      ;;
+    *) return 2 ;;
+  esac
+}
+rm() {
+  case "$1" in
+    -rf) backup=missing ;;
+    -f) printf "target=%s backup=%s\\n" "$target" "$backup" ;;
+  esac
+}
+open() {
+  printf "launch=%s backup=%s\\n" "$target" "$backup"
+  [ "$target" = old ] || [ "$FAILURE" = success ]
+}
+`
+    const result = spawnSync(
+      '/bin/sh',
+      [
+        '-c',
+        simulatedCommands + DETACHED_APPLY_SCRIPT,
+        'apply-fixture',
+        '999999',
+        'target.app',
+        'stage/Inkiva.app',
+        'stage/target.app.backup',
+        'stage'
+      ],
+      {
+        cwd: os.tmpdir(),
+        env: { ...process.env, FAILURE: failure },
+        encoding: 'utf8',
+        timeout: 5_000,
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    )
+
+    expect(result.status, result.stderr).toBe(status)
+    expect(result.stdout).toContain(finalState)
+    if (failure !== 'promotion-and-restore') {
+      expect(result.stdout).toContain('launch=new backup=old')
+    }
+    if (failure === 'launch') {
+      expect(result.stdout).toContain('launch=old backup=missing')
+    }
+  })
+
+  describe('staged macOS update installation', () => {
+    const version = '0.17.1'
+    const assets = {
+      zipName: 'update.zip',
+      zipUrl: 'https://objects.githubusercontent.com/inkiva/update.zip',
+      checksumsName: 'SHA256SUMS.txt',
+      checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+    }
+    const archive = Buffer.from('staged update archive fixture')
+    const createUpdater = (
+      root: string,
+      executableMode: number,
+      spawnImpl?: typeof spawn
+    ) =>
+      new MacInAppUpdater({
+        spawnImpl,
+        tmpDir: () => root,
+        fetchImpl: async(url) => ({
+          ok: true,
+          status: 200,
+          ...(url === assets.zipUrl
+            ? { body: makeReadableStream([archive]) }
+            : { text: async() => sha256Hex(archive) + '  ' + assets.zipName })
+        }),
+        execFileImpl: async(_command, args) => {
+          await createStagedBundle(args[2], version, executableMode)
+          return { stdout: '', stderr: '' }
+        }
+      })
+    const prepare = (updater: MacInAppUpdater, root: string) =>
+      updater.prepareUpdate({
+        version,
+        assets,
+        targetAppPath: path.join(root, 'Inkiva.app'),
+        onProgress: () => {}
+      })
+
+    it.skipIf(process.platform === 'win32')('rejects a regular file without execute permission before exposing an installable update', async() => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-non-executable-'))
+      try {
+        const updater = createUpdater(root, 0o644)
+        await expect(prepare(updater, root)).rejects.toThrow(/not executable/)
+        expect(updater.preparedUpdate).toBeNull()
+      } finally {
+        await fs.rm(root, { recursive: true, force: true })
+      }
+    })
+
+    it.each(['error', 'spawn'] as const)('keeps Inkiva open until the helper emits %s', async(event) => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-helper-'))
+      try {
+        const child = Object.assign(new EventEmitter(), { unref: vi.fn() })
+        child.on('error', () => {})
+        let markSpawnCalled: () => void = () => {}
+        const spawnCalled = new Promise<void>((resolve) => {
+          markSpawnCalled = resolve
+        })
+        const spawnImpl = (() => {
+          markSpawnCalled()
+          return child
+        }) as unknown as typeof spawn
+        const updater = createUpdater(root, 0o755, spawnImpl)
+        await prepare(updater, root)
+        const quitApp = vi.fn()
+        const provider = new MacReleaseChecker({ inAppUpdater: updater, quitApp })
+        const result = provider.quitAndInstall().catch((error: unknown) => error)
+        await spawnCalled
+        const unrefBeforeEvent = child.unref.mock.calls.length
+        const spawnError = new Error('detached helper failed to start')
+
+        if (event === 'error') {
+          child.emit('error', spawnError)
+          expect(await result).toBe(spawnError)
+          expect(quitApp).not.toHaveBeenCalled()
+          expect(child.unref).not.toHaveBeenCalled()
+        } else {
+          child.emit('spawn')
+          expect(await result).toBeUndefined()
+          expect(quitApp).toHaveBeenCalledOnce()
+          expect(child.unref).toHaveBeenCalledOnce()
+        }
+        expect(unrefBeforeEvent).toBe(0)
+      } finally {
+        await fs.rm(root, { recursive: true, force: true })
+      }
+    })
+  })
+
   it('calls quitApp after applyAndRelaunch succeeds and maps async install failures to INSTALL_ERROR without quitting', async() => {
     const createReadyManager = (applyAndRelaunchImpl: () => Promise<void>) => {
       const quitApp = vi.fn()
@@ -598,7 +770,7 @@ describe('BL-045 macOS in-app updater core', () => {
       const execBytes = Buffer.from('inkiva-bin')
       const frameworkBytes = Buffer.from('electron-fw-bin')
       const oldCedBytes = Buffer.from('old-ced-native-bin')
-      await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+      await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes, { mode: 0o755 })
       await fs.writeFile(
         path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
         frameworkBytes
@@ -1628,17 +1800,18 @@ describe('BL-045 macOS in-app updater core', () => {
 
       const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-electron-asar-'))
       try {
-        const updaterSourcePath = path.resolve(__dirname, '../../../src/main/update/MacDeltaUpdater.ts')
-        const updaterSource = await fs.readFile(updaterSourcePath, 'utf8')
-        const transpiled = ts.transpileModule(updaterSource, {
-          compilerOptions: {
-            module: ts.ModuleKind.CommonJS,
-            target: ts.ScriptTarget.ES2022,
-            esModuleInterop: true
-          }
-        })
-        const updaterCjsPath = path.join(tmpRoot, 'MacDeltaUpdater.cjs')
-        await fs.writeFile(updaterCjsPath, transpiled.outputText, 'utf8')
+        const updaterSourceDir = path.resolve(__dirname, '../../../src/main/update')
+        for (const moduleName of ['MacInAppUpdater', 'MacDeltaUpdater', 'release']) {
+          const source = await fs.readFile(path.join(updaterSourceDir, moduleName + '.ts'), 'utf8')
+          const transpiled = ts.transpileModule(source, {
+            compilerOptions: {
+              module: ts.ModuleKind.CommonJS,
+              target: ts.ScriptTarget.ES2022,
+              esModuleInterop: true
+            }
+          })
+          await fs.writeFile(path.join(tmpRoot, moduleName + '.js'), transpiled.outputText, 'utf8')
+        }
 
         const newAsar = createMinimalAsar(
           'node_modules/@vscode/ripgrep/lib/index.js',
@@ -1649,19 +1822,17 @@ describe('BL-045 macOS in-app updater core', () => {
 
         const harnessPath = path.join(tmpRoot, 'electron-harness.cjs')
         const harnessCode = `
-const electron = require('electron')
-electron.app?.dock?.hide()
-
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const nodeFs = require('node:fs')
 const origFs = require('original-fs')
 const path = require('node:path')
-const { tryPrepareMacDeltaUpdate } = require(${JSON.stringify(updaterCjsPath)})
+const { MacInAppUpdater } = require('./MacInAppUpdater')
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
 
 async function main() {
+  assert.ok(process.versions.electron)
   const root = ${JSON.stringify(tmpRoot)}
   const targetApp = path.join(root, 'Applications', 'Inkiva.app')
   const contents = path.join(targetApp, 'Contents')
@@ -1678,7 +1849,7 @@ async function main() {
   const newPlist = Buffer.from('<plist><dict><key>CFBundleShortVersionString</key><string>0.17.1</string></dict></plist>')
   const newAddon = Buffer.from('addon-v2')
 
-  await origFs.promises.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+  await origFs.promises.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes, { mode: 0o755 })
   await origFs.promises.writeFile(
     path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
     fwBytes
@@ -1723,22 +1894,14 @@ async function main() {
     sha256(fakeZip) + '  inkiva-mac-arm64-0.17.1-delta.zip'
   ].join('\\n')
 
-  const result = await tryPrepareMacDeltaUpdate({
-    version: '0.17.1',
-    arch: 'arm64',
-    targetAppPath: targetApp,
-    workDir: path.join(root, 'work'),
-    stagingDir: path.join(root, 'stage'),
-    deltaManifestName: 'inkiva-mac-arm64-0.17.1-delta.json',
-    deltaManifestUrl: 'https://objects.githubusercontent.com/inkiva/delta.json',
-    deltaZipName: 'inkiva-mac-arm64-0.17.1-delta.zip',
-    deltaZipUrl: 'https://objects.githubusercontent.com/inkiva/delta.zip',
-    checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt',
-    signal: new AbortController().signal,
-    onProgress: () => {},
+  const updater = new MacInAppUpdater({
+    tmpDir: () => root,
     fetchImpl: async (url) => {
       if (url.endsWith('SHA256SUMS.txt')) return { ok: true, status: 200, text: async () => checksums }
       if (url.endsWith('delta.json')) return { ok: true, status: 200, text: async () => manifestJson }
+      if (url.endsWith('delta.zip')) {
+        return { ok: true, status: 200, body: (async function* () { yield fakeZip })() }
+      }
       throw new Error('Unexpected URL: ' + url)
     },
     execFileImpl: async (file, args) => {
@@ -1756,40 +1919,43 @@ async function main() {
         return { stdout: '', stderr: '' }
       }
       throw new Error('Unexpected command: ' + file)
-    },
-    assertAllowedDownloadUrl: (u) => new URL(u),
-    parseSha256Sums: (content, filename) => {
-      for (const line of content.split('\\n')) {
-        const parts = line.trim().split(/\\s+/)
-        if (parts[1] === filename) return parts[0]
-      }
-      return null
-    },
-    downloadAndHash: async (_url, destPath) => {
-      await origFs.promises.writeFile(destPath, fakeZip)
-      return sha256(fakeZip)
-    },
-    verifyStagedAppBundle: async (dir) => path.join(dir, 'Inkiva.app')
+    }
+  })
+  const prepared = await updater.prepareUpdate({
+    version: '0.17.1',
+    targetAppPath: targetApp,
+    onProgress: () => {},
+    assets: {
+      arch: 'arm64',
+      zipName: 'inkiva-mac-arm64-0.17.1.zip',
+      zipUrl: 'https://objects.githubusercontent.com/inkiva/full.zip',
+      checksumsName: 'SHA256SUMS.txt',
+      checksumsUrl: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt',
+      deltaManifestName: 'inkiva-mac-arm64-0.17.1-delta.json',
+      deltaManifestUrl: 'https://objects.githubusercontent.com/inkiva/delta.json',
+      deltaZipName: 'inkiva-mac-arm64-0.17.1-delta.zip',
+      deltaZipUrl: 'https://objects.githubusercontent.com/inkiva/delta.zip'
+    }
   })
 
-  const stagedAsar = path.join(result.prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar')
+  const stagedAsar = path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar')
   assert.equal(sha256(await origFs.promises.readFile(stagedAsar)), sha256(newAsarBytes))
   console.log('ELECTRON_ASAR_DELTA_OK')
 }
 
-main()
-  .then(() => electron.app?.exit(0))
-  .catch((err) => {
-    console.error(err && err.stack ? err.stack : String(err))
-    electron.app?.exit(1)
-  })
+main().catch((err) => {
+  console.error(err && err.stack ? err.stack : String(err))
+  process.exitCode = 1
+})
 `
         await fs.writeFile(harnessPath, harnessCode, 'utf8')
 
-        const cleanEnv: NodeJS.ProcessEnv = { ...process.env, ELECTRON_ENABLE_LOGGING: '0' }
-        delete cleanEnv.ELECTRON_RUN_AS_NODE
-        const run = spawnSync(electronBin as string, ['--headless', harnessPath], {
-          env: cleanEnv,
+        const run = spawnSync(electronBin as string, [harnessPath], {
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: '1',
+            NODE_PATH: path.resolve(__dirname, '../../../../../node_modules')
+          },
           encoding: 'utf8',
           timeout: 15_000,
           stdio: ['ignore', 'pipe', 'pipe']
