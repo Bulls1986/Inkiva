@@ -77,6 +77,7 @@ import { resolveLiveTabTargetFromWindows, type LiveTabLookupManagerLike } from '
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setMediaDimensionRemoteImageGuard } from '../media/mediaDimensionCache'
+import { registerLocalMediaProtocol } from '../protocol/localMediaProtocol'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { setWebClipperContext } from '../webClipper/webClipperService'
@@ -325,6 +326,7 @@ class App {
   ready = (): void => {
     if (this._startupStarted) return
     this._startupStarted = true
+    registerLocalMediaProtocol()
     mainPerformance.mark('electron_ready', {
       phase: 'startup'
     })

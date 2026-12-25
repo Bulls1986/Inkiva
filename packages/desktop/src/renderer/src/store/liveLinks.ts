@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import bus from '@/bus'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 import { annotateCodeFenceLines } from '@shared/liveLinks/codeFenceMeta'
 import {
   LIVE_LINKS_SERVICE_NAME,
@@ -170,8 +171,7 @@ const resolveAbsoluteLocalUrl = (sourceFilePath: string | null, relPosixPath: st
   if (lastSlash < 0) return null
   const baseDir = normalizedSource.slice(0, lastSlash)
   const joined = `${baseDir}/${relPosixPath}`.replace(/\/+/g, '/')
-  const normalizedUri = joined.startsWith('/') ? `file://${joined}` : `file:///${joined}`
-  return normalizedUri
+  return toLocalMediaUrl(joined)
 }
 
 const INVENTORY_SCAN_DEBOUNCE_MS = 350

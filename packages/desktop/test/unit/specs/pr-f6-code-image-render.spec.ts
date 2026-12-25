@@ -103,10 +103,10 @@ describe('PR-F6: on-demand Prism highlighting/toolbar & reliable local/remote im
 
   it('safely URI-encodes spaces, CJK, and # in resolveInkivayaImageSrc()', () => {
     expect(resolveInkivayaImageSrc('./sample-banner.png', '/Users/demo/docs')).toBe(
-      'file:///Users/demo/docs/sample-banner.png'
+      `inkiva-media://local?path=${encodeURIComponent('/Users/demo/docs/sample-banner.png')}`
     )
     expect(resolveInkivayaImageSrc('./子目录/图 片 #1.png', '/Users/demo/文档')).toBe(
-      'file:///Users/demo/%E6%96%87%E6%A1%A3/%E5%AD%90%E7%9B%AE%E5%BD%95/%E5%9B%BE%20%E7%89%87%20%231.png'
+      `inkiva-media://local?path=${encodeURIComponent('/Users/demo/文档/子目录/图 片 #1.png')}`
     )
   })
 
@@ -166,7 +166,9 @@ describe('PR-F6: on-demand Prism highlighting/toolbar & reliable local/remote im
       expect(localWrapper?.getAttribute('data-image-lazy')).toBeNull()
       const localImg = localP.querySelector('img') as HTMLImageElement | null
       expect(localImg).not.toBeNull()
-      expect(localImg?.getAttribute('src')).toBe('file:///Users/demo/docs/sample-banner.png')
+      expect(localImg?.getAttribute('src')).toBe(
+        `inkiva-media://local?path=${encodeURIComponent('/Users/demo/docs/sample-banner.png')}`
+      )
 
       // Load error writes readable fail-text fallback including raw path hint
       localImg?.dispatchEvent(new Event('error'))

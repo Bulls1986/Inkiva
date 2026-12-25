@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { shell } from 'electron'
+import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 
 import type {
   OrphanImageCandidate,
@@ -585,7 +586,7 @@ export class OrphanImageService {
           fileName: entry.name,
           ext: lowerExt.slice(1).toUpperCase(),
           sizeBytes: lst.size,
-          previewUrl: pathToFileURL(real).href
+          previewUrl: toLocalMediaUrl(real)
         })
       }
     }

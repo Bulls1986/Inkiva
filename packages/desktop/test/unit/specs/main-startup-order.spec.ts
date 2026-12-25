@@ -64,7 +64,11 @@ vi.mock('electron', () => ({
   crashReporter: crashReporterMock,
   ipcMain: ipcMainMock,
   dialog: dialogMock,
-  clipboard: clipboardMock
+  clipboard: clipboardMock,
+  protocol: {
+    registerSchemesAsPrivileged: vi.fn(),
+    handle: vi.fn()
+  }
 }))
 
 vi.mock('electron-log', () => ({

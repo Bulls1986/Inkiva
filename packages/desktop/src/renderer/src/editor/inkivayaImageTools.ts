@@ -1,5 +1,6 @@
 import type { EditorHostPort } from './EditorHostPort'
 import { formatMarkdownImageDestination } from './inkivayaEditorCommands'
+import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 import type {
   ExtractBase64ImageRequest,
   ExtractBase64ImageResult,
@@ -124,6 +125,8 @@ const UNSAFE_SCHEME_RE = /^(?:javascript|vbscript):/i
 const DATA_IMAGE_RE = /^data:image\//i
 const HTTP_SCHEME_RE = /^https?:\/\//i
 const FILE_SCHEME_RE = /^file:\/\//i
+const INKIVA_MEDIA_SCHEME_RE = /^inkiva-media:\/\//i
+const MUCACHE_SUFFIX_RE = /\?mucache=([^&#]*)$/
 const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/
 const INLINE_IMG_TAG_RE = /<img\b[^>]*?\/?\s*>/gi
 const IMAGE_FILE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i
@@ -184,28 +187,8 @@ const normalizePosixPath = (input: string): string => {
   return `${isAbs ? '/' : ''}${stack.join('/')}`
 }
 
-const encodeFilePathSegments = (posixPath: string): string =>
-  posixPath
-    .split('/')
-    .map((segment) => {
-      if (!segment || /^[a-zA-Z]:$/.test(segment)) return segment
-      try {
-        return encodeURIComponent(decodeURIComponent(segment))
-      } catch {
-        return encodeURIComponent(segment)
-      }
-    })
-    .join('/')
-
-// Preserve Inkiva's trailing ?mucache= cache-buster while still encoding #, spaces, and CJK in path segments.
-const encodeFileUrlPath = (posixPath: string): string => {
-  const mucacheMatch = /(\?mucache=[^&#]*)$/.exec(posixPath)
-  if (!mucacheMatch) return encodeFilePathSegments(posixPath)
-  return `${encodeFilePathSegments(posixPath.slice(0, mucacheMatch.index))}${mucacheMatch[1]}`
-}
-
 export function appendLocalImageCacheBust(url: string | null, version: number): string | null {
-  if (!url || version <= 0 || !FILE_SCHEME_RE.test(url)) return url
+  if (!url || version <= 0 || (!FILE_SCHEME_RE.test(url) && !INKIVA_MEDIA_SCHEME_RE.test(url))) return url
   const hashIdx = url.indexOf('#')
   const hash = hashIdx === -1 ? '' : url.slice(hashIdx)
   const withoutHash = hashIdx === -1 ? url : url.slice(0, hashIdx)
@@ -228,26 +211,30 @@ export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string
   if (UNSAFE_SCHEME_RE.test(trimmed)) return null
   if (DATA_IMAGE_RE.test(trimmed)) return trimmed
   if (HTTP_SCHEME_RE.test(trimmed)) return trimmed
+  if (INKIVA_MEDIA_SCHEME_RE.test(trimmed)) return trimmed
   if (FILE_SCHEME_RE.test(trimmed)) {
-    // Guard against malformed double file://file:// prefixes and encode unsafe segments
-    const stripped = trimmed.replace(/^(?:file:\/\/)+/i, '')
-    return `file://${encodeFileUrlPath(stripped)}`
+    // Convert legacy file:// URLs (including malformed double file://file:// prefixes)
+    // to canonical read-only inkiva-media:// URLs.
+    return toLocalMediaUrl(trimmed)
   }
   if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !WINDOWS_ABS_RE.test(trimmed)) {
     return null
   }
-  const normalizedRaw = trimmed.replace(/\\/g, '/')
-  if (normalizedRaw.startsWith('/') || WINDOWS_ABS_RE.test(trimmed)) {
-    const absPath = normalizedRaw.startsWith('/')
-      ? normalizePosixPath(normalizedRaw)
-      : `/${normalizePosixPath(normalizedRaw)}`
-    return `file://${encodeFileUrlPath(absPath)}`
+  if (WINDOWS_ABS_RE.test(trimmed)) {
+    return toLocalMediaUrl(trimmed)
+  }
+  const mucacheMatch = MUCACHE_SUFFIX_RE.exec(trimmed)
+  const pathPart = mucacheMatch ? trimmed.slice(0, mucacheMatch.index) : trimmed
+  const mucacheSuffix = mucacheMatch ? `&mucache=${encodeURIComponent(mucacheMatch[1])}` : ''
+  const normalizedRaw = pathPart.replace(/\\/g, '/')
+  if (normalizedRaw.startsWith('/')) {
+    return `${toLocalMediaUrl(normalizePosixPath(normalizedRaw))}${mucacheSuffix}`
   }
   const normalizedDir = dirname.replace(/\\/g, '/').replace(/\/+$/, '')
-  if (!normalizedDir) return normalizedRaw
+  if (!normalizedDir) return `${normalizedRaw}${mucacheMatch ? `?mucache=${mucacheMatch[1]}` : ''}`
   const combined = normalizePosixPath(`${normalizedDir}/${normalizedRaw}`)
-  const prefixed = combined.startsWith('/') ? combined : `/${combined}`
-  return `file://${encodeFileUrlPath(prefixed)}`
+  const prefixed = WINDOWS_ABS_RE.test(combined) || combined.startsWith('/') ? combined : `/${combined}`
+  return `${toLocalMediaUrl(prefixed)}${mucacheSuffix}`
 }
 
 const extractHost = (src: string): string => {
@@ -1620,7 +1607,7 @@ export function attachInkivayaImageTools(
     if (resolved) {
       const win = doc.defaultView
       const viewportHeight = win?.innerHeight ?? 0
-      // Local file:// and data: images mount immediately so offscreen local images never stall.
+      // Local inkiva-media://, file://, and data: images mount immediately so offscreen local images never stall.
       const isRemoteForLazy = HTTP_SCHEME_RE.test(resolved)
       const canLazyDefer =
         isRemoteForLazy &&

@@ -23,9 +23,9 @@ export const EXPORT_DOMPURIFY_CONFIG = Object.freeze({
     mathMl: false
   },
   RETURN_TRUSTED_TYPE: false,
-  // Allow "file" protocol to export images on Windows (#1997).
+  // Allow "file" (export) and "inkiva-media" (live renderer) protocols for local media.
   ALLOWED_URI_REGEXP:
-    /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp|file):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i // eslint-disable-line no-useless-escape
+    /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp|file|inkiva-media):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i // eslint-disable-line no-useless-escape
 })
 
 // The legacy `muya/lib/utils/dompurify` default export was simply

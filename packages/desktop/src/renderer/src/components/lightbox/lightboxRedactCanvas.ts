@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { fromLocalMediaUrl } from '@shared/media/localMediaUrl'
 import {
   LightboxRedactController,
   renderRedactCommandsToCanvas,
@@ -42,7 +43,10 @@ function getDefaultBridge(): LightboxRedactBridge | undefined {
 }
 
 export function stripQueryAndFileProtocol(src: string): string {
-  const withoutHashQuery = (src ?? '').trim().split('?')[0]?.split('#')[0] ?? ''
+  const trimmed = (src ?? '').trim()
+  const localMediaPath = fromLocalMediaUrl(trimmed)
+  if (localMediaPath) return localMediaPath
+  const withoutHashQuery = trimmed.split('?')[0]?.split('#')[0] ?? ''
   if (/^file:\/\//i.test(withoutHashQuery)) {
     try {
       const parsed = new URL(withoutHashQuery)
