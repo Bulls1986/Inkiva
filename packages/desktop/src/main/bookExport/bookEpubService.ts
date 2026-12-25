@@ -57,6 +57,9 @@ const formatInlineMarkdownToXhtml = (
         idx = closeIdx + tickLen
         continue
       }
+      segments.push(escapeHtmlText(closer))
+      idx += tickLen
+      continue
     }
     const nextTick = text.indexOf('`', idx)
     const slice = nextTick === -1 ? text.slice(idx) : text.slice(idx, nextTick)
@@ -214,10 +217,14 @@ export const renderChapterMarkdownToXhtml = (
     }
 
     // ATX headings
-    const atxMatch = /^ {0,3}(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+    const atxMatch = /^ {0,3}(#{1,6})\s+(.*)$/.exec(line)
     if (atxMatch) {
       const level = atxMatch[1].length
-      const content = atxMatch[2]
+      const content = atxMatch[2].replace(/(?:^|\s+)#+\s*$/, '').trim()
+      if (!content) {
+        i += 1
+        continue
+      }
       const id = nextHeadingId(content)
       blocks.push(
         `<h${level} id="${escapeHtmlText(id)}">${formatInlineMarkdownToXhtml(content, resolveImageHref)}</h${level}>`

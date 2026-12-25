@@ -3,7 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { EventEmitter } from 'node:events'
-import type { spawn } from 'node:child_process'
+import { spawnSync, type spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   countBookWords,
@@ -407,5 +409,162 @@ describe('BL-064 BookExportService PDF & Pandoc EPUB orchestration', () => {
     expect(xhtml).toContain('<a href="#section-1">hash</a>')
     expect(xhtml).toContain('<a href="./chapter-2.md">rel</a>')
     expect(xhtml).toContain('<a href="docs/guide.html">sub</a>')
+  })
+})
+
+const desktopRoot = path.resolve(__dirname, '../../..')
+
+const runIsolatedEpubScript = (
+  script: string,
+  extraEnv: Record<string, string>,
+  timeoutMs = 2000
+): ReturnType<typeof spawnSync> => {
+  const req = createRequire(import.meta.url)
+  const tsxLoaderUrl = pathToFileURL(req.resolve('tsx')).href
+  return spawnSync(
+    process.execPath,
+    ['--import', tsxLoaderUrl, '--input-type=module', '-e', script],
+    {
+      cwd: desktopRoot,
+      env: {
+        ...process.env,
+        ...extraEnv
+      },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL'
+    }
+  )
+}
+
+const runRenderInIsolatedProcess = (
+  markdown: string,
+  headings: Array<{ level: number; text: string; id: string; baseSlug: string }> = [],
+  timeoutMs = 2000
+): ReturnType<typeof spawnSync> => {
+  const moduleUrl = pathToFileURL(
+    path.resolve(desktopRoot, 'src/main/bookExport/bookEpubService.ts')
+  ).href
+  const script = [
+    `import { renderChapterMarkdownToXhtml } from ${JSON.stringify(moduleUrl)}`,
+    'const markdown = process.env.EPUB_TEST_MARKDOWN ?? ""',
+    'const headings = JSON.parse(process.env.EPUB_TEST_HEADINGS ?? "[]")',
+    'const xhtml = renderChapterMarkdownToXhtml(markdown, headings, () => null)',
+    'process.stdout.write(xhtml)'
+  ].join('\n')
+
+  return runIsolatedEpubScript(
+    script,
+    {
+      EPUB_TEST_MARKDOWN: markdown,
+      EPUB_TEST_HEADINGS: JSON.stringify(headings)
+    },
+    timeoutMs
+  )
+}
+
+const expectIsolatedRenderSuccess = (res: ReturnType<typeof spawnSync>): string => {
+  const errCode = (res.error as NodeJS.ErrnoException | undefined)?.code
+  const reason = res.error ? `${errCode ?? 'ERR'}: ${res.error.message}` : (res.signal ? `signal=${res.signal}` : res.stderr)
+  expect(res.error, `isolated parser failed (${reason})`).toBeUndefined()
+  expect(res.signal, `isolated parser terminated by signal (${res.signal})`).toBeNull()
+  expect(res.status, `isolated parser exited ${res.status}: ${res.stderr}`).toBe(0)
+  return String(res.stdout ?? '')
+}
+
+describe('EPUB parser termination guards (B01/B02)', () => {
+  it('B01: terminates on unpaired backticks and preserves body text and normal inline code', () => {
+    const markdown = [
+      'Before `unclosed trailing text',
+      '',
+      'Start `` mid `code` end',
+      '',
+      'Triple ``` suffix',
+      '',
+      'Normal `alpha` and ``beta ` inner`` ok'
+    ].join('\n')
+
+    const xhtml = expectIsolatedRenderSuccess(runRenderInIsolatedProcess(markdown))
+
+    expect(xhtml).toContain('<p>Before `unclosed trailing text</p>')
+    expect(xhtml).toContain('<p>Start `` mid <code>code</code> end</p>')
+    expect(xhtml).toContain('<p>Triple ``` suffix</p>')
+    expect(xhtml).toContain('<p>Normal <code>alpha</code> and <code>beta ` inner</code> ok</p>')
+  })
+
+  it('B02: terminates on empty ATX heading lines while preserving body text and normal headings', () => {
+    const markdown = [
+      '# First',
+      '',
+      'Intro line',
+      '# ',
+      '##   ',
+      '   ######\t',
+      'Body after empty heading',
+      '',
+      '## Second ##',
+      '',
+      '# ###',
+      '',
+      '#tag stays text'
+    ].join('\n')
+
+    const headings = [
+      { level: 1, text: 'First', baseSlug: 'first', id: 'first' },
+      { level: 2, text: 'Second', baseSlug: 'second', id: 'second' }
+    ]
+
+    const xhtml = expectIsolatedRenderSuccess(runRenderInIsolatedProcess(markdown, headings))
+
+    expect(xhtml).toContain('<h1 id="first">First</h1>')
+    expect(xhtml).toContain('<p>Intro line</p>')
+    expect(xhtml).toContain('<p>Body after empty heading</p>')
+    expect(xhtml).toContain('<h2 id="second">Second</h2>')
+    expect(xhtml).toContain('<p>#tag stays text</p>')
+    expect(xhtml).not.toMatch(/<h[1-6][^>]*>\s*<\/h[1-6]>/)
+  })
+
+  it('B01/B02: keeps built-in no-Pandoc EPUB export completing with intact content', async() => {
+    const dir = await makeTempDir()
+    const chPath = path.join(dir, 'ch1.md')
+    await fs.writeFile(
+      chPath,
+      '# Chapter One\n\nBefore `unclosed\n# \nAfter empty heading\n\nInline `ok` here\n',
+      'utf8'
+    )
+    const mergeUrl = pathToFileURL(
+      path.resolve(desktopRoot, 'src/main/bookExport/bookMergeService.ts')
+    ).href
+    const epubUrl = pathToFileURL(
+      path.resolve(desktopRoot, 'src/main/bookExport/bookEpubService.ts')
+    ).href
+    const script = [
+      `import { mergeBookChapters } from ${JSON.stringify(mergeUrl)}`,
+      `import { buildEpub3Archive } from ${JSON.stringify(epubUrl)}`,
+      'const dir = process.env.EPUB_TEST_DIR',
+      'const chPath = process.env.EPUB_TEST_CH',
+      'const merged = await mergeBookChapters({',
+      '  chapters: [chPath], baseDir: dir, title: "Guard Book", author: "Author", language: "en",',
+      '  includeCover: false, includeToc: true, pageBreakBetweenChapters: false, blockRemoteImages: true',
+      '})',
+      'const buf = await buildEpub3Archive(merged)',
+      'process.stdout.write(buf.toString("base64"))'
+    ].join('\n')
+
+    const res = runIsolatedEpubScript(
+      script,
+      { EPUB_TEST_DIR: dir, EPUB_TEST_CH: chPath },
+      3000
+    )
+    const epubBuf = Buffer.from(expectIsolatedRenderSuccess(res), 'base64')
+    const entries = parseZipEntries(epubBuf)
+    const chEntry = entries.find((e) => e.name === 'OEBPS/chapter-001.xhtml')
+    expect(chEntry).toBeDefined()
+    const chXml = chEntry?.data.toString('utf8') ?? ''
+    expect(chXml).toContain('<h1 id="chapter-one">Chapter One</h1>')
+    expect(chXml).toContain('Before `unclosed')
+    expect(chXml).toContain('After empty heading')
+    expect(chXml).toContain('<code>ok</code>')
   })
 })
