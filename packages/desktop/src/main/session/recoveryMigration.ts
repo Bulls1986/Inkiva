@@ -2,6 +2,7 @@ import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
 import { isEncryptedDocumentContent } from '../../shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy, type RecoveredCopy } from '../../shared/recoveredCopy'
 import {
   RECOVERY_MIGRATION_VERSION,
   type RecoveryMigrationMarkV2,
@@ -84,10 +85,13 @@ const isEncryptedLegacyTab = (tab: Record<string, unknown>): boolean => {
   return false
 }
 
-const toSessionTabEntry = (tab: Record<string, unknown>): SessionTabEntry =>
-  sanitizeTabEntry({
+const toSessionTabEntry = (tab: Record<string, unknown>): SessionTabEntry => {
+  const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
+  const isEncrypted = isEncryptedLegacyTab(tab)
+  const recoveredCopy = !pathname && !isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
+  return sanitizeTabEntry({
     id: String(tab.id),
-    pathname: typeof tab.pathname === 'string' ? tab.pathname : '',
+    pathname,
     ...(typeof tab.pinned === 'boolean' ? { pinned: tab.pinned } : {}),
     ...(typeof tab.filename === 'string' && tab.filename.length > 0 ? { filename: tab.filename } : {}),
     ...(typeof tab.sourceCodeMode === 'boolean' ? { sourceCodeMode: tab.sourceCodeMode } : {}),
@@ -101,8 +105,10 @@ const toSessionTabEntry = (tab: Record<string, unknown>): SessionTabEntry =>
       ? { scrollTop: tab.scrollTop }
       : {}),
     ...(tab.cursor !== undefined ? { cursor: tab.cursor } : {}),
-    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {})
+    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {}),
+    ...(recoveredCopy ? { recoveredCopy } : {})
   })
+}
 
 const extractEncoding = (
   value: unknown
@@ -189,7 +195,12 @@ export const migrateLegacyRecoveryStores = async(
     }
 
     let raw: unknown
+    let legacyMtimeMs: number | undefined
     try {
+      const stats = await fsPromises.stat(legacy.filePath)
+      if (typeof stats.mtimeMs === 'number' && stats.mtimeMs > 0) {
+        legacyMtimeMs = stats.mtimeMs
+      }
       const content = await fsPromises.readFile(legacy.filePath, 'utf8')
       if (!content.trim()) {
         throw new Error('Legacy buffer store file is empty.')
@@ -252,6 +263,8 @@ export const migrateLegacyRecoveryStores = async(
         lineEnding: string
         filename?: string
         isSaved: boolean
+        updatedAt?: number
+        recoveredCopy?: RecoveredCopy
       }> = []
 
       for (const rawTab of normalized.tabs) {
@@ -263,18 +276,25 @@ export const migrateLegacyRecoveryStores = async(
         if (isEncryptedLegacyTab(rawTab)) {
           continue
         }
+        const pathname = typeof rawTab.pathname === 'string' ? rawTab.pathname : ''
+        const recoveredCopy = !pathname ? getRecoveredCopy(rawTab.recoveredCopy) : undefined
         const shouldPersistDraft =
-          rawTab.isSaved === false ||
-          (typeof rawTab.pathname !== 'string' || rawTab.pathname.length === 0)
+          rawTab.isSaved === false || !pathname || Boolean(recoveredCopy)
         if (shouldPersistDraft && typeof rawTab.markdown === 'string') {
+          const updatedAt =
+            typeof rawTab.protectedAt === 'number' && rawTab.protectedAt > 0
+              ? rawTab.protectedAt
+              : recoveredCopy?.protectedAt ?? legacyMtimeMs
           pendingDrafts.push({
             documentId: rawTab.id,
-            pathname: typeof rawTab.pathname === 'string' ? rawTab.pathname : '',
+            pathname,
             markdown: rawTab.markdown,
             encoding: extractEncoding(rawTab.encoding),
             lineEnding: typeof rawTab.lineEnding === 'string' ? rawTab.lineEnding : 'lf',
             ...(typeof rawTab.filename === 'string' ? { filename: rawTab.filename } : {}),
-            isSaved: rawTab.isSaved !== false
+            isSaved: !recoveredCopy && rawTab.isSaved !== false,
+            ...(updatedAt !== undefined ? { updatedAt } : {}),
+            ...(recoveredCopy ? { recoveredCopy } : {})
           })
         }
       }
@@ -291,15 +311,23 @@ export const migrateLegacyRecoveryStores = async(
           if (isEncryptedLegacyTab(rawRetained)) {
             continue
           }
+          const pathname = typeof rawRetained.pathname === 'string' ? rawRetained.pathname : ''
+          const recoveredCopy = !pathname ? getRecoveredCopy(rawRetained.recoveredCopy) : undefined
+          const updatedAt =
+            typeof rawRetained.protectedAt === 'number' && rawRetained.protectedAt > 0
+              ? rawRetained.protectedAt
+              : recoveredCopy?.protectedAt ?? legacyMtimeMs
           retainedDraftIds.push(rawRetained.id)
           pendingDrafts.push({
             documentId: rawRetained.id,
-            pathname: typeof rawRetained.pathname === 'string' ? rawRetained.pathname : '',
+            pathname,
             markdown: typeof rawRetained.markdown === 'string' ? rawRetained.markdown : '',
             encoding: extractEncoding(rawRetained.encoding),
             lineEnding: typeof rawRetained.lineEnding === 'string' ? rawRetained.lineEnding : 'lf',
             ...(typeof rawRetained.filename === 'string' ? { filename: rawRetained.filename } : {}),
-            isSaved: false
+            isSaved: false,
+            ...(updatedAt !== undefined ? { updatedAt } : {}),
+            ...(recoveredCopy ? { recoveredCopy } : {})
           })
         }
       }
@@ -324,7 +352,9 @@ export const migrateLegacyRecoveryStores = async(
             encoding: draft.encoding,
             lineEnding: draft.lineEnding,
             filename: draft.filename,
-            isSaved: draft.isSaved
+            isSaved: draft.isSaved,
+            ...(draft.updatedAt !== undefined ? { updatedAt: draft.updatedAt } : {}),
+            ...(draft.recoveredCopy ? { recoveredCopy: draft.recoveredCopy } : {})
           },
           { mustPersist: true }
         )

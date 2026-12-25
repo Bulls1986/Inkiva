@@ -2,10 +2,15 @@
   <div
     v-if="currentNotification"
     class="editor-notifications"
-    :class="currentNotification.style"
+    :class="[currentNotification.style, { 'is-recovered-copy': recoveredCopy }]"
+    :data-testid="recoveredCopy ? 'recovered-copy-banner' : undefined"
   >
-    <div class="msg">
-      {{ currentNotification.msg }}
+    <div class="msg" :role="recoveredCopy ? 'status' : undefined">
+      <template v-if="currentNotification.detail">
+        <strong>{{ currentNotification.msg }}</strong>
+        <div>{{ currentNotification.detail }}</div>
+      </template>
+      <template v-else>{{ currentNotification.msg }}</template>
     </div>
     <div class="controls">
       <div
@@ -55,24 +60,60 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { Close } from '@element-plus/icons-vue'
-import { t } from '../../i18n'
+import { getCurrentLanguage, t } from '../../i18n'
 
-import type { FileNotificationAction } from '@shared/types/files'
+import type { FileNotification, FileNotificationAction, IFileState } from '@shared/types/files'
+
+const props = defineProps<{ recoveredCopy?: boolean }>()
 
 const editorStore = useEditorStore()
 
 const { currentFile } = storeToRefs(editorStore)
+const dismissedCopies = reactive(new WeakSet<IFileState>())
 
-const currentNotification = computed(() => {
-  const notifications = currentFile.value?.notifications
-  if (!notifications || notifications.length === 0) {
-    return null
+const currentNotification = computed<(Pick<FileNotification, 'msg' | 'style' | 'actions' | 'showConfirm'> & {
+  detail?: string
+}) | null>(() => {
+  const file = currentFile.value
+  if (!props.recoveredCopy) return file?.notifications[0] ?? null
+  const copy = file?.recoveredCopy
+  if (!file || !copy || dismissedCopies.has(file)) return null
+
+  const { pathname, protectedAt } = copy
+  const filename = pathname.split(/[\\/]/).pop() ?? pathname
+  const time = protectedAt
+    ? new Date(protectedAt).toLocaleString(getCurrentLanguage(), { dateStyle: 'short', timeStyle: 'short' })
+    : ''
+  return {
+    msg: time
+      ? t('editor.recoveredCopy.source', { filename, pathname, time })
+      : t('editor.recoveredCopy.sourceWithoutTime', { filename, pathname }),
+    detail: t('editor.recoveredCopy.description'),
+    style: 'info',
+    showConfirm: false,
+    actions: [
+      {
+        id: 'save-recovered-copy',
+        label: t('editor.recoveredCopy.saveAs'),
+        primary: true,
+        onClick: () => editorStore.FILE_SAVE_AS(file.id)
+      },
+      {
+        id: 'compare-recovered-copy',
+        label: t('editor.recoveredCopy.compare'),
+        onClick: () => editorStore.SWITCH_TO_RECOVERED_COPY_ORIGINAL(pathname)
+      },
+      {
+        id: 'dismiss-recovered-copy',
+        label: t('editor.recoveredCopy.dismiss'),
+        onClick: () => { dismissedCopies.add(file) }
+      }
+    ]
   }
-  return notifications[0]
 })
 
 const handleClick = (status: boolean) => {
@@ -122,6 +163,10 @@ const handleActionClick = (act: FileNotificationAction) => {
 .msg {
   font-size: 13px;
   flex: 1;
+}
+.is-recovered-copy .msg {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .controls {
   display: flex;

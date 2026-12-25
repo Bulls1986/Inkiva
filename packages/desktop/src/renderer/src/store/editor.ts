@@ -16,6 +16,7 @@ import {
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import type { DraftCommitResult } from '@shared/types/ipc'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
@@ -337,6 +338,7 @@ export type ClosedTabState = Pick<
   | 'scrollTop'
 > & {
   pinned: boolean
+  recoveredCopy?: RecoveredCopy
   isEncrypted?: boolean
   isLocked?: boolean
 }
@@ -1038,7 +1040,8 @@ export const useEditorStore = defineStore('editor', {
         trimTrailingNewline: file.trimTrailingNewline,
         cursor: cloneEditorValue(file.cursor),
         scrollTop: file.scrollTop,
-        pinned: this.pinnedTabIds.includes(file.id)
+        pinned: this.pinnedTabIds.includes(file.id),
+        ...(file.recoveredCopy ? { recoveredCopy: cloneEditorValue(file.recoveredCopy) } : {})
       }
       this.retainedRecoveryTabs = [
         retained,
@@ -1181,7 +1184,8 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const isRetainedOnly = !openTabIds.has(tab.id)
-        if (!tab.pathname && !tab.isSaved && (isRetainedOnly || !hotExitAutoRestore)) {
+        const isRecoveredCopy = !tab.pathname && Boolean(getRecoveredCopy(tab.recoveredCopy))
+        if (!tab.pathname && !tab.isSaved && !isRecoveredCopy && (isRetainedOnly || !hotExitAutoRestore)) {
           pendingUntitledRecoveries.push({ ...tab, originalIndex })
         } else {
           visibleBufferedTabs.push(tab)
@@ -1386,6 +1390,61 @@ export const useEditorStore = defineStore('editor', {
       await discardDraftForTab(recoveryId).catch(() => null)
       await commitSessionManifest()
       return true
+    },
+
+    async OPEN_RECOVERED_COPY(rawDraft: Record<string, unknown>): Promise<boolean> {
+      const recoveredCopy = getRecoveredCopy(rawDraft.recoveredCopy)
+      if (!recoveredCopy) return false
+
+      const existing = this.tabs.find((tab) =>
+        tab.recoveredCopy &&
+        window.fileUtils.isSamePathSync(tab.recoveredCopy.pathname, recoveredCopy.pathname) &&
+        tab.recoveredCopy.ordinal === recoveredCopy.ordinal
+      )
+      if (existing) {
+        this.UPDATE_CURRENT_FILE(existing)
+        return true
+      }
+
+      const restored = createDocumentState({
+        ...rawDraft,
+        pathname: '',
+        isSaved: false,
+        recoveredCopy
+      })
+      const persisted = await saveDraftSnapshot(restored, { mustPersist: true })
+      if (persisted?.status !== 'committed') {
+        void discardDraftForTab(restored.id).catch(() => null)
+        return false
+      }
+
+      documentRevisionSnapshots.seedMarkdown(restored.id, 0, restored.markdown)
+      this.UPDATE_CURRENT_FILE(restored)
+      bus.emit('file-loaded', {
+        id: restored.id,
+        markdown: restored.markdown,
+        cursor: restored.cursor,
+        contentAlreadyLoaded: true
+      })
+      const manifestCommitted = await commitSessionManifest()
+      if (!manifestCommitted) {
+        this.FORCE_CLOSE_TAB(restored, true, { notifyMain: false })
+        void discardDraftForTab(restored.id).catch(() => null)
+        return false
+      }
+      return true
+    },
+
+    SWITCH_TO_RECOVERED_COPY_ORIGINAL(pathname: string): void {
+      if (!pathname) return
+      const existing = this.tabs.find((tab) =>
+        tab.pathname && window.fileUtils.isSamePathSync(tab.pathname, pathname)
+      )
+      if (existing) {
+        this.UPDATE_CURRENT_FILE(existing)
+      } else {
+        window.electron.ipcRenderer.send('mt::open-file', pathname, {})
+      }
     },
 
     /**
@@ -2107,9 +2166,10 @@ export const useEditorStore = defineStore('editor', {
         autosaveQueue.flush(id)
         return
       }
+      const dispatchChannel = target.recoveredCopy ? 'mt::response-file-save-as' : channel
       if (writeMeta) {
         window.electron.ipcRenderer.send(
-          channel,
+          dispatchChannel,
           id,
           filename,
           pathname,
@@ -2122,7 +2182,7 @@ export const useEditorStore = defineStore('editor', {
         return
       }
       window.electron.ipcRenderer.send(
-        channel,
+        dispatchChannel,
         id,
         filename,
         pathname,
@@ -2434,7 +2494,9 @@ export const useEditorStore = defineStore('editor', {
         const didChangePathOrFilename = Boolean(
           tab && (tab.pathname !== pathname || tab.filename !== filename)
         )
+        let linkedRecoveredCopy = false
         if (tab) {
+          linkedRecoveredCopy = Boolean(tab.recoveredCopy && pathname && !identityMove)
           if (pathname && tab.pathname && !window.fileUtils.isSamePathSync(tab.pathname, pathname)) {
             tabBaseFileVersionById.delete(id)
           }
@@ -2484,6 +2546,7 @@ export const useEditorStore = defineStore('editor', {
                 savedRevision
               )
               delete tab.recoverySourcePath
+              if (pathname) delete tab.recoveredCopy
               this._clearOsReadOnlyIfActive(tab)
               if (Array.isArray(tab.notifications)) {
                 tab.notifications = tab.notifications.filter(
@@ -2541,7 +2604,7 @@ export const useEditorStore = defineStore('editor', {
             const savedRevision = revision ?? getDocumentRevision(id)
             void invalidateSavedDraftForTab(id, savedRevision)
           }
-          if (didChangePathOrFilename || identityMove) {
+          if (linkedRecoveredCopy || didChangePathOrFilename || identityMove) {
             void commitSessionManifest()
           }
         }
@@ -2577,6 +2640,7 @@ export const useEditorStore = defineStore('editor', {
         }
         if (
           tab &&
+          !tab.recoveredCopy &&
           savedRevision >= getDocumentRevision(tabId) &&
           !isReceiptOlderThanSaveFailure(tabId, savedRevision, writeMeta, this.saveFailureByTabId[tabId])
         ) {
@@ -2858,7 +2922,7 @@ export const useEditorStore = defineStore('editor', {
               if (scratchDir) {
                 const revisionById = new Map<string, number>()
                 const eligibleDrafts = this.tabs
-                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked)
+                  .filter((tab) => !tab.pathname && !tab.isEncrypted && !tab.isLocked && !tab.recoveredCopy)
                   .map((tab) => {
                     const rev = getDocumentRevision(tab.id)
                     revisionById.set(tab.id, rev)
@@ -3303,6 +3367,7 @@ export const useEditorStore = defineStore('editor', {
             recordCommittedPathOpSeq(saved.id, writeMeta?.opSeq, writeMeta?.requestId)
             if (saved.pathname) {
               tab.pathname = saved.pathname
+              delete tab.recoveredCopy
               if (saved.filename) tab.filename = saved.filename
               if (this.currentFile?.id === saved.id) {
                 window.DIRNAME = window.path.dirname(saved.pathname)
@@ -5190,7 +5255,7 @@ export const useEditorStore = defineStore('editor', {
           this.ENSURE_DOCUMENT_DURABILITY(id),
           revision
         )
-      } else if (history !== undefined && tab.lastSavedHistoryId !== -1) {
+      } else if (history !== undefined && tab.lastSavedHistoryId !== -1 && !tab.recoveredCopy) {
         // Check here is to prevent it from overriding a restored .isSaved state
         tab.isSaved = true // An undo can trigger this
       }
@@ -6457,6 +6522,7 @@ interface BufferedTabState {
   viewportAnchorSlug: string | null
   tocCollapsedKeys: string[]
   protectedAt: number
+  recoveredCopy?: RecoveredCopy
   isEncrypted?: boolean
   isLocked?: boolean
 }
@@ -6464,6 +6530,7 @@ interface BufferedTabState {
 const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): BufferedTabState => {
   const protectedAt = (tab as Partial<BufferedTabState>).protectedAt
   const isEncrypted = Boolean(tab.isEncrypted)
+  const recoveredCopy = !tab.pathname && !isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
   return {
     id: tab.id,
     pathname: tab.pathname ?? defaultFileState.pathname,
@@ -6473,7 +6540,8 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
       : typeof tab.markdown === 'string'
         ? tab.markdown
         : defaultFileState.markdown,
-    isSaved: isEncrypted ? true : (tab.isSaved ?? defaultFileState.isSaved),
+    isSaved: !recoveredCopy && (isEncrypted || (tab.isSaved ?? defaultFileState.isSaved)),
+    ...(recoveredCopy ? { recoveredCopy } : {}),
     ...((tab as Partial<BufferedTabState>).pinned === true ? { pinned: true } : {}),
     ...(isEncrypted ? { isEncrypted: true, isLocked: true } : {}),
     encoding: toSerializableValue(tab.encoding, defaultFileState.encoding),

@@ -1,4 +1,5 @@
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import {
   SESSION_V2_CHANNELS,
   type DraftCommitInput,
@@ -140,6 +141,10 @@ export const createSessionManifestPayload = (): SessionManifestInput | null => {
     if (!isEncrypted && tab.muyaIndexCursor !== undefined && tab.muyaIndexCursor !== null) {
       entry.muyaIndexCursor = toPlainValue(tab.muyaIndexCursor)
     }
+    if (!isEncrypted && !entry.pathname) {
+      const recoveredCopy = getRecoveredCopy(tab.recoveredCopy)
+      if (recoveredCopy) entry.recoveredCopy = recoveredCopy
+    }
     return entry
   })
 
@@ -234,11 +239,13 @@ export const saveDraftForTab = (
 
   restoredUnmodifiedDraftIds.delete(documentId)
 
+  const pathname = tab.pathname ?? ''
+  const recoveredCopy = !pathname ? getRecoveredCopy(tab.recoveredCopy) : undefined
   const input: DraftCommitInput = {
     documentId,
     generation,
     revision,
-    pathname: tab.pathname ?? '',
+    pathname,
     markdown,
     encoding: toPlainValue(tab.encoding ?? 'utf8'),
     lineEnding: tab.lineEnding ?? 'lf',
@@ -252,7 +259,8 @@ export const saveDraftForTab = (
     ...(typeof tab.trimTrailingNewline === 'number'
       ? { trimTrailingNewline: tab.trimTrailingNewline }
       : {}),
-    isSaved: Boolean(tab.isSaved)
+    isSaved: !recoveredCopy && Boolean(tab.isSaved),
+    ...(recoveredCopy ? { recoveredCopy } : {})
   }
 
   const requestPromise = Promise.resolve(
@@ -321,6 +329,7 @@ export const saveDraftSnapshot = async(
     adjustLineEndingOnSave?: boolean
     trimTrailingNewline?: number
     isSaved?: boolean
+    recoveredCopy?: RecoveredCopy
     isEncrypted?: boolean
     isLocked?: boolean
   },
@@ -339,11 +348,13 @@ export const saveDraftSnapshot = async(
     }
   }
 
+  const pathname = draft.pathname ?? ''
+  const recoveredCopy = !pathname ? getRecoveredCopy(draft.recoveredCopy) : undefined
   const input: DraftCommitInput = {
     documentId: draft.id,
     generation,
     revision,
-    pathname: draft.pathname ?? '',
+    pathname,
     markdown: draft.markdown,
     encoding: toPlainValue((draft.encoding ?? 'utf8') as DraftCommitInput['encoding']),
     lineEnding: draft.lineEnding ?? 'lf',
@@ -357,7 +368,8 @@ export const saveDraftSnapshot = async(
     ...(typeof draft.trimTrailingNewline === 'number'
       ? { trimTrailingNewline: draft.trimTrailingNewline }
       : {}),
-    isSaved: Boolean(draft.isSaved)
+    isSaved: !recoveredCopy && Boolean(draft.isSaved),
+    ...(recoveredCopy ? { recoveredCopy } : {})
   }
 
   return Promise.resolve(

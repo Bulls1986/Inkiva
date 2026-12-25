@@ -1,6 +1,7 @@
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
+import { getRecoveredCopy } from '../../shared/recoveredCopy'
 import {
   SESSION_MANIFEST_VERSION,
   type SessionManifestInput,
@@ -179,6 +180,10 @@ export const sanitizeTabEntry = (raw: SessionTabEntry): SessionTabEntry => {
   if (cursor !== undefined) entry.cursor = cursor
   const muyaIndexCursor = sanitizeCursorObject(raw.muyaIndexCursor)
   if (muyaIndexCursor !== undefined) entry.muyaIndexCursor = muyaIndexCursor
+  if (!entry.pathname) {
+    const recoveredCopy = getRecoveredCopy(raw.recoveredCopy)
+    if (recoveredCopy) entry.recoveredCopy = recoveredCopy
+  }
   return entry
 }
 

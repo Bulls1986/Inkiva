@@ -5,6 +5,12 @@
     role="contentinfo"
   >
     <div class="statusbar-left">
+      <span
+        v-if="currentFile?.recoveredCopy"
+        class="statusbar-pill"
+      >
+        {{ t('editor.recoveredCopy.unlinked') }}
+      </span>
       <button
         v-if="currentFile && (isReadOnly || isOsReadOnlyInMemory)"
         type="button"

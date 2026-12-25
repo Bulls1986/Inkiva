@@ -17,6 +17,7 @@
  *   3. Wire the caller via the typed preload bridge in src/preload/index.ts.
  */
 
+import type { RecoveredCopy } from '../recoveredCopy'
 import type {
   CustomCliTestRequest,
   PicListStatusResult,
@@ -1672,6 +1673,7 @@ export interface SessionTabEntry {
   scrollTop?: number
   cursor?: unknown
   muyaIndexCursor?: unknown
+  recoveredCopy?: RecoveredCopy
 }
 
 export interface SessionManifestV2 {
@@ -1712,6 +1714,7 @@ export interface DraftRecordV2 {
   adjustLineEndingOnSave?: boolean
   trimTrailingNewline?: number
   isSaved?: boolean
+  recoveredCopy?: RecoveredCopy
 }
 
 export interface DraftCommitInput {
@@ -1727,6 +1730,7 @@ export interface DraftCommitInput {
   adjustLineEndingOnSave?: boolean
   trimTrailingNewline?: number
   isSaved?: boolean
+  recoveredCopy?: RecoveredCopy
   isEncrypted?: boolean
   isLocked?: boolean
 }
