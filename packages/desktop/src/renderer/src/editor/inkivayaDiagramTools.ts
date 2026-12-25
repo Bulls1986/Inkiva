@@ -917,23 +917,24 @@ export function attachInkivayaDiagramTools(
     const svgMarkup = svg ? serializeZoomSvg(svg) : undefined
     const imageUrl = img?.getAttribute('src')?.trim() || undefined
 
+    const isZh = (doc.documentElement?.lang || 'en').trim().toLowerCase().startsWith('zh')
     try {
       if (onExportDiagram) {
         await onExportDiagram({ format, lang, code, svgMarkup, imageUrl })
-        showToast('success', `已导出 ${format.toUpperCase()}`)
+        showToast('success', isZh ? `已导出 ${format.toUpperCase()}` : `Exported ${format.toUpperCase()}`)
         return
       }
       if (format === 'svg') {
         if (svgMarkup) {
           triggerDownloadBlob(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }), `${lang}-diagram.svg`)
-          showToast('success', '已导出 SVG')
+          showToast('success', isZh ? '已导出 SVG' : 'Exported SVG')
           return
         }
         if (imageUrl) {
           const resp = await fetch(imageUrl)
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
           triggerDownloadBlob(await resp.blob(), `${lang}-diagram.svg`)
-          showToast('success', '已导出 SVG')
+          showToast('success', isZh ? '已导出 SVG' : 'Exported SVG')
           return
         }
         throw new Error('No SVG preview available')

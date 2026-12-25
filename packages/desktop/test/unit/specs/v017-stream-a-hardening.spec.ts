@@ -4,6 +4,21 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: vi.fn(() => os.tmpdir()),
+    on: vi.fn()
+  },
+  BrowserWindow: { fromWebContents: vi.fn(() => null) },
+  dialog: {
+    showSaveDialog: vi.fn(),
+    showOpenDialog: vi.fn(async() => ({ canceled: true, filePaths: [] })),
+    showMessageBox: vi.fn()
+  },
+  shell: { openPath: vi.fn(), openExternal: vi.fn() },
+  ipcMain: { handle: vi.fn(), on: vi.fn() }
+}))
 import {
   AI_BRIDGE_PROTOCOL_VERSION,
   computeDocFingerprint,
@@ -81,13 +96,47 @@ afterEach(() => {
 })
 
 describe('v0.17 Stream A hardening TDD suite', () => {
-  it('P0 #1: ipc/encryption.ts clears encryption sessions on will-quit, not before-quit', () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, '../../../src/main/ipc/encryption.ts'),
-      'utf8'
+  it('P0 #1: ipc/encryption.ts clears encryption sessions on will-quit, not before-quit', async() => {
+    const appOn = new Map<string, Array<() => void>>()
+    vi.doMock('electron', () => ({
+      app: {
+        on: vi.fn((event: string, cb: () => void) => {
+          const list = appOn.get(event) ?? []
+          list.push(cb)
+          appOn.set(event, list)
+        })
+      },
+      BrowserWindow: { fromWebContents: vi.fn(() => null) },
+      dialog: { showSaveDialog: vi.fn(), showMessageBox: vi.fn() },
+      ipcMain: { handle: vi.fn(), on: vi.fn() }
+    }))
+    vi.doMock('ced', () => ({ default: () => 'UTF-8' }))
+
+    const { registerEncryptionHandlers } = await import('main_renderer/ipc/encryption')
+    const { documentEncryptionSessions: mockedSessions } = await import(
+      'main_renderer/encryption/encryptionSessionStore'
     )
-    expect(src).not.toMatch(/app\.on\(['"]before-quit['"]/)
-    expect(src).toMatch(/app\.on\(['"]will-quit['"][\s\S]*documentEncryptionSessions\.clearAll\(\)/)
+    registerEncryptionHandlers()
+
+    expect(appOn.has('before-quit')).toBe(false)
+    const willQuitHandlers = appOn.get('will-quit') ?? []
+    expect(willQuitHandlers.length).toBeGreaterThanOrEqual(1)
+
+    const key = Buffer.alloc(32, 9)
+    mockedSessions.setSession({
+      windowId: 1,
+      tabId: 't-quit',
+      pathname: '/tmp/enc.md',
+      derivedKey: key,
+      salt: Buffer.alloc(16, 2),
+      scrypt: { N: 16384, r: 8, p: 1, dkLen: 32 }
+    })
+    for (const handler of willQuitHandlers) handler()
+    expect(mockedSessions.getSession('t-quit')).toBeUndefined()
+    expect(key.every((b) => b === 0)).toBe(true)
+
+    vi.doUnmock('electron')
+    vi.doUnmock('ced')
   })
 
   it('P0 #2: bridgeDispatcher blocks live tab reads/writes/streams for encrypted documents', async() => {
@@ -605,36 +654,97 @@ describe('v0.17 Stream A hardening TDD suite', () => {
     expect(scoop.architecture['64bit'].url).toContain('/v0.17.0/inkiva-win-x64-0.17.0.zip')
   })
 
-  it('P1: shortcutHandler.setUserKeybindings rejects duplicates before writing keybindings.json', () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, '../../../src/main/keyboard/shortcutHandler.ts'),
-      'utf8'
+  it('P1: shortcutHandler.setUserKeybindings rejects duplicates before writing keybindings.json', async() => {
+    vi.doMock('electron', () => ({
+      shell: { openPath: vi.fn(), openExternal: vi.fn() }
+    }))
+    vi.doMock('@hfelix/electron-localshortcut', () => ({
+      electronLocalshortcut: { register: vi.fn(), unregister: vi.fn(), setKeyboardLayout: vi.fn() },
+      isValidElectronAccelerator: (acc: string) =>
+        typeof acc === 'string' && /^[A-Za-z0-9+_-]+$/.test(acc) && acc.length > 0
+    }))
+    vi.doMock('main_renderer/keyboard', () => ({
+      getKeyboardInfo: () => ({ layout: {}, keymap: {} }),
+      keyboardLayoutMonitor: { addListener: vi.fn() }
+    }))
+
+    const { default: Keybindings } = await import('main_renderer/keyboard/shortcutHandler')
+    const dir = makeTmp('inkiva-v017-kb-')
+    const kb = new Keybindings(
+      { has: () => true, execute: vi.fn() } as never,
+      { paths: { userDataPath: dir }, isDevMode: false } as never
     )
-    const fnStart = src.indexOf('async setUserKeybindings(')
-    const fnSlice = src.slice(fnStart, fnStart + 600)
-    const saveIdx = fnSlice.indexOf('_saveUserKeybindings')
-    const validateIdx = fnSlice.indexOf('validate')
-    expect(validateIdx).toBeGreaterThan(-1)
-    expect(validateIdx).toBeLessThan(saveIdx)
+    const saveSpy = vi.spyOn(kb, '_saveUserKeybindings')
+
+    const dupOk = await kb.setUserKeybindings(
+      new Map([
+        ['file.new-tab', 'CmdOrCtrl+K'],
+        ['file.open-file', 'CmdOrCtrl+K']
+      ])
+    )
+    expect(dupOk).toBe(false)
+    expect(saveSpy).not.toHaveBeenCalled()
+    expect(fs.existsSync(kb.configPath)).toBe(false)
+
+    vi.doUnmock('electron')
+    vi.doUnmock('@hfelix/electron-localshortcut')
+    vi.doUnmock('main_renderer/keyboard')
   })
 
-  it('P1: ipc/batchExport.ts, ipc/shell.ts, ipc/fs.ts, gitReadOnlyService.ts hardening contracts', () => {
-    const fsSrc = fs.readFileSync(
-      path.resolve(__dirname, '../../../src/main/ipc/fs.ts'),
-      'utf8'
-    )
+  it('P1: ipc/fs.ts handlers reject invalid paths and gitReadOnlyService spawns detached with bounded stderr', async() => {
+    const handles = new Map<string, (...args: unknown[]) => unknown>()
+    vi.doMock('electron', () => ({
+      BrowserWindow: { fromWebContents: vi.fn(() => null) },
+      dialog: { showOpenDialog: vi.fn(async() => ({ canceled: true, filePaths: [] })) },
+      ipcMain: {
+        handle: (ch: string, cb: (...args: unknown[]) => unknown) => handles.set(ch, cb)
+      }
+    }))
+    vi.doMock('ced', () => ({ default: () => 'UTF-8' }))
+
+    const { registerFsHandlers } = await import('main_renderer/ipc/fs')
+    registerFsHandlers()
+
     for (const ch of ['mt::fs::stat', 'mt::fs::read-file', 'mt::fs::path-exists', 'mt::fs::readdir', 'mt::fs::is-executable']) {
-      const idx = fsSrc.indexOf(`'${ch}'`)
-      expect(idx, ch).toBeGreaterThan(-1)
-      expect(fsSrc.slice(idx, idx + 220), ch).toContain('assertValidFsPath')
+      const handler = handles.get(ch)
+      expect(handler, ch).toBeTypeOf('function')
+      await expect(async() => await handler!({}, 'relative/escape.md'), ch).rejects.toThrow(/Invalid filesystem/)
+      await expect(async() => await handler!({}, '/tmp/bad\0.md'), ch).rejects.toThrow(/Invalid filesystem/)
     }
-    const gitSrc = fs.readFileSync(
-      path.resolve(__dirname, '../../../src/main/git/gitReadOnlyService.ts'),
-      'utf8'
+
+    const { GitReadOnlyService, GIT_MAX_STDERR_BYTES } = await import(
+      'main_renderer/git/gitReadOnlyService'
     )
-    expect(gitSrc).toContain('detached:')
-    expect(gitSrc).toMatch(/stderrBytes|MAX_STDERR_BYTES/)
-    // Keep EventEmitter import referenced cleanly for mock usage if extended
-    expect(typeof EventEmitter).toBe('function')
+    let spawnOpts: { detached?: boolean } | undefined
+    const spawnFn = vi.fn((_bin: string, _args: readonly string[], opts: { detached?: boolean }) => {
+      spawnOpts = opts
+      const child = new EventEmitter() as EventEmitter & {
+        pid: number
+        stdout: EventEmitter
+        stderr: EventEmitter
+        kill: () => boolean
+      }
+      child.pid = 99999
+      child.stdout = new EventEmitter()
+      child.stderr = new EventEmitter()
+      child.kill = () => true
+      queueMicrotask(() => {
+        const chunk = Buffer.alloc(16 * 1024, 0x65)
+        for (let i = 0; i < 8; i++) child.stderr.emit('data', chunk)
+        child.emit('close', 1)
+      })
+      return child
+    })
+
+    const svc = new GitReadOnlyService({ spawnFn: spawnFn as never })
+    const res = await (svc as unknown as {
+      _execGit: (cwd: string, args: readonly string[], timeoutMs: number) => Promise<{ stderr: string }>
+    })._execGit(makeTmp('inkiva-v017-git-'), ['rev-parse', '--show-toplevel'], 2000)
+
+    expect(spawnOpts?.detached).toBe(process.platform !== 'win32')
+    expect(Buffer.byteLength(res.stderr, 'utf8')).toBeLessThanOrEqual(GIT_MAX_STDERR_BYTES)
+
+    vi.doUnmock('electron')
+    vi.doUnmock('ced')
   })
 })

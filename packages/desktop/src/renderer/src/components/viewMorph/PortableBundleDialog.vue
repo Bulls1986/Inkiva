@@ -7,7 +7,7 @@
       aria-modal="true"
       :aria-label="t('viewMorph.portableBundleTitle')"
       @click.self="close"
-      @keydown.esc.stop="close"
+      @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) close() }"
     >
       <div class="vm-modal-card">
         <header class="vm-modal-head">

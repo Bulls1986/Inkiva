@@ -12,6 +12,7 @@ export const PICLIST_DEFAULT_PORT = 36677
 export const PICLIST_DEFAULT_SERVER_URL = `http://${PICGO_SERVER_HOST}:${PICLIST_DEFAULT_PORT}`
 
 const REQUEST_TIMEOUT_MS = 10000
+const MAX_PICGO_RESPONSE_BYTES = 1024 * 1024
 const STARTUP_TIMEOUT_MS = 10000
 const STARTUP_POLL_INTERVAL_MS = 250
 
@@ -151,11 +152,21 @@ const requestPicgoServer = async(
       },
       (response) => {
         let raw = ''
+        let receivedBytes = 0
+        let aborted = false
         response.setEncoding('utf8')
         response.on('data', (chunk: string) => {
+          if (aborted) return
+          receivedBytes += Buffer.byteLength(chunk, 'utf8')
+          if (receivedBytes > MAX_PICGO_RESPONSE_BYTES) {
+            aborted = true
+            request.destroy(new Error('PicGo Server response exceeded 1 MB limit'))
+            return
+          }
           raw += chunk
         })
         response.once('end', () => {
+          if (aborted) return
           const statusCode = response.statusCode || 0
           if (statusCode < 200 || statusCode >= 300) {
             let detail = raw.trim()

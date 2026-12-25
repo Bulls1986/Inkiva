@@ -59,12 +59,13 @@ export const parseInkivaIgnore = (content: string): IgnoreRule[] => {
     if (!pattern) continue
 
     const globSrc = globPatternToRegexSource(pattern)
+    const flags = process.platform === 'win32' ? 'i' : ''
     const regex = anchored
-      ? new RegExp(`^${globSrc}(?:/.*)?$`)
-      : new RegExp(`(?:^|/)${globSrc}(?:/.*)?$`)
+      ? new RegExp(`^${globSrc}(?:/.*)?$`, flags)
+      : new RegExp(`(?:^|/)${globSrc}(?:/.*)?$`, flags)
     const dirAncestorRegex = anchored
-      ? new RegExp(`^${globSrc}/`)
-      : new RegExp(`(?:^|/)${globSrc}/`)
+      ? new RegExp(`^${globSrc}/`, flags)
+      : new RegExp(`(?:^|/)${globSrc}/`, flags)
 
     rules.push({ anchored, dirOnly, regex, dirAncestorRegex })
   }
@@ -76,12 +77,13 @@ export const isIgnoredByInkivaIgnore = (
   isDirectory: boolean,
   rules: readonly IgnoreRule[]
 ): boolean => {
+  const normalized = relativePosix.replace(/\\/g, '/')
   for (const rule of rules) {
     if (rule.dirOnly && !isDirectory) {
-      if (rule.dirAncestorRegex.test(relativePosix)) return true
+      if (rule.dirAncestorRegex.test(normalized)) return true
       continue
     }
-    if (rule.regex.test(relativePosix)) {
+    if (rule.regex.test(normalized)) {
       return true
     }
   }

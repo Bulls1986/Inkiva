@@ -91,8 +91,10 @@ import { ASSETS_RENAME_CHANNELS } from '@shared/types/assetsRename'
 import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
 import { documentEncryptionSessions } from 'main_renderer/encryption/encryptionSessionStore'
 import { registerAssetsRenameHandlers } from 'main_renderer/ipc/assetsRename'
+import { registerWorkspaceReadHandlers } from 'main_renderer/ipc/workspaceRead'
 
 await import('main_renderer/menu/actions/file')
+registerWorkspaceReadHandlers()
 registerAssetsRenameHandlers({ getEditorWindows: () => [] })
 
 describe('encrypted document rename/move session sync (P1-6)', () => {
@@ -102,6 +104,7 @@ describe('encrypted document rename/move session sync (P1-6)', () => {
   })
 
   afterEach(() => {
+    mocks.listeners.get('watcher-unwatch-all-by-id')?.(11)
     documentEncryptionSessions.clearAll()
   })
 
@@ -161,6 +164,10 @@ describe('encrypted document rename/move session sync (P1-6)', () => {
       fromPath: oldPath,
       toPath: newPath
     })
+
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    expect(watchDirListener).toBeTypeOf('function')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
 
     const handler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
     expect(handler).toBeTypeOf('function')

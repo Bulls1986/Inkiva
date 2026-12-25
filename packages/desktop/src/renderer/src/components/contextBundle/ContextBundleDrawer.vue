@@ -176,7 +176,10 @@
           >
           <span
             class="context-bundle-drawer__file-path"
+            role="button"
+            tabindex="0"
             @click="toggleExpandFile(entry.relativePath)"
+            @keydown.enter.prevent="toggleExpandFile(entry.relativePath)"
           >
             {{ entry.relativePath }}
           </span>

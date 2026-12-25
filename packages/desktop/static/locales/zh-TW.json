@@ -8,24 +8,34 @@
     "file": {
       "file": "檔案",
       "newTab": "新建標籤頁",
+      "newFromTemplate": "從本機範本新增…",
       "newWindow": "新建視窗",
       "openFile": "開啟檔案…",
       "openFolder": "開啟資料夾…",
       "openRecent": "開啟最近使用",
       "recoveryContents": "復原內容…",
+      "localHistory": "本機歷史…",
+      "cleanUnusedImages": "清理未引用本機圖片…",
       "clearRecentlyUsed": "清除最近使用",
       "save": "儲存",
       "saveAs": "另存為…",
+      "reloadFromDisk": "從磁碟重新載入",
       "autoSave": "自動儲存",
       "moveTo": "移動到",
       "rename": "重新命名",
       "export": "匯出",
+      "exportCenter": "匯出…",
       "exportHtml": "匯出為 HTML",
       "exportPdf": "匯出為 PDF",
+      "exportLongPng": "匯出為長圖 PNG",
+      "quickExportPdf": "快速匯出 PDF",
+      "batchExport": "同資料夾批次匯出 (PDF / HTML)…",
       "exportAgain": "再次匯出",
       "import": "匯入",
+      "importDocument": "匯入文件…",
       "print": "列印",
       "closeTab": "關閉標籤頁",
+      "reopenClosedTab": "重新開啟已關閉的標籤頁",
       "closeWindow": "關閉視窗",
       "quit": "退出",
       "preferences": "偏好設定",
@@ -43,17 +53,18 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "多平台富文本複製 / 推送草稿...",
-      "exportCenter": "匯出…",
-      "importDocument": "匯入文件…"
+      "publishCopyHub": "多平台富文本複製 / 推送草稿..."
     },
     "edit": {
       "edit": "編輯",
       "undo": "復原",
+      "addFrontmatter": "新增 YAML Frontmatter 屬性",
       "redo": "重做",
       "cut": "剪下",
       "copy": "複製",
+      "copyAs": "複製為…",
       "paste": "貼上",
+      "copyAsPlainText": "複製為純文字",
       "copyAsRich": "複製為富文本",
       "copyAsMarkdown": "複製為 Markdown",
       "copyAsHtml": "複製為 HTML",
@@ -62,6 +73,8 @@
       "duplicate": "複製",
       "createParagraph": "建立段落",
       "deleteParagraph": "刪除段落",
+      "renumberFootnotes": "依出現順序重新編號數字註腳",
+      "formatCjkMarkdown": "規範化中英文與 Markdown 排版",
       "find": "尋找",
       "replace": "取代",
       "findNext": "尋找下一個",
@@ -92,6 +105,13 @@
       "table": "表格",
       "codeFences": "程式碼圍欄",
       "quoteBlock": "引用區塊",
+      "alertCallout": "提示區塊 / 摺疊區塊",
+      "alertNote": "說明（Note）",
+      "alertTip": "技巧（Tip）",
+      "alertImportant": "重要（Important）",
+      "alertWarning": "警告（Warning）",
+      "alertCaution": "注意（Caution）",
+      "calloutTip": "可摺疊提示區塊",
       "mathBlock": "數學區塊",
       "htmlBlock": "HTML 區塊",
       "orderedList": "有序清單",
@@ -99,6 +119,7 @@
       "taskList": "任務清單",
       "looseListItem": "鬆散清單項目",
       "horizontalRule": "水平線",
+      "pageBreak": "插入分頁符號",
       "frontMatter": "前置資料"
     },
     "window": {
@@ -112,6 +133,9 @@
     },
     "help": {
       "help": "說明",
+      "interactiveSandbox": "60 秒互動式功能體驗…",
+      "shortcutCheatsheet": "鍵盤快速鍵…",
+      "whatsNew": "本版新功能…",
       "markdownReference": "Markdown 參考",
       "changelog": "更新日誌",
       "reportBug": "回報錯誤",
@@ -120,7 +144,24 @@
       "support": "支持 Inkiva",
       "license": "授權條款",
       "checkForUpdates": "檢查更新",
-      "about": "關於"
+      "downloadingUpdate": "正在下載更新（{percent}%）…",
+      "restartToUpdate": "重新啟動並更新至 v{version}…",
+      "downloadNewVersion": "下載新版本 v{version}…",
+      "about": "關於",
+      "installCliCommand": "安裝「inkiva」命令列工具…",
+      "cliRestrictionTitle": "無法從目前位置安裝命令列工具",
+      "cliDmgMountedDetail": "Inkiva 正在掛載的 DMG 磁碟映像檔中執行。請先將 Inkiva.app 拖入「應用程式」(/Applications) 資料夾後再重新開啟。",
+      "cliTranslocationDetail": "Inkiva 正在系統 Gatekeeper 隔離路徑下執行。請先將 Inkiva.app 拖入「應用程式」(/Applications) 資料夾後再重新開啟。",
+      "cliConflictTitle": "偵測到路徑衝突",
+      "cliConflictDetail": "目標路徑已存在非 Inkiva 檔案：{path}。為避免誤覆蓋，已中止安裝。",
+      "cliInstalledTitle": "inkiva CLI 已安裝",
+      "cliInstalledDetail": "目前安裝路徑：{path}",
+      "cliBrokenPathTitle": "inkiva CLI 路徑需要更新",
+      "cliBrokenPathDetail": "目前 {path} 指向 {target}，與目前應用程式位置不一致。",
+      "cliOk": "確定",
+      "cliUpdate": "更新",
+      "cliUninstall": "解除安裝",
+      "cliCancel": "取消"
     },
     "marktext": {
       "title": "關於",
@@ -136,15 +177,24 @@
       "view": "檢視",
       "toggleSidebar": "切換側邊欄",
       "toggleTabbar": "切換標籤欄",
+      "toggleStatusbar": "切換狀態列",
+      "toggleSectionFold": "摺疊/展開目前章節",
+      "foldAll": "全部摺疊",
+      "unfoldAll": "全部展開",
+      "navigateBack": "返回上一位置",
+      "navigateForward": "前往下一位置",
+      "splitEditor": "分割編輯",
       "commandPalette": "命令面板",
       "sourceCodeMode": "原始碼模式",
       "typewriterMode": "打字機模式",
       "focusMode": "專注模式",
+      "toggleReadOnly": "切換唯讀模式",
       "toggleTableOfContents": "切換目錄",
+      "pinOutlineRight": "右側固定顯示大綱",
+      "slideshowMode": "投影片簡報模式",
       "reloadImages": "重新載入圖片",
       "showDeveloperTools": "顯示開發者工具",
-      "reloadWindow": "重新載入視窗",
-      "splitEditor": "分割編輯"
+      "reloadWindow": "重新載入視窗"
     },
     "format": {
       "format": "格式",
@@ -173,9 +223,57 @@
       "clearRecent": "清除最近使用"
     }
   },
+  "statusBar": {
+    "tokenTooltip": "離線啟發式 Token 估算，僅供 AI 上下文預算參考（點選複製路徑與行號參考）",
+    "tokenCopied": "已複製參考",
+    "sourceModeExit": "原始碼模式 · 離開",
+    "plainTextMode": "純文字模式",
+    "plainTextTooltip": "非 Markdown 純文字工程檔案（.json / .yaml / .toml / .txt），直接於原始碼編輯器開啟",
+    "readOnlyBadge": "唯讀",
+    "editableBadge": "可編輯",
+    "readOnlyTooltip": "目前為唯讀模式（點選解除鎖定）",
+    "editableTooltip": "目前可編輯（點選鎖定為唯讀）",
+    "readOnlyUnavailableTooltip": "未命名草稿需先儲存至磁碟後才能鎖定為唯讀",
+    "readOnlyBlockedHint": "目前為唯讀模式 · 點選解除鎖定以編輯",
+    "readOnlyTabTooltip": "唯讀",
+    "externalSyncNotice": "已同步外部變更",
+    "viewDiff": "檢視差異",
+    "dismiss": "關閉",
+    "remoteImagesBlockedPill": "已封鎖 {count} 張遠端圖片 · 檢視",
+    "remoteImagesBlockedTooltip": "點選重新展開頂部遠端圖片橫幅",
+    "sourceLabel": "原始碼",
+    "focusLabel": "專注",
+    "typewriterLabel": "打字機",
+    "sourceTooltip": "切換原始碼模式",
+    "focusTooltip": "切換專注模式",
+    "typewriterTooltip": "切換打字機模式",
+    "wordCountSummary": "{words} 詞 · {chars} 字元",
+    "lineEndingLabel": "換行符號：{eol}",
+    "spellcheck": {
+      "title": "本機離線拼字檢查",
+      "pillTooltip": "點選開關或設定本機拼字檢查",
+      "winHint": "中文 / 日韓字元自動免檢 · 絕不上傳文件內容",
+      "macNotice": "macOS 會透過系統原生 NSSpellChecker 自動偵測多國語言，無須手動選擇字典，所有檢查皆於本機完成。",
+      "cachedBadge": "已快取",
+      "downloadBadge": "需下載 .bdic",
+      "downloadFailed": "離線狀態下無法下載 {lang} 字典檔，已保留您先前的選擇。"
+    },
+    "osReadOnlyBadge": "唯讀（系統權限）",
+    "osReadOnlyTooltip": "系統唯讀 / 無寫入權限：檔案受作業系統權限保護，無法直接覆寫原檔案。請點擊「另存為副本」儲存到可寫入位置。",
+    "osReadOnlyTabTooltip": "系統唯讀",
+    "osReadOnlyBlockedMsg": "此檔案為系統唯讀，無法直接儲存",
+    "saveAsCopy": "另存為副本",
+    "editInMemory": "僅記憶體編輯",
+    "osReadOnlyInMemoryBadge": "僅記憶體編輯 · 需另存為",
+    "osReadOnlyInMemoryTooltip": "目前正在僅記憶體編輯系統唯讀檔案，儲存時請使用「另存新檔」寫入可寫入路徑。",
+    "saveBlockedBadge": "未儲存 · 寫入受阻"
+  },
   "titlebar": {
     "saved": "已儲存",
     "unsaved": "未儲存",
+    "savedFile": "已儲存至檔案",
+    "protected": "僅於 Inkiva 中受保護",
+    "unprotected": "尚未保護",
     "untitled": "未命名文件",
     "menu": "應用程式選單",
     "maximize": "最大化視窗",
@@ -184,7 +282,9 @@
   "contextMenu": {
     "cut": "剪下",
     "copy": "複製",
+    "copyAs": "複製為…",
     "paste": "貼上",
+    "copyAsPlainText": "複製為純文字",
     "copyAsRich": "複製為富文本",
     "copyAsMarkdown": "複製為 Markdown",
     "copyAsHtml": "複製為 HTML",
@@ -204,6 +304,7 @@
       "rename": "重新命名",
       "moveToTrash": "移到垃圾桶",
       "showInFolder": "在資料夾中顯示",
+      "toggleHiddenFiles": "切換顯示隱藏檔案與資料夾",
       "bookExport": "合併匯出為單本…"
     },
     "tabs": {
@@ -240,37 +341,182 @@
     "search": {
       "searchInFolder": "在資料夾中搜尋…",
       "noFolderOpen": "沒有開啟的資料夾",
+      "noFolderDescription": "開啟本機資料夾後，即可在此搜尋其中的 Markdown 檔案。",
+      "emptyPrompt": "在上方輸入關鍵字，搜尋已開啟資料夾中的檔案內容。",
       "noResultsFound": "找不到結果。",
       "cancel": "取消",
       "openFolder": "開啟資料夾",
-      "showMoreMatches": "顯示更多符合項目"
+      "showMoreMatches": "顯示更多符合項目",
+      "replaceToggle": "切換跨檔案批次取代",
+      "replacePlaceholder": "取代為…",
+      "replaceEmptyValue": "（空字串）",
+      "replaceScopeNotice": "範圍：已開啟資料夾內的 Markdown 檔案（.md / .markdown）",
+      "replaceNoFolderNotice": "目前未開啟資料夾，僅支援單一檔案尋找；無法使用跨檔案取代。",
+      "replaceDirtyDraftBadge": "未儲存草稿",
+      "replaceDirtyOtherWindowBadge": "其他視窗未儲存",
+      "replaceMatchSummary": "{fileCount} 個檔案 · {matchCount} 處相符",
+      "replaceFileMatchCount": "{count} 處相符",
+      "replaceAction": "取代所選項目（{fileCount} 個檔案 · {matchCount} 處）…",
+      "replaceApplying": "正在取代…",
+      "replaceEmptyPattern": "請先輸入要搜尋的文字，再執行取代。",
+      "replaceConfirmTitle": "確認跨檔案批次取代",
+      "replaceConfirmLeadPrefix": "即將把所選範圍內的",
+      "replaceConfirmLeadArrow": "取代為",
+      "replaceDirtyWarningTitle": "已選取 {count} 個開啟且未儲存的標籤頁（{files}）：",
+      "replaceDirtyWarningBody": "未儲存的標籤頁僅會於記憶體中更新並保持未儲存狀態（可按 Ctrl+Z 復原），不會將草稿寫入磁碟。其餘 {diskCount} 個檔案將以原子寫入方式更新至磁碟，並保留原本的編碼與換行符號。",
+      "replaceOtherWindowDirtyWarning": "另有 {count} 個選取的檔案在其他視窗中有未儲存的變更，執行時將安全略過。",
+      "replaceProtectionLabel": "取代前先為受影響的檔案建立本機歷史保護快照（建議）",
+      "replaceProtectionMeta": "標籤：{label} · 可隨時從「文件資訊 -> 歷史」還原",
+      "replaceSafetyNote": "寫入前會驗證檔案身分與內容雜湊值。",
+      "replaceConfirmAction": "確認取代",
+      "replacePartialSummaryTitle": "批次取代部分已略過（已更新 {completed}/{total} 個檔案；未變更檔案保持原樣）",
+      "replaceOutcomeReason": "{file}：{reason}",
+      "replaceCompletedNotice": "已在 {files} 個檔案中取代 {matches} 處相符項目。"
     },
     "tree": {
       "openedFiles": "已開啟的檔案",
       "saveAll": "全部儲存",
       "closeAll": "全部關閉",
       "emptyProject": "空專案",
+      "noFolderDescription": "開啟本機資料夾後，即可在此瀏覽與切換 Markdown 檔案。",
       "createFile": "建立檔案",
-      "openFolder": "開啟資料夾"
+      "openFolder": "開啟資料夾",
+      "showHiddenFiles": "顯示以「.」開頭的檔案與資料夾（不含 .git）",
+      "hideHiddenFiles": "隱藏以「.」開頭的檔案與資料夾"
     },
     "toc": {
       "title": "目錄",
+      "pinnedTitle": "大綱（已固定）",
+      "pinRight": "將大綱固定至右側（>=1200px）",
+      "unpinRight": "取消右側固定大綱",
       "search": "搜尋標題…",
       "expandAll": "全部展開",
       "collapseAll": "全部摺疊",
+      "foldAllSections": "全部摺疊章節 ({shortcut})",
+      "unfoldAllSections": "全部展開章節 ({shortcut})",
+      "navigateBack": "返回上一位置 ({shortcut})",
+      "navigateForward": "前往下一位置 ({shortcut})",
+      "foldedInEditor": "已在編輯器中摺疊 — 點選展開 ({shortcut})",
+      "foldSectionInEditor": "在編輯器中摺疊此章節 ({shortcut})",
+      "unfoldSectionInEditor": "在編輯器中展開此章節 ({shortcut})",
+      "promoteAllHeadings": "全部标题升一级",
+      "demoteAllHeadings": "全部标题降一级",
       "noMatches": "沒有符合的標題",
       "empty": "文件中沒有標題",
+      "emptyHeading": "（未命名標題）",
       "expandAllWithShortcut": "全部展開 ({shortcut})",
       "collapseAllWithShortcut": "全部摺疊 ({shortcut})",
       "collapsedDescendantsPill": "已收合 {count} 個子標題與內文，點擊展開",
-      "collapsedBodyPill": "內文已摺疊，點擊展開",
-      "promoteAllHeadings": "全部标题升一级",
-      "demoteAllHeadings": "全部标题降一级"
+      "collapsedBodyPill": "內文已摺疊，點擊展開"
+    },
+    "documentIntelligence": {
+      "title": "文件資訊",
+      "refresh": "重新整理文件資訊",
+      "noDocument": "開啟已儲存的 Markdown 檔案以檢視文件資訊。",
+      "loading": "正在載入文件資訊…",
+      "backlinks": "反向連結",
+      "noBacklinks": "在已檢查的資料夾與開啟的文件中沒有反向連結。",
+      "noBacklinksPartial": "在目前已檢查的文件中找不到反向連結。",
+      "brokenLinks": "失效的 Markdown 連結",
+      "checkingLinks": "正在檢查已開啟資料夾中的連結…",
+      "brokenPartial": "已開啟資料夾中無法檢查所有檔案或連結，以下結果僅為部分。",
+      "diagnosticUnavailable": "無法驗證連結診斷，文件未被變更，請再點選重新整理。",
+      "noBrokenLinks": "在已檢查的資料夾中沒有失效的本機 Markdown 連結。",
+      "noBrokenLinksPartial": "在目前已檢查的目標中沒有失效連結。",
+      "missingFile": "遺失的檔案",
+      "unverified": "無法驗證",
+      "locateBrokenLink": "定位來源位置",
+      "repairBrokenLink": "修復此連結",
+      "repair": "修復",
+      "locateFirst": "請先定位來源連結",
+      "repairUnavailable": "此連結已變更或編輯器無法使用，未編輯任何文字。請重新定位後重試。",
+      "partialWorkspace": "資料夾連結索引不完整：已索引 {indexed} 份文件，{skipped} 個項目已略過或無法驗證。",
+      "line": "第 {line} 行",
+      "localHistory": "本機歷史",
+      "cleanUnusedImages": "清理未引用本機圖片…",
+      "noHistory": "尚無本機歷史。",
+      "saveBeforeRestore": "還原歷史前，請先儲存目前的變更。",
+      "restore": "還原",
+      "restoring": "正在還原…",
+      "preview": "檢視版本",
+      "previewTitle": "歷史版本預覽",
+      "readonlyPreview": "唯讀預覽",
+      "previewUnchanged": "預覽不會變更目前的檔案。",
+      "openCopy": "另開為新文件",
+      "restoreCurrent": "還原為目前版本…",
+      "confirmRestoreTitle": "還原此歷史版本？",
+      "confirmRestoreBody": "Inkiva 會在覆寫磁碟內容前，先為目前的檔案建立還原點。",
+      "confirmRestoreReadOnlyNotice": "此標籤頁處於唯讀模式。還原後會將先前版本安全寫入磁碟，並維持唯讀模式。",
+      "externalSyncBeforeTitle": "外部變更前（{date}）",
+      "externalSyncAfterTitle": "目前磁碟版本",
+      "dirtyConflictLocalTitle": "目前未儲存的本機版本",
+      "dirtyConflictDiskTitle": "最新磁碟版本",
+      "prevHunk": "上一處變更",
+      "nextHunk": "下一處變更",
+      "hunkCounter": "{current} / {total}",
+      "adoptDiskVersion": "載入磁碟版本（保留快照）",
+      "keepLocalVersion": "保留本機版本",
+      "cancel": "取消",
+      "closePreview": "關閉歷史預覽",
+      "restoreEntry": "從 {date} 還原快照",
+      "bytes": "{count} B",
+      "kilobytes": "{count} KB",
+      "historyReasons": {
+        "manual": "手動",
+        "before-save": "已儲存",
+        "before-restore": "還原前",
+        "before-external-change": "外部變更",
+        "external-sync": "外部變更前",
+        "autosave": "編輯中",
+        "close": "已關閉",
+        "import": "已匯入",
+        "unknown": "快照"
+      },
+      "tabLinks": "連結",
+      "tabHistory": "歷史",
+      "checkpointBadge": "檢查點",
+      "checkpointsHeading": "命名檢查點",
+      "snapshotsHeading": "快照",
+      "createCheckpoint": "儲存命名檢查點",
+      "checkpointPlaceholder": "檢查點名稱（1–40 字元）",
+      "saveCheckpoint": "儲存",
+      "renameCheckpoint": "重新命名檢查點",
+      "deleteCheckpoint": "刪除檢查點",
+      "confirmDeleteCheckpointTitle": "刪除此檢查點？",
+      "confirmDeleteCheckpointBody": "僅會移除此已儲存的檢查點，不會變更您的 Markdown 檔案。",
+      "confirmDelete": "刪除",
+      "checkpointSaveFirst": "建立命名檢查點前，請先儲存此檔案。",
+      "checkpointNameError": "請輸入 1 至 40 個字元的檢查點名稱。",
+      "checkpointLimitReached": "此文件已達 20 個手動檢查點上限，請先刪除較舊的檢查點。",
+      "diffView": "差異 (Diff)",
+      "rawView": "原始文字",
+      "onlyChangedLines": "僅顯示變更行",
+      "copyOldSegment": "複製舊段落",
+      "copied": "已複製",
+      "expandUnchanged": "顯示 {count} 行未變更內容",
+      "computingDiff": "正在比對版本…",
+      "noDiffChanges": "與目前編輯器內容完全相同。",
+      "readonlyCompareNote": "唯讀預覽 · 目前文件未變更",
+      "restoreVersionProtected": "還原此版本（會先建立保護點）",
+      "previewCompareHeading": "本機歷史：{name} — {date}",
+      "confirmRestoreProtectedBody": "若您有未儲存的編輯內容，Inkiva 會在還原此版本前自動儲存保護快照。",
+      "errors": {
+        "load": "無法載入文件資訊。",
+        "sync": "無法更新文件資訊。",
+        "restore": "無法還原此快照。",
+        "restore-unsaved": "還原歷史前，請先儲存目前的變更。",
+        "restore-stale": "還原完成前檔案已變更，未覆蓋任何內容。",
+        "checkpoint-limit": "此文件已達 20 個手動檢查點上限，請先刪除較舊的檢查點。",
+        "checkpoint-invalid": "請輸入 1 至 40 個字元的檢查點名稱。",
+        "checkpoint-unsaved": "建立命名檢查點前，請先儲存此檔案。"
+      }
     },
     "icons": {
       "files": "檔案",
       "search": "搜尋",
       "toc": "目錄",
+      "documentIntelligence": "連結與歷史",
+      "documentIntelligenceShort": "連結",
       "settings": "設定",
       "tagsTasks": "標籤與任務",
       "tagsTasksShort": "標籤"
@@ -333,6 +579,7 @@
   "exportSettings": {
     "autoNumberingHeadings": "自動編號標題",
     "title": "匯出選項",
+    "viewSettings": "檢視設定",
     "info": {
       "label": "資訊",
       "description": "請自訂頁面外觀並點選「匯出」以繼續。"
@@ -341,15 +588,45 @@
       "label": "頁面",
       "pageTitle": "頁面標題：",
       "pageSize": "頁面大小：",
+      "orientation": "方向",
+      "portrait": "直向",
+      "landscape": "橫向",
       "landscapeOrientation": "橫向方向：",
       "pageMargin": "頁面邊距（毫米）：",
+      "marginTop": "上邊界",
+      "marginBottom": "下邊界",
+      "marginLeft": "左邊界",
+      "marginRight": "右邊界",
       "topBottom": "上/下：",
       "leftRight": "左/右：",
       "widthHeight": "寬度/高度（毫米）：",
+      "pageWidth": "頁面寬度",
+      "pageHeight": "頁面高度",
+      "unitMm": "mm",
+      "marginRangeError": "邊界必須介於 0 至 100 mm 之間",
+      "customSizeError": "寬度與高度必須至少 100 mm",
+      "avoidCodeAndTableSplit": "避免程式碼區塊與短表格跨頁截斷",
       "marginPresetLabel": "Margin presets",
       "marginCompact": "Compact (12mm)",
       "marginStandard": "Standard (20mm)",
       "marginWide": "Wide (28mm)"
+    },
+    "htmlSelfContained": {
+      "toggleTitle": "匯出為自包含單一檔案 HTML（離線可用）",
+      "toggleSubtitle": "將本機圖片（含 SVG Base64）、Mermaid 圖表與 KaTeX 字型內嵌至單一 .html 檔案",
+      "sizeSummary": "預估大小（{images} 張本機圖片 · {mermaid} 個 Mermaid{mathSuffix}）",
+      "mathSuffix": " · KaTeX 字型",
+      "oversizeTitle": "輸出檔案較大（不會阻擋匯出）：",
+      "oversizeSingleDetail": "包含大於 10 MB 的單一圖片（{name}，{size}）。",
+      "oversizeTotalDetail": "預估總輸出大小超過 25 MB（{size}）。",
+      "oversizeAdvice": "仍可成功匯出，但可能受限於電子郵件或聊天工具的檔案大小上限。",
+      "anomaliesSummary": "{count} 項資源注意事項（遺失本機 / 遠端 / PlantUML）",
+      "anomaliesToggleHint": "展開 / 收合 ▾",
+      "anomalyMissing": "遺失本機檔案 · 已顯示預留位置",
+      "anomalyRemote": "遠端圖片 · 保留連結（需要網路）",
+      "anomalyPlantuml": "遠端 PlantUML · 保留 URL（需要網路）",
+      "footerHint": "無靜默失敗 · 主處理程序串流編碼",
+      "exportButton": "匯出單一檔案…"
     },
     "showFrontMatter": "顯示前置資料",
     "style": {
@@ -382,6 +659,13 @@
       "rightFooterText": "右頁尾文字",
       "rightHeaderText": "右頁首文字",
       "description": "如果定義了頁首和/或頁尾，文字將出現在所有頁面上。",
+      "untitled": "未命名",
+      "variableChipsLabel": "插入變數",
+      "chipTitle": "+ 標題",
+      "chipFilename": "+ 檔案名稱",
+      "chipDate": "+ 日期",
+      "chipPage": "+ 頁碼",
+      "chipPages": "+ 總頁數",
       "presetLabel": "Header & footer presets",
       "presetNone": "None",
       "presetMinimalPage": "Minimal page",
@@ -395,6 +679,57 @@
       "title": "目錄"
     },
     "export": "匯出…",
+    "quickExportPdf": "快速匯出 PDF",
+    "remoteImagesBlocked": {
+      "summary": "隱私模式已封鎖 {count} 張遠端圖片；除非暫時允許，否則匯出時將以預留位置顯示。",
+      "continueWithPlaceholders": "繼續匯出（保留預留位置）",
+      "allowAndExport": "暫時允許並匯出"
+    },
+    "generatePreview": "產生預覽",
+    "refreshPreview": "重新整理預覽",
+    "retryPreview": "重試預覽",
+    "savePreview": "儲存 PDF",
+    "cancel": "取消",
+    "preview": {
+      "emptyTitle": "尚未產生",
+      "empty": "請先產生預覽，在儲存前檢查實際分頁。",
+      "generatingTitle": "正在產生預覽…",
+      "generating": "正在依目前設定產生實際 PDF 頁面…",
+      "readyTitle": "預覽已就緒",
+      "ready": "儲存時會寫入這份完全相符的 PDF。",
+      "staleTitle": "預覽已過期",
+      "stale": "目前顯示的是先前預覽，儲存前請重新整理預覽。",
+      "savingTitle": "正在儲存 PDF…",
+      "saving": "正在儲存…",
+      "savedTitle": "已儲存 PDF",
+      "saved": "已儲存。",
+      "failedTitle": "無法產生預覽",
+      "failed": "無法產生預覽。",
+      "failedDetail": "請重試產生預覽，或取消匯出。",
+      "saveFailedTitle": "無法儲存 PDF",
+      "saveFailedDetail": "已保留預覽與目前頁面。請選擇其他路徑或重試。",
+      "lastPreviewBadge": "上次預覽",
+      "missingImageLabel": "遺失圖片",
+      "missingResources": "{count} 處遺失圖片預留位置；仍可儲存預覽",
+      "missingImagesSummary": "{count} 處遺失圖片預留位置；仍可儲存 PDF",
+      "missingImagesKnownOnly": "{count} 處遺失圖片預留位置並保留外框尺寸；仍可儲存 PDF",
+      "missingImagesUnknownPagination": "{count} 處遺失圖片預留位置（{unknownCount} 處精簡）；補齊圖片後分頁可能變動，仍可儲存 PDF",
+      "missingKnownSizeTag": "已知尺寸",
+      "missingUnknownSizeTag": "精簡預留位置",
+      "missingUnknownPaginationNote": "精簡預留位置不會保留最終圖片尺寸，補齊圖片後分頁可能改變。",
+      "missingUnnamedImage": "圖片 #{index}",
+      "expandMissingList": "顯示清單",
+      "collapseMissingList": "隱藏清單",
+      "locatePreview": "定位預覽",
+      "locateEditor": "定位編輯器",
+      "missingItemPage": "第 {page} 頁",
+      "missingItemPageUnknown": "第 — 頁",
+      "pagePlaceholderEmpty": "PDF 頁面",
+      "pagePlaceholderFailed": "無可用預覽",
+      "previous": "上一頁",
+      "next": "下一頁",
+      "pageOf": "第 {current} / {total} 頁"
+    },
     "noPreviousExport": "沒有可重複使用的上次匯出目標。",
     "options": {
       "pageSizes": {
@@ -440,6 +775,7 @@
     "welcomeDescription": "建立新文件或開啟現有檔案。",
     "actions": "文件操作",
     "openFile": "開啟檔案",
+    "openFolder": "開啟資料夾",
     "quickOpen": "按 {shortcut} 快速開啟檔案",
     "documents": "最近文件",
     "empty": "目前沒有最近文件。",
@@ -454,9 +790,15 @@
   "import": {
     "title": "匯入或開啟",
     "description": "拖放到這裡將您的內容匯入 Inkiva",
+    "dropOverlayTitle": "拖放以開啟或匯入",
+    "chooseFileButton": "選擇本機檔案…",
+    "supportedFormatsLabel": "支援的格式：",
+    "pandocChecking": "正在偵測本機 Pandoc 可用性…",
+    "pandocReady": "Pandoc 已就緒，支援全部 5 種匯入格式。",
+    "pandocMissing": "未偵測到 Pandoc：.md 與 .html 可直接匯入；.docx、.tex 與 .wiki 需要 Pandoc。",
+    "pandocGuideLink": "檢視指南 ↗",
     "textBundleButton": "TextBundle / TextPack...",
-    "cleanNotionExport": "清理 Notion 导出",
-    "dropOverlayTitle": "放開即可開啟或匯入文件"
+    "cleanNotionExport": "清理 Notion 导出"
   },
   "preferences": {
     "title": "偏好設定",
@@ -478,7 +820,6 @@
       "items": {
         "autoSave": "自動儲存正在編輯的內容",
         "autoSaveDelay": "檔案儲存前的延遲時間（毫秒）",
-        "autoNormalizeLineEndings": "開啟檔案時自動將行尾標準化。停用時，檔案會以原樣開啟",
         "titleBarStyle": "標題欄樣式（僅限 Windows 和 Linux 系統）",
         "openFilesInNewWindow": "在新視窗中開啟檔案",
         "openFolderInNewWindow": "透過選單在新視窗中開啟資料夾",
@@ -490,6 +831,7 @@
         "restoreLayoutState": "啟動時還原上次編輯器狀態",
         "defaultDirectoryToOpen": "當 startUp=folder 時啟動時應開啟的預設目錄",
         "language": "Inkiva 使用的語言",
+        "shortcutStyle": "內建鍵盤快速鍵使用的風格",
         "editorFontFamily": "編輯器字型系列",
         "fontSize": "字型大小（像素）",
         "lineHeight": "行高",
@@ -534,15 +876,20 @@
         "imagePreferRelativeDirectory": "是否首選相對圖片目錄",
         "imageRelativeDirectoryBase": "相對圖片的複製位置",
         "imageRelativeDirectoryName": "相對圖片資料夾名稱",
+        "autoNormalizeLineEndings": "開啟檔案時自動將行尾標準化。停用時，檔案會以原樣開啟",
         "fileSortOrder": "開啟資料夾中檔案的排序順序：遞增或遞減",
         "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案",
+        "blockRemoteImages": "封鎖遠端圖片（離線隱私模式）",
         "languagetoolPluginEnabled": "啟用 LanguageTool 語法與文風檢查",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端點位址",
         "languagetoolLanguage": "LanguageTool 檢查語言",
         "bibtexPluginEnabled": "啟用 BibTeX / CSL 學術引用外掛",
         "bibtexLibraryPath": "預設文獻庫路徑（.bib / CSL-JSON）",
         "bibtexCslPath": "選填預設引用樣式檔（.csl）"
-      }
+      },
+      "filterPagePlaceholder": "篩選此區段的設定（英文或本地化關鍵字）",
+      "noMatches": "找不到相符的設定項目",
+      "clearSearch": "清除搜尋"
     },
     "categories": {
       "general": "一般",
@@ -560,6 +907,11 @@
         "title": "自動儲存",
         "description": "自動儲存",
         "delayDescription": "自動儲存延遲",
+        "protectionNote": "自動儲存會寫入 Markdown 檔案。關閉自動儲存時，Inkiva 仍會嘗試保護暫存草稿。唯有「僅於 Inkiva 中受保護」狀態才能確認該修訂版本已寫入復原儲存區；受保護的草稿並不等於已儲存的檔案。",
+        "autoReloadOnExternalChange": "外部變更時自動重新載入未修改的檔案",
+        "autoReloadOnExternalChangeNotes": "當磁碟上的未修改文件被外部變更時靜默重新整理，並先建立本機歷史檢查點。",
+        "openFilesReadOnlyByDefault": "預設以唯讀模式開啟檔案",
+        "openFilesReadOnlyByDefaultNotes": "新開啟的磁碟檔案預設鎖定為唯讀；可隨時從狀態列依標籤頁切換。",
         "hotExitEnabled": "退出时静默保留未保存内容（热退出）",
         "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在 Inkiva 内，下次打开自动接续，不会写入或污染你的项目目录。",
         "hotExitScratchDirectory": "未命名草稿自动保存目录（可选）",
@@ -576,6 +928,11 @@
           "not-writable": "所选目录不可写，请重新选择有写入权限的文件夹。"
         }
       },
+      "privacy": {
+        "title": "隱私與安全性",
+        "blockRemoteImages": "封鎖載入遠端 http(s) 圖片",
+        "blockRemoteImagesNotes": "防止對遠端 http(s) 圖片發出外部網路要求，改以輕量預留位置顯示。本機圖片仍會正常算繪。"
+      },
       "window": {
         "title": "視窗",
         "titleBarStyle": {
@@ -586,6 +943,16 @@
         "requiresRestart": "需要重新啟動",
         "hideScrollbars": "隱藏捲軸",
         "openFilesInNewWindow": "在新視窗中開啟檔案",
+        "sidebarOpenMode": "側邊欄單擊開啟行為",
+        "sidebarOpenModeNewTab": "在新標籤頁開啟（預設）",
+        "sidebarOpenModeReplaceCurrent": "取代目前標籤頁",
+        "sidebarOpenModeProtectionNote": "若目前標籤頁有未儲存的編輯內容，會自動改於新標籤頁開啟以避免遺失變更。",
+        "externalOpenMode": "外部檔案開啟行為（連按兩下 / CLI）",
+        "externalOpenModeCurrentWindowTab": "在目前作用中視窗以標籤頁開啟（預設）",
+        "externalOpenModeNewWindow": "在新視窗開啟",
+        "newTabPosition": "新標籤頁插入位置",
+        "newTabPositionRightOfCurrent": "目前標籤頁右側",
+        "newTabPositionEnd": "標籤頁列尾端",
         "openFoldersInNewWindow": "在新視窗中開啟資料夾",
         "zoom": "縮放"
       },
@@ -605,6 +972,10 @@
         "title": "側邊欄",
         "wrapTextInToc": "在目錄中換行文字",
         "showOpenedFiles": "顯示已開啟的檔案",
+        "showHiddenFiles": "在檔案樹狀檢視中顯示隱藏檔案與「.」資料夾",
+        "showHiddenFilesNotes": "顯示以「.」開頭的檔案與資料夾（例如 .github、.claude）；.git/ 與 node_modules/ 一律忽略。",
+        "searchIncludeHidden": "全域搜尋包含隱藏檔案與資料夾",
+        "searchIncludeHiddenNotes": "與檔案樹狀檢視切換分開控制，避免在「.」資料夾中誤執行批次取代。",
         "excludePatterns": "排除模式",
         "excludePatternsNotes": "排除模式（備註）",
         "fileSortBy": {
@@ -636,6 +1007,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "開發者 / CLI（PATH）",
+        "statusInstalled": "已安裝",
+        "statusNotInstalled": "未安裝",
+        "statusBrokenPath": "路徑需要更新",
+        "statusConflict": "衝突",
+        "installButton": "將 'inkiva' 安裝至 PATH",
+        "updateButton": "更新 PATH",
+        "uninstallButton": "解除安裝",
+        "brokenPathNote": "目前指向：{target}",
+        "conflictNote": "{path} 已存在非 Inkiva 檔案，已拒絕覆蓋。",
+        "dmgMountedNote": "正在掛載的 DMG 中執行。安裝前請先將 Inkiva.app 拖入 /Applications。",
+        "translocationNote": "正在 Gatekeeper App Translocation 下執行。安裝前請先將 Inkiva.app 移至 /Applications。",
+        "windowsUserScopeNote": "Windows 會安裝使用者層級的 .cmd 啟動指令碼並更新您的 HKCU PATH，無須 UAC 權限。"
       }
     },
     "editor": {
@@ -700,7 +1086,8 @@
           "default": "預設",
           "crlf": "CRLF（Windows）",
           "lf": "LF（Linux/Mac）"
-        }
+        },
+        "tabWidthNotes": "僅原始碼模式生效。"
       },
       "misc": {
         "title": "其他",
@@ -713,7 +1100,12 @@
         "hideLinkPopup": "隱藏連結彈出視窗",
         "autoCheck": "自動檢查",
         "autoNormalizeLineEndings": "開啟時自動將行尾標準化為 LF",
-        "wrapCodeBlocks": "換行程式碼區塊"
+        "wrapCodeBlocks": "換行程式碼區塊",
+        "wordCountExcludeFrontmatter": "字數統計排除 YAML Frontmatter",
+        "editorBottomOverscroll": "底部過度捲動留白",
+        "editorBottomOverscrollNotes": "捲動至底部時，在最後一行下方新增額外空間（約 45% 檢視區高度）。預設關閉。",
+        "editorAutoNumberingHeadings": "即時標題編號",
+        "editorAutoNumberingHeadingsNotes": "為 H2–H6 標題即時呈現階層編號（略過 H1），不會修改 Markdown。"
       },
       "snippets": {
         "title": "自訂文字片段（Snippets）",
@@ -746,6 +1138,13 @@
     },
     "image": {
       "title": "圖片",
+      "caption": {
+        "title": "圖片說明",
+        "showCaption": "在獨立圖片下方顯示說明",
+        "showCaptionNotes": "在獨立區塊圖片下方顯示 Markdown title 屬性（行內圖片與徽章不會顯示說明）。",
+        "fallbackToAlt": "Title 為空時改用 Alt 文字",
+        "fallbackToAltNotes": "省略 Title 時，使用完整的原始 Alt 文字（保留標點符號，不修改原始碼）。"
+      },
       "actions": {
         "upload": "上傳到雲端",
         "folder": "複製到資料夾",
@@ -763,6 +1162,27 @@
         "relativeFolderName": "相對資料夾名稱",
         "filenameNote": "檔案名稱將自動產生。"
       },
+      "naming": {
+        "title": "圖片命名規則",
+        "presetLabel": "預設命名格式",
+        "presets": {
+          "timestamp": "時間戳記（image-YYYYMMDD-HHmmss）",
+          "filenameTimestamp": "文件名稱 + 時間戳記",
+          "prompt": "貼上時提示輸入自訂名稱"
+        },
+        "promptToggle": "貼上圖片時提示確認或自訂檔案名稱",
+        "templateLabel": "自訂範本",
+        "templatePlaceholder": "例如 ${filename}-${date}-${hash8}",
+        "variablesLabel": "插入變數",
+        "previewLabel": "預覽",
+        "sanitizationHint": "非法字元、../ 路徑區段與作業系統保留名稱會自動清理；名稱重複時會附加 -2、-3 而不會覆蓋。",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "圖片上傳器",
         "currentUploader": "目前上傳器：{name}",
@@ -776,6 +1196,7 @@
         "chooseInstallMethod": "選擇安裝方法：",
         "retestPicgo": "重新檢測",
         "lastDetectionTime": "上次檢測時間",
+        "picgoDetection": "PicGo 偵測",
         "usageGuide": {
           "title": "PicGo 基本使用說明",
           "step1": "設定上傳器",
@@ -786,6 +1207,9 @@
           "step3Description": "使用以下命令檢視目前設定：",
           "documentation": "檢視完整文件"
         },
+        "lastSuccessTime": "上次成功時間",
+        "neverDetected": "從未偵測",
+        "neverSuccessful": "從未成功",
         "scriptDescription": "腳本描述",
         "scriptLocation": "腳本位置",
         "save": "儲存",
@@ -798,10 +1222,6 @@
         },
         "pleaseInstall": "請安裝",
         "scriptPath": "腳本路徑",
-        "picgoDetection": "PicGo 偵測",
-        "lastSuccessTime": "上次成功時間",
-        "neverDetected": "從未偵測",
-        "neverSuccessful": "從未成功",
         "browse": "瀏覽…",
         "testUpload": "測試上傳",
         "copyStderr": "複製 stderr",
@@ -847,13 +1267,16 @@
         "superSubScript": "上標/下標",
         "footnote": "腳註",
         "footnoteNotes": "腳註備註",
+        "strictDoubleTildeStrikethrough": "仅双波浪号（~~）触发删除线",
+        "strictDoubleTildeStrikethroughNotes": "开启后，单个波浪号（如 ~100）会保留为普通符号，避免价格或约数误变成删除线。",
+        "katexMacrosTitle": "自訂 KaTeX 巨集（JSON）",
+        "katexMacrosNotes": "以 JSON 物件定義全域 LaTeX 巨集，將巨集名稱（以 \\ 開頭）對應至展開內容。",
+        "katexMacrosInvalid": "無效的巨集 JSON：必須為鍵以 \\ 開頭、值為字串的物件。",
         "frontmatterType": {
           "jsonBrace": "JSON 大括號",
           "jsonSemicolon": "JSON 分號",
           "title": "前置資料類型"
-        },
-        "strictDoubleTildeStrikethrough": "仅双波浪号（~~）触发删除线",
-        "strictDoubleTildeStrikethroughNotes": "开启后，单个波浪号（如 ~100）会保留为普通符号，避免价格或约数误变成删除线。"
+        }
       },
       "diagrams": {
         "title": "圖表",
@@ -909,6 +1332,23 @@
       "customCss": "自訂 CSS",
       "customCssNotes": "編輯下方的 CSS 變數或選擇器；輸入框離開焦點後套用變更。",
       "importCustomThemes": "匯入自訂主題",
+      "snippetsTitle": "CSS 片段",
+      "snippetsSubtitle": "作用範圍限定於編輯器寫作區域（.mu-container / .markdown-body）。",
+      "openSnippetsDir": "開啟片段資料夾",
+      "newSnippet": "新增片段",
+      "snippetNamePlaceholder": "片段名稱（例如：寬版程式碼字型）",
+      "snippetCssPlaceholder": ".mu-paragraph { line-height: 1.8; }",
+      "snippetNameRequired": "請輸入片段名稱。",
+      "snippetsEmpty": "尚無 CSS 片段。請建立一個，或在下方匯入 Typora .css 佈景主題。",
+      "snippetParseError": "CSS 語法錯誤",
+      "snippetIgnoredRules": "已忽略 {count} 條 @import 或全域視窗規則，以保護介面外觀。",
+      "toggleSnippet": "切換 {name}",
+      "openSnippetFile": "開啟 CSS 檔案",
+      "deleteSnippet": "刪除片段",
+      "confirmDelete": "確認",
+      "importTyporaTitle": "匯入 Typora 佈景主題（.css）",
+      "importTyporaSubtitle": "自動轉譯 #write 選取器並篩選全域介面規則。",
+      "importTyporaButton": "匯入 Typora .css 佈景主題",
       "importTheme": "匯入主題",
       "openFolder": "開啟資料夾",
       "openThemesFolder": "開啟主題資料夾"
@@ -916,6 +1356,9 @@
     "keybindings": {
       "title": "按鍵綁定",
       "description": "自訂鍵盤快捷鍵",
+      "styleDescription": "快速鍵風格（快速覆寫；下方自訂快速鍵會保留並優先適用）",
+      "marktext": "Inkiva",
+      "typora": "Typora",
       "save": "儲存",
       "restoreDefaults": "還原預設值",
       "debugOptions": "除錯選項",
@@ -937,7 +1380,9 @@
         "options": "選項",
         "reset": "重設",
         "unbind": "解除綁定"
-      }
+      },
+      "searchPlaceholder": "依名稱或按鍵組合篩選快速鍵（例如 Ctrl+Shift+T）",
+      "noMatches": "找不到相符的快速鍵"
     },
     "selectFont": "選擇字型",
     "spellchecker": {
@@ -953,6 +1398,11 @@
       },
       "defaultLanguage": "預設語言",
       "enableSpellChecking": "啟用拼字檢查",
+      "offlineDescription": "於本機執行，絕不會將文件內容上傳至雲端；會自動略過 CJK 字元。",
+      "multiLanguageTitle": "並行字典",
+      "multiLanguageBadge": "多選",
+      "offlineNotice": "首次選取未快取的語言時，會下載 Chromium .bdic 字典檔；若處於離線狀態，將略過該變更並保留先前設定。",
+      "macSystemNote": "請在 macOS「系統設定 -> 鍵盤 -> 拼字」中設定啟用的系統語言。",
       "hideMarksForErrors": "隱藏拼字錯誤標記",
       "title": "拼字檢查"
     },
@@ -998,6 +1448,9 @@
     "copyrightContributors": "感謝 GitHub 貢獻者們"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "側邊欄：切換顯示隱藏檔案"
+    },
     "mt": {
       "hide": "隱藏 Inkiva",
       "hideOthers": "隱藏其他"
@@ -1005,12 +1458,15 @@
     "file": {
       "newWindow": "新建視窗",
       "newTab": "新建標籤頁",
+      "newFromTemplate": "從範本新增…",
       "openFile": "開啟檔案",
       "openFolder": "開啟資料夾",
       "save": "儲存",
       "saveAs": "另存為",
+      "reloadFromDisk": "從磁碟重新載入",
       "moveFile": "移動檔案",
       "renameFile": "重新命名檔案",
+      "cleanUnusedImages": "清理未引用本機圖片",
       "quickOpen": "快速開啟",
       "changeEncoding": "變更編碼",
       "changeLineEnding": "變更行結束符",
@@ -1018,6 +1474,7 @@
       "print": "列印",
       "preferences": "偏好設定",
       "closeTab": "關閉標籤頁",
+      "reopenClosedTab": "重新開啟已關閉的標籤頁",
       "closeWindow": "關閉視窗",
       "quit": "退出",
       "toggleAutoSave": "切換自動儲存",
@@ -1049,10 +1506,12 @@
     },
     "edit": {
       "undo": "復原",
+      "addFrontmatter": "新增 YAML Frontmatter 屬性",
       "redo": "重做",
       "cut": "剪下",
       "copy": "複製",
       "paste": "貼上",
+      "copyAsPlainText": "複製為純文字",
       "copyAsRich": "複製為富文本",
       "copyAsMarkdown": "複製為 Markdown",
       "copyAsHtml": "複製為 HTML",
@@ -1061,6 +1520,8 @@
       "duplicate": "複製",
       "createParagraph": "建立段落",
       "deleteParagraph": "刪除段落",
+      "renumberFootnotes": "依出現順序重新編號數字註腳",
+      "formatCjkMarkdown": "規範化中英文與 Markdown 排版",
       "find": "尋找",
       "findNext": "尋找下一個",
       "findPrevious": "尋找上一個",
@@ -1077,9 +1538,18 @@
       "heading6": "標題 6",
       "upgradeHeading": "提升標題",
       "degradeHeading": "降低標題",
+      "bulkShiftHeadings": "批量升降级标题（选区或全文）",
+      "bulkPromoteHeadings": "批量升级标题（选区或全文）",
+      "bulkDemoteHeadings": "批量降级标题（选区或全文）",
       "table": "表格",
       "codeFence": "程式碼圍欄",
       "quoteBlock": "引用區塊",
+      "alertNote": "插入提示區塊：說明",
+      "alertTip": "插入提示區塊：技巧",
+      "alertImportant": "插入提示區塊：重要",
+      "alertWarning": "插入提示區塊：警告",
+      "alertCaution": "插入提示區塊：注意",
+      "calloutTip": "插入可摺疊提示區塊",
       "mathFormula": "數學公式",
       "htmlBlock": "HTML 區塊",
       "orderList": "有序清單",
@@ -1092,9 +1562,7 @@
       "resetParagraph": "重設段落",
       "mathBlock": "數學區塊",
       "horizontalRule": "水平線",
-      "bulkShiftHeadings": "批量升降级标题（选区或全文）",
-      "bulkPromoteHeadings": "批量升级标题（选区或全文）",
-      "bulkDemoteHeadings": "批量降级标题（选区或全文）"
+      "pageBreak": "插入分頁符號"
     },
     "format": {
       "strong": "粗體",
@@ -1112,12 +1580,12 @@
     },
     "window": {
       "minimize": "最小化",
+      "close": "關閉",
       "toggleAlwaysOnTop": "切換總是在最上層",
       "zoomIn": "放大",
       "zoomOut": "縮小",
       "toggleFullScreen": "切換全螢幕",
-      "changeTheme": "變更主題",
-      "close": "關閉"
+      "changeTheme": "變更主題"
     },
     "view": {
       "commandPalette": "命令面板",
@@ -1127,9 +1595,20 @@
       "toggleSourceCodeMode": "切換原始碼模式",
       "toggleTypewriterMode": "切換打字機模式",
       "toggleFocusMode": "切換專注模式",
+      "toggleReadOnly": "切換唯讀模式",
       "toggleSidebar": "切換側邊欄",
+      "pinOutlineRight": "右側固定顯示大綱",
       "toggleToc": "切換目錄",
       "toggleTabbar": "切換標籤欄",
+      "toggleStatusbar": "切換狀態列",
+      "toggleSectionFold": "摺疊/展開目前章節",
+      "foldAll": "全部摺疊",
+      "unfoldAll": "全部展開",
+      "navigateBack": "返回上一位置",
+      "navigateForward": "前往下一位置",
+      "slideshowStart": "開始投影片簡報",
+      "slideshowFromCursor": "從游標處開始投影片簡報",
+      "splitEditor": "Split Editor",
       "toggleDevTools": "切換開發者工具",
       "devReload": "開發者重新載入",
       "reloadImages": "重新載入圖片",
@@ -1143,7 +1622,6 @@
       "multiChapterRead": "檢視：多章連讀工作台",
       "promptRunner": "檢視：Prompt 變數執行器",
       "inlineReview": "Toggle Inline Review Bar",
-      "splitEditor": "Split Editor",
       "styleLinter": "Style & Lint Check",
       "textDirectionLtr": "Left to Right",
       "textDirectionRtl": "Right to Left"
@@ -1171,6 +1649,10 @@
     "spellchecker": {
       "switchLanguage": "切換語言"
     },
+    "cli": {
+      "install": "將 'inkiva' 命令安裝至 PATH",
+      "uninstall": "從 PATH 解除安裝 'inkiva' 命令"
+    },
     "publish": {
       "openHub": "推送部落格草稿 / 多平台發佈"
     }
@@ -1185,6 +1667,11 @@
     "changesWillBeLost": "變更將遺失",
     "close": "關閉",
     "dontSave": "不儲存",
+    "keepForRecovery": "保留以供復原",
+    "discardChanges": "捨棄變更",
+    "confirmDiscardChanges": "確認捨棄這些變更？",
+    "discardCannotRecover": "這會移除保留的 Inkiva 草稿，之後無法再復原這些變更。",
+    "unsavedProtectionDetail": "「儲存」會寫入 Markdown 檔案；「保留以供復原」僅在 Inkiva 確認已建立復原草稿後才會關閉；「捨棄變更」會永久放棄這些變更。",
     "file": "檔案",
     "fileExists": "檔案已存在：{filename}",
     "files": "檔案",
@@ -1208,7 +1695,7 @@
     "report": "回報",
     "startupError": "啟動錯誤",
     "terminatedDueToError": "因錯誤而終止",
-    "unexpectedErrorWithMessage": "意外錯誤：{message}",
+    "unexpectedErrorWithMessage": "發生未預期的錯誤：{message}",
     "unexpectedMainProcess": "意外的主程序錯誤",
     "unexpectedRendererProcess": "意外的渲染程序錯誤"
   },
@@ -1226,7 +1713,32 @@
     "downloadFailed": "無法下載更新。",
     "openRelease": "開啟發行頁面",
     "macosManualUpdate": "請從發行頁面下載並安裝更新。",
-    "disabled": "此版本暫不提供穩定版更新。"
+    "disabled": "此版本暫不提供穩定版更新。",
+    "downloadingTitle": "正在下載 Inkiva v{version}（{percent}%）",
+    "downloadingMeta": "正在下載更新 · {bytes}",
+    "backgroundContinue": "於背景繼續",
+    "cancelDownload": "取消",
+    "readyTitle": "Inkiva v{version} 已準備好安裝",
+    "readyDesc": "重新啟動以套用更新。未儲存的文件在關閉前會先提示您。",
+    "macosTitle": "Inkiva v{version} 現已推出",
+    "macosDesc": "在 macOS 上，請下載發行版本並手動取代應用程式。",
+    "macosInAppDesc": "下載、驗證 SHA-256 總和檢查碼，並就地取代 Inkiva。",
+    "macosRestrictedFallback": "請將 Inkiva.app 移至可寫入的 /Applications 資料夾以啟用應用程式內更新，或手動下載。",
+    "updateNow": "立即更新",
+    "gotIt": "知道了",
+    "verifyingTitle": "正在驗證 Inkiva v{version}",
+    "verifyingPackage": "正在驗證 SHA-256 總和檢查碼並準備應用程式套件…",
+    "errorTitle": "更新失敗",
+    "errorCheckTitle": "無法檢查更新",
+    "errorFallbackDesc": "請檢查網路連線，或從發行頁面手動下載安裝程式。",
+    "manualDownloadLink": "從發行頁面下載",
+    "retryDownload": "重試下載",
+    "retryCheck": "重試",
+    "pillDownloading": "更新 {percent}%",
+    "pillReady": "更新已就緒",
+    "pillError": "更新失敗 · 重試",
+    "pillAvailable": "v{version} 可用",
+    "closeCard": "關閉"
   },
   "notifications": {
     "defaultMessage": "預設訊息",
@@ -1243,26 +1755,130 @@
       "imageDeletionUrlTitle": "圖片刪除連結",
       "imageDeletionUrlMessage": "點擊將已上傳圖片的刪除連結複製到剪貼簿（{url}）。",
       "errorWhileSaving": "儲存時發生錯誤：{msg}",
+      "errorWhileProtectingDraft": "Inkiva 無法保護最新草稿以供復原：{msg}",
       "exportSuccessTitle": "匯出成功",
       "exportSuccessMessage": "已成功匯出「{name}」！",
+      "exportSuccessMessageWithMissingImages": "已匯出「{name}」（含 {count} 處遺失圖片預留位置）。",
       "fileRemovedOnDisk": "「{name}」已在磁碟上被刪除。",
-      "fileChangedOnDisk": "「{name}」已在磁碟上發生變更。是否重新載入？"
+      "fileChangedOnDisk": "「{name}」已在磁碟上發生變更。是否重新載入？",
+      "fileUpToDate": "「{name}」已與磁碟版本保持同步。",
+      "compareDiff": "比較差異",
+      "loadDiskVersion": "載入磁碟版本",
+      "keepLocalVersion": "保留本機版本",
+      "saveAs": "另存新檔",
+      "resaveToOriginalPath": "儲存至原始路徑"
     }
   },
   "spellchecker": {
     "failedToRemoveWord": "從字典中移除單字失敗",
     "unexpectedError": "意外的拼字檢查錯誤"
   },
+  "recovery": {
+    "untitled": {
+      "title": "復原未儲存的草稿",
+      "description": "Inkiva 偵測到上次工作階段意外結束前已保留的未命名草稿。",
+      "documentName": "未命名草稿 {index}",
+      "protectedAt": "受保護版本",
+      "stats": "{words} 詞 · {size}",
+      "count": "{count} 份可復原草稿",
+      "restoreToNewTab": "還原至新標籤頁",
+      "saveAsHint": "復原後，需要為文件命名時請使用現有的「另存新檔」命令。",
+      "later": "稍後處理",
+      "emptyPreview": "空白草稿"
+    }
+  },
+  "recoveryCenter": {
+    "reviewAction": "檢視復原項目",
+    "dialogTitle": "復原中心",
+    "safeModeNotice": "還原上次版面配置時發生問題，Inkiva 已以安全模式啟動。請逐項檢視下方的復原項目。",
+    "continueBlankLayout": "以空白版面配置繼續",
+    "discardWorkspaceAction": "捨棄先前的工作階段狀態…",
+    "damagedSourceTitle": "復原資料已損毀",
+    "untitledDocument": "未命名文件",
+    "differsFromDisk": "與磁碟檔案不同",
+    "unreadableRecoveryData": "無法讀取復原資料。",
+    "retry": "重試",
+    "showLocation": "在資料夾中顯示",
+    "discardItemAction": "捨棄復原草稿…",
+    "currentFile": "目前檔案",
+    "recoveredVersion": "復原版本",
+    "openAsNewDocument": "將復原副本另開為新文件",
+    "replaceFileAction": "以復原版本取代檔案…",
+    "confirmReplaceTitle": "取代目前的檔案？",
+    "confirmReplaceDetail": "Inkiva 會在寫入復原草稿前，先將目前的磁碟版本儲存至本機歷史。",
+    "confirmReplaceButton": "確認取代",
+    "confirmDiscardTitle": "捨棄此復原項目？",
+    "confirmDiscardDetail": "只有在您明確捨棄後，此復原項目才會被移除。",
+    "confirmDiscardButton": "確認捨棄",
+    "emptyState": "沒有待處理的復原項目。",
+    "confirmDiscardWorkspaceTitle": "捨棄先前的工作階段狀態？",
+    "confirmDiscardWorkspaceDetail": "這會清除已儲存的資料夾、文件復原狀態及損毀的復原來源；磁碟上的 Markdown 檔案不會被修改。",
+    "confirmDiscardWorkspaceButton": "確認捨棄工作階段狀態",
+    "later": "稍後處理",
+    "diskUnavailable": "目前的檔案不存在或無法讀取。",
+    "recoveryUnavailable": "無法讀取復原版本。",
+    "bannerSafeMode": "還原上次版面配置時發生問題",
+    "bannerItemsFound": "找到 {count} 個可能未儲存的項目",
+    "documentNoteFromSource": "從 {name} 的復原副本開啟 · 尚未另存新檔",
+    "documentNoteUntitled": "從未命名文件的復原副本開啟 · 尚未另存新檔",
+    "unknownTime": "時間未知",
+    "openCopyError": "無法開啟復原草稿。",
+    "externalChangeError": "檔案已在磁碟上變更。已停止取代，請重新比對，或另開為新文件後另存新檔。",
+    "replaceError": "無法取代檔案。",
+    "savedGroupHeader": "已儲存文件復原",
+    "untitledGroupHeader": "未命名草稿復原",
+    "discardUntitledTitle": "捨棄這份未命名草稿？",
+    "discardUntitledDetail": "捨棄後將無法復原這份未儲存的草稿。"
+  },
   "editor": {
+    "degradedNotice": "大文件模式會保持完整內文可編輯；未算繪區段的大綱與語法裝飾將暫緩顯示。",
+    "remoteImagesBlocked": {
+      "regionLabel": "遠端圖片封鎖通知",
+      "banner": "已封鎖 {count} 張遠端圖片",
+      "bannerMeta": "（僅限本次工作階段，不會變更原始碼）",
+      "allowOnce": "僅在本次工作階段允許遠端圖片",
+      "dismiss": "關閉橫幅",
+      "dismissTooltip": "收合橫幅（可從狀態列重新展開）",
+      "allowedBanner": "已暫時允許此文件載入遠端圖片；關閉標籤頁後將恢復封鎖",
+      "restoreBlock": "恢復封鎖",
+      "collapse": "收合橫幅",
+      "placeholderBadge": "已封鎖遠端圖片"
+    },
     "export": {
       "error": "匯出錯誤",
       "errorExporting": "匯出 {type} 檔案時發生錯誤",
       "failed": "{type} 匯出失敗"
     },
+    "linkCompletion": {
+      "title": "插入連結",
+      "destination": "目標",
+      "placeholder": "搜尋已開啟資料夾中的 Markdown 文件或輸入 URL",
+      "suggestions": "已開啟資料夾中的 Markdown 文件",
+      "loading": "正在搜尋已開啟的資料夾…",
+      "unavailable": "無法取得建議。您可以手動輸入目標。",
+      "noWorkspace": "開啟資料夾即可檢視文件建議，您仍可直接輸入 URL。",
+      "saveAsFirst": "請先儲存此文件，才能建立可移植的相對連結。",
+      "noMatches": "已開啟的資料夾中沒有相符的文件"
+    },
     "insertTable": {
       "title": "插入表格",
       "rows": "列",
       "columns": "欄"
+    },
+    "tablePaste": {
+      "overwriteTitle": "取代現有表格儲存格？",
+      "overwriteMessage": "貼上的資料將取代 {range} 範圍內的儲存格。",
+      "nonEmptyCount": "已有 {count} 個非空白儲存格包含內容。",
+      "replace": "取代",
+      "unrecognizedTitle": "已貼上為文字",
+      "unrecognizedMessage": "剪貼簿資料不是規則的表格矩形範圍，因此已依純文字處理至選取的表格目標。"
+    },
+    "tableResize": {
+      "confirmTitle": "調整表格大小並移除內容？",
+      "resizeMessage": "將表格從 {from} 調整為 {to}。",
+      "removeMessage": "這將會移除 {rows} 列與 {columns} 欄。",
+      "nonEmptyCount": "將刪除 {count} 個非空白儲存格。",
+      "resize": "調整大小"
     },
     "notifications": {
       "notificationNotFound": "找不到通知"
@@ -1282,6 +1898,58 @@
       "switchError": "切換拼字檢查語言 {languageCode} 失敗：{error}",
       "title": "拼字檢查"
     },
+    "orphanImages": {
+      "title": "清理未引用本機圖片",
+      "scopeBadgeFolder": "已檢查 {docs} 個 .md 檔案 + {dirty} 個未儲存緩衝區",
+      "scopeBadgeSingle": "單一檔案模式（未開啟資料夾）",
+      "scanning": "正在掃描本機圖片引用（唯讀）…",
+      "noDocument": "請先開啟並儲存一份 Markdown 文件，再掃描未引用的本機圖片。",
+      "singleFileWarningTitle": "單一檔案模式風險提醒：",
+      "singleFileWarningBody": "目前未開啟資料夾，同一目錄中的其他 Markdown 文件可能仍引用這些圖片。預設不勾選任何項目，請逐一檢視後再移至垃圾桶。",
+      "unreadableFailClosed": "無法讀取 {files}。為確保安全，所有圖片均維持受保護並已略過。",
+      "selectAll": "全選未引用的圖片（{count} 張 · {size}）",
+      "lazyHint": "延遲載入縮圖（loading=\"lazy\"）",
+      "brokenPlaceholder": "無法預覽",
+      "skippedSummary": "已自動略過（{count} 張在其他位置被引用）",
+      "skippedToggle": "詳細資訊",
+      "referencedBy": "被 {docs} 引用",
+      "dynamicGuardReason": "受到動態路徑 Fail-Closed 防護保護",
+      "emptyTitle": "沒有未引用的本機圖片",
+      "emptyDescription": "已檢查範圍內的 {docs} 份 .md 文件與開啟標籤頁的緩衝區。所有本機圖片目前皆有被引用。",
+      "gotIt": "知道了",
+      "footerHint": "移至垃圾桶前會重新驗證引用 · 失敗時安全略過，絕不永久刪除",
+      "cancel": "取消",
+      "moveToTrash": "移至垃圾桶（{count}）",
+      "trashing": "正在重新驗證並移至垃圾桶…",
+      "trashResultSummary": "已將 {trashed} 張移至垃圾桶；已略過 {skipped} 張；因錯誤略過 {failed} 張（未永久刪除）。",
+      "newlyReferencedReason": "移至垃圾桶前發現新增引用（{docs}），已略過"
+    },
+    "imageRenamePrompt": {
+      "title": "命名貼上的圖片",
+      "description": "儲存至圖片資料夾前請輸入檔案名稱。不安全的路徑區段與保留名稱會自動清理。",
+      "inputLabel": "圖片檔案名稱（不含副檔名）",
+      "previewLabel": "儲存的檔案名稱",
+      "confirm": "儲存圖片",
+      "cancel": "取消"
+    },
+    "assetsRename": {
+      "titleExclusive": "重新命名文件與隨附資源",
+      "titleShared": "重新命名文件（共享資源已受保護）",
+      "badgeExclusive": "專屬 · {count} 個檔案",
+      "badgeShared": "共享 · {count} 份文件",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "同時重新命名隨附資源目錄（{oldDir} -> {newDir}）並更新相對圖片路徑",
+      "sharedToggle": "保留共享資源目錄不變（{oldDir}）",
+      "sharedWarning": "此目錄仍被 {docs} 引用。為確保這些文件正常運作，已鎖定隨附重新命名。",
+      "failClosedWarning": "無法安全驗證所有開啟的檔案或資料夾項目；已鎖定隨附目錄重新命名以避免連結失效。",
+      "orderNote": "執行順序：先重新命名 {oldDir}，再重新命名 {to}，最後改寫文件內的相對圖片連結。任何目錄操作失敗都會中止，且不會變更 Markdown。",
+      "refCount": "在 {doc} 中偵測到 {count} 處相對資源引用。",
+      "confirm": "重新命名並更新",
+      "confirmShared": "僅重新命名文件",
+      "cancel": "取消",
+      "abortedTitle": "已中止重新命名",
+      "failedFallback": "無法完成隨附資源目錄的重新命名；文件與連結已保持原樣。"
+    },
     "edgeWidth": {
       "fullWidth": "全寬",
       "comfortWidth": "舒適寬"
@@ -1298,6 +1966,216 @@
       "cjkHalfwidth": "轉為英文半形標點",
       "feedback": "已轉換：{action}"
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "審閱註解（{count}）",
+    "addAction": "新增",
+    "close": "關閉審閱註解面板",
+    "filterLabel": "篩選註解",
+    "filterAll": "全部",
+    "filterOpen": "未解決",
+    "filterResolved": "已解決",
+    "filterOrphaned": "孤立",
+    "kindEdit": "編輯",
+    "kindDelete": "刪除",
+    "kindQuestion": "問題",
+    "stateResolved": "已解決",
+    "stateOrphaned": "孤立",
+    "composerPlaceholder": "撰寫審閱註解（按 Cmd/Ctrl+Enter 儲存）…",
+    "save": "儲存",
+    "cancel": "取消",
+    "edit": "編輯",
+    "delete": "刪除",
+    "resolve": "標記為已解決",
+    "reopen": "重新開啟",
+    "empty": "沒有符合此篩選條件的審閱註解。",
+    "unsavedNotice": "請先將此 Markdown 檔案儲存至磁碟，再附加永久的本機審閱註解。",
+    "copyPrompt": "複製審閱提示詞（{count}）",
+    "copiedPrompt": "已複製至剪貼簿",
+    "clearAll": "全部清除",
+    "confirmClear": "確認清除？",
+    "commandTogglePanel": "檢視：切換審閱註解面板",
+    "commandAdd": "編輯：新增審閱註解"
+  },
+  "contextBundle": {
+    "commandTitle": "AI 上下文套件：打包工作區 Markdown",
+    "title": "AI 上下文套件",
+    "subtitle": "離線 Token 估算器與多文件打包工具",
+    "close": "關閉",
+    "budgetSummary": "已選取 ~{selected} / {budget} tok",
+    "overBudgetWarning": "超出預算約 {over} 個 tokens",
+    "fileBreakdown": "各檔案 Token 分佈（{count}）",
+    "searchPlaceholder": "篩選工作區 Markdown 檔案…",
+    "selectCurrent": "目前檔案",
+    "selectAll": "全選",
+    "clear": "清除",
+    "loading": "正在掃描工作區…",
+    "empty": "工作區中找不到 Markdown 檔案",
+    "loadingSections": "正在載入標題…",
+    "noHeadings": "此檔案沒有標題",
+    "stripFrontmatter": "移除 Frontmatter",
+    "stripComments": "移除註解",
+    "previewDirectory": "預覽樹狀結構",
+    "directoryPreviewTitle": "打包目錄結構",
+    "copyBundle": "複製上下文套件",
+    "copiedToast": "已複製！"
+  },
+  "gotoLine": {
+    "commandTitle": "跳至指定行…",
+    "title": "跳至指定行",
+    "placeholder": "行號或 行:欄（1–{maxLine}）",
+    "go": "前往",
+    "invalidFormat": "請輸入如 42 或 42:8 的行號",
+    "outOfRange": "行號必須介於 1 至 {maxLine} 之間"
+  },
+  "aiPaste": {
+    "detectedSummary": "偵測到 AI 貼上格式（{count}）：{rules}",
+    "applyFix": "立即修正",
+    "ignore": "忽略",
+    "fixedLabel": "已清理",
+    "undo": "復原",
+    "close": "關閉",
+    "rules": {
+      "normalize-invisible-whitespace": "不可見空白",
+      "convert-latex-delimiters": "LaTeX 分隔符號",
+      "repair-broken-table": "表格斷行",
+      "strip-ai-citations": "AI 引用標記"
+    }
+  },
+  "lightbox": {
+    "title": "圖片燈箱",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "actualSize": "實際大小 (1:1)",
+    "fitScreen": "符合視窗",
+    "close": "關閉",
+    "redact": {
+      "mosaic": "馬賽克",
+      "rect": "標註框",
+      "arrow": "箭頭",
+      "undo": "復原",
+      "clear": "清除",
+      "applyAndWriteBack": "套用並寫回本機圖片",
+      "saving": "寫回中...",
+      "revertBackup": "還原原圖",
+      "readOnlyDisabled": "唯讀停用"
+    }
+  },
+  "imageExport": {
+    "title": "匯出為長圖 PNG",
+    "widthLabel": "畫布寬度",
+    "widthDesktop": "桌面寬度 (860px)",
+    "widthMobile": "行動寬度 (430px)",
+    "paddingLabel": "頁面內距",
+    "paddingCompact": "緊湊 (24px)",
+    "paddingComfortable": "舒適 (40px)",
+    "themeLabel": "背景佈景主題",
+    "themeLight": "淺色",
+    "themeDark": "深色",
+    "themePaper": "紙張",
+    "estimateLabel": "預估大小",
+    "estimating": "正在估算尺寸…",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "文件非常長（{height} px）。匯出的圖片可能很大，或超過 16,000 px 時自動分段。",
+    "exportButton": "匯出 PNG…"
+  },
+  "slideshow": {
+    "ariaLabel": "投影片簡報",
+    "outlineTitle": "投影片",
+    "prev": "上一張投影片",
+    "next": "下一張投影片",
+    "jump": "跳至投影片 (G)",
+    "fullscreen": "切換全螢幕 (F)",
+    "exit": "結束簡報 (Esc)"
+  },
+  "frontmatter": {
+    "ariaLabel": "YAML Frontmatter 屬性",
+    "emptySummary": "空白 Frontmatter",
+    "unsupportedSummary": "複雜 YAML（唯讀）",
+    "unsupportedNotice": "偵測到複雜或巢狀 YAML。請在原始碼模式編輯以保留結構。",
+    "switchToSource": "切換至原始碼",
+    "deleteProperty": "刪除屬性",
+    "addProperty": "新增",
+    "keyPlaceholder": "鍵",
+    "valuePlaceholder": "值"
+  },
+  "templates": {
+    "dialogTitle": "從範本新增文件",
+    "searchPlaceholder": "搜尋範本…",
+    "titlePlaceholder": "文件標題（用於 {{title}}）",
+    "emptyHint": "您的範本資料夾中尚無 Markdown 範本。",
+    "openDir": "開啟範本資料夾",
+    "create": "建立"
+  },
+  "split": {
+    "openSplit": "分割",
+    "closeSplit": "關閉分割",
+    "modeWysiwygSource": "WYSIWYG + 原始碼",
+    "modeDualDocument": "雙文件",
+    "syncScroll": "同步捲動",
+    "sourceBadge": "原始碼",
+    "useAsEditor": "作為主編輯器",
+    "selectSecondaryDocument": "選取次要文件",
+    "secondaryPaneAriaLabel": "次要文件窗格",
+    "resizerAriaLabel": "調整分割窗格大小",
+    "narrowWindowNotice": "視窗寬度小於 960px，已暫停次要分割窗格以維持舒適的編輯體驗。",
+    "degradedNotice": "超大文件會使用受限的次要預覽。請切換至該標籤頁以編輯完整原始碼。"
+  },
+  "agentsLint": {
+    "commandTitle": "Agent Spec Lint：切換診斷",
+    "panelTitle": "Agent Spec Lint",
+    "refresh": "重新檢查",
+    "close": "關閉",
+    "metrics": "~{tokens} tokens · {lines} 行",
+    "checkingRoutes": "正在檢查路徑…",
+    "errorCount": "{count} 個錯誤",
+    "warningCount": "{count} 個警告",
+    "infoCount": "{count} 項資訊",
+    "notAgentSpec": "目前的檔案不是 Agent 規格檔（AGENTS.md、CLAUDE.md、SKILL.md 或 .cursorrules）。",
+    "allClear": "所有檢查皆通過。規格檔結構健康且精簡。",
+    "lineNumber": "第 {line} 行",
+    "badgeIdle": "Spec Lint",
+    "badgeOk": "Spec 正常",
+    "badgeIssues": "Spec：{errors}E {warnings}W",
+    "badgeTooltip": "切換 Agent Spec Lint 診斷面板",
+    "rules": {
+      "tokenBudgetError": "文件超過 {threshold} tokens（約 {tokens} tokens），可能會造成上下文膨脹風險。",
+      "tokenBudgetWarning": "文件偏大（約 {tokens} tokens，{lines} 行）；請保持 Agent 規格精簡。",
+      "skillFrontmatterMissing": "SKILL.md 必須以包含 \"name\" 與 \"description\" 的 YAML Frontmatter 開頭。",
+      "skillFrontmatterField": "SKILL.md Frontmatter 需要非空白的 \"{field}\" 欄位。",
+      "brokenRelativeRoute": "找不到相對路徑目標：{target}",
+      "duplicateHeading": "重複的標題 \"{heading}\"（首次定義於第 {firstLine} 行）。",
+      "conflictingDirective": "第 {line} 行包含可能互相衝突的絕對指令。",
+      "structureCompleteness": "建議新增以下明確區段：{sections}。"
+    }
+  },
+  "batchExport": {
+    "title": "批次匯出資料夾",
+    "sourceDir": "來源資料夾",
+    "outputDir": "輸出資料夾",
+    "format": "格式",
+    "selfContainedHtml": "自包含 HTML",
+    "filesHeader": "Markdown 檔案",
+    "selectAll": "全選",
+    "invertSelection": "反向選取",
+    "chooseFolder": "選擇資料夾…",
+    "browse": "瀏覽…",
+    "scanning": "正在掃描目錄…",
+    "noFolderOpen": "目前未開啟資料夾",
+    "noMarkdownFiles": "此資料夾中找不到 Markdown 檔案",
+    "exporting": "正在匯出…",
+    "statusDone": "批次匯出已完成",
+    "statusCancelled": "批次匯出已取消",
+    "succeededCount": "{count} 個成功",
+    "failedCount": "{count} 個失敗",
+    "cancelledBadge": "已取消",
+    "itemSucceeded": "已匯出",
+    "itemFailed": "失敗",
+    "itemCancelled": "已取消",
+    "openOutputDir": "開啟輸出資料夾",
+    "cancel": "取消",
+    "close": "關閉",
+    "startExport": "開始匯出"
   },
   "documentExport": {
     "formats": {
@@ -1603,17 +2481,6 @@
       }
     }
   },
-  "statusBar": {
-    "osReadOnlyBadge": "唯讀（系統權限）",
-    "osReadOnlyTooltip": "系統唯讀 / 無寫入權限：檔案受作業系統權限保護，無法直接覆寫原檔案。請點擊「另存為副本」儲存到可寫入位置。",
-    "osReadOnlyTabTooltip": "系統唯讀",
-    "osReadOnlyBlockedMsg": "此檔案為系統唯讀，無法直接儲存",
-    "saveAsCopy": "另存為副本",
-    "editInMemory": "僅記憶體編輯",
-    "osReadOnlyInMemoryBadge": "僅記憶體編輯 · 需另存為",
-    "osReadOnlyInMemoryTooltip": "目前正在僅記憶體編輯系統唯讀檔案，儲存時請使用「另存新檔」寫入可寫入路徑。",
-    "saveBlockedBadge": "未儲存 · 寫入受阻"
-  },
   "saveFailure": {
     "modalTitle": "無法儲存至原檔案",
     "safetyNote": "您的全部修改（含未儲存內容）均完整保留在目前分頁中，未發生任何遺失。",
@@ -1722,7 +2589,9 @@
       "weak": "弱",
       "medium": "中",
       "strong": "強"
-    }
+    },
+    "hotExitNotice": "加密文件不參與熱退出自動保留，結束前需手動儲存。",
+    "unsupportedParams": "此加密文件使用的金鑰衍生參數超出 Inkiva 安全上限，無法解密。"
   },
   "authorship": {
     "drawerTitle": "人機寫作溯源",
@@ -2154,6 +3023,20 @@
     "deleteNode": "Delete node",
     "canvasRegionLabel": "Workspace Morph Canvas",
     "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "batchRefactor": {
+      "presetLabel": "快捷预设",
+      "presetCustom": "自定义规则",
+      "presetNotion": "Notion 导出清理",
+      "ruleNotionStripHexId": "去除文件名、文件夹名及内部链接末尾的 Notion 编号后缀",
+      "ruleFixDoubleEncodedLinks": "修复双重编码导致的本地断链（仅当目标文件存在时更新）",
+      "ruleRepairBrokenImages": "检查并修复路径失效或已移动的本地图片引用",
+      "previewSummaryDetailed": "将更新 {changed} 个文件（{fixes} 处修复），自动跳过 {skipped} 个加密/只读文件",
+      "undoAll": "一键撤销",
+      "noWorkspaceError": "请先打开一个工作区文件夹，再执行批量清理。",
+      "truncatedWarning": "工作区文件超过 2,000 个扫描上限；为避免产生断链，已自动跳过文件与文件夹重命名。",
+      "refactorFailed": "批量清理失败；如已写入部分更改，可通过下方撤销按钮恢复快照。",
+      "rollbackFailed": "撤销批量清理失败，请检查快照与文件权限。"
+    },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
     "fromKeyPlaceholder": "From key",
@@ -2191,20 +3074,6 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
-    },
-    "batchRefactor": {
-      "presetLabel": "快捷预设",
-      "presetCustom": "自定义规则",
-      "presetNotion": "Notion 导出清理",
-      "ruleNotionStripHexId": "去除文件名、文件夹名及内部链接末尾的 Notion 编号后缀",
-      "ruleFixDoubleEncodedLinks": "修复双重编码导致的本地断链（仅当目标文件存在时更新）",
-      "ruleRepairBrokenImages": "检查并修复路径失效或已移动的本地图片引用",
-      "previewSummaryDetailed": "将更新 {changed} 个文件（{fixes} 处修复），自动跳过 {skipped} 个加密/只读文件",
-      "undoAll": "一键撤销",
-      "noWorkspaceError": "请先打开一个工作区文件夹，再执行批量清理。",
-      "truncatedWarning": "工作区文件超过 2,000 个扫描上限；为避免产生断链，已自动跳过文件与文件夹重命名。",
-      "refactorFailed": "批量清理失败；如已写入部分更改，可通过下方撤销按钮恢复快照。",
-      "rollbackFailed": "撤销批量清理失败，请检查快照与文件权限。"
     }
   },
   "ocr": {
@@ -2214,19 +3083,6 @@
     "copyText": "複製文字",
     "copied": "已複製",
     "insertMarkdown": "插入為 Markdown"
-  },
-  "lightbox": {
-    "redact": {
-      "mosaic": "馬賽克",
-      "rect": "標註框",
-      "arrow": "箭頭",
-      "undo": "復原",
-      "clear": "清除",
-      "applyAndWriteBack": "套用並寫回本機圖片",
-      "saving": "寫回中...",
-      "revertBackup": "還原原圖",
-      "readOnlyDisabled": "唯讀停用"
-    }
   },
   "inlineReview": {
     "title": "Inline Change Review",
@@ -2291,6 +3147,279 @@
     },
     "bundle": {
       "exportBtn": "Export .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "關閉"
+    },
+    "welcome": {
+      "scenariosTitle": "依工作流程快速開始",
+      "collapseScenarios": "隱藏入門卡片",
+      "expandScenarios": "顯示入門卡片",
+      "cardAiTitle": "AI 協作審閱",
+      "cardAiDesc": "語意行內 Diff 與一鍵 MCP 設定",
+      "cardManuscriptTitle": "書稿與投影片",
+      "cardManuscriptDesc": "拆分章節、雙語同步與交付中心",
+      "cardZeroVaultTitle": "零 Vault 資料與看板",
+      "cardZeroVaultDesc": "公式、SVG 圖表與即時看板/畫布",
+      "cardMigrateTitle": "從 Obsidian / Typora 遷移",
+      "cardMigrateDesc": "批次 [[wikilink]] 轉換與 CSS 匯入",
+      "sandboxCta": "▶ 60 秒互動式沙盒"
+    },
+    "sandbox": {
+      "title": "60 秒互動式功能沙盒",
+      "toolbarLabel": "沙盒進度列",
+      "stagesLabel": "5 大融合引擎階段",
+      "progress": "沙盒 {done}/{total}",
+      "inMemoryBadge": "記憶體執行 · 零磁碟寫入",
+      "reset": "重設",
+      "exit": "離開沙盒",
+      "completedBanner": "已體驗全部 5 大引擎！隨時開啟您自己的資料夾吧。",
+      "stage1Old": "快取 TTL：60s",
+      "stage1New": "快取 TTL：300s（AI 建議）",
+      "stage1Lock": "受保護的 <!-- inkiva:lock --> 區段保持不變",
+      "stage1Accept": "接受區塊",
+      "stage1Reject": "拒絕區塊",
+      "stage2Q1Label": "核心 Q1 數值",
+      "stage3SwitchKanban": "切換至看板",
+      "stage3KanbanOn": "看板已啟用",
+      "stage3MoveCard": "將卡片移至進行中",
+      "stage3CardTitle": "沙盒任務卡片",
+      "stage4Chapter1": "# 第一章 背景脈絡",
+      "stage4Chapter2": "## 第二章 詳細說明",
+      "stage4ReorderBtn": "重新排列大綱章節",
+      "stage5RedactBtn": "執行安全閘道並遮蔽金鑰"
+    },
+    "hints": {
+      "neverShow": "不再顯示"
+    },
+    "palette": {
+      "filterAll": "全部",
+      "filterRecent": "最近使用",
+      "engine1": "E1 審閱",
+      "engine2": "E2 動態區塊",
+      "engine3": "E3 檢視",
+      "engine4": "E4 工作室",
+      "engine5": "E5 健檢",
+      "intentsSection": "5 大引擎意圖相符項目"
+    },
+    "cheatsheet": {
+      "title": "5 大引擎功能與快速鍵速查表",
+      "subtitle": "隨時按 Esc 或點選外部即可關閉。",
+      "tryNow": "在沙盒中試試"
+    },
+    "whatsNew": {
+      "capsule": "v{version} 新功能",
+      "title": "Inkiva v{version} 的新功能",
+      "subtitle": "5 大融合引擎離線就緒，絕不干擾您的編輯器。",
+      "tryStage": "在沙盒中試試"
+    },
+    "prefs": {
+      "title": "漸進式功能探索與新手引導",
+      "contextualHintsToggle": "顯示情境探索微提示",
+      "contextualHintsNotes": "在真實工作流程時刻顯示不干擾操作的 6 秒提示（每次工作階段最多 2 則，間隔 ≥ 3 分鐘）。",
+      "resetAll": "重設所有新手引導"
+    }
+  },
+  "exportCenter": {
+    "title": "匯出中心",
+    "subtitle": "在單一位置管理單一文件、多文件電子書與專業排版匯出",
+    "navAriaLabel": "匯出格式導覽",
+    "defaultFooterHint": "匯出作業於背景執行 — 關閉此視窗不會中斷您的工作",
+    "groups": {
+      "single": "單一文件",
+      "batchBook": "批次與電子書",
+      "proArchive": "排版與封存"
+    },
+    "formats": {
+      "pdf": {
+        "name": "PDF 文件",
+        "desc": "即時版面預覽",
+        "action": "匯出 PDF…"
+      },
+      "html": {
+        "name": "網頁 HTML",
+        "desc": "離線網頁與大小檢查",
+        "action": "匯出 HTML…"
+      },
+      "png": {
+        "name": "長圖 PNG",
+        "desc": "可分享圖片與大小估算",
+        "action": "匯出長圖 PNG…"
+      },
+      "batch": {
+        "name": "批次匯出",
+        "desc": "資料夾多檔案輸出",
+        "action": "開始批次匯出…"
+      },
+      "book": {
+        "name": "合併成書",
+        "desc": "PDF / EPUB 電子書",
+        "action": "建立電子書…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "透過 Pandoc 轉換",
+        "action": "匯出 Word / ODT…"
+      },
+      "typst": {
+        "name": "學術 PDF",
+        "desc": "透過 Typst 排版",
+        "action": "匯出學術 PDF…"
+      },
+      "archive": {
+        "name": "封存套件",
+        "desc": "ZIP / TextBundle",
+        "action": "匯出封存…"
+      },
+      "print": {
+        "name": "列印",
+        "desc": "系統列印對話方塊",
+        "action": "開啟系統列印…"
+      },
+      "epub": {
+        "name": "EPUB 電子書",
+        "desc": "標準 EPUB 3 電子書",
+        "action": "建立 EPUB 電子書…"
+      }
+    },
+    "common": {
+      "copyCommand": "複製命令",
+      "copied": "已複製",
+      "viewInstallGuide": "檢視安裝指南",
+      "readyNoExtraConfig": "已準備好轉換"
+    },
+    "pdf": {
+      "advancedOptions": "更多排版與目錄選項",
+      "footerSynced": "預覽已與目前設定同步 · 匯出會在背景安全執行",
+      "footerStale": "設定已變更 — 準備好後請重新整理預覽或儲存"
+    },
+    "html": {
+      "title": "單一檔案 HTML 網頁",
+      "subtitle": "產生樣式完整的離線網頁，適合透過電子郵件分享、封存或在任何瀏覽器中閱讀",
+      "readingThemeLabel": "閱讀佈景主題",
+      "themeFollow": "跟隨應用程式",
+      "estimatedSizePrefix": "預估大小：",
+      "sizeHealthy": "檔案精巧",
+      "relativePathsHint": "已停用圖片內嵌：匯出的 HTML 將保留相對圖片路徑。"
+    },
+    "png": {
+      "subtitle": "將整份文件算繪為清晰的連續長圖，適合行動裝置閱讀與社群分享",
+      "previewCaption": "版面預覽：間距、寬度與程式碼區塊會自動配合所選佈景主題。",
+      "footerHint": "以 2x 高解析度算繪，在行動裝置與社群平台上呈現清晰效果"
+    },
+    "batch": {
+      "subtitle": "一次將資料夾中的多份 Markdown 文件匯出為 PDF 或單一檔案 HTML",
+      "docsUnit": "份文件",
+      "footerCount": "已選取 {selected} / {total} 份 Markdown 文件",
+      "actionCount": "批次匯出 {count} 個檔案…",
+      "titlePdf": "批次匯出為 PDF",
+      "titleHtml": "批次匯出為 HTML",
+      "subtitlePdf": "格式已於左側設定 — 請在此選擇資料夾、檔案與輸出目錄",
+      "subtitleHtml": "格式已於左側設定 — 批次產生獨立離線 HTML 檔案",
+      "actionPdfCount": "批次匯出 {count} 份 PDF…",
+      "actionHtmlCount": "批次匯出 {count} 份 HTML…"
+    },
+    "book": {
+      "subtitle": "依自訂章節順序將多份文件合併為包含封面與目錄的完整電子書",
+      "pdfLabel": "PDF 電子書",
+      "actionPdf": "建立 PDF 電子書…",
+      "actionEpub": "建立 EPUB 3 電子書…",
+      "titlePdf": "合併成書 · PDF",
+      "titleEpub": "合併成書 · EPUB",
+      "subtitlePdf": "重新排列章節，產生包含封面與目錄的單一 PDF 電子書",
+      "subtitleEpub": "重新排列章節，產生標準 EPUB 3 電子書（支援單一文件）",
+      "currentDocTag": "目前",
+      "unsavedDocHint": "請先儲存目前的文件，才能自動將其加入為章節。"
+    },
+    "pandoc": {
+      "subtitle": "將 Markdown 轉換為可編輯的 Word 或 OpenDocument 檔案，同時保留標題與表格",
+      "missingTitle": "此裝置上未偵測到 Pandoc",
+      "missingDesc": "匯出為 Word (.docx) 或 ODT 需要免費的開源工具 Pandoc。安裝完成後，請點選「重新檢查」，無須重新啟動 Inkiva。",
+      "readyText": "已就緒 · 偵測到 Pandoc {version}",
+      "targetFormatLabel": "目標格式",
+      "embedAssetsTitle": "內嵌文件圖片與註腳",
+      "embedAssetsSub": "在 Word 中保留本機圖片與交叉參考的完整性",
+      "actionDocx": "匯出 Word (.docx)…",
+      "actionOdt": "匯出 ODT (.odt)…",
+      "footerMissing": "安裝 Pandoc 並點選「重新檢查」即可啟用匯出",
+      "footerReady": "Pandoc 已就緒 — 將保留圖片與表格"
+    },
+    "typst": {
+      "title": "學術排版 PDF（Typst）",
+      "subtitle": "產出出版級公式、引用與精緻的頁首及頁尾",
+      "missingTitle": "此裝置上未偵測到 Typst",
+      "missingDesc": "學術 PDF 排版使用輕量級的本機工具 Typst。安裝後點選「重新檢查」即可立即解鎖所有內建範本。",
+      "readyText": "已就緒 · 偵測到 Typst {version}",
+      "readyExtra": "支援數學公式與引用",
+      "footerMissing": "安裝 Typst 並點選「重新檢查」即可啟用學術 PDF 匯出",
+      "footerReady": "Typst 已就緒，可快速編譯學術 PDF"
+    },
+    "archive": {
+      "subtitle": "將文件及所有引用的本機圖片打包在一起，方便傳輸或長期封存",
+      "zipTitle": "可攜式 ZIP (.zip)",
+      "zipDesc": "包含 Markdown 與 assets/ 資料夾的標準封存檔",
+      "textbundleTitle": "TextBundle",
+      "textbundleDesc": "相容於 Bear、Ulysses 等工具的開放套件",
+      "textpackTitle": "TextPack (.textpack)",
+      "textpackDesc": "壓縮的單一檔案套件，方便透過電子郵件或雲端分享",
+      "manifestTitle": "封存內容",
+      "assetsSummary": "{count} 張本機圖片",
+      "metadataLabel": "封存中繼資料",
+      "actionZip": "匯出可攜式 ZIP…",
+      "actionTextbundle": "匯出 TextBundle…",
+      "actionTextpack": "匯出 TextPack…",
+      "footerHint": "將 Markdown 與所有本機圖片一併打包，避免遺失資源"
+    },
+    "print": {
+      "title": "列印文件",
+      "subtitle": "調整頁面偏好設定並直接傳送至系統列印對話方塊",
+      "defaultPrinterTitle": "系統預設印表機",
+      "defaultPrinterDesc": "點選下方按鈕將開啟作業系統的列印預覽",
+      "headerFooterTitle": "列印頁首與頁碼",
+      "headerFooterSub": "在每頁底部置中顯示頁碼",
+      "avoidSplitTitle": "避免程式碼區塊與表格跨頁拆分",
+      "avoidSplitSub": "在空間允許的情況下保持多行區塊完整",
+      "footerHint": "在系統列印對話方塊中使用目前的版面配置選項"
+    },
+    "toast": {
+      "exporting": "正在背景匯出 {format}…",
+      "completed": "{format} 匯出完成",
+      "failed": "{format} 匯出失敗",
+      "runningInBackground": "正在背景執行 — 您可以繼續編輯",
+      "gotIt": "知道了",
+      "showInFolder": "在資料夾中顯示"
+    },
+    "scopes": {
+      "label": "範圍",
+      "current": "目前文件",
+      "batch": "批次匯出",
+      "book": "合併成書"
+    },
+    "docPill": {
+      "batch": "資料夾 · {name}",
+      "book": "書籍 · {name}"
+    },
+    "engines": {
+      "ariaLabel": "PDF 排版引擎",
+      "standard": "標準（即時預覽）",
+      "typst": "Typst 排版",
+      "academicTag": "學術",
+      "standardHint": "內建標準版面配置 · WYSIWYG",
+      "typstHint": "本機 Typst 引擎 · 精密公式與出版級版面配置"
+    },
+    "disabledReasons": {
+      "htmlBook": "僅 PDF 與 EPUB 支援合併成書",
+      "pngOnlyCurrent": "長圖 PNG 僅支援匯出目前文件",
+      "epubOnlyBook": "EPUB 使用合併成書模式（單一文件也適用）",
+      "epubNoBatch": "EPUB 不支援批次分散匯出 — 請使用合併成書",
+      "pandocOnlyCurrent": "Word / ODT 僅支援匯出目前文件",
+      "archiveOnlyCurrent": "封存套件僅支援匯出目前文件"
+    },
+    "autoFallback": {
+      "epubBook": "已切換至「合併成書」並預選目前文件（單一文件也適用）",
+      "switched": "已切換回 {scope}（{reason}）"
     }
   }
 }

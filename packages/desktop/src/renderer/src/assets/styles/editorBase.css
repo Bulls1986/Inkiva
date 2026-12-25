@@ -177,6 +177,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .mu-highlight,
+  [style*='animation'] {
+    animation: none;
+  }
+}
+
 html,
 body {
   font-size: 16px;

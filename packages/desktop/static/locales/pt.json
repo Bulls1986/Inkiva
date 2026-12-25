@@ -8,24 +8,34 @@
     "file": {
       "file": "Arquivo",
       "newTab": "Nova Aba",
+      "newFromTemplate": "Novo a partir de modelo...",
       "newWindow": "Nova Janela",
       "openFile": "Abrir Arquivo...",
       "openFolder": "Abrir Pasta...",
       "openRecent": "Abrir Recente",
       "recoveryContents": "Conteúdo de recuperação…",
+      "localHistory": "Histórico local…",
+      "cleanUnusedImages": "Limpar imagens locais não usadas…",
       "clearRecentlyUsed": "Limpar Recentes",
       "save": "Salvar",
       "saveAs": "Salvar Como...",
+      "reloadFromDisk": "Recarregar do disco",
       "autoSave": "Salvamento Automático",
       "moveTo": "Mover Para",
       "rename": "Renomear",
       "export": "Exportar",
+      "exportCenter": "Exportar…",
       "exportHtml": "Exportar como HTML",
       "exportPdf": "Exportar como PDF",
+      "exportLongPng": "Exportar como PNG longo",
+      "quickExportPdf": "Exportação rápida de PDF",
+      "batchExport": "Exportar pasta em lote (PDF / HTML)...",
       "exportAgain": "Exportar novamente",
       "import": "Importar",
+      "importDocument": "Importar documento…",
       "print": "Imprimir",
       "closeTab": "Fechar Aba",
+      "reopenClosedTab": "Reabrir aba fechada",
       "closeWindow": "Fechar Janela",
       "quit": "Sair",
       "preferences": "Preferências",
@@ -43,17 +53,18 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "Copiar rich text / Enviar rascunho...",
-      "exportCenter": "Exportar…",
-      "importDocument": "Importar documento…"
+      "publishCopyHub": "Copiar rich text / Enviar rascunho..."
     },
     "edit": {
       "edit": "Editar",
       "undo": "Desfazer",
+      "addFrontmatter": "Adicionar frontmatter YAML",
       "redo": "Refazer",
       "cut": "Cortar",
       "copy": "Copiar",
+      "copyAs": "Copiar como…",
       "paste": "Colar",
+      "copyAsPlainText": "Copiar como texto simples",
       "copyAsRich": "Copiar como Rich Text",
       "copyAsMarkdown": "Copiar como Markdown",
       "copyAsHtml": "Copiar como HTML",
@@ -62,6 +73,8 @@
       "duplicate": "Duplicar",
       "createParagraph": "Criar Parágrafo",
       "deleteParagraph": "Excluir Parágrafo",
+      "renumberFootnotes": "Renumerar notas de rodapé numéricas por ordem de aparição",
+      "formatCjkMarkdown": "Formatar espaçamento CJK / Markdown",
       "find": "Localizar",
       "replace": "Substituir",
       "findNext": "Localizar Próximo",
@@ -92,6 +105,13 @@
       "table": "Tabela",
       "codeFences": "Blocos de Código",
       "quoteBlock": "Bloco de Citação",
+      "alertCallout": "Alerta / Destaque",
+      "alertNote": "Alerta: Nota",
+      "alertTip": "Alerta: Dica",
+      "alertImportant": "Alerta: Importante",
+      "alertWarning": "Alerta: Aviso",
+      "alertCaution": "Alerta: Cuidado",
+      "calloutTip": "Destaque recolhível",
       "mathBlock": "Bloco Matemático",
       "htmlBlock": "Bloco HTML",
       "orderedList": "Lista Ordenada",
@@ -99,6 +119,7 @@
       "taskList": "Lista de Tarefas",
       "looseListItem": "Item de Lista Solta",
       "horizontalRule": "Linha Horizontal",
+      "pageBreak": "Inserir quebra de página",
       "frontMatter": "Front Matter"
     },
     "window": {
@@ -112,6 +133,9 @@
     },
     "help": {
       "help": "Ajuda",
+      "interactiveSandbox": "Ambiente de testes interativo (60s)...",
+      "shortcutCheatsheet": "Atalhos de teclado…",
+      "whatsNew": "Novidades desta versão...",
       "markdownReference": "Referência Markdown",
       "changelog": "Histórico de Mudanças",
       "reportBug": "Reportar Bug",
@@ -120,7 +144,24 @@
       "support": "Apoiar Inkiva",
       "license": "Licença",
       "checkForUpdates": "Verificar atualizações",
-      "about": "Sobre"
+      "downloadingUpdate": "Baixando atualização ({percent}%)…",
+      "restartToUpdate": "Reiniciar e atualizar para v{version}…",
+      "downloadNewVersion": "Baixar nova versão v{version}…",
+      "about": "Sobre",
+      "installCliCommand": "Instalar ferramenta de linha de comando \"inkiva\"…",
+      "cliRestrictionTitle": "Não é possível instalar a CLI a partir deste local",
+      "cliDmgMountedDetail": "O Inkiva está sendo executado a partir de um DMG montado (/Volumes). Arraste Inkiva.app para /Applications primeiro e reabra.",
+      "cliTranslocationDetail": "O Inkiva está em execução sob Gatekeeper App Translocation. Mova Inkiva.app para /Applications primeiro e reabra.",
+      "cliConflictTitle": "Conflito de caminho detectado",
+      "cliConflictDetail": "Já existe um arquivo que não pertence ao Inkiva em {path}. Recusando sobrescrever.",
+      "cliInstalledTitle": "A CLI inkiva está instalada",
+      "cliInstalledDetail": "Instalada em: {path}",
+      "cliBrokenPathTitle": "O caminho da CLI inkiva precisa ser atualizado",
+      "cliBrokenPathDetail": "{path} aponta atualmente para {target}.",
+      "cliOk": "OK",
+      "cliUpdate": "Atualizar",
+      "cliUninstall": "Desinstalar",
+      "cliCancel": "Cancelar"
     },
     "marktext": {
       "title": "Inkiva",
@@ -136,15 +177,24 @@
       "view": "Visualizar",
       "toggleSidebar": "Alternar Barra Lateral",
       "toggleTabbar": "Alternar Barra de Abas",
+      "toggleStatusbar": "Alternar barra de status",
+      "toggleSectionFold": "Alternar recolhimento da seção atual",
+      "foldAll": "Recolher todas as seções",
+      "unfoldAll": "Expandir todas as seções",
+      "navigateBack": "Voltar",
+      "navigateForward": "Avançar",
+      "splitEditor": "Editor dividido",
       "commandPalette": "Paleta de Comandos",
       "sourceCodeMode": "Modo Código Fonte",
       "typewriterMode": "Modo Máquina de Escrever",
       "focusMode": "Modo Foco",
+      "toggleReadOnly": "Alternar modo somente leitura",
       "toggleTableOfContents": "Alternar Índice",
+      "pinOutlineRight": "Fixar estrutura à direita",
+      "slideshowMode": "Modo apresentação",
       "reloadImages": "Recarregar Imagens",
       "showDeveloperTools": "Mostrar Ferramentas de Desenvolvedor",
-      "reloadWindow": "Recarregar Janela",
-      "splitEditor": "Editor dividido"
+      "reloadWindow": "Recarregar Janela"
     },
     "format": {
       "format": "Formato",
@@ -173,9 +223,57 @@
       "clearRecent": "Limpar recentes"
     }
   },
+  "statusBar": {
+    "tokenTooltip": "Estimativa heurística offline de tokens para orçamento de contexto de IA (clique para copiar caminho:linha)",
+    "tokenCopied": "Ref. copiada",
+    "sourceModeExit": "Modo código-fonte · Sair",
+    "plainTextMode": "Texto simples",
+    "plainTextTooltip": "Arquivo técnico em texto simples (.json / .yaml / .toml / .txt) aberto diretamente no modo código-fonte",
+    "readOnlyBadge": "Somente leitura",
+    "editableBadge": "Editável",
+    "readOnlyTooltip": "Modo somente leitura ativo (clique para desbloquear)",
+    "editableTooltip": "Editável (clique para bloquear como somente leitura)",
+    "readOnlyUnavailableTooltip": "Salve este rascunho no disco antes de bloquear como somente leitura",
+    "readOnlyBlockedHint": "Modo somente leitura ativo · Clique para desbloquear",
+    "readOnlyTabTooltip": "Somente leitura",
+    "externalSyncNotice": "Alterações externas sincronizadas",
+    "viewDiff": "Ver diferenças",
+    "dismiss": "Dispensar",
+    "remoteImagesBlockedPill": "{count} bloqueada(s) · Ver",
+    "remoteImagesBlockedTooltip": "Clique para expandir o banner de imagens remotas",
+    "sourceLabel": "Fonte",
+    "focusLabel": "Foco",
+    "typewriterLabel": "Máquina de escrever",
+    "sourceTooltip": "Alternar modo código-fonte",
+    "focusTooltip": "Alternar modo foco",
+    "typewriterTooltip": "Alternar modo máquina de escrever",
+    "wordCountSummary": "{words} palavras · {chars} caracteres",
+    "lineEndingLabel": "Fim de linha: {eol}",
+    "spellcheck": {
+      "title": "Verificação ortográfica local offline",
+      "pillTooltip": "Alternar ou configurar a verificação ortográfica local",
+      "winHint": "Caracteres CJK isentos automaticamente · Nenhum conteúdo é enviado",
+      "macNotice": "O macOS detecta idiomas localmente via NSSpellChecker nativo. Nenhuma seleção manual de dicionário é necessária.",
+      "cachedBadge": "Em cache",
+      "downloadBadge": "Requer .bdic",
+      "downloadFailed": "Não foi possível baixar o dicionário {lang} offline; sua seleção anterior foi mantida."
+    },
+    "osReadOnlyBadge": "Somente leitura (SO)",
+    "osReadOnlyTooltip": "Somente leitura do sistema / Sem permissão de gravação: protegido pelo SO. Use «Salvar uma cópia» para salvar em um local gravável.",
+    "osReadOnlyTabTooltip": "Somente leitura (SO)",
+    "osReadOnlyBlockedMsg": "Arquivo somente leitura do sistema — não é possível salvar diretamente",
+    "saveAsCopy": "Salvar uma cópia",
+    "editInMemory": "Editar na memória",
+    "osReadOnlyInMemoryBadge": "Em memória · Salvar como",
+    "osReadOnlyInMemoryTooltip": "Editando na memória um arquivo somente leitura do sistema. Use «Salvar como» para gravar em outro caminho.",
+    "saveBlockedBadge": "Não salvo · Gravação bloqueada"
+  },
   "titlebar": {
     "saved": "Guardado",
     "unsaved": "Não guardado",
+    "savedFile": "Salvo no arquivo",
+    "protected": "Protegido apenas no Inkiva",
+    "unprotected": "Ainda não protegido",
     "untitled": "Documento sem título",
     "menu": "Menu da aplicação",
     "maximize": "Maximizar janela",
@@ -184,7 +282,9 @@
   "contextMenu": {
     "cut": "Cortar",
     "copy": "Copiar",
+    "copyAs": "Copiar como…",
     "paste": "Colar",
+    "copyAsPlainText": "Copiar como texto simples",
     "copyAsRich": "Copiar como Rich Text",
     "copyAsMarkdown": "Copiar como Markdown",
     "copyAsHtml": "Copiar como HTML",
@@ -204,6 +304,7 @@
       "rename": "Renomear",
       "moveToTrash": "Mover para Lixeira",
       "showInFolder": "Mostrar na Pasta",
+      "toggleHiddenFiles": "Alternar exibição de arquivos e pastas ocultos",
       "bookExport": "Mesclar e exportar livro…"
     },
     "tabs": {
@@ -240,37 +341,182 @@
     "search": {
       "searchInFolder": "Pesquisar na pasta...",
       "noFolderOpen": "Nenhuma pasta aberta",
+      "noFolderDescription": "Abra uma pasta local para pesquisar nos arquivos Markdown.",
+      "emptyPrompt": "Digite palavras-chave acima para pesquisar nos arquivos da pasta aberta.",
       "noResultsFound": "Nenhum resultado encontrado.",
       "cancel": "Cancelar",
       "openFolder": "Abrir Pasta",
-      "showMoreMatches": "Mostrar mais correspondências"
+      "showMoreMatches": "Mostrar mais correspondências",
+      "replaceToggle": "Alternar substituição em lote",
+      "replacePlaceholder": "Substituir por...",
+      "replaceEmptyValue": "(vazio)",
+      "replaceScopeNotice": "Escopo: arquivos Markdown na pasta aberta (.md / .markdown)",
+      "replaceNoFolderNotice": "Nenhuma pasta aberta. Apenas busca no arquivo atual; a substituição entre arquivos está indisponível.",
+      "replaceDirtyDraftBadge": "Rascunho não salvo",
+      "replaceDirtyOtherWindowBadge": "Não salvo em outra janela",
+      "replaceMatchSummary": "{fileCount} arquivos · {matchCount} ocorrências",
+      "replaceFileMatchCount": "{count} ocorrências",
+      "replaceAction": "Substituir selecionados ({fileCount} arquivos · {matchCount} ocorrências)…",
+      "replaceApplying": "Substituindo…",
+      "replaceEmptyPattern": "Digite um texto de busca antes de substituir.",
+      "replaceConfirmTitle": "Confirmar substituição em lote entre arquivos",
+      "replaceConfirmLeadPrefix": "Substituir as ocorrências selecionadas de",
+      "replaceConfirmLeadArrow": "por",
+      "replaceDirtyWarningTitle": "{count} aba(s) aberta(s) não salva(s) selecionada(s) ({files}):",
+      "replaceDirtyWarningBody": "As abas não salvas serão atualizadas apenas na memória e permanecerão modificadas (desfazível com Ctrl+Z), sem gravar rascunhos no disco. {diskCount} outro(s) arquivo(s) serão atualizados atomicamente no disco preservando codificação e fins de linha.",
+      "replaceOtherWindowDirtyWarning": "{count} arquivo(s) selecionado(s) têm alterações não salvas em outra janela e serão ignorados com segurança.",
+      "replaceProtectionLabel": "Criar snapshots de proteção no histórico local antes de substituir (recomendado)",
+      "replaceProtectionMeta": "Rótulo: {label} · Restaure a qualquer momento em Info do documento -> Histórico",
+      "replaceSafetyNote": "Verifica a identidade do arquivo e o hash do conteúdo antes de gravar.",
+      "replaceConfirmAction": "Confirmar substituição",
+      "replacePartialSummaryTitle": "Substituição em lote parcialmente ignorada ({completed}/{total} arquivos atualizados; arquivos inalterados mantidos intactos)",
+      "replaceOutcomeReason": "{file}: {reason}",
+      "replaceCompletedNotice": "{matches} ocorrência(s) substituída(s) em {files} arquivo(s)."
     },
     "tree": {
       "openedFiles": "Arquivos abertos",
       "saveAll": "Salvar Todos",
       "closeAll": "Fechar Todos",
       "emptyProject": "Projeto vazio",
+      "noFolderDescription": "Abra uma pasta local para navegar e alternar entre arquivos Markdown aqui.",
       "createFile": "Criar Arquivo",
-      "openFolder": "Abrir Pasta"
+      "openFolder": "Abrir Pasta",
+      "showHiddenFiles": "Mostrar arquivos e pastas que começam com \".\" (exceto .git)",
+      "hideHiddenFiles": "Ocultar arquivos e pastas que começam com \".\""
     },
     "toc": {
       "title": "Índice",
+      "pinnedTitle": "Estrutura (fixada)",
+      "pinRight": "Fixar estrutura à direita (>=1200px)",
+      "unpinRight": "Desafixar estrutura da direita",
       "search": "Pesquisar títulos...",
       "expandAll": "Expandir tudo",
       "collapseAll": "Recolher tudo",
+      "foldAllSections": "Recolher todas as seções ({shortcut})",
+      "unfoldAllSections": "Expandir todas as seções ({shortcut})",
+      "navigateBack": "Voltar ({shortcut})",
+      "navigateForward": "Avançar ({shortcut})",
+      "foldedInEditor": "Recolhida no editor — clique para expandir ({shortcut})",
+      "foldSectionInEditor": "Recolher seção no editor ({shortcut})",
+      "unfoldSectionInEditor": "Expandir seção no editor ({shortcut})",
+      "promoteAllHeadings": "Promote all headings (one level up)",
+      "demoteAllHeadings": "Demote all headings (one level down)",
       "noMatches": "Nenhum título corresponde à pesquisa.",
       "empty": "Não há títulos neste documento",
+      "emptyHeading": "(Título sem nome)",
       "expandAllWithShortcut": "Expandir tudo ({shortcut})",
       "collapseAllWithShortcut": "Recolher tudo ({shortcut})",
       "collapsedDescendantsPill": "{count} subtítulos e corpo recolhidos — clique para expandir",
-      "collapsedBodyPill": "Corpo da seção recolhido — clique para expandir",
-      "promoteAllHeadings": "Promote all headings (one level up)",
-      "demoteAllHeadings": "Demote all headings (one level down)"
+      "collapsedBodyPill": "Corpo da seção recolhido — clique para expandir"
+    },
+    "documentIntelligence": {
+      "title": "Info do documento",
+      "refresh": "Atualizar info do documento",
+      "noDocument": "Abra um arquivo Markdown salvo para ver as informações do documento.",
+      "loading": "Carregando info do documento…",
+      "backlinks": "Backlinks",
+      "noBacklinks": "Nenhum backlink na pasta verificada e nos documentos abertos.",
+      "noBacklinksPartial": "Nenhum backlink encontrado nos documentos verificados até agora.",
+      "brokenLinks": "Links Markdown quebrados",
+      "checkingLinks": "Verificando links na pasta aberta…",
+      "brokenPartial": "Nem todos os arquivos ou links da pasta aberta puderam ser verificados. Os resultados são parciais.",
+      "diagnosticUnavailable": "O diagnóstico de links não pôde ser verificado. O documento não foi alterado. Tente atualizar novamente.",
+      "noBrokenLinks": "Nenhum link Markdown local quebrado na pasta verificada.",
+      "noBrokenLinksPartial": "Nenhum link quebrado entre os destinos verificados até agora.",
+      "missingFile": "Arquivo ausente",
+      "unverified": "Não verificável",
+      "locateBrokenLink": "Localizar ocorrência de origem",
+      "repairBrokenLink": "Reparar este link",
+      "repair": "Reparar",
+      "locateFirst": "Localize primeiro o link de origem",
+      "repairUnavailable": "Este link mudou ou seu editor está indisponível. Nenhum texto foi alterado. Localize-o e tente novamente.",
+      "partialWorkspace": "O índice de links da pasta está incompleto: {indexed} documentos indexados, {skipped} entradas ignoradas ou não verificadas.",
+      "line": "Linha {line}",
+      "localHistory": "Histórico local",
+      "cleanUnusedImages": "Limpar imagens locais não usadas…",
+      "noHistory": "Ainda não há histórico local.",
+      "saveBeforeRestore": "Salve as alterações atuais antes de restaurar o histórico.",
+      "restore": "Restaurar",
+      "restoring": "Restaurando…",
+      "preview": "Ver versão",
+      "previewTitle": "Prévia da versão do histórico",
+      "readonlyPreview": "Prévia somente leitura",
+      "previewUnchanged": "A prévia não altera o arquivo atual.",
+      "openCopy": "Abrir como novo documento",
+      "restoreCurrent": "Restaurar como versão atual…",
+      "confirmRestoreTitle": "Restaurar esta versão do histórico?",
+      "confirmRestoreBody": "O Inkiva cria um ponto de reversão para o arquivo atual antes de substituir seu conteúdo no disco.",
+      "confirmRestoreReadOnlyNotice": "Esta aba está em modo somente leitura. A restauração gravará com segurança a versão anterior no disco e manterá o modo somente leitura ativo.",
+      "externalSyncBeforeTitle": "Antes da alteração externa ({date})",
+      "externalSyncAfterTitle": "Versão atual no disco",
+      "dirtyConflictLocalTitle": "Versão local atual não salva",
+      "dirtyConflictDiskTitle": "Versão mais recente no disco",
+      "prevHunk": "Alteração anterior",
+      "nextHunk": "Próxima alteração",
+      "hunkCounter": "{current} / {total}",
+      "adoptDiskVersion": "Carregar versão do disco (manter snapshot)",
+      "keepLocalVersion": "Manter versão local",
+      "cancel": "Cancelar",
+      "closePreview": "Fechar prévia do histórico",
+      "restoreEntry": "Restaurar snapshot de {date}",
+      "bytes": "{count} B",
+      "kilobytes": "{count} KB",
+      "historyReasons": {
+        "manual": "Manual",
+        "before-save": "Salvo",
+        "before-restore": "Antes de restaurar",
+        "before-external-change": "Alteração externa",
+        "external-sync": "Antes da alteração externa",
+        "autosave": "Editando",
+        "close": "Fechado",
+        "import": "Importado",
+        "unknown": "Snapshot"
+      },
+      "tabLinks": "Links",
+      "tabHistory": "Histórico",
+      "checkpointBadge": "Ponto de controle",
+      "checkpointsHeading": "Pontos de controle nomeados",
+      "snapshotsHeading": "Snapshots",
+      "createCheckpoint": "Salvar ponto de controle nomeado",
+      "checkpointPlaceholder": "Nome do ponto (1–40 caracteres)",
+      "saveCheckpoint": "Salvar",
+      "renameCheckpoint": "Renomear ponto de controle",
+      "deleteCheckpoint": "Excluir ponto de controle",
+      "confirmDeleteCheckpointTitle": "Excluir este ponto de controle?",
+      "confirmDeleteCheckpointBody": "Apenas este ponto de controle salvo será removido. Seu arquivo Markdown não será alterado.",
+      "confirmDelete": "Excluir",
+      "checkpointSaveFirst": "Salve este arquivo primeiro antes de criar um ponto de controle nomeado.",
+      "checkpointNameError": "Digite um nome de ponto de controle entre 1 e 40 caracteres.",
+      "checkpointLimitReached": "Este documento já possui 20 pontos de controle manuais. Exclua um ponto antigo primeiro.",
+      "diffView": "Diff",
+      "rawView": "Texto bruto",
+      "onlyChangedLines": "Apenas alterações",
+      "copyOldSegment": "Copiar antigo",
+      "copied": "Copiado",
+      "expandUnchanged": "Mostrar {count} linhas inalteradas",
+      "computingDiff": "Comparando versões…",
+      "noDiffChanges": "Idêntico ao conteúdo atual do editor.",
+      "readonlyCompareNote": "Prévia somente leitura · O documento atual não foi modificado",
+      "restoreVersionProtected": "Restaurar esta versão (salva ponto de proteção)",
+      "previewCompareHeading": "Histórico local: {name} — {date}",
+      "confirmRestoreProtectedBody": "Se você tiver edições não salvas, o Inkiva salva automaticamente um snapshot de proteção antes de restaurar esta versão.",
+      "errors": {
+        "load": "Não foi possível carregar as informações do documento.",
+        "sync": "Não foi possível atualizar as informações do documento.",
+        "restore": "Não foi possível restaurar este snapshot.",
+        "restore-unsaved": "Salve as alterações atuais antes de restaurar o histórico.",
+        "restore-stale": "O arquivo foi alterado antes da conclusão da restauração. Nada foi sobrescrito.",
+        "checkpoint-limit": "Este documento já possui 20 pontos de controle manuais. Exclua um ponto antigo primeiro.",
+        "checkpoint-invalid": "Digite um nome de ponto de controle entre 1 e 40 caracteres.",
+        "checkpoint-unsaved": "Salve este arquivo primeiro antes de criar um ponto de controle nomeado."
+      }
     },
     "icons": {
       "files": "Arquivos",
       "search": "Pesquisar",
       "toc": "Índice",
+      "documentIntelligence": "Links e histórico",
+      "documentIntelligenceShort": "Links",
       "settings": "Configurações",
       "tagsTasks": "Tags e Tarefas",
       "tagsTasksShort": "Tags"
@@ -333,6 +579,7 @@
   "exportSettings": {
     "autoNumberingHeadings": "Numeração automática de cabeçalhos",
     "title": "Opções de Exportação",
+    "viewSettings": "Configurações de visualização",
     "info": {
       "label": "Informações",
       "description": "Por favor, personalize a aparência da página e clique em \"exportar\" para continuar."
@@ -341,15 +588,45 @@
       "label": "Página",
       "pageTitle": "O título da página:",
       "pageSize": "Tamanho da página:",
+      "orientation": "Orientação",
+      "portrait": "Retrato",
+      "landscape": "Paisagem",
       "landscapeOrientation": "Orientação paisagem:",
       "pageMargin": "Margem da página em mm:",
+      "marginTop": "Margem superior",
+      "marginBottom": "Margem inferior",
+      "marginLeft": "Margem esquerda",
+      "marginRight": "Margem direita",
       "topBottom": "Superior/Inferior:",
       "leftRight": "Esquerda/Direita:",
       "widthHeight": "Largura/Altura em mm:",
+      "pageWidth": "Largura da página",
+      "pageHeight": "Altura da página",
+      "unitMm": "mm",
+      "marginRangeError": "As margens devem estar entre 0 e 100 mm",
+      "customSizeError": "A largura e a altura devem ter pelo menos 100 mm",
+      "avoidCodeAndTableSplit": "Manter blocos de código e tabelas curtas juntos",
       "marginPresetLabel": "Margin presets",
       "marginCompact": "Compact (12mm)",
       "marginStandard": "Standard (20mm)",
       "marginWide": "Wide (28mm)"
+    },
+    "htmlSelfContained": {
+      "toggleTitle": "Exportar como HTML autocontido de arquivo único (pronto para offline)",
+      "toggleSubtitle": "Incorporar imagens locais (incluindo SVG Base64), diagramas Mermaid e fontes KaTeX em um único arquivo .html",
+      "sizeSummary": "Tamanho estimado ({images} imagens locais · {mermaid} Mermaid{mathSuffix})",
+      "mathSuffix": " · fontes KaTeX",
+      "oversizeTitle": "Tamanho de saída grande (exportação não bloqueada):",
+      "oversizeSingleDetail": "Contém uma imagem maior que 10 MB ({name}, {size}).",
+      "oversizeTotalDetail": "O tamanho total estimado excede 25 MB ({size}).",
+      "oversizeAdvice": "A exportação ainda será concluída, mas limites de anexo de e-mail ou chat podem se aplicar.",
+      "anomaliesSummary": "{count} avisos de recursos (local ausente / remota / PlantUML)",
+      "anomaliesToggleHint": "Expandir / Recolher ▾",
+      "anomalyMissing": "Arquivo local ausente · Espaço reservado exibido",
+      "anomalyRemote": "Imagem remota · Link mantido (requer rede)",
+      "anomalyPlantuml": "PlantUML remoto · URL mantida (requer rede)",
+      "footerHint": "Sem falhas silenciosas · Streaming no processo principal",
+      "exportButton": "Exportar arquivo único..."
     },
     "showFrontMatter": "Mostrar front matter",
     "style": {
@@ -382,6 +659,13 @@
       "rightFooterText": "Texto do rodapé direito",
       "rightHeaderText": "Texto do cabeçalho direito",
       "description": "O texto aparece em todas as páginas se cabeçalho e/ou rodapé estiver definido.",
+      "untitled": "Sem título",
+      "variableChipsLabel": "Inserir variável",
+      "chipTitle": "+ Título",
+      "chipFilename": "+ Nome do arquivo",
+      "chipDate": "+ Data",
+      "chipPage": "+ Página",
+      "chipPages": "+ Páginas",
       "presetLabel": "Header & footer presets",
       "presetNone": "None",
       "presetMinimalPage": "Minimal page",
@@ -395,6 +679,57 @@
       "title": "Índice"
     },
     "export": "Exportar...",
+    "quickExportPdf": "Exportação rápida de PDF",
+    "remoteImagesBlocked": {
+      "summary": "{count} imagem(ns) remota(s) bloqueada(s) pelo modo de privacidade aparecerão como espaços reservados, a menos que sejam temporariamente permitidas.",
+      "continueWithPlaceholders": "Continuar exportação (manter espaços reservados)",
+      "allowAndExport": "Permitir temporariamente e exportar"
+    },
+    "generatePreview": "Gerar prévia",
+    "refreshPreview": "Atualizar prévia",
+    "retryPreview": "Tentar prévia novamente",
+    "savePreview": "Salvar PDF",
+    "cancel": "Cancelar",
+    "preview": {
+      "emptyTitle": "Ainda não gerado",
+      "empty": "Gere uma prévia para conferir a paginação real antes de salvar.",
+      "generatingTitle": "Gerando prévia...",
+      "generating": "Gerando as páginas reais do PDF com as configurações atuais...",
+      "readyTitle": "Prévia pronta",
+      "ready": "Salvar gravará exatamente este PDF gerado.",
+      "staleTitle": "Prévia desatualizada",
+      "stale": "Mostrando a prévia anterior. Atualize a prévia antes de salvar.",
+      "savingTitle": "Salvando PDF...",
+      "saving": "Salvando...",
+      "savedTitle": "PDF salvo",
+      "saved": "Salvo.",
+      "failedTitle": "Não foi possível gerar a prévia",
+      "failed": "A prévia não pôde ser gerada.",
+      "failedDetail": "Tente gerar a prévia novamente ou cancele a exportação.",
+      "saveFailedTitle": "Não foi possível salvar o PDF",
+      "saveFailedDetail": "A prévia e a página atual foram mantidas. Escolha outro caminho ou tente novamente.",
+      "lastPreviewBadge": "Última prévia",
+      "missingImageLabel": "Imagem ausente",
+      "missingResources": "{count} espaço(s) reservado(s) de imagem ausente; a prévia ainda pode ser salva",
+      "missingImagesSummary": "{count} espaço(s) reservado(s) de imagem ausente; o PDF ainda pode ser salvo",
+      "missingImagesKnownOnly": "{count} espaço(s) reservado(s) de imagem ausente mantendo o tamanho do quadro; o PDF ainda pode ser salvo",
+      "missingImagesUnknownPagination": "{count} espaço(s) reservado(s) de imagem ausente ({unknownCount} compacto(s)); a paginação pode mudar após restaurar as imagens. O PDF ainda pode ser salvo",
+      "missingKnownSizeTag": "Tamanho conhecido",
+      "missingUnknownSizeTag": "Espaço reservado compacto",
+      "missingUnknownPaginationNote": "Espaços reservados compactos não preservam as dimensões finais da imagem; as quebras de página podem mudar após a restauração.",
+      "missingUnnamedImage": "Imagem nº{index}",
+      "expandMissingList": "Mostrar lista",
+      "collapseMissingList": "Ocultar lista",
+      "locatePreview": "Localizar na prévia",
+      "locateEditor": "Localizar no editor",
+      "missingItemPage": "Página {page}",
+      "missingItemPageUnknown": "Página —",
+      "pagePlaceholderEmpty": "Página PDF",
+      "pagePlaceholderFailed": "Nenhuma prévia disponível",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "pageOf": "Página {current} / {total}"
+    },
     "noPreviousExport": "Não há um destino de exportação anterior disponível.",
     "options": {
       "pageSizes": {
@@ -440,6 +775,7 @@
     "welcomeDescription": "Crie um novo documento ou abra um arquivo existente.",
     "actions": "Ações do documento",
     "openFile": "Abrir arquivo",
+    "openFolder": "Abrir pasta",
     "quickOpen": "Pressione {shortcut} para abrir um arquivo rapidamente",
     "documents": "Documentos recentes",
     "empty": "Nenhum documento recente.",
@@ -454,9 +790,15 @@
   "import": {
     "title": "Importar ou Abrir",
     "description": "Solte aqui para colocar suas coisas no Inkiva",
+    "dropOverlayTitle": "Solte para abrir ou importar",
+    "chooseFileButton": "Escolher arquivo local...",
+    "supportedFormatsLabel": "Formatos suportados:",
+    "pandocChecking": "Verificando disponibilidade local do Pandoc...",
+    "pandocReady": "Pandoc está pronto. Todos os 5 formatos de importação são suportados.",
+    "pandocMissing": "Pandoc não detectado: .md e .html podem ser importados diretamente; .docx, .tex e .wiki requerem Pandoc.",
+    "pandocGuideLink": "Ver guia ↗",
     "textBundleButton": "TextBundle / TextPack...",
-    "cleanNotionExport": "Clean Notion Export",
-    "dropOverlayTitle": "Solte para abrir ou importar"
+    "cleanNotionExport": "Clean Notion Export"
   },
   "preferences": {
     "title": "Preferências",
@@ -478,7 +820,6 @@
       "items": {
         "autoSave": "Salvar automaticamente o conteúdo sendo editado",
         "autoSaveDelay": "O tempo em ms após uma mudança que o arquivo é salvo",
-        "autoNormalizeLineEndings": "Normalizar automaticamente as quebras de linha ao abrir arquivos. Quando desativado, os arquivos são abertos como estão.",
         "titleBarStyle": "O estilo da barra de título (apenas sistemas Windows e Linux)",
         "openFilesInNewWindow": "Abrir arquivos em uma nova janela",
         "openFolderInNewWindow": "Abrir pasta via menu em uma nova janela",
@@ -490,6 +831,7 @@
         "restoreLayoutState": "Restaurar o estado anterior do editor na inicialização",
         "defaultDirectoryToOpen": "O diretório padrão que deve ser aberto na inicialização quando startUp=folder",
         "language": "O idioma que o Inkiva usa",
+        "shortcutStyle": "Estilo de atalho usado para os atalhos de teclado integrados",
         "editorFontFamily": "Família de fonte do editor",
         "fontSize": "Tamanho da fonte em pixels",
         "lineHeight": "Altura da linha",
@@ -534,15 +876,20 @@
         "imagePreferRelativeDirectory": "Se preferir o diretório de imagem relativo",
         "imageRelativeDirectoryBase": "Onde as imagens relativas são copiadas",
         "imageRelativeDirectoryName": "O nome da pasta de imagem relativa",
+        "autoNormalizeLineEndings": "Normalizar automaticamente as quebras de linha ao abrir arquivos. Quando desativado, os arquivos são abertos como estão.",
         "fileSortOrder": "Ordem de classificação dos arquivos nas pastas abertas: ascendente ou descendente.",
         "openedFilesInSidebar": "Se os arquivos abertos são mostrados na barra lateral.",
+        "blockRemoteImages": "Bloquear imagens remotas (modo de privacidade offline)",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
         "languagetoolLanguage": "LanguageTool checking language",
         "bibtexPluginEnabled": "Ativar citações acadêmicas BibTeX / CSL",
         "bibtexLibraryPath": "Arquivo de bibliografia padrão (.bib ou CSL-JSON)",
         "bibtexCslPath": "Arquivo de estilo CSL opcional (.csl)"
-      }
+      },
+      "filterPagePlaceholder": "Filtrar configurações nesta seção (inglês ou idioma local)",
+      "noMatches": "Nenhuma configuração correspondente encontrada",
+      "clearSearch": "Limpar busca"
     },
     "categories": {
       "general": "Geral",
@@ -560,6 +907,11 @@
         "title": "Salvamento Automático",
         "description": "Salvamento automático",
         "delayDescription": "Atraso do salvamento automático",
+        "protectionNote": "O salvamento automático grava no arquivo Markdown. Quando desativado, o Inkiva ainda tenta proteger rascunhos temporários. Apenas 'Protegido apenas no Inkiva' confirma que a revisão está no armazenamento de recuperação; um rascunho protegido não equivale a um arquivo salvo.",
+        "autoReloadOnExternalChange": "Recarregar automaticamente arquivos limpos em alteração externa",
+        "autoReloadOnExternalChangeNotes": "Atualiza silenciosamente documentos não modificados quando alterados no disco e salva antes um ponto no histórico local.",
+        "openFilesReadOnlyByDefault": "Abrir arquivos em modo somente leitura por padrão",
+        "openFilesReadOnlyByDefaultNotes": "Bloqueia arquivos recém-abertos do disco como somente leitura por padrão; alterne por aba na barra de status.",
         "hotExitEnabled": "Quietly keep unsaved drafts on exit (Hot Exit)",
         "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders.",
         "hotExitScratchDirectory": "Optional folder for saving untitled drafts on exit",
@@ -576,6 +928,11 @@
           "not-writable": "This folder cannot be written to. Choose another folder."
         }
       },
+      "privacy": {
+        "title": "Privacidade e segurança",
+        "blockRemoteImages": "Bloquear carregamento de imagens http(s) remotas",
+        "blockRemoteImagesNotes": "Impede requisições de rede de saída para imagens http(s) remotas e exibe espaços reservados leves. Imagens locais continuam sendo exibidas normalmente."
+      },
       "window": {
         "title": "Janela",
         "titleBarStyle": {
@@ -586,6 +943,16 @@
         "requiresRestart": "Requer reinicialização",
         "hideScrollbars": "Ocultar barras de rolagem",
         "openFilesInNewWindow": "Abrir arquivos em nova janela",
+        "sidebarOpenMode": "Comportamento ao clicar uma vez na barra lateral",
+        "sidebarOpenModeNewTab": "Abrir em uma nova aba (padrão)",
+        "sidebarOpenModeReplaceCurrent": "Substituir aba atual",
+        "sidebarOpenModeProtectionNote": "Se a aba atual tiver edições não salvas, o arquivo abre automaticamente em uma nova aba para evitar perda de alterações.",
+        "externalOpenMode": "Comportamento ao abrir arquivos externos (duplo clique / CLI)",
+        "externalOpenModeCurrentWindowTab": "Abrir como aba na janela ativa atual (padrão)",
+        "externalOpenModeNewWindow": "Abrir em uma nova janela",
+        "newTabPosition": "Posição de inserção de novas abas",
+        "newTabPositionRightOfCurrent": "À direita da aba atual",
+        "newTabPositionEnd": "No final da barra de abas",
         "openFoldersInNewWindow": "Abrir pastas em nova janela",
         "zoom": "Zoom"
       },
@@ -605,6 +972,10 @@
         "title": "Barra Lateral",
         "wrapTextInToc": "Quebrar texto no índice",
         "showOpenedFiles": "Mostrar arquivos abertos",
+        "showHiddenFiles": "Mostrar arquivos e pastas ocultos na árvore de arquivos",
+        "showHiddenFilesNotes": "Exibe arquivos e pastas que começam com \".\" (como .github, .claude); .git/ e node_modules/ são sempre ignorados.",
+        "searchIncludeHidden": "Incluir arquivos e pastas ocultos na busca global",
+        "searchIncludeHiddenNotes": "Controlado de forma independente da árvore de arquivos para evitar substituições em lote acidentais em pastas ocultas.",
         "excludePatterns": "Padrões de exclusão",
         "excludePatternsNotes": "Padrões de exclusão (Notas)",
         "fileSortBy": {
@@ -636,6 +1007,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "Desenvolvedor / CLI (PATH)",
+        "statusInstalled": "Instalada",
+        "statusNotInstalled": "Não instalada",
+        "statusBrokenPath": "Caminho precisa atualizar",
+        "statusConflict": "Conflito",
+        "installButton": "Instalar 'inkiva' no PATH",
+        "updateButton": "Atualizar PATH",
+        "uninstallButton": "Desinstalar",
+        "brokenPathNote": "Aponta atualmente para: {target}",
+        "conflictNote": "Um arquivo que não pertence ao Inkiva existe em {path}. Recusando sobrescrever.",
+        "dmgMountedNote": "Executando a partir de um DMG montado. Arraste Inkiva.app para /Applications antes de instalar.",
+        "translocationNote": "Executando sob Gatekeeper App Translocation. Mova Inkiva.app para /Applications antes de instalar.",
+        "windowsUserScopeNote": "O Windows instala um shim .cmd de usuário e atualiza seu PATH HKCU sem UAC."
       }
     },
     "editor": {
@@ -700,7 +1086,8 @@
           "default": "Padrão",
           "crlf": "CRLF",
           "lf": "LF"
-        }
+        },
+        "tabWidthNotes": "Aplica-se apenas ao modo Código-fonte."
       },
       "misc": {
         "title": "Diversos",
@@ -713,7 +1100,12 @@
         "hideLinkPopup": "Ocultar popup de link",
         "autoCheck": "Verificação automática",
         "autoNormalizeLineEndings": "Normalizar automaticamente finais de linha para LF ao abrir",
-        "wrapCodeBlocks": "Quebrar blocos de código"
+        "wrapCodeBlocks": "Quebrar blocos de código",
+        "wordCountExcludeFrontmatter": "Excluir frontmatter YAML da contagem de palavras",
+        "editorBottomOverscroll": "Espaço extra de rolagem inferior",
+        "editorBottomOverscrollNotes": "Adiciona espaço extra (~45% da altura da tela) abaixo da última linha ao rolar até o final. Desativado por padrão.",
+        "editorAutoNumberingHeadings": "Numeração dinâmica de títulos",
+        "editorAutoNumberingHeadingsNotes": "Exibe números hierárquicos em títulos H2–H6 (pulando H1) sem modificar o Markdown."
       },
       "snippets": {
         "title": "Trechos personalizados",
@@ -746,6 +1138,13 @@
     },
     "image": {
       "title": "Imagem",
+      "caption": {
+        "title": "Legendas de imagens",
+        "showCaption": "Mostrar legenda abaixo de imagens isoladas",
+        "showCaptionNotes": "Exibe o atributo title do Markdown abaixo de imagens em bloco (imagens em linha e selos nunca recebem legenda).",
+        "fallbackToAlt": "Usar texto Alt quando o título estiver vazio",
+        "fallbackToAltNotes": "Usa o texto Alt bruto completo (preservando pontuação sem modificar a fonte) quando o título for omitido."
+      },
       "actions": {
         "upload": "Enviar para nuvem",
         "folder": "Copiar para pasta",
@@ -763,6 +1162,27 @@
         "relativeFolderName": "Nome da pasta relativa",
         "filenameNote": "O nome do arquivo será gerado automaticamente."
       },
+      "naming": {
+        "title": "Regras de nomenclatura de imagens",
+        "presetLabel": "Padrão de nomenclatura padrão",
+        "presets": {
+          "timestamp": "Carimbo de data/hora (image-YYYYMMDD-HHmmss)",
+          "filenameTimestamp": "Nome do documento + data/hora",
+          "prompt": "Solicitar nome personalizado ao colar"
+        },
+        "promptToggle": "Solicitar confirmação ou personalização do nome ao colar imagens",
+        "templateLabel": "Modelo personalizado",
+        "templatePlaceholder": "ex.: ${filename}-${date}-${hash8}",
+        "variablesLabel": "Inserir variável",
+        "previewLabel": "Prévia",
+        "sanitizationHint": "Caracteres inválidos, segmentos ../ e nomes reservados do sistema são sanitizados automaticamente; colisões adicionam -2, -3 sem sobrescrever.",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "Carregador de Imagens",
         "currentUploader": "Carregador atual: {name}",
@@ -776,6 +1196,7 @@
         "chooseInstallMethod": "Escolha o méde instalação:",
         "retestPicgo": "Testar novamente",
         "lastDetectionTime": "Última detecção",
+        "picgoDetection": "Detecção do PicGo",
         "usageGuide": {
           "title": "Guia básico de uso do PicGo",
           "step1": "Configurar carregador",
@@ -786,6 +1207,9 @@
           "step3Description": "Use o seguinte comando para ver a configuração atual:",
           "documentation": "Ver documentação completa"
         },
+        "lastSuccessTime": "Última vez bem-sucedida",
+        "neverDetected": "Nunca detectado",
+        "neverSuccessful": "Nunca bem-sucedido",
         "scriptDescription": "Descrição do Script",
         "scriptLocation": "Localização do Script",
         "save": "Salvar",
@@ -798,10 +1222,6 @@
         },
         "pleaseInstall": "Por favor instale",
         "scriptPath": "Caminho do script",
-        "picgoDetection": "Detecção do PicGo",
-        "lastSuccessTime": "Última vez bem-sucedida",
-        "neverDetected": "Nunca detectado",
-        "neverSuccessful": "Nunca bem-sucedido",
         "browse": "Procurar…",
         "testUpload": "Testar envio",
         "copyStderr": "Copiar stderr",
@@ -847,13 +1267,16 @@
         "superSubScript": "Super/Sub script",
         "footnote": "Nota de rodapé",
         "footnoteNotes": "Notas de rodapé",
+        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
+        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough.",
+        "katexMacrosTitle": "Macros KaTeX personalizadas (JSON)",
+        "katexMacrosNotes": "Defina macros LaTeX globais como um objeto JSON mapeando nomes de macro (iniciando com \\) para suas expansões.",
+        "katexMacrosInvalid": "JSON de macros inválido: esperado um objeto cujas chaves comecem com \\ e os valores sejam strings.",
         "frontmatterType": {
           "jsonBrace": "JSON com Chaves",
           "jsonSemicolon": "JSON com Ponto e Vírgula",
           "title": "Tipo de Frontmatter"
-        },
-        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
-        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough."
+        }
       },
       "diagrams": {
         "title": "Diagramas",
@@ -909,6 +1332,23 @@
       "customCss": "CSS Personalizado",
       "customCssNotes": "Edite as variáveis ou seletores CSS abaixo; as alterações são aplicadas ao sair do campo.",
       "importCustomThemes": "Importar temas personalizados",
+      "snippetsTitle": "Snippets CSS",
+      "snippetsSubtitle": "Restrito à superfície de escrita do editor (.mu-container / .markdown-body).",
+      "openSnippetsDir": "Abrir pasta de snippets",
+      "newSnippet": "Novo snippet",
+      "snippetNamePlaceholder": "Nome do snippet (ex.: Fonte de código larga)",
+      "snippetCssPlaceholder": ".mu-paragraph { line-height: 1.8; }",
+      "snippetNameRequired": "Por favor, digite um nome para o snippet.",
+      "snippetsEmpty": "Nenhum snippet CSS ainda. Crie um ou importe um tema Typora .css abaixo.",
+      "snippetParseError": "Erro de sintaxe CSS",
+      "snippetIgnoredRules": "{count} regra(s) @import ou global(is) de janela ignorada(s) para proteger a interface.",
+      "toggleSnippet": "Alternar {name}",
+      "openSnippetFile": "Abrir arquivo CSS",
+      "deleteSnippet": "Excluir snippet",
+      "confirmDelete": "Confirmar",
+      "importTyporaTitle": "Importar tema Typora (.css)",
+      "importTyporaSubtitle": "Traduz automaticamente seletores #write e filtra regras globais de janela.",
+      "importTyporaButton": "Importar tema Typora .css",
       "importTheme": "Importar Tema",
       "openFolder": "Abrir Pasta",
       "openThemesFolder": "Abrir pasta de temas"
@@ -916,6 +1356,9 @@
     "keybindings": {
       "title": "Atalhos de Teclado",
       "description": "Personalizar atalhos de teclado",
+      "styleDescription": "Estilo de atalhos (substituição rápida; seus atalhos personalizados abaixo são mantidos e têm prioridade)",
+      "marktext": "Inkiva",
+      "typora": "Typora",
       "save": "Salvar",
       "restoreDefaults": "Restaurar padrões",
       "debugOptions": "Opções de Debug",
@@ -937,7 +1380,9 @@
         "options": "Opções",
         "reset": "Resetar",
         "unbind": "Desvincular"
-      }
+      },
+      "searchPlaceholder": "Filtrar atalhos por nome ou combinação (ex.: Ctrl+Shift+T)",
+      "noMatches": "Nenhum atalho correspondente encontrado"
     },
     "selectFont": "Selecionar Fonte",
     "spellchecker": {
@@ -953,6 +1398,11 @@
       },
       "defaultLanguage": "Idioma padrão",
       "enableSpellChecking": "Habilitar verificação ortográfica",
+      "offlineDescription": "Funciona localmente sem enviar o conteúdo do documento para a nuvem; caracteres CJK são ignorados automaticamente.",
+      "multiLanguageTitle": "Dicionários paralelos",
+      "multiLanguageBadge": "Seleção múltipla",
+      "offlineNotice": "Selecionar um idioma não armazenado em cache pela primeira vez baixa um pacote de dicionário Chromium .bdic; se estiver offline, essa alteração é ignorada e a configuração anterior é mantida.",
+      "macSystemNote": "Configure os idiomas do sistema ativados em Ajustes do Sistema do macOS -> Teclado -> Ortografia.",
       "hideMarksForErrors": "Ocultar marcas para erros ortográficos",
       "title": "Corretor Ortográfico"
     },
@@ -998,6 +1448,9 @@
     "copyrightContributors": "Agradecimentos aos contribuidores do GitHub"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "Barra lateral: Alternar exibição de arquivos ocultos"
+    },
     "mt": {
       "hide": "Ocultar Inkiva",
       "hideOthers": "Ocultar Outros"
@@ -1005,12 +1458,15 @@
     "file": {
       "newWindow": "Nova Janela",
       "newTab": "Nova Aba",
+      "newFromTemplate": "Novo a partir de modelo...",
       "openFile": "Abrir Arquivo",
       "openFolder": "Abrir Pasta",
       "save": "Salvar",
       "saveAs": "Salvar Como",
+      "reloadFromDisk": "Recarregar do disco",
       "moveFile": "Mover Arquivo",
       "renameFile": "Renomear Arquivo",
+      "cleanUnusedImages": "Limpar imagens locais não usadas",
       "quickOpen": "Abertura Rápida",
       "changeEncoding": "Alterar Codificação",
       "changeLineEnding": "Alterar Terminação de Linha",
@@ -1018,6 +1474,7 @@
       "print": "Imprimir",
       "preferences": "Preferências",
       "closeTab": "Fechar Aba",
+      "reopenClosedTab": "Reabrir aba fechada",
       "closeWindow": "Fechar Janela",
       "quit": "Sair",
       "toggleAutoSave": "Alternar Salvamento Automático",
@@ -1049,10 +1506,12 @@
     },
     "edit": {
       "undo": "Desfazer",
+      "addFrontmatter": "Adicionar frontmatter YAML",
       "redo": "Refazer",
       "cut": "Cortar",
       "copy": "Copiar",
       "paste": "Colar",
+      "copyAsPlainText": "Copiar como texto simples",
       "copyAsRich": "Copiar como Rich Text",
       "copyAsMarkdown": "Copiar como Markdown",
       "copyAsHtml": "Copiar como HTML",
@@ -1061,6 +1520,8 @@
       "duplicate": "Duplicar",
       "createParagraph": "Criar Parágrafo",
       "deleteParagraph": "Excluir Parágrafo",
+      "renumberFootnotes": "Renumerar notas de rodapé numéricas por ordem de aparição",
+      "formatCjkMarkdown": "Formatar espaçamento CJK / Markdown",
       "find": "Localizar",
       "findNext": "Localizar Próximo",
       "findPrevious": "Localizar Anterior",
@@ -1077,9 +1538,18 @@
       "heading6": "Cabeçalho 6",
       "upgradeHeading": "Promover Cabeçalho",
       "degradeHeading": "Rebaixar Cabeçalho",
+      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
+      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
+      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)",
       "table": "Tabela",
       "codeFence": "Bloco de Código",
       "quoteBlock": "Bloco de Citação",
+      "alertNote": "Inserir alerta: Nota",
+      "alertTip": "Inserir alerta: Dica",
+      "alertImportant": "Inserir alerta: Importante",
+      "alertWarning": "Inserir alerta: Aviso",
+      "alertCaution": "Inserir alerta: Cuidado",
+      "calloutTip": "Inserir destaque recolhível",
       "mathFormula": "Fórmula Matemática",
       "htmlBlock": "Bloco HTML",
       "orderList": "Lista Ordenada",
@@ -1092,9 +1562,7 @@
       "resetParagraph": "Resetar Parágrafo",
       "mathBlock": "Bloco matemático",
       "horizontalRule": "Linha horizontal",
-      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
-      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
-      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)"
+      "pageBreak": "Inserir quebra de página"
     },
     "format": {
       "strong": "Negrito",
@@ -1112,12 +1580,12 @@
     },
     "window": {
       "minimize": "Minimizar",
+      "close": "Fechar",
       "toggleAlwaysOnTop": "Alternar Sempre no Topo",
       "zoomIn": "Aumentar Zoom",
       "zoomOut": "Diminuir Zoom",
       "toggleFullScreen": "Alternar Tela Cheia",
-      "changeTheme": "Alterar Tema",
-      "close": "Fechar"
+      "changeTheme": "Alterar Tema"
     },
     "view": {
       "commandPalette": "Paleta de Comandos",
@@ -1127,9 +1595,20 @@
       "toggleSourceCodeMode": "Alternar Modo Código Fonte",
       "toggleTypewriterMode": "Alternar Modo Máquina de Escrever",
       "toggleFocusMode": "Alternar Modo Foco",
+      "toggleReadOnly": "Alternar modo somente leitura",
       "toggleSidebar": "Alternar Barra Lateral",
+      "pinOutlineRight": "Fixar estrutura à direita",
       "toggleToc": "Alternar Índice",
       "toggleTabbar": "Alternar Barra de Abas",
+      "toggleStatusbar": "Alternar barra de status",
+      "toggleSectionFold": "Alternar recolhimento da seção atual",
+      "foldAll": "Recolher todas as seções",
+      "unfoldAll": "Expandir todas as seções",
+      "navigateBack": "Voltar",
+      "navigateForward": "Avançar",
+      "slideshowStart": "Iniciar apresentação",
+      "slideshowFromCursor": "Iniciar apresentação a partir do cursor",
+      "splitEditor": "Split Editor",
       "toggleDevTools": "Alternar Ferramentas de Desenvolvedor",
       "devReload": "Recarregar Desenvolvedor",
       "reloadImages": "Recarregar Imagens",
@@ -1143,7 +1622,6 @@
       "multiChapterRead": "Visualizar: Leitura contínua multicapítulo",
       "promptRunner": "Visualizar: Executor de variáveis Prompt",
       "inlineReview": "Toggle Inline Review Bar",
-      "splitEditor": "Split Editor",
       "styleLinter": "Style & Lint Check",
       "textDirectionLtr": "Left to Right",
       "textDirectionRtl": "Right to Left"
@@ -1171,6 +1649,10 @@
     "spellchecker": {
       "switchLanguage": "Alterar Idioma"
     },
+    "cli": {
+      "install": "Instalar comando 'inkiva' no PATH",
+      "uninstall": "Desinstalar comando 'inkiva' do PATH"
+    },
     "publish": {
       "openHub": "Publicar rascunho / Cópia multiplataforma"
     }
@@ -1185,8 +1667,13 @@
     "changesWillBeLost": "As alterações serão perdidas",
     "close": "Fechar",
     "dontSave": "Não Salvar",
+    "keepForRecovery": "Manter para recuperação",
+    "discardChanges": "Descartar alterações",
+    "confirmDiscardChanges": "Descartar estas alterações?",
+    "discardCannotRecover": "Isso remove o rascunho mantido no Inkiva. Essas alterações não poderão ser recuperadas depois.",
+    "unsavedProtectionDetail": "Salvar grava no arquivo Markdown. Manter para recuperação fecha apenas após o Inkiva confirmar um rascunho de recuperação. Descartar apaga permanentemente estas alterações.",
     "file": "Arquivo",
-    "fileExists": "O arquivo {filename} já existe",
+    "fileExists": "O arquivo já existe: {filename}",
     "files": "Arquivos",
     "importWarning": "Aviso de importação",
     "installPandoc": "Instalar Pandoc",
@@ -1226,7 +1713,32 @@
     "downloadFailed": "Unable to download the update.",
     "openRelease": "Open release page",
     "macosManualUpdate": "Download and install the update from the release page.",
-    "disabled": "Stable updates are unavailable for this build."
+    "disabled": "Stable updates are unavailable for this build.",
+    "downloadingTitle": "Baixando Inkiva v{version} ({percent}%)",
+    "downloadingMeta": "Baixando atualização · {bytes}",
+    "backgroundContinue": "Continuar em segundo plano",
+    "cancelDownload": "Cancelar",
+    "readyTitle": "Inkiva v{version} está pronto para instalar",
+    "readyDesc": "Reinicie para aplicar a atualização. Documentos não salvos pedirão confirmação antes de fechar.",
+    "macosTitle": "Inkiva v{version} já está disponível",
+    "macosDesc": "No macOS, baixe a versão publicada e substitua o aplicativo manualmente.",
+    "macosInAppDesc": "Baixe, verifique a soma SHA-256 e substitua o Inkiva no local.",
+    "macosRestrictedFallback": "Mova Inkiva.app para uma pasta /Applications gravável para ativar atualizações no app, ou baixe manualmente.",
+    "updateNow": "Atualizar agora",
+    "gotIt": "Entendi",
+    "verifyingTitle": "Verificando Inkiva v{version}",
+    "verifyingPackage": "Verificando soma SHA-256 e preparando pacote do aplicativo…",
+    "errorTitle": "Falha na atualização",
+    "errorCheckTitle": "Não foi possível verificar atualizações",
+    "errorFallbackDesc": "Verifique sua conexão de rede ou baixe o instalador manualmente na página de lançamentos.",
+    "manualDownloadLink": "Baixar na página de lançamentos",
+    "retryDownload": "Tentar baixar novamente",
+    "retryCheck": "Tentar novamente",
+    "pillDownloading": "Atualização {percent}%",
+    "pillReady": "Atualização pronta",
+    "pillError": "Falha na atualização · Tentar novamente",
+    "pillAvailable": "v{version} disponível",
+    "closeCard": "Fechar"
   },
   "notifications": {
     "defaultMessage": "Mensagem padrão",
@@ -1243,26 +1755,130 @@
       "imageDeletionUrlTitle": "URL de exclusão da imagem",
       "imageDeletionUrlMessage": "Clique para copiar para a área de transferência a URL de exclusão da imagem enviada ({url}).",
       "errorWhileSaving": "Ocorreu um erro ao salvar: {msg}",
+      "errorWhileProtectingDraft": "O Inkiva não conseguiu proteger o rascunho mais recente para recuperação: {msg}",
       "exportSuccessTitle": "Exportado com sucesso",
       "exportSuccessMessage": "“{name}” foi exportado com sucesso!",
+      "exportSuccessMessageWithMissingImages": "\"{name}\" exportado com {count} espaço(s) reservado(s) de imagem ausente.",
       "fileRemovedOnDisk": "“{name}” foi removido no disco.",
-      "fileChangedOnDisk": "“{name}” foi alterado no disco. Deseja recarregar?"
+      "fileChangedOnDisk": "“{name}” foi alterado no disco. Deseja recarregar?",
+      "fileUpToDate": "\"{name}\" já está atualizado com o disco.",
+      "compareDiff": "Comparar diferenças",
+      "loadDiskVersion": "Carregar versão do disco",
+      "keepLocalVersion": "Manter versão local",
+      "saveAs": "Salvar como",
+      "resaveToOriginalPath": "Salvar no caminho original"
     }
   },
   "spellchecker": {
     "failedToRemoveWord": "Falha ao remover palavra do dicionário",
     "unexpectedError": "Erro inesperado do corretor ortográfico"
   },
+  "recovery": {
+    "untitled": {
+      "title": "Recuperar rascunhos não salvos",
+      "description": "O Inkiva encontrou rascunhos sem título preservados antes do encerramento inesperado da sessão anterior.",
+      "documentName": "Rascunho sem título {index}",
+      "protectedAt": "Versão protegida",
+      "stats": "{words} palavras · {size}",
+      "count": "{count} rascunho(s) recuperável(is)",
+      "restoreToNewTab": "Restaurar em nova aba",
+      "saveAsHint": "Após a recuperação, use o comando Salvar como quando estiver pronto para nomear o documento.",
+      "later": "Mais tarde",
+      "emptyPreview": "Rascunho vazio"
+    }
+  },
+  "recoveryCenter": {
+    "reviewAction": "Revisar recuperação",
+    "dialogTitle": "Central de recuperação",
+    "safeModeNotice": "O Inkiva iniciou em modo de segurança após um problema ao restaurar seu layout anterior. Revise cada item de recuperação abaixo.",
+    "continueBlankLayout": "Continuar com layout em branco",
+    "discardWorkspaceAction": "Descartar estado da sessão anterior…",
+    "damagedSourceTitle": "Dados de recuperação corrompidos",
+    "untitledDocument": "Documento sem título",
+    "differsFromDisk": "Difere do arquivo no disco",
+    "unreadableRecoveryData": "Não foi possível ler os dados de recuperação.",
+    "retry": "Tentar novamente",
+    "showLocation": "Mostrar na pasta",
+    "discardItemAction": "Descartar rascunho de recuperação…",
+    "currentFile": "Arquivo atual",
+    "recoveredVersion": "Versão recuperada",
+    "openAsNewDocument": "Abrir cópia recuperada como novo documento",
+    "replaceFileAction": "Substituir arquivo pela recuperação…",
+    "confirmReplaceTitle": "Substituir o arquivo atual?",
+    "confirmReplaceDetail": "O Inkiva salvará a versão atual do disco no histórico local antes de gravar o rascunho recuperado.",
+    "confirmReplaceButton": "Confirmar substituição",
+    "confirmDiscardTitle": "Descartar este item de recuperação?",
+    "confirmDiscardDetail": "Este item de recuperação só é removido após você descartá-lo explicitamente.",
+    "confirmDiscardButton": "Confirmar descarte",
+    "emptyState": "Nenhum item de recuperação pendente.",
+    "confirmDiscardWorkspaceTitle": "Descartar estado da sessão anterior?",
+    "confirmDiscardWorkspaceDetail": "Isso limpa a pasta salva, o estado de recuperação de documentos e fontes corrompidas. Os arquivos Markdown no disco não serão modificados.",
+    "confirmDiscardWorkspaceButton": "Confirmar descarte da sessão",
+    "later": "Resolver depois",
+    "diskUnavailable": "O arquivo atual não existe ou não pode ser lido.",
+    "recoveryUnavailable": "A versão recuperada não pôde ser lida.",
+    "bannerSafeMode": "Problema ao restaurar layout anterior",
+    "bannerItemsFound": "{count} item(ns) potencialmente não salvo(s) encontrado(s)",
+    "documentNoteFromSource": "Aberto a partir da cópia recuperada de {name} · Ainda não salvo como",
+    "documentNoteUntitled": "Aberto a partir da cópia recuperada de documento sem título · Ainda não salvo como",
+    "unknownTime": "Hora desconhecida",
+    "openCopyError": "O rascunho de recuperação não pôde ser aberto.",
+    "externalChangeError": "O arquivo mudou no disco. A substituição foi interrompida — compare novamente ou abra como novo documento e use Salvar como.",
+    "replaceError": "Não foi possível substituir o arquivo.",
+    "savedGroupHeader": "Recuperação de documentos salvos",
+    "untitledGroupHeader": "Recuperação de rascunhos sem título",
+    "discardUntitledTitle": "Descartar este rascunho sem título?",
+    "discardUntitledDetail": "Após descartado, este rascunho não salvo não poderá ser recuperado."
+  },
   "editor": {
+    "degradedNotice": "O modo de documento grande mantém todo o texto editável, pausando a estrutura completa e as marcações de sintaxe nas seções não renderizadas.",
+    "remoteImagesBlocked": {
+      "regionLabel": "Aviso de bloqueio de imagens remotas",
+      "banner": "{count} imagem(ns) remota(s) bloqueada(s)",
+      "bannerMeta": "(apenas nesta sessão, fonte inalterada)",
+      "allowOnce": "Permitir imagens remotas nesta sessão",
+      "dismiss": "Dispensar banner",
+      "dismissTooltip": "Recolher banner (reabrir pela barra de status)",
+      "allowedBanner": "Imagens remotas permitidas temporariamente para este documento; o bloqueio retorna ao fechar a aba",
+      "restoreBlock": "Restaurar bloqueio",
+      "collapse": "Recolher banner",
+      "placeholderBadge": "Imagem remota bloqueada"
+    },
     "export": {
       "error": "Erro de exportação",
       "errorExporting": "Erro ao exportar arquivo {type}",
       "failed": "Falha na exportação de {type}"
     },
+    "linkCompletion": {
+      "title": "Inserir link",
+      "destination": "Destino",
+      "placeholder": "Pesquisar documentos Markdown na pasta aberta ou digitar uma URL",
+      "suggestions": "Documentos Markdown na pasta aberta",
+      "loading": "Pesquisando pasta aberta…",
+      "unavailable": "Sugestões indisponíveis. Você pode inserir um destino manualmente.",
+      "noWorkspace": "Abra uma pasta para ver sugestões de documentos. Você ainda pode inserir uma URL.",
+      "saveAsFirst": "Salve este documento primeiro para criar um link relativo portátil.",
+      "noMatches": "Nenhum documento correspondente na pasta aberta"
+    },
     "insertTable": {
       "title": "Inserir Tabela",
       "rows": "Linhas",
       "columns": "Colunas"
+    },
+    "tablePaste": {
+      "overwriteTitle": "Substituir células existentes da tabela?",
+      "overwriteMessage": "Os dados colados substituirão as células em {range}.",
+      "nonEmptyCount": "{count} células não vazias já contêm conteúdo.",
+      "replace": "Substituir",
+      "unrecognizedTitle": "Colado como texto",
+      "unrecognizedMessage": "Os dados da área de transferência não eram uma tabela retangular regular e foram tratados como texto literal."
+    },
+    "tableResize": {
+      "confirmTitle": "Redimensionar tabela e remover conteúdo?",
+      "resizeMessage": "Redimensionar a tabela de {from} para {to}.",
+      "removeMessage": "Isso remove {rows} linha(s) e {columns} coluna(s).",
+      "nonEmptyCount": "{count} célula(s) não vazia(s) serão excluídas.",
+      "resize": "Redimensionar"
     },
     "notifications": {
       "notificationNotFound": "Notificação não encontrada"
@@ -1282,6 +1898,58 @@
       "switchError": "Erro ao trocar verificação ortográfica para {languageCode}: {error}",
       "title": "Verificação Ortográfica"
     },
+    "orphanImages": {
+      "title": "Limpar imagens locais não usadas",
+      "scopeBadgeFolder": "{docs} arquivo(s) .md verificado(s) + {dirty} buffer(s) modificado(s)",
+      "scopeBadgeSingle": "Modo arquivo único (nenhuma pasta aberta)",
+      "scanning": "Verificando referências de imagens locais (somente leitura)…",
+      "noDocument": "Abra e salve um documento Markdown antes de verificar imagens locais não usadas.",
+      "singleFileWarningTitle": "Aviso de risco no modo arquivo único:",
+      "singleFileWarningBody": "Nenhuma pasta está aberta. Outros documentos Markdown no mesmo diretório ainda podem referenciar essas imagens. A seleção começa desmarcada — revise cada imagem antes de mover para a Lixeira.",
+      "unreadableFailClosed": "Não foi possível ler {files}. Todas as imagens permanecem protegidas e ignoradas por segurança.",
+      "selectAll": "Selecionar todas as imagens não usadas ({count} · {size})",
+      "lazyHint": "Miniaturas preguiçosas (loading=\"lazy\")",
+      "brokenPlaceholder": "Prévia indisponível",
+      "skippedSummary": "Ignoradas automaticamente ({count} referenciadas em outro lugar)",
+      "skippedToggle": "Detalhes",
+      "referencedBy": "Referenciada por {docs}",
+      "dynamicGuardReason": "Protegida pela guarda Fail-Closed de caminho dinâmico",
+      "emptyTitle": "Nenhuma imagem local não usada",
+      "emptyDescription": "{docs} documento(s) .md e buffers de abas abertas verificados. Todas as imagens locais estão referenciadas.",
+      "gotIt": "Entendi",
+      "footerHint": "Reverifica referências antes de enviar à Lixeira · Falhas ignoram com segurança sem exclusão permanente",
+      "cancel": "Cancelar",
+      "moveToTrash": "Mover para a Lixeira ({count})",
+      "trashing": "Reverificando e movendo para a Lixeira…",
+      "trashResultSummary": "{trashed} movida(s) para a Lixeira; {skipped} ignorada(s); {failed} ignorada(s) por erro na Lixeira (nunca removidas permanentemente).",
+      "newlyReferencedReason": "Referenciada novamente antes da Lixeira ({docs}), ignorada"
+    },
+    "imageRenamePrompt": {
+      "title": "Nomear imagem colada",
+      "description": "Digite um nome de arquivo antes de salvar na pasta de imagens. Segmentos inseguros e nomes reservados são sanitizados automaticamente.",
+      "inputLabel": "Nome da imagem (sem extensão)",
+      "previewLabel": "Nome salvo",
+      "confirm": "Salvar imagem",
+      "cancel": "Cancelar"
+    },
+    "assetsRename": {
+      "titleExclusive": "Renomear documento e recursos associados",
+      "titleShared": "Renomear documento (recursos compartilhados protegidos)",
+      "badgeExclusive": "Exclusivo · {count} arquivo(s)",
+      "badgeShared": "Compartilhado · {count} documento(s)",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "Renomear também o diretório de recursos associado ({oldDir} -> {newDir}) e atualizar caminhos relativos",
+      "sharedToggle": "Manter o diretório de recursos compartilhado inalterado ({oldDir})",
+      "sharedWarning": "Este diretório ainda é referenciado por {docs}. A renomeação associada está bloqueada para que esses documentos continuem funcionando.",
+      "failClosedWarning": "Não foi possível verificar todos os arquivos abertos ou entradas da pasta com segurança; a renomeação do diretório associado está bloqueada para evitar links quebrados.",
+      "orderNote": "Ordem de execução: renomear {oldDir} primeiro, depois renomear {to} e reescrever os links relativos de imagem no documento. Qualquer falha cancela sem alterar o Markdown.",
+      "refCount": "{count} referência(s) relativa(s) de recurso detectada(s) em {doc}.",
+      "confirm": "Renomear e atualizar",
+      "confirmShared": "Renomear apenas o documento",
+      "cancel": "Cancelar",
+      "abortedTitle": "Renomeação cancelada",
+      "failedFallback": "Não foi possível concluir a renomeação do diretório de recursos associado; o documento e os links permaneceram inalterados."
+    },
     "edgeWidth": {
       "fullWidth": "Largura total",
       "comfortWidth": "Largura confortável"
@@ -1298,6 +1966,216 @@
       "cjkHalfwidth": "Half-width ASCII Punctuation",
       "feedback": "Transformado: {action}"
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "Anotações de revisão ({count})",
+    "addAction": "Adicionar",
+    "close": "Fechar painel de anotações de revisão",
+    "filterLabel": "Filtrar anotações",
+    "filterAll": "Todas",
+    "filterOpen": "Abertas",
+    "filterResolved": "Resolvidas",
+    "filterOrphaned": "Órfãs",
+    "kindEdit": "Edição",
+    "kindDelete": "Exclusão",
+    "kindQuestion": "Pergunta",
+    "stateResolved": "Resolvida",
+    "stateOrphaned": "Órfã",
+    "composerPlaceholder": "Escreva uma anotação de revisão (Cmd/Ctrl+Enter para salvar)...",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "resolve": "Resolver",
+    "reopen": "Reabrir",
+    "empty": "Nenhuma anotação de revisão corresponde a este filtro.",
+    "unsavedNotice": "Salve este arquivo Markdown no disco para anexar anotações de revisão locais persistentes.",
+    "copyPrompt": "Copiar prompt de revisão ({count})",
+    "copiedPrompt": "Copiado para a área de transferência",
+    "clearAll": "Limpar tudo",
+    "confirmClear": "Confirmar limpeza?",
+    "commandTogglePanel": "Visualizar: Alternar painel de anotações de revisão",
+    "commandAdd": "Editar: Adicionar anotação de revisão"
+  },
+  "contextBundle": {
+    "commandTitle": "Pacote de contexto IA: Empacotar Markdown do workspace",
+    "title": "Pacote de contexto IA",
+    "subtitle": "Estimador offline de tokens e empacotador multi-documento",
+    "close": "Fechar",
+    "budgetSummary": "Selecionado ~{selected} / {budget} tok",
+    "overBudgetWarning": "Excede o orçamento em ~{over} tokens",
+    "fileBreakdown": "Detalhamento de tokens por arquivo ({count})",
+    "searchPlaceholder": "Filtrar arquivos Markdown do workspace...",
+    "selectCurrent": "Arquivo atual",
+    "selectAll": "Selecionar tudo",
+    "clear": "Limpar",
+    "loading": "Verificando workspace...",
+    "empty": "Nenhum arquivo Markdown encontrado no workspace",
+    "loadingSections": "Carregando títulos...",
+    "noHeadings": "Nenhum título neste arquivo",
+    "stripFrontmatter": "Remover frontmatter",
+    "stripComments": "Remover comentários",
+    "previewDirectory": "Visualizar árvore",
+    "directoryPreviewTitle": "Estrutura de diretórios empacotada",
+    "copyBundle": "Copiar pacote de contexto",
+    "copiedToast": "Copiado!"
+  },
+  "gotoLine": {
+    "commandTitle": "Ir para linha...",
+    "title": "Ir para linha",
+    "placeholder": "Linha ou linha:coluna (1–{maxLine})",
+    "go": "Ir",
+    "invalidFormat": "Digite um número de linha como 42 ou 42:8",
+    "outOfRange": "A linha deve estar entre 1 e {maxLine}"
+  },
+  "aiPaste": {
+    "detectedSummary": "Formatação de colagem de IA detectada ({count}): {rules}",
+    "applyFix": "Corrigir agora",
+    "ignore": "Ignorar",
+    "fixedLabel": "Limpo",
+    "undo": "Desfazer",
+    "close": "Fechar",
+    "rules": {
+      "normalize-invisible-whitespace": "Espaços invisíveis",
+      "convert-latex-delimiters": "Delimitadores LaTeX",
+      "repair-broken-table": "Linhas de tabela",
+      "strip-ai-citations": "Citações de IA"
+    }
+  },
+  "lightbox": {
+    "title": "Visualizador de imagem",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom",
+    "actualSize": "Tamanho real (1:1)",
+    "fitScreen": "Ajustar",
+    "close": "Fechar",
+    "redact": {
+      "mosaic": "Mosaico",
+      "rect": "Quadro",
+      "arrow": "Seta",
+      "undo": "Desfazer",
+      "clear": "Limpar",
+      "applyAndWriteBack": "Aplicar e gravar local",
+      "saving": "Salvando...",
+      "revertBackup": "Reverter backup",
+      "readOnlyDisabled": "Somente leitura"
+    }
+  },
+  "imageExport": {
+    "title": "Exportar como PNG longo",
+    "widthLabel": "Largura da tela",
+    "widthDesktop": "Desktop (860px)",
+    "widthMobile": "Celular (430px)",
+    "paddingLabel": "Espaçamento interno",
+    "paddingCompact": "Compacto (24px)",
+    "paddingComfortable": "Confortável (40px)",
+    "themeLabel": "Tema de fundo",
+    "themeLight": "Claro",
+    "themeDark": "Escuro",
+    "themePaper": "Papel",
+    "estimateLabel": "Tamanho estimado",
+    "estimating": "Estimando dimensões...",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "Documento muito alto ({height} px). A imagem exportada pode ser grande ou dividida automaticamente acima de 16.000 px.",
+    "exportButton": "Exportar PNG..."
+  },
+  "slideshow": {
+    "ariaLabel": "Apresentação de slides",
+    "outlineTitle": "Slides",
+    "prev": "Slide anterior",
+    "next": "Próximo slide",
+    "jump": "Ir para slide (G)",
+    "fullscreen": "Alternar tela cheia (F)",
+    "exit": "Sair da apresentação (Esc)"
+  },
+  "frontmatter": {
+    "ariaLabel": "Propriedades do frontmatter YAML",
+    "emptySummary": "Frontmatter vazio",
+    "unsupportedSummary": "YAML complexo (somente leitura)",
+    "unsupportedNotice": "YAML complexo ou aninhado detectado. Edite no modo código-fonte para preservar a estrutura.",
+    "switchToSource": "Mudar para fonte",
+    "deleteProperty": "Excluir propriedade",
+    "addProperty": "Adicionar",
+    "keyPlaceholder": "Chave",
+    "valuePlaceholder": "Valor"
+  },
+  "templates": {
+    "dialogTitle": "Novo documento a partir de modelo",
+    "searchPlaceholder": "Pesquisar modelos...",
+    "titlePlaceholder": "Título do documento (para {{title}})",
+    "emptyHint": "Nenhum modelo Markdown encontrado na pasta de modelos ainda.",
+    "openDir": "Abrir pasta de modelos",
+    "create": "Criar"
+  },
+  "split": {
+    "openSplit": "Dividir",
+    "closeSplit": "Fechar divisão",
+    "modeWysiwygSource": "WYSIWYG + Fonte",
+    "modeDualDocument": "Documento duplo",
+    "syncScroll": "Sincronizar rolagem",
+    "sourceBadge": "Fonte",
+    "useAsEditor": "Usar como editor",
+    "selectSecondaryDocument": "Selecionar documento secundário",
+    "secondaryPaneAriaLabel": "Painel do documento secundário",
+    "resizerAriaLabel": "Redimensionar painéis divididos",
+    "narrowWindowNotice": "A largura da janela está abaixo de 960px; o painel secundário foi pausado para manter a edição confortável.",
+    "degradedNotice": "Documentos extremos usam uma prévia secundária limitada. Ative a aba para editar o código-fonte completo."
+  },
+  "agentsLint": {
+    "commandTitle": "Agent Spec Lint: Alternar diagnósticos",
+    "panelTitle": "Agent Spec Lint",
+    "refresh": "Verificar novamente",
+    "close": "Fechar",
+    "metrics": "~{tokens} tokens · {lines} linhas",
+    "checkingRoutes": "Verificando rotas...",
+    "errorCount": "{count} erros",
+    "warningCount": "{count} avisos",
+    "infoCount": "{count} infos",
+    "notAgentSpec": "O arquivo atual não é uma especificação de Agent (AGENTS.md, CLAUDE.md, SKILL.md ou .cursorrules).",
+    "allClear": "Todas as verificações passaram. A especificação está saudável e concisa.",
+    "lineNumber": "Linha {line}",
+    "badgeIdle": "Spec Lint",
+    "badgeOk": "Spec OK",
+    "badgeIssues": "Spec: {errors}E {warnings}W",
+    "badgeTooltip": "Alternar painel de diagnósticos Agent Spec Lint",
+    "rules": {
+      "tokenBudgetError": "O documento excede {threshold} tokens (~{tokens} tokens), o que pode inflar o contexto.",
+      "tokenBudgetWarning": "O documento é grande (~{tokens} tokens, {lines} linhas); mantenha especificações concisas.",
+      "skillFrontmatterMissing": "SKILL.md deve começar com frontmatter YAML contendo \"name\" e \"description\".",
+      "skillFrontmatterField": "O frontmatter de SKILL.md requer um campo \"{field}\" não vazio.",
+      "brokenRelativeRoute": "Destino de caminho relativo não encontrado: {target}",
+      "duplicateHeading": "Título duplicado \"{heading}\" (definido primeiro na linha {firstLine}).",
+      "conflictingDirective": "A linha {line} contém diretrizes absolutas potencialmente conflitantes.",
+      "structureCompleteness": "Considere adicionar seções explícitas para: {sections}."
+    }
+  },
+  "batchExport": {
+    "title": "Exportar pasta em lote",
+    "sourceDir": "Pasta de origem",
+    "outputDir": "Pasta de saída",
+    "format": "Formato",
+    "selfContainedHtml": "HTML autocontido",
+    "filesHeader": "Arquivos Markdown",
+    "selectAll": "Selecionar tudo",
+    "invertSelection": "Inverter",
+    "chooseFolder": "Escolher pasta...",
+    "browse": "Procurar...",
+    "scanning": "Verificando diretório...",
+    "noFolderOpen": "Nenhuma pasta aberta no momento",
+    "noMarkdownFiles": "Nenhum arquivo Markdown encontrado nesta pasta",
+    "exporting": "Exportando...",
+    "statusDone": "Exportação em lote concluída",
+    "statusCancelled": "Exportação em lote cancelada",
+    "succeededCount": "{count} concluído(s)",
+    "failedCount": "{count} falha(s)",
+    "cancelledBadge": "Cancelado",
+    "itemSucceeded": "Exportado",
+    "itemFailed": "Falhou",
+    "itemCancelled": "Cancelado",
+    "openOutputDir": "Abrir pasta de saída",
+    "cancel": "Cancelar",
+    "close": "Fechar",
+    "startExport": "Iniciar exportação"
   },
   "documentExport": {
     "formats": {
@@ -1603,17 +2481,6 @@
       }
     }
   },
-  "statusBar": {
-    "osReadOnlyBadge": "Somente leitura (SO)",
-    "osReadOnlyTooltip": "Somente leitura do sistema / Sem permissão de gravação: protegido pelo SO. Use «Salvar uma cópia» para salvar em um local gravável.",
-    "osReadOnlyTabTooltip": "Somente leitura (SO)",
-    "osReadOnlyBlockedMsg": "Arquivo somente leitura do sistema — não é possível salvar diretamente",
-    "saveAsCopy": "Salvar uma cópia",
-    "editInMemory": "Editar na memória",
-    "osReadOnlyInMemoryBadge": "Em memória · Salvar como",
-    "osReadOnlyInMemoryTooltip": "Editando na memória um arquivo somente leitura do sistema. Use «Salvar como» para gravar em outro caminho.",
-    "saveBlockedBadge": "Não salvo · Gravação bloqueada"
-  },
   "saveFailure": {
     "modalTitle": "Não foi possível salvar no arquivo original",
     "safetyNote": "Todas as suas edições (incluindo alterações não salvas) continuam preservadas nesta aba sem perda de dados.",
@@ -1722,7 +2589,9 @@
       "weak": "Weak",
       "medium": "Fair",
       "strong": "Strong"
-    }
+    },
+    "hotExitNotice": "Documentos criptografados são excluídos do Hot Exit e devem ser salvos manualmente antes de sair.",
+    "unsupportedParams": "Este documento criptografado usa parâmetros de derivação de chave que excedem os limites de segurança do Inkiva."
   },
   "authorship": {
     "drawerTitle": "Rastreabilidade de Autoria",
@@ -2154,6 +3023,20 @@
     "deleteNode": "Delete node",
     "canvasRegionLabel": "Workspace Morph Canvas",
     "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "batchRefactor": {
+      "presetLabel": "Cleanup presets",
+      "presetCustom": "Custom Rules",
+      "presetNotion": "Notion Export Cleanup",
+      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
+      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
+      "ruleRepairBrokenImages": "Audit and repair broken local image links",
+      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
+      "undoAll": "Undo all",
+      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
+      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
+      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
+      "rollbackFailed": "Failed to undo batch cleanup changes."
+    },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
     "fromKeyPlaceholder": "From key",
@@ -2191,20 +3074,6 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
-    },
-    "batchRefactor": {
-      "presetLabel": "Cleanup presets",
-      "presetCustom": "Custom Rules",
-      "presetNotion": "Notion Export Cleanup",
-      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
-      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
-      "ruleRepairBrokenImages": "Audit and repair broken local image links",
-      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
-      "undoAll": "Undo all",
-      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
-      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
-      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
-      "rollbackFailed": "Failed to undo batch cleanup changes."
     }
   },
   "ocr": {
@@ -2214,19 +3083,6 @@
     "copyText": "Copiar texto",
     "copied": "Copiado",
     "insertMarkdown": "Inserir como Markdown"
-  },
-  "lightbox": {
-    "redact": {
-      "mosaic": "Mosaico",
-      "rect": "Quadro",
-      "arrow": "Seta",
-      "undo": "Desfazer",
-      "clear": "Limpar",
-      "applyAndWriteBack": "Aplicar e gravar local",
-      "saving": "Salvando...",
-      "revertBackup": "Reverter backup",
-      "readOnlyDisabled": "Somente leitura"
-    }
   },
   "inlineReview": {
     "title": "Inline Change Review",
@@ -2291,6 +3147,279 @@
     },
     "bundle": {
       "exportBtn": "Export .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "Fechar"
+    },
+    "welcome": {
+      "scenariosTitle": "Início rápido por fluxo de trabalho",
+      "collapseScenarios": "Ocultar guias",
+      "expandScenarios": "Mostrar guias",
+      "cardAiTitle": "Co-revisão com IA",
+      "cardAiDesc": "Diff semântico inline e configuração MCP em 1 clique",
+      "cardManuscriptTitle": "Manuscrito e slides",
+      "cardManuscriptDesc": "Divisão de capítulos, sincronização bilíngue e Hub de entrega",
+      "cardZeroVaultTitle": "Dados e quadros sem cofre",
+      "cardZeroVaultDesc": "Fórmulas, gráficos SVG e Kanban/Canvas instantâneo",
+      "cardMigrateTitle": "Migrar Obsidian / Typora",
+      "cardMigrateDesc": "Conversão em lote de [[wikilink]] e importação de CSS",
+      "sandboxCta": "▶ Ambiente interativo (60s)"
+    },
+    "sandbox": {
+      "title": "Playground interativo (60s)",
+      "toolbarLabel": "Barra de progresso do ambiente de testes",
+      "stagesLabel": "5 etapas dos motores de fusão",
+      "progress": "Sandbox {done}/{total}",
+      "inMemoryBadge": "Em memória · Zero gravação em disco",
+      "reset": "Redefinir",
+      "exit": "Sair do sandbox",
+      "completedBanner": "Todos os 5 motores explorados! Abra sua própria pasta quando quiser.",
+      "stage1Old": "TTL do cache: 60s",
+      "stage1New": "TTL do cache: 300s (sugestão de IA)",
+      "stage1Lock": "Trecho protegido <!-- inkiva:lock --> intocado",
+      "stage1Accept": "Aceitar bloco",
+      "stage1Reject": "Rejeitar bloco",
+      "stage2Q1Label": "Valor principal do T1",
+      "stage3SwitchKanban": "Mudar para Kanban",
+      "stage3KanbanOn": "Kanban ativo",
+      "stage3MoveCard": "Mover cartão para Em andamento",
+      "stage3CardTitle": "Cartão de tarefa do sandbox",
+      "stage4Chapter1": "# Capítulo 1 Contexto",
+      "stage4Chapter2": "## Capítulo 2 Detalhes",
+      "stage4ReorderBtn": "Reordenar seção da estrutura",
+      "stage5RedactBtn": "Executar barreira de segurança e ocultar chave"
+    },
+    "hints": {
+      "neverShow": "Não mostrar novamente"
+    },
+    "palette": {
+      "filterAll": "Tudo",
+      "filterRecent": "Recentes",
+      "engine1": "E1 Revisão",
+      "engine2": "E2 Blocos ao vivo",
+      "engine3": "E3 Visões",
+      "engine4": "E4 Estúdio",
+      "engine5": "E5 Higiene",
+      "intentsSection": "Correspondências de intenção dos 5 motores"
+    },
+    "cheatsheet": {
+      "title": "Recursos dos 5 motores e cola de atalhos",
+      "subtitle": "Pressione Esc ou clique fora para fechar.",
+      "tryNow": "Testar no sandbox"
+    },
+    "whatsNew": {
+      "capsule": "Novidades v{version}",
+      "title": "Novidades do Inkiva v{version}",
+      "subtitle": "5 motores de fusão prontos offline sem poluir seu editor.",
+      "tryStage": "Testar no sandbox"
+    },
+    "prefs": {
+      "title": "Descoberta progressiva e integração",
+      "contextualHintsToggle": "Mostrar microdicas contextuais de descoberta",
+      "contextualHintsNotes": "Dicas não bloqueantes de 6s em momentos reais do fluxo (máx. 2 por sessão, >= 3 min de intervalo).",
+      "resetAll": "Redefinir todos os guias de integração"
+    }
+  },
+  "exportCenter": {
+    "title": "Central de exportação",
+    "subtitle": "Gerencie exportações de documento único, livro multi-documento e diagramação profissional em um só lugar",
+    "navAriaLabel": "Navegação de formatos de exportação",
+    "defaultFooterHint": "As exportações rodam em segundo plano — fechar esta janela não interrompe sua tarefa",
+    "groups": {
+      "single": "Documento único",
+      "batchBook": "Lote e livro",
+      "proArchive": "Diagramação e arquivo"
+    },
+    "formats": {
+      "pdf": {
+        "name": "Documento PDF",
+        "desc": "Prévia de layout ao vivo",
+        "action": "Exportar PDF…"
+      },
+      "html": {
+        "name": "Web HTML",
+        "desc": "Página offline e tamanho",
+        "action": "Exportar HTML…"
+      },
+      "png": {
+        "name": "Imagem PNG longa",
+        "desc": "Imagem compartilhável e tamanho",
+        "action": "Exportar PNG longo…"
+      },
+      "batch": {
+        "name": "Exportação em lote",
+        "desc": "Saída multi-arquivo da pasta",
+        "action": "Iniciar exportação em lote…"
+      },
+      "book": {
+        "name": "Mesclar livro",
+        "desc": "eBook PDF / EPUB",
+        "action": "Gerar eBook…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "Converter via Pandoc",
+        "action": "Exportar Word / ODT…"
+      },
+      "typst": {
+        "name": "PDF acadêmico",
+        "desc": "Diagramar via Typst",
+        "action": "Exportar PDF acadêmico…"
+      },
+      "archive": {
+        "name": "Pacote de arquivo",
+        "desc": "ZIP / TextBundle",
+        "action": "Exportar arquivo…"
+      },
+      "print": {
+        "name": "Imprimir",
+        "desc": "Diálogo de impressão do sistema",
+        "action": "Abrir impressão do sistema…"
+      },
+      "epub": {
+        "name": "eBook EPUB",
+        "desc": "Livro EPUB 3 padrão",
+        "action": "Gerar eBook EPUB…"
+      }
+    },
+    "common": {
+      "copyCommand": "Copiar comando",
+      "copied": "Copiado",
+      "viewInstallGuide": "Ver guia de instalação",
+      "readyNoExtraConfig": "Pronto para converter"
+    },
+    "pdf": {
+      "advancedOptions": "Mais opções de tipografia e sumário",
+      "footerSynced": "Prévia sincronizada com as configurações atuais · Exportação roda em segundo plano",
+      "footerStale": "Configurações alteradas — atualize a prévia ou salve quando estiver pronto"
+    },
+    "html": {
+      "title": "Página Web HTML de arquivo único",
+      "subtitle": "Gere uma página web offline estilizada ideal para e-mail, arquivamento ou leitura em qualquer navegador",
+      "readingThemeLabel": "Tema de leitura",
+      "themeFollow": "Seguir aplicativo",
+      "estimatedSizePrefix": "Tamanho estimado: ",
+      "sizeHealthy": "Tamanho compacto",
+      "relativePathsHint": "Incorporação de imagens desativada: o HTML exportado mantém caminhos relativos."
+    },
+    "png": {
+      "subtitle": "Renderize todo o documento como uma imagem contínua nítida para leitura móvel e compartilhamento",
+      "previewCaption": "Prévia: espaçamento, largura e blocos de código se adaptam ao tema selecionado.",
+      "footerHint": "Renderizado em alta resolução 2x para visualização nítida em celular e redes sociais"
+    },
+    "batch": {
+      "subtitle": "Exporte vários documentos Markdown de uma pasta para PDF ou HTML autocontido de uma só vez",
+      "docsUnit": "documentos",
+      "footerCount": "{selected} de {total} documentos Markdown selecionados",
+      "actionCount": "Exportar em lote {count} arquivos…",
+      "titlePdf": "Exportação em lote como PDF",
+      "titleHtml": "Exportação em lote como HTML",
+      "subtitlePdf": "Formato definido à esquerda — escolha pasta, arquivos e diretório de saída aqui",
+      "subtitleHtml": "Formato definido à esquerda — gere em lote arquivos HTML offline autocontidos",
+      "actionPdfCount": "Exportar em lote {count} PDF…",
+      "actionHtmlCount": "Exportar em lote {count} HTML…"
+    },
+    "book": {
+      "subtitle": "Mescle vários documentos em ordem de capítulos em um eBook completo com capa e sumário",
+      "pdfLabel": "eBook PDF",
+      "actionPdf": "Gerar eBook PDF…",
+      "actionEpub": "Gerar eBook EPUB 3…",
+      "titlePdf": "Mesclar livro · PDF",
+      "titleEpub": "Mesclar livro · EPUB",
+      "subtitlePdf": "Reorganize capítulos e gere um único livro PDF com capa e sumário",
+      "subtitleEpub": "Reorganize capítulos e gere um eBook EPUB 3 padrão (suporta documento único)",
+      "currentDocTag": "Atual",
+      "unsavedDocHint": "Salve o documento atual primeiro para incluí-lo automaticamente como capítulo."
+    },
+    "pandoc": {
+      "subtitle": "Converta Markdown em arquivos Word ou OpenDocument editáveis preservando títulos e tabelas",
+      "missingTitle": "Pandoc não foi detectado neste dispositivo",
+      "missingDesc": "A exportação para Word (.docx) ou ODT requer a ferramenta gratuita de código aberto Pandoc. Após instalar, clique em Verificar novamente sem reiniciar o Inkiva.",
+      "readyText": "Pronto · Pandoc {version} detectado",
+      "targetFormatLabel": "Formato de destino",
+      "embedAssetsTitle": "Incorporar imagens e notas de rodapé",
+      "embedAssetsSub": "Manter imagens locais e referências cruzadas intactas no Word",
+      "actionDocx": "Exportar Word (.docx)…",
+      "actionOdt": "Exportar ODT (.odt)…",
+      "footerMissing": "Instale o Pandoc e clique em Verificar novamente para ativar a exportação",
+      "footerReady": "Pandoc está pronto — imagens e tabelas serão preservadas"
+    },
+    "typst": {
+      "title": "PDF diagramado acadêmico (Typst)",
+      "subtitle": "Produza fórmulas de nível editorial, citações e cabeçalhos/rodapés refinados",
+      "missingTitle": "Typst não foi detectado neste dispositivo",
+      "missingDesc": "A diagramação de PDF acadêmico usa a ferramenta local leve Typst. Instale e clique em Verificar novamente para desbloquear todos os modelos integrados.",
+      "readyText": "Pronto · Typst {version} detectado",
+      "readyExtra": "Suporta matemática e citações",
+      "footerMissing": "Instale o Typst e clique em Verificar novamente para ativar exportação de PDF acadêmico",
+      "footerReady": "Typst está pronto para compilação rápida de PDF acadêmico"
+    },
+    "archive": {
+      "subtitle": "Agrupe seu documento e todas as imagens locais referenciadas para transferência ou arquivamento de longo prazo",
+      "zipTitle": "ZIP portátil (.zip)",
+      "zipDesc": "Arquivo padrão com Markdown e pasta assets/",
+      "textbundleTitle": "TextBundle",
+      "textbundleDesc": "Pacote aberto compatível com Bear, Ulysses e outros",
+      "textpackTitle": "TextPack (.textpack)",
+      "textpackDesc": "Pacote compactado de arquivo único fácil de compartilhar por e-mail ou nuvem",
+      "manifestTitle": "Conteúdo do arquivo",
+      "assetsSummary": "{count} imagens locais",
+      "metadataLabel": "metadados do arquivo",
+      "actionZip": "Exportar ZIP portátil…",
+      "actionTextbundle": "Exportar TextBundle…",
+      "actionTextpack": "Exportar TextPack…",
+      "footerHint": "Empacota Markdown e todas as imagens locais para evitar recursos ausentes"
+    },
+    "print": {
+      "title": "Imprimir documento",
+      "subtitle": "Ajuste as preferências de página e envie diretamente ao diálogo de impressão do sistema",
+      "defaultPrinterTitle": "Impressora padrão do sistema",
+      "defaultPrinterDesc": "Clicar no botão abaixo abre a prévia de impressão do sistema operacional",
+      "headerFooterTitle": "Imprimir cabeçalho e números de página",
+      "headerFooterSub": "Mostrar números de página centralizados na parte inferior de cada página",
+      "avoidSplitTitle": "Evitar dividir blocos de código e tabelas entre páginas",
+      "avoidSplitSub": "Manter blocos de várias linhas intactos sempre que houver espaço",
+      "footerHint": "Usa suas opções atuais de layout no diálogo de impressão do sistema"
+    },
+    "toast": {
+      "exporting": "Exportando {format} em segundo plano…",
+      "completed": "Exportação de {format} concluída",
+      "failed": "Falha na exportação de {format}",
+      "runningInBackground": "Executando em segundo plano — você pode continuar editando",
+      "gotIt": "Entendi",
+      "showInFolder": "Mostrar na pasta"
+    },
+    "scopes": {
+      "label": "Escopo",
+      "current": "Doc atual",
+      "batch": "Exportação em lote",
+      "book": "Mesclar livro"
+    },
+    "docPill": {
+      "batch": "Pasta · {name}",
+      "book": "Livro · {name}"
+    },
+    "engines": {
+      "ariaLabel": "Motor de diagramação PDF",
+      "standard": "Padrão (prévia ao vivo)",
+      "typst": "Diagramação Typst",
+      "academicTag": "Acadêmico",
+      "standardHint": "Layout padrão integrado · WYSIWYG",
+      "typstHint": "Motor local Typst · Fórmulas precisas e layout de publicação"
+    },
+    "disabledReasons": {
+      "htmlBook": "Apenas PDF e EPUB suportam mesclagem em livro",
+      "pngOnlyCurrent": "PNG longo suporta apenas exportar o documento atual",
+      "epubOnlyBook": "EPUB usa o modo de mesclagem de livro (funciona também com documento único)",
+      "epubNoBatch": "EPUB não suporta exportação em lote — use Mesclar livro",
+      "pandocOnlyCurrent": "Word / ODT suporta apenas exportar o documento atual",
+      "archiveOnlyCurrent": "Pacote de arquivo suporta apenas exportar o documento atual"
+    },
+    "autoFallback": {
+      "epubBook": "Alternado para Mesclar livro com o documento atual pré-selecionado (funciona também com documento único)",
+      "switched": "Voltou para {scope} ({reason})"
     }
   }
 }

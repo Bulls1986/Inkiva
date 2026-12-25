@@ -37,7 +37,10 @@
           <span
             class="filename"
             :class="{ isOsx: platform === 'darwin' }"
+            role="button"
+            tabindex="0"
             @click="rename"
+            @keydown.enter.prevent="rename"
           >
             {{ filename }}
           </span>
@@ -689,7 +692,7 @@ div.title > span {
   transform: translateX(-50%) translateY(-50%);
 }
 .frameless-titlebar-close:hover {
-  background-color: rgb(228, 79, 79);
+  background-color: var(--color-danger-solid);
 }
 .frameless-titlebar-minimize:hover,
 .frameless-titlebar-toggle:hover {

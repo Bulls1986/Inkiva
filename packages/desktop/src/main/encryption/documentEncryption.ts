@@ -4,8 +4,9 @@ import {
   DEFAULT_SCRYPT_PARAMS,
   INKIVA_ENCRYPTION_CIPHER,
   INKIVA_ENCRYPTION_VERSION,
+  MAX_SCRYPT_MEM,
   formatEncryptedEnvelope,
-  isEncryptedDocumentContent,
+  isEncryptedDocumentPrefix,
   parseEncryptedEnvelope,
   type ScryptParams
 } from '@shared/encryption/documentEncryptionFormat'
@@ -13,7 +14,6 @@ import {
 const ENVELOPE_AAD = Buffer.from(INKIVA_ENCRYPTION_VERSION, 'utf8')
 const SALT_BYTES = 16
 const IV_BYTES = 12
-const MAX_SCRYPT_MEM = 64 * 1024 * 1024
 
 export interface EncryptedEnvelopeResult {
   envelope: string
@@ -33,7 +33,7 @@ export type DecryptEnvelopeResult =
   }
   | {
     ok: false
-    reason: 'wrong-password' | 'invalid-envelope' | 'unsupported-version' | 'not-encrypted'
+    reason: 'wrong-password' | 'invalid-envelope' | 'unsupported-version' | 'unsupported-params' | 'not-encrypted'
   }
 
 const deriveKeyScrypt = (
@@ -79,6 +79,9 @@ export const encryptDocumentEnvelope = async(
   password: string,
   scrypt: ScryptParams = DEFAULT_SCRYPT_PARAMS
 ): Promise<EncryptedEnvelopeResult> => {
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new Error('Encryption password must not be empty.')
+  }
   const salt = crypto.randomBytes(SALT_BYTES)
   const derivedKey = await deriveKeyScrypt(password, salt, scrypt)
   try {
@@ -101,6 +104,9 @@ export const decryptDocumentEnvelope = async(
   }
 
   const { scrypt, salt, iv, tag, ciphertext } = parsed.value
+  if (128 * scrypt.N * scrypt.r > MAX_SCRYPT_MEM) {
+    return { ok: false, reason: 'unsupported-params' }
+  }
   let derivedKey: Buffer
   try {
     derivedKey = await deriveKeyScrypt(password, salt, scrypt)
@@ -144,18 +150,70 @@ export const verifyPasswordForSession = async(
   }
 }
 
+const MAX_LEADING_SKIP_BYTES = 64 * 1024
+const PREFIX_SCAN_CHUNK_BYTES = 1024
+
 export const isEncryptedFileOnDisk = async(filePath: string): Promise<boolean> => {
   if (!filePath || typeof filePath !== 'string' || filePath.includes('\0')) return false
   let handle: fsPromises.FileHandle | null = null
   try {
     handle = await fsPromises.open(filePath, 'r')
-    const buf = Buffer.alloc(512)
-    const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
-    if (bytesRead <= 0) return false
-    const prefix = buf.subarray(0, bytesRead).toString('utf8')
-    return isEncryptedDocumentContent(prefix)
-  } catch {
-    return false
+    let pos = 0
+    let bomSkipped = false
+    let started = false
+    const chunks: Buffer[] = []
+    let collected = 0
+    const buf = Buffer.alloc(PREFIX_SCAN_CHUNK_BYTES)
+
+    while (pos < MAX_LEADING_SKIP_BYTES + PREFIX_SCAN_CHUNK_BYTES) {
+      const { bytesRead } = await handle.read(buf, 0, buf.length, pos)
+      if (bytesRead <= 0) break
+      pos += bytesRead
+
+      let slice = buf.subarray(0, bytesRead)
+      if (!started) {
+        let offset = 0
+        if (
+          !bomSkipped &&
+          slice.length >= 3 &&
+          slice[0] === 0xef &&
+          slice[1] === 0xbb &&
+          slice[2] === 0xbf
+        ) {
+          offset = 3
+          bomSkipped = true
+        }
+        while (offset < slice.length) {
+          const b = slice[offset]
+          if (b === 0x20 || b === 0x09 || b === 0x0a || b === 0x0d || b === 0x0b || b === 0x0c) {
+            offset += 1
+          } else {
+            started = true
+            break
+          }
+        }
+        if (!started) {
+          if (pos >= MAX_LEADING_SKIP_BYTES) return false
+          continue
+        }
+        slice = slice.subarray(offset)
+      }
+
+      const copy = Buffer.from(slice)
+      chunks.push(copy)
+      collected += copy.length
+      if (collected >= PREFIX_SCAN_CHUNK_BYTES) break
+    }
+
+    if (collected === 0) return false
+    const prefix = Buffer.concat(chunks).toString('utf8')
+    return isEncryptedDocumentPrefix(prefix)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    throw err
   } finally {
     await handle?.close().catch(() => undefined)
   }

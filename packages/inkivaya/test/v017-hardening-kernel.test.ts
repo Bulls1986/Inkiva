@@ -8,8 +8,8 @@ import {
   compileAutoReplaceConfig,
   matchAutoReplaceBeforeSpace
 } from '../src/core/input/autoReplace'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { InkivayaEditor } from '../src/view/editorView'
+import { type DomElementLike, type DomFactoryLike, type DomTextLike } from '../src/view/domPool'
 
 function collectKinds(text: string, strictDoubleTildeStrikethrough = false): Array<{ kind: TokenKind; raw: string }> {
   const buf = createFlatTokenBuffer(64)
@@ -121,38 +121,226 @@ describe('v0.17.0 hardening: autoReplace boundaries', () => {
   })
 })
 
-describe('v0.17.0 hardening: editorView source contracts', () => {
-  const editorViewSrc = readFileSync(
-    resolve(__dirname, '../src/view/editorView.ts'),
-    'utf-8'
-  )
+interface MockEditorEl extends DomElementLike {
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+  style: Record<string, string>
+  addEventListener: (type: string, fn: (ev: unknown) => void, options?: AddEventListenerOptions) => void
+  removeEventListener: (type: string, fn: (ev: unknown) => void) => void
+  dispatch: (type: string, ev?: unknown) => void
+  getBoundingClientRect: () => { top: number; bottom: number; left: number; right: number; width: number; height: number }
+  focus: () => void
+}
 
-  it('sets data-content-offset / baseOffset in renderTaskListItemContent and renderFootnoteDefContent', () => {
-    const taskFnIdx = editorViewSrc.indexOf('renderTaskListItemContent(')
-    const taskBody = editorViewSrc.slice(taskFnIdx, taskFnIdx + 1600)
-    expect(taskBody).toContain('data-content-offset')
+function createEditorMockDom(): { factory: DomFactoryLike; createContainer: () => MockEditorEl } {
+  const makeText = (initial: string): DomTextLike => {
+    const node: DomTextLike = {
+      data: initial,
+      get length() {
+        return node.data.length
+      },
+      replaceData(offset: number, count: number, data: string) {
+        node.data = node.data.slice(0, offset) + data + node.data.slice(offset + count)
+      }
+    }
+    return node
+  }
 
-    const fnDefIdx = editorViewSrc.indexOf('renderFootnoteDefContent(')
-    const fnDefBody = editorViewSrc.slice(fnDefIdx, fnDefIdx + 1600)
-    expect(fnDefBody).toContain('data-content-offset')
+  const makeEl = (tag: string): MockEditorEl => {
+    const attrs = new Map<string, string>()
+    const children: Array<DomTextLike | DomElementLike> = []
+    const listeners = new Map<string, Array<(ev: unknown) => void>>()
+    const el: MockEditorEl = {
+      tagName: tag.toUpperCase(),
+      scrollTop: 0,
+      scrollHeight: 0,
+      clientHeight: 400,
+      style: {},
+      get firstChild() {
+        return children[0] ?? null
+      },
+      childNodes: children,
+      get textContent() {
+        return children.map((c) => ('replaceData' in c ? c.data : (c.textContent ?? ''))).join('')
+      },
+      set textContent(val: string | null) {
+        children.length = 0
+        if (val) children.push(makeText(val))
+      },
+      setAttribute(name: string, value: string) {
+        attrs.set(name, value)
+      },
+      getAttribute(name: string) {
+        return attrs.get(name) ?? null
+      },
+      removeAttribute(name: string) {
+        attrs.delete(name)
+      },
+      appendChild<T extends DomTextLike | DomElementLike>(child: T): T {
+        children.push(child)
+        return child
+      },
+      insertBefore<T extends DomTextLike | DomElementLike>(node: T, ref: DomTextLike | DomElementLike | null): T {
+        const idx = ref ? children.indexOf(ref) : -1
+        if (idx >= 0) children.splice(idx, 0, node)
+        else children.push(node)
+        return node
+      },
+      removeChild<T extends DomTextLike | DomElementLike>(child: T): T {
+        const idx = children.indexOf(child)
+        if (idx >= 0) children.splice(idx, 1)
+        return child
+      },
+      addEventListener(type: string, fn: (ev: unknown) => void) {
+        const list = listeners.get(type) ?? []
+        list.push(fn)
+        listeners.set(type, list)
+      },
+      removeEventListener(type: string, fn: (ev: unknown) => void) {
+        const list = listeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      },
+      dispatch(type: string, ev: unknown = {}) {
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(ev)
+      },
+      getBoundingClientRect() {
+        return { top: 0, bottom: 400, left: 0, right: 800, width: 800, height: 400 }
+      },
+      focus() {}
+    }
+    return el
+  }
+
+  return {
+    factory: { createElement: makeEl, createTextNode: makeText },
+    createContainer: () => makeEl('div')
+  }
+}
+
+describe('v0.17.0 hardening: InkivayaEditor runtime behaviors', () => {
+  it('sets data-content-offset on rendered task list items and footnote definitions', () => {
+    const dom = createEditorMockDom()
+    const container = dom.createContainer()
+    const editor = new InkivayaEditor()
+    editor.mount(container as unknown as HTMLElement, '- [ ] [doc](https://example.com)\n\n[^1]: [ref](https://example.com)', {
+      factory: dom.factory
+    })
+
+    const blocks = container.childNodes.filter((n): n is DomElementLike => 'getAttribute' in n)
+    const taskBlock = blocks.find((el) => el.getAttribute('data-content-offset') !== null && el.textContent?.includes('doc'))
+    const fnBlock = blocks.find((el) => el.getAttribute('data-footnote-id') === '1')
+    expect(taskBlock).toBeDefined()
+    expect(Number(taskBlock!.getAttribute('data-content-offset'))).toBeGreaterThan(0)
+    expect(fnBlock).toBeDefined()
+    expect(Number(fnBlock!.getAttribute('data-content-offset'))).toBeGreaterThan(0)
+    editor.destroy()
   })
 
-  it('shouldSkipAutoReplace skips BlockKind.HtmlBlock', () => {
-    const fnIdx = editorViewSrc.indexOf('shouldSkipAutoReplace(')
-    const body = editorViewSrc.slice(fnIdx, fnIdx + 600)
-    expect(body).toContain('BlockKind.HtmlBlock')
+  it('skips auto-replace when typing space inside HtmlBlock while replacing in a normal paragraph', () => {
+    const dom = createEditorMockDom()
+    const container = dom.createContainer()
+    const editor = new InkivayaEditor({
+      autoReplaceEnabled: true,
+      autoReplaceEnabledPresets: ['dash', 'arrow']
+    })
+    const initial = '<div>\n--\n</div>\n\n--'
+    editor.mount(container as unknown as HTMLElement, initial, {
+      factory: dom.factory
+    })
+
+    const internal = editor as unknown as {
+      handleBeforeInput(inputType: string, data: string | null): boolean
+    }
+    const readMd = () => {
+      const snap = editor.captureSnapshot()
+      const md = snap.toMarkdownString()
+      snap.release()
+      return md
+    }
+    const setCaretGlobal = (offset: number) => {
+      const pos = editor.getSelectionMapper()!.globalToDocPosition(offset)
+      editor.setSelection({ anchor: pos, focus: pos, affinity: 'trailing' })
+    }
+
+    // Type space right after "--" inside HtmlBlock ("<div>\n--\n</div>")
+    const htmlCaretOffset = '<div>\n--'.length
+    setCaretGlobal(htmlCaretOffset)
+    internal.handleBeforeInput('insertText', ' ')
+    expect(readMd()).toContain('<div>\n-- \n</div>')
+
+    // Type space right after "--" inside normal paragraph at the end
+    const mdNow = readMd()
+    setCaretGlobal(mdNow.length)
+    internal.handleBeforeInput('insertText', ' ')
+    expect(readMd()).toContain('— ')
+    editor.destroy()
   })
 
-  it('excludes .mu-table-cell-content and .mu-codeblock-content in copy/cut but preserves paste', () => {
-    const copyIdx = editorViewSrc.indexOf("bindContainer('copy'")
-    const pasteIdx = editorViewSrc.indexOf("bindContainer('paste'")
-    const copyCutBlock = editorViewSrc.slice(copyIdx, pasteIdx)
-    expect(copyCutBlock).toContain('.mu-table-cell-content')
-    expect(copyCutBlock).toContain('.mu-codeblock-content')
-    expect(copyCutBlock).toContain('text/html')
+  it('bypasses copy/cut for table cells and codeblocks while routing paste through editorView', () => {
+    const dom = createEditorMockDom()
+    const container = dom.createContainer()
+    const editor = new InkivayaEditor()
+    editor.mount(container as unknown as HTMLElement, 'Hello world', {
+      factory: dom.factory
+    })
+    const readMd = () => {
+      const snap = editor.captureSnapshot()
+      const md = snap.toMarkdownString()
+      snap.release()
+      return md
+    }
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 0 },
+      focus: { blockIndex: 0, utf16Offset: 5 },
+      affinity: 'trailing'
+    })
 
-    const pasteBlock = editorViewSrc.slice(pasteIdx, pasteIdx + 800)
-    expect(pasteBlock).not.toContain('.mu-table-cell-content')
-    expect(pasteBlock).not.toContain('.mu-codeblock-content')
+    for (const sel of ['.mu-table-cell-content', '.mu-codeblock-content']) {
+      const target = {
+        closest: (query: string) => (query.includes(sel) ? {} : null)
+      }
+
+      let copyPrevented = false
+      const copyData = new Map<string, string>()
+      container.dispatch('copy', {
+        target,
+        clipboardData: { setData: (t: string, v: string) => copyData.set(t, v) },
+        preventDefault: () => {
+          copyPrevented = true
+        }
+      })
+      expect(copyPrevented, `copy should bypass ${sel}`).toBe(false)
+      expect(copyData.size, `copy should not hijack clipboard for ${sel}`).toBe(0)
+
+      const beforeCut = readMd()
+      let cutPrevented = false
+      container.dispatch('cut', {
+        target,
+        clipboardData: { setData: () => {} },
+        preventDefault: () => {
+          cutPrevented = true
+        }
+      })
+      expect(cutPrevented, `cut should bypass ${sel}`).toBe(false)
+      expect(readMd()).toBe(beforeCut)
+
+      let pastePrevented = false
+      container.dispatch('paste', {
+        target,
+        clipboardData: {
+          getData: (t: string) => (t === 'text/plain' ? 'X' : '')
+        },
+        preventDefault: () => {
+          pastePrevented = true
+        }
+      })
+      expect(pastePrevented, `paste should be handled by editor for ${sel}`).toBe(true)
+    }
+
+    expect(readMd()).toContain('X')
+    editor.destroy()
   })
 })

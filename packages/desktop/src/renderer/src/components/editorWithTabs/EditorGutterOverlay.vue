@@ -62,7 +62,7 @@
         left: `${popoverPosition.left}px`,
         top: `${popoverPosition.top}px`
       }"
-      @keydown.esc.stop="closePopover"
+      @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) closePopover() }"
     >
       <header class="hunk-pop-head">
         <div class="hunk-meta">

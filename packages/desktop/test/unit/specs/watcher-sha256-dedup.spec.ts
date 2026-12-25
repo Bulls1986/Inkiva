@@ -89,15 +89,15 @@ describe('watcher SHA-256 baseline deduplication (AC-M1-07)', () => {
     for (const cb of handlers.change ?? []) {
       await cb(filePath)
     }
-    await new Promise((resolve) => setTimeout(resolve, 60))
-
-    expect(send).toHaveBeenCalledWith(
-      'mt::update-file',
-      expect.objectContaining({
-        type: 'change',
-        change: expect.objectContaining({ pathname: filePath })
-      })
-    )
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith(
+        'mt::update-file',
+        expect.objectContaining({
+          type: 'change',
+          change: expect.objectContaining({ pathname: filePath })
+        })
+      )
+    }, { timeout: 1000 })
 
     // Subsequent identical rewrite must be dropped against the updated baseline
     send.mockClear()

@@ -49,7 +49,7 @@ On Windows and macOS, **Preferences → General** also includes a **Command Line
 | codeFontSize                       | Number  | `14`               | Font size inside code blocks, from `12` to `28`.                                                                 |
 | codeFontFamily                     | String  | `DejaVu Sans Mono` | Code-block font family.                                                                                          |
 | codeBlockLineNumbers               | Boolean | `false`            | Show line numbers inside code blocks.                                                                            |
-| trimUnnecessaryCodeBlockEmptyLines | Boolean | `false`            | Trim empty lines at the beginning and end of code blocks (existing profiles keep their saved value). |
+| tabSize                            | Number  | `4`                | Number of spaces represented by a tab (**Source Code mode only**).                                               |
 | autoPairBracket                    | Boolean | `true`             | Auto-close brackets while editing.                                                                               |
 | autoPairMarkdownSyntax             | Boolean | `true`             | Auto-close Markdown delimiters while editing.                                                                    |
 | autoPairQuote                      | Boolean | `true`             | Auto-close quotation marks while editing.                                                                       |
@@ -77,19 +77,12 @@ The Editor page exposes the writing-surface controls described above:
 
 | Key                          | Type    | Default | Description                                                                                             |
 | ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| preferLooseListItem          | Boolean | `true`  | Prefer loose list items when serializing lists.                                                         |
-| bulletListMarker             | String  | `-`     | Bullet marker: `-`, `*`, or `+`.                                                                        |
-| orderListDelimiter           | String  | `.`     | Ordered-list delimiter: `.` or `)`.                                                                     |
-| tabSize                      | Number  | `4`     | Number of spaces represented by a tab.                                                                  |
-| listIndentation              | Mixed   | `1`     | List indentation: `dfm`, `tab`, or a number from `1` to `4`.                                            |
-| frontmatterType              | String  | `-`     | Front matter delimiter: `-` (YAML), `+` (TOML), `;` (JSON), or `{` (JSON).                              |
-| superSubScript               | Boolean | `false` | Enable pandoc-style superscript and subscript syntax.                                                   |
-| footnote                     | Boolean | `true`  | Enable footnote syntax (existing profiles keep their saved value).                                      |
 | strictDoubleTildeStrikethrough | Boolean | `false` | Require double tildes (`~~`) for strikethrough and keep single tildes as plain text (`BL-139`).       |
-| isHtmlEnabled                | Boolean | `true`  | Render inline HTML.                                                                                      |
-| isGitlabCompatibilityEnabled | Boolean | `false` | Enable GitLab compatibility mode.                                                                        |
-| sequenceTheme                | String  | `hand`  | Sequence-diagram style: `hand` or `simple`.                                                              |
 | plantumlServer               | String  | `https://www.plantuml.com/plantuml` | PlantUML server used to render PlantUML diagrams.                                      |
+
+Custom KaTeX macros (`katexMacros`) are also configured on the **Markdown** page; see the v0.13.0 section below.
+
+> **Legacy compatibility keys (hidden from the settings UI as of v0.17.0):** To keep existing `preferences.json` files loading with zero errors, the following keys remain defined in `schema.json` and `preference.json` but are no longer shown in the settings window: `superSubScript`, `footnote`, `isHtmlEnabled`, `isGitlabCompatibilityEnabled`, `preferLooseListItem`, `bulletListMarker`, `orderListDelimiter`, `listIndentation`, `frontmatterType`, `trimUnnecessaryCodeBlockEmptyLines`, and `sequenceTheme`. Standard GFM footnotes and allowlisted inline HTML are handled natively by the Inkivaya editor kernel, and diagrams are unified under adaptive Mermaid themes.
 
 ## Appearance
 

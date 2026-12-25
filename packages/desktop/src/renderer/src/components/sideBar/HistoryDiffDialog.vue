@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: var(--space-6);
-  background: rgb(0 0 0 / 34%);
+  background: var(--overlay-backdrop);
 }
 
 .history-diff-dialog {

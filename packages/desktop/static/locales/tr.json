@@ -8,24 +8,34 @@
     "file": {
       "file": "Dosya",
       "newTab": "Yeni Sekme",
+      "newFromTemplate": "Şablondan Yeni...",
       "newWindow": "Yeni Pencere",
       "openFile": "Dosya Aç...",
       "openFolder": "Klasör Aç...",
       "openRecent": "Son Kullanılanları Aç",
       "recoveryContents": "Kurtarma İçeriği…",
+      "localHistory": "Yerel Geçmiş…",
+      "cleanUnusedImages": "Kullanılmayan Yerel Görselleri Temizle…",
       "clearRecentlyUsed": "Son Kullanılanları Temizle",
       "save": "Kaydet",
       "saveAs": "Farklı Kaydet...",
+      "reloadFromDisk": "Diskten Yeniden Yükle",
       "autoSave": "Otomatik Kaydet",
       "moveTo": "Taşı",
       "rename": "Yeniden Adlandır",
       "export": "Dışa Aktar",
+      "exportCenter": "Dışa Aktar…",
       "exportHtml": "HTML Olarak Dışa Aktar",
       "exportPdf": "PDF Olarak Dışa Aktar",
+      "exportLongPng": "Uzun PNG Olarak Dışa Aktar",
+      "quickExportPdf": "Hızlı PDF Dışa Aktar",
+      "batchExport": "Klasörü Toplu Dışa Aktar (PDF / HTML)...",
       "exportAgain": "Yeniden Dışa Aktar",
       "import": "İçe Aktar",
+      "importDocument": "Belgeyi İçe Aktar…",
       "print": "Yazdır",
       "closeTab": "Sekmeyi Kapat",
+      "reopenClosedTab": "Kapatılan Sekmeyi Yeniden Aç",
       "closeWindow": "Pencereyi Kapat",
       "quit": "Çıkış",
       "preferences": "Tercihler",
@@ -43,17 +53,18 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "Zengin Metin Kopyala / Taslak Gönder...",
-      "exportCenter": "Dışa Aktar…",
-      "importDocument": "Belgeyi İçe Aktar…"
+      "publishCopyHub": "Zengin Metin Kopyala / Taslak Gönder..."
     },
     "edit": {
       "edit": "Düzen",
       "undo": "Geri Al",
+      "addFrontmatter": "YAML Frontmatter Ekle",
       "redo": "Yinele",
       "cut": "Kes",
       "copy": "Kopyala",
+      "copyAs": "Farklı Kopyala…",
       "paste": "Yapıştır",
+      "copyAsPlainText": "Düz Metin Olarak Kopyala",
       "copyAsRich": "Zengin Metin Olarak Kopyala",
       "copyAsMarkdown": "Markdown Olarak Kopyala",
       "copyAsHtml": "HTML Olarak Kopyala",
@@ -62,6 +73,8 @@
       "duplicate": "Çoğalt",
       "createParagraph": "Paragraf Oluştur",
       "deleteParagraph": "Paragrafı Sil",
+      "renumberFootnotes": "Sayısal Dipnotları Görünüm Sırasına Göre Yeniden Numaralandır",
+      "formatCjkMarkdown": "CJK / Markdown Boşluklarını Biçimlendir",
       "find": "Bul",
       "replace": "Değiştir",
       "findNext": "Sonrakini Bul",
@@ -92,6 +105,13 @@
       "table": "Tablo",
       "codeFences": "Kod Blokları",
       "quoteBlock": "Alıntı Bloğu",
+      "alertCallout": "Uyarı / Bilgi Kutusu",
+      "alertNote": "Uyarı: Not",
+      "alertTip": "Uyarı: İpucu",
+      "alertImportant": "Uyarı: Önemli",
+      "alertWarning": "Uyarı: İkaz",
+      "alertCaution": "Uyarı: Dikkat",
+      "calloutTip": "Daraltılabilir Bilgi Kutusu",
       "mathBlock": "Matematik Bloğu",
       "htmlBlock": "HTML Bloğu",
       "orderedList": "Sıralı Liste",
@@ -99,6 +119,7 @@
       "taskList": "Görev Listesi",
       "looseListItem": "Gevşek Liste Öğesi",
       "horizontalRule": "Yatay Çizgi",
+      "pageBreak": "Sayfa Sonu Ekle",
       "frontMatter": "Ön Bilgi"
     },
     "window": {
@@ -112,6 +133,9 @@
     },
     "help": {
       "help": "Yardım",
+      "interactiveSandbox": "60 sn Etkileşimli Deneme Alanı...",
+      "shortcutCheatsheet": "Klavye Kısayolları…",
+      "whatsNew": "Bu Sürümdeki Yenilikler...",
       "markdownReference": "Markdown Başvurusu",
       "changelog": "Değişiklik Günlüğü",
       "reportBug": "Hata Bildir",
@@ -120,7 +144,24 @@
       "support": "Inkiva'e Destek Ol",
       "license": "Lisans",
       "checkForUpdates": "Güncellemeleri denetle",
-      "about": "Hakkında"
+      "downloadingUpdate": "Güncelleme indiriliyor (%{percent})…",
+      "restartToUpdate": "Yeniden Başlat ve v{version} Sürümüne Güncelle…",
+      "downloadNewVersion": "Yeni Sürümü İndir v{version}…",
+      "about": "Hakkında",
+      "installCliCommand": "\"inkiva\" Komut Satırı Aracını Kur…",
+      "cliRestrictionTitle": "CLI geçerli konumdan kurulamıyor",
+      "cliDmgMountedDetail": "Inkiva bağlı bir DMG (/Volumes) içinden çalışıyor. Önce Inkiva.app dosyasını /Applications klasörüne sürükleyin, ardından yeniden açın.",
+      "cliTranslocationDetail": "Inkiva, Gatekeeper App Translocation altında çalışıyor. Önce Inkiva.app dosyasını /Applications klasörüne taşıyın, ardından yeniden açın.",
+      "cliConflictTitle": "Yol çakışması algılandı",
+      "cliConflictDetail": "{path} konumunda zaten Inkiva dışı bir dosya var. Üzerine yazma reddedildi.",
+      "cliInstalledTitle": "inkiva CLI kurulu",
+      "cliInstalledDetail": "Kurulu konum: {path}",
+      "cliBrokenPathTitle": "inkiva CLI yolunun güncellenmesi gerekiyor",
+      "cliBrokenPathDetail": "{path} şu anda {target} konumunu gösteriyor.",
+      "cliOk": "Tamam",
+      "cliUpdate": "Güncelle",
+      "cliUninstall": "Kaldır",
+      "cliCancel": "İptal"
     },
     "marktext": {
       "title": "Inkiva",
@@ -136,15 +177,24 @@
       "view": "Görünüm",
       "toggleSidebar": "Kenar Çubuğunu Aç/Kapat",
       "toggleTabbar": "Sekme Çubuğunu Aç/Kapat",
+      "toggleStatusbar": "Durum Çubuğunu Göster/Gizle",
+      "toggleSectionFold": "Geçerli Bölümü Katla/Aç",
+      "foldAll": "Tüm Bölümleri Katla",
+      "unfoldAll": "Tüm Bölümleri Aç",
+      "navigateBack": "Geri Git",
+      "navigateForward": "İleri Git",
+      "splitEditor": "Bölünmüş Düzenleyici",
       "commandPalette": "Komut Paleti",
       "sourceCodeMode": "Kaynak Kod Modu",
       "typewriterMode": "Daktilo Modu",
       "focusMode": "Odak Modu",
+      "toggleReadOnly": "Salt Okunur Modu Aç/Kapat",
       "toggleTableOfContents": "İçindekileri Aç/Kapat",
+      "pinOutlineRight": "Anahatı Sağa Sabitle",
+      "slideshowMode": "Slayt Gösterisi Modu",
       "reloadImages": "Görselleri Yeniden Yükle",
       "showDeveloperTools": "Geliştirici Araçlarını Göster",
-      "reloadWindow": "Pencereyi Yeniden Yükle",
-      "splitEditor": "Bölünmüş Düzenleyici"
+      "reloadWindow": "Pencereyi Yeniden Yükle"
     },
     "format": {
       "format": "Biçim",
@@ -173,9 +223,57 @@
       "clearRecent": "Son Kullanılanları Temizle"
     }
   },
+  "statusBar": {
+    "tokenTooltip": "AI bağlam bütçelemesi için çevrimdışı sezgisel token tahmini (path:line kopyalamak için tıklayın)",
+    "tokenCopied": "Başvuru kopyalandı",
+    "sourceModeExit": "Kaynak Modu · Çık",
+    "plainTextMode": "Düz Metin",
+    "plainTextTooltip": "Doğrudan Kaynak Modunda açılan düz metin mühendislik dosyası (.json / .yaml / .toml / .txt)",
+    "readOnlyBadge": "Salt Okunur",
+    "editableBadge": "Düzenlenebilir",
+    "readOnlyTooltip": "Salt okunur mod etkin (kilidi açmak için tıklayın)",
+    "editableTooltip": "Düzenlenebilir (salt okunur olarak kilitlemek için tıklayın)",
+    "readOnlyUnavailableTooltip": "Salt okunur kilitlemeden önce bu taslağı diske kaydedin",
+    "readOnlyBlockedHint": "Salt okunur mod etkin · Kilidi açmak için tıklayın",
+    "readOnlyTabTooltip": "Salt Okunur",
+    "externalSyncNotice": "Harici değişiklikler eşitlendi",
+    "viewDiff": "Farkı Görüntüle",
+    "dismiss": "Kapat",
+    "remoteImagesBlockedPill": "{count} engellendi · Görüntüle",
+    "remoteImagesBlockedTooltip": "Uzak görsel başlığını genişletmek için tıklayın",
+    "sourceLabel": "Kaynak",
+    "focusLabel": "Odak",
+    "typewriterLabel": "Daktilo",
+    "sourceTooltip": "Kaynak Kodu Modunu Aç/Kapat",
+    "focusTooltip": "Odak Modunu Aç/Kapat",
+    "typewriterTooltip": "Daktilo Modunu Aç/Kapat",
+    "wordCountSummary": "{words} kelime · {chars} karakter",
+    "lineEndingLabel": "Satır Sonu: {eol}",
+    "spellcheck": {
+      "title": "Yerel Çevrimdışı Yazım Denetimi",
+      "pillTooltip": "Yerel yazım denetimini aç/kapat veya yapılandır",
+      "winHint": "CJK karakterleri otomatik muaf · İçerik asla yüklenmez",
+      "macNotice": "macOS, yerleşik NSSpellChecker ile dilleri yerel olarak otomatik algılar. El ile sözlük seçimi gerekmez.",
+      "cachedBadge": "Önbellekte",
+      "downloadBadge": ".bdic gerekli",
+      "downloadFailed": "{lang} sözlüğü çevrimdışı indirilemedi; önceki seçiminiz korundu."
+    },
+    "osReadOnlyBadge": "Salt Okunur (İS)",
+    "osReadOnlyTooltip": "Sistem salt okunur / Yazma izni yok: İS dosya izinleriyle korunuyor. Yazılabilir bir konuma kaydetmek için «Kopya Kaydet»i kullanın.",
+    "osReadOnlyTabTooltip": "Salt Okunur (İS)",
+    "osReadOnlyBlockedMsg": "Sistem salt okunur dosyası — doğrudan kaydedilemez",
+    "saveAsCopy": "Kopya Kaydet",
+    "editInMemory": "Bellekte Düzenle",
+    "osReadOnlyInMemoryBadge": "Bellekte · Farklı Kaydet",
+    "osReadOnlyInMemoryTooltip": "İS salt okunur dosyası bellekte düzenleniyor. Değişiklikleri diske yazmak için Farklı Kaydet’i kullanın.",
+    "saveBlockedBadge": "Kaydedilmedi · Yazma Engellendi"
+  },
   "titlebar": {
     "saved": "Kaydedildi",
     "unsaved": "Kaydedilmedi",
+    "savedFile": "Dosyaya kaydedildi",
+    "protected": "Yalnızca Inkiva içinde korumalı",
+    "unprotected": "Henüz korunmuyor",
     "untitled": "Adsız belge",
     "menu": "Uygulama menüsü",
     "maximize": "Pencereyi büyüt",
@@ -184,7 +282,9 @@
   "contextMenu": {
     "cut": "Kes",
     "copy": "Kopyala",
+    "copyAs": "Farklı Kopyala…",
     "paste": "Yapıştır",
+    "copyAsPlainText": "Düz Metin Olarak Kopyala",
     "copyAsRich": "Zengin Metin Olarak Kopyala",
     "copyAsMarkdown": "Markdown Olarak Kopyala",
     "copyAsHtml": "HTML Olarak Kopyala",
@@ -204,6 +304,7 @@
       "rename": "Yeniden Adlandır",
       "moveToTrash": "Çöp Kutusuna Taşı",
       "showInFolder": "Klasörde Göster",
+      "toggleHiddenFiles": "Gizli Dosya ve Klasörleri Göster/Gizle",
       "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar…"
     },
     "tabs": {
@@ -240,37 +341,182 @@
     "search": {
       "searchInFolder": "Klasörde ara...",
       "noFolderOpen": "Açık klasör yok",
+      "noFolderDescription": "Markdown dosyalarında arama yapmak için yerel bir klasör açın.",
+      "emptyPrompt": "Açık klasördeki dosyalarda arama yapmak için yukarıya anahtar sözcükler girin.",
       "noResultsFound": "Sonuç bulunamadı.",
       "cancel": "İptal",
       "openFolder": "Klasör Aç",
-      "showMoreMatches": "Daha fazla eşleşme göster"
+      "showMoreMatches": "Daha fazla eşleşme göster",
+      "replaceToggle": "Toplu değiştirmeyi aç/kapat",
+      "replacePlaceholder": "Şununla değiştir...",
+      "replaceEmptyValue": "(boş)",
+      "replaceScopeNotice": "Kapsam: Açık klasördeki Markdown dosyaları (.md / .markdown)",
+      "replaceNoFolderNotice": "Açık klasör yok. Yalnızca tek dosyada arama yapılabilir; dosyalar arası değiştirme kullanılamaz.",
+      "replaceDirtyDraftBadge": "Kaydedilmemiş taslak",
+      "replaceDirtyOtherWindowBadge": "Başka pencerede kaydedilmemiş",
+      "replaceMatchSummary": "{fileCount} dosya · {matchCount} eşleşme",
+      "replaceFileMatchCount": "{count} eşleşme",
+      "replaceAction": "Seçilenleri Değiştir ({fileCount} dosya · {matchCount} eşleşme)…",
+      "replaceApplying": "Değiştiriliyor…",
+      "replaceEmptyPattern": "Değiştirmeden önce aranacak metni girin.",
+      "replaceConfirmTitle": "Dosyalar Arası Toplu Değiştirmeyi Onayla",
+      "replaceConfirmLeadPrefix": "Seçilen şu eşleşmeleri değiştir:",
+      "replaceConfirmLeadArrow": "→",
+      "replaceDirtyWarningTitle": "{count} açık ve kaydedilmemiş sekme seçildi ({files}):",
+      "replaceDirtyWarningBody": "Kaydedilmemiş sekmeler yalnızca bellekte güncellenir ve kirli kalır (Ctrl+Z ile geri alınabilir); taslaklar diske yazılmaz. Diğer {diskCount} dosya, kodlama ve satır sonları korunarak diskte atomik olarak güncellenir.",
+      "replaceOtherWindowDirtyWarning": "Seçilen {count} dosyada başka bir pencerede kaydedilmemiş değişiklik var ve bunlar güvenli şekilde atlanacak.",
+      "replaceProtectionLabel": "Değiştirmeden önce Yerel Geçmiş koruma anlık görüntüleri oluştur (önerilir)",
+      "replaceProtectionMeta": "Etiket: {label} · Belge Bilgisi -> Geçmiş bölümünden istediğiniz zaman geri yükleyin",
+      "replaceSafetyNote": "Yazmadan önce dosya kimliğini ve içerik özetini (hash) doğrular.",
+      "replaceConfirmAction": "Değiştirmeyi Onayla",
+      "replacePartialSummaryTitle": "Toplu değiştirme kısmen atlandı ({completed}/{total} dosya güncellendi; değişmeyen dosyalar korundu)",
+      "replaceOutcomeReason": "{file}: {reason}",
+      "replaceCompletedNotice": "{files} dosyada {matches} eşleşme değiştirildi."
     },
     "tree": {
       "openedFiles": "Açık dosyalar",
       "saveAll": "Tümünü Kaydet",
       "closeAll": "Tümünü Kapat",
       "emptyProject": "Boş proje",
+      "noFolderDescription": "Burada Markdown dosyalarına göz atmak ve geçiş yapmak için yerel bir klasör açın.",
       "createFile": "Dosya Oluştur",
-      "openFolder": "Klasör Aç"
+      "openFolder": "Klasör Aç",
+      "showHiddenFiles": "\".\" ile başlayan dosya ve klasörleri göster (.git hariç)",
+      "hideHiddenFiles": "\".\" ile başlayan dosya ve klasörleri gizle"
     },
     "toc": {
       "title": "İçindekiler",
+      "pinnedTitle": "Anahat (Sabitlendi)",
+      "pinRight": "Anahatı sağa sabitle (>=1200px)",
+      "unpinRight": "Anahat sabitlemesini kaldır",
       "search": "Başlıkları ara...",
       "expandAll": "Tümünü genişlet",
       "collapseAll": "Tümünü daralt",
+      "foldAllSections": "Tüm bölümleri katla ({shortcut})",
+      "unfoldAllSections": "Tüm bölümleri aç ({shortcut})",
+      "navigateBack": "Geri git ({shortcut})",
+      "navigateForward": "İleri git ({shortcut})",
+      "foldedInEditor": "Düzenleyicide katlandı — açmak için tıklayın ({shortcut})",
+      "foldSectionInEditor": "Düzenleyicide bölümü katla ({shortcut})",
+      "unfoldSectionInEditor": "Düzenleyicide bölümü aç ({shortcut})",
+      "promoteAllHeadings": "Promote all headings (one level up)",
+      "demoteAllHeadings": "Demote all headings (one level down)",
       "noMatches": "Aramanızla eşleşen başlık yok.",
       "empty": "Bu belgede başlık yok",
+      "emptyHeading": "(Başlıksız)",
       "expandAllWithShortcut": "Tümünü genişlet ({shortcut})",
       "collapseAllWithShortcut": "Tümünü daralt ({shortcut})",
       "collapsedDescendantsPill": "{count} alt başlık ve gövde daraltıldı — genişletmek için tıklayın",
-      "collapsedBodyPill": "Bölüm gövdesi daraltıldı — genişletmek için tıklayın",
-      "promoteAllHeadings": "Promote all headings (one level up)",
-      "demoteAllHeadings": "Demote all headings (one level down)"
+      "collapsedBodyPill": "Bölüm gövdesi daraltıldı — genişletmek için tıklayın"
+    },
+    "documentIntelligence": {
+      "title": "Belge Bilgisi",
+      "refresh": "Belge bilgisini yenile",
+      "noDocument": "Belge bilgisini görüntülemek için kaydedilmiş bir Markdown dosyası açın.",
+      "loading": "Belge bilgisi yükleniyor…",
+      "backlinks": "Geri Bağlantılar",
+      "noBacklinks": "Denetlenen klasörde ve açık belgelerde geri bağlantı yok.",
+      "noBacklinksPartial": "Şimdiye kadar denetlenen belgelerde geri bağlantı bulunamadı.",
+      "brokenLinks": "Bozuk Markdown Bağlantıları",
+      "checkingLinks": "Açık klasördeki bağlantılar denetleniyor…",
+      "brokenPartial": "Açık klasördeki tüm dosya veya bağlantılar denetlenemedi. Sonuçlar eksiktir.",
+      "diagnosticUnavailable": "Bağlantı tanılaması doğrulanamadı. Belge değiştirilmedi. Yenilemeyi tekrar deneyin.",
+      "noBrokenLinks": "Denetlenen klasörde bozuk yerel Markdown bağlantısı yok.",
+      "noBrokenLinksPartial": "Şimdiye kadar denetlenen hedefler arasında bozuk bağlantı yok.",
+      "missingFile": "Eksik dosya",
+      "unverified": "Doğrulanamıyor",
+      "locateBrokenLink": "Kaynak konumunu bul",
+      "repairBrokenLink": "Bu bağlantıyı onar",
+      "repair": "Onar",
+      "locateFirst": "Önce kaynak bağlantıyı bulun",
+      "repairUnavailable": "Bu bağlantı değişti veya düzenleyicisi kullanılamıyor. Metin düzenlenmedi. Konumunu bulup yeniden deneyin.",
+      "partialWorkspace": "Klasör bağlantı dizini eksik: {indexed} belge dizinlendi, {skipped} öğe atlandı veya doğrulanamadı.",
+      "line": "Satır {line}",
+      "localHistory": "Yerel Geçmiş",
+      "cleanUnusedImages": "Kullanılmayan Yerel Görselleri Temizle…",
+      "noHistory": "Henüz yerel geçmiş yok.",
+      "saveBeforeRestore": "Geçmişi geri yüklemeden önce geçerli değişiklikleri kaydedin.",
+      "restore": "Geri Yükle",
+      "restoring": "Geri yükleniyor…",
+      "preview": "Sürümü görüntüle",
+      "previewTitle": "Geçmiş Sürüm Önizlemesi",
+      "readonlyPreview": "Salt okunur önizleme",
+      "previewUnchanged": "Önizleme geçerli dosyayı değiştirmez.",
+      "openCopy": "Yeni Belge Olarak Aç",
+      "restoreCurrent": "Geçerli Sürüm Olarak Geri Yükle…",
+      "confirmRestoreTitle": "Bu geçmiş sürüm geri yüklensin mi?",
+      "confirmRestoreBody": "Inkiva, disk içeriğini değiştirmeden önce geçerli dosya için bir geri alma noktası oluşturur.",
+      "confirmRestoreReadOnlyNotice": "Bu sekme Salt Okunur modunda. Geri yükleme, önceki sürümü diske güvenle yazar ve Salt Okunur modunu etkin bırakır.",
+      "externalSyncBeforeTitle": "Harici değişiklikten önce ({date})",
+      "externalSyncAfterTitle": "Geçerli disk sürümü",
+      "dirtyConflictLocalTitle": "Geçerli kaydedilmemiş yerel sürüm",
+      "dirtyConflictDiskTitle": "En güncel disk sürümü",
+      "prevHunk": "Önceki değişiklik",
+      "nextHunk": "Sonraki değişiklik",
+      "hunkCounter": "{current} / {total}",
+      "adoptDiskVersion": "Disk Sürümünü Yükle (Anlık Görüntüyü Koru)",
+      "keepLocalVersion": "Yerel Sürümü Koru",
+      "cancel": "İptal",
+      "closePreview": "Geçmiş önizlemesini kapat",
+      "restoreEntry": "{date} tarihli anlık görüntüyü geri yükle",
+      "bytes": "{count} B",
+      "kilobytes": "{count} KB",
+      "historyReasons": {
+        "manual": "El ile",
+        "before-save": "Kaydedildi",
+        "before-restore": "Geri yüklemeden önce",
+        "before-external-change": "Harici değişiklik",
+        "external-sync": "Harici değişiklikten önce",
+        "autosave": "Düzenleniyor",
+        "close": "Kapatıldı",
+        "import": "İçe aktarıldı",
+        "unknown": "Anlık görüntü"
+      },
+      "tabLinks": "Bağlantılar",
+      "tabHistory": "Geçmiş",
+      "checkpointBadge": "Kontrol Noktası",
+      "checkpointsHeading": "Adlandırılmış Kontrol Noktaları",
+      "snapshotsHeading": "Anlık Görüntüler",
+      "createCheckpoint": "Adlandırılmış Kontrol Noktası Kaydet",
+      "checkpointPlaceholder": "Kontrol noktası adı (1–40 karakter)",
+      "saveCheckpoint": "Kaydet",
+      "renameCheckpoint": "Kontrol noktasını yeniden adlandır",
+      "deleteCheckpoint": "Kontrol noktasını sil",
+      "confirmDeleteCheckpointTitle": "Bu kontrol noktası silinsin mi?",
+      "confirmDeleteCheckpointBody": "Yalnızca bu kayıtlı kontrol noktası kaldırılır. Markdown dosyanız değiştirilmez.",
+      "confirmDelete": "Sil",
+      "checkpointSaveFirst": "Adlandırılmış bir kontrol noktası oluşturmadan önce bu dosyayı kaydedin.",
+      "checkpointNameError": "1 ile 40 karakter arasında bir kontrol noktası adı girin.",
+      "checkpointLimitReached": "Bu belgede zaten 20 el ile kontrol noktası var. Önce eski bir kontrol noktasını silin.",
+      "diffView": "Fark (Diff)",
+      "rawView": "Ham Metin",
+      "onlyChangedLines": "Yalnızca değişiklikler",
+      "copyOldSegment": "Eskiyi Kopyala",
+      "copied": "Kopyalandı",
+      "expandUnchanged": "Değişmemiş {count} satırı göster",
+      "computingDiff": "Sürümler karşılaştırılıyor…",
+      "noDiffChanges": "Geçerli düzenleyici içeriğiyle tamamen aynı.",
+      "readonlyCompareNote": "Salt okunur önizleme · Geçerli belge değiştirilmedi",
+      "restoreVersionProtected": "Bu Sürümü Geri Yükle (Koruma Noktası Kaydeder)",
+      "previewCompareHeading": "Yerel Geçmiş: {name} — {date}",
+      "confirmRestoreProtectedBody": "Kaydedilmemiş düzenlemeleriniz varsa, Inkiva bu sürümü geri yüklemeden önce otomatik olarak bir koruma anlık görüntüsü kaydeder.",
+      "errors": {
+        "load": "Belge bilgisi yüklenemedi.",
+        "sync": "Belge bilgisi güncellenemedi.",
+        "restore": "Bu anlık görüntü geri yüklenemedi.",
+        "restore-unsaved": "Geçmişi geri yüklemeden önce geçerli değişiklikleri kaydedin.",
+        "restore-stale": "Geri yükleme tamamlanmadan önce dosya değişti. Hiçbir şeyin üzerine yazılmadı.",
+        "checkpoint-limit": "Bu belgede zaten 20 el ile kontrol noktası var. Önce eski bir kontrol noktasını silin.",
+        "checkpoint-invalid": "1 ile 40 karakter arasında bir kontrol noktası adı girin.",
+        "checkpoint-unsaved": "Adlandırılmış bir kontrol noktası oluşturmadan önce bu dosyayı kaydedin."
+      }
     },
     "icons": {
       "files": "Dosyalar",
       "search": "Ara",
       "toc": "İçindekiler",
+      "documentIntelligence": "Bağlantılar ve Geçmiş",
+      "documentIntelligenceShort": "Bağlantılar",
       "settings": "Ayarlar",
       "tagsTasks": "Etiketler ve Görevler",
       "tagsTasksShort": "Etiketler"
@@ -333,6 +579,7 @@
   "exportSettings": {
     "autoNumberingHeadings": "Başlıkları otomatik numaralandır",
     "title": "Dışa Aktarma Seçenekleri",
+    "viewSettings": "Ayarları görüntüle",
     "info": {
       "label": "Bilgi",
       "description": "Lütfen sayfa görünümünü özelleştirin ve devam etmek için \"dışa aktar\"a tıklayın."
@@ -341,15 +588,45 @@
       "label": "Sayfa",
       "pageTitle": "Sayfa başlığı:",
       "pageSize": "Sayfa boyutu:",
+      "orientation": "Yön",
+      "portrait": "Dikey",
+      "landscape": "Yatay",
       "landscapeOrientation": "Yatay yönlendirme:",
       "pageMargin": "mm cinsinden sayfa kenar boşluğu:",
+      "marginTop": "Üst kenar boşluğu",
+      "marginBottom": "Alt kenar boşluğu",
+      "marginLeft": "Sol kenar boşluğu",
+      "marginRight": "Sağ kenar boşluğu",
       "topBottom": "Üst/Alt:",
       "leftRight": "Sol/Sağ:",
       "widthHeight": "mm cinsinden Genişlik/Yükseklik:",
+      "pageWidth": "Sayfa genişliği",
+      "pageHeight": "Sayfa yüksekliği",
+      "unitMm": "mm",
+      "marginRangeError": "Kenar boşlukları 0 ile 100 mm arasında olmalıdır",
+      "customSizeError": "Genişlik ve yükseklik en az 100 mm olmalıdır",
+      "avoidCodeAndTableSplit": "Kod bloklarını ve kısa tabloları bir arada tut",
       "marginPresetLabel": "Margin presets",
       "marginCompact": "Compact (12mm)",
       "marginStandard": "Standard (20mm)",
       "marginWide": "Wide (28mm)"
+    },
+    "htmlSelfContained": {
+      "toggleTitle": "Kendi içinde bağımsız tek dosya HTML olarak dışa aktar (çevrimdışı hazır)",
+      "toggleSubtitle": "Yerel görselleri (SVG Base64 dahil), Mermaid diyagramlarını ve KaTeX yazı tiplerini tek bir .html dosyasına göm",
+      "sizeSummary": "Tahmini boyut ({images} yerel görsel · {mermaid} Mermaid{mathSuffix})",
+      "mathSuffix": " · KaTeX yazı tipleri",
+      "oversizeTitle": "Büyük çıktı boyutu (dışa aktarma engellenmez):",
+      "oversizeSingleDetail": "10 MB'den büyük tek bir görsel içeriyor ({name}, {size}).",
+      "oversizeTotalDetail": "Toplam tahmini çıktı 25 MB'yi aşıyor ({size}).",
+      "oversizeAdvice": "Dışa aktarma yine de tamamlanır; ancak e-posta veya sohbet dosya sınırları geçerli olabilir.",
+      "anomaliesSummary": "{count} kaynak bildirimi (eksik yerel / uzak / PlantUML)",
+      "anomaliesToggleHint": "Genişlet / Daralt ▾",
+      "anomalyMissing": "Eksik yerel dosya · Yer tutucu gösterildi",
+      "anomalyRemote": "Uzak görsel · Bağlantı korundu (ağ gerekir)",
+      "anomalyPlantuml": "Uzak PlantUML · URL korundu (ağ gerekir)",
+      "footerHint": "Sessiz hata yok · Ana işlem akışlı kodlama",
+      "exportButton": "Tek Dosya Dışa Aktar..."
     },
     "showFrontMatter": "Ön bilgiyi göster",
     "style": {
@@ -382,6 +659,13 @@
       "rightFooterText": "Sağ alt bilgi metni",
       "rightHeaderText": "Sağ üst bilgi metni",
       "description": "Üst bilgi ve/veya alt bilgi tanımlanmışsa metin tüm sayfalarda görünür.",
+      "untitled": "Adsız",
+      "variableChipsLabel": "Değişken ekle",
+      "chipTitle": "+ Başlık",
+      "chipFilename": "+ Dosya adı",
+      "chipDate": "+ Tarih",
+      "chipPage": "+ Sayfa",
+      "chipPages": "+ Sayfalar",
       "presetLabel": "Header & footer presets",
       "presetNone": "None",
       "presetMinimalPage": "Minimal page",
@@ -395,6 +679,57 @@
       "title": "İçindekiler"
     },
     "export": "Dışa Aktar...",
+    "quickExportPdf": "Hızlı PDF Dışa Aktar",
+    "remoteImagesBlocked": {
+      "summary": "{count} uzak görsel gizlilik modu nedeniyle engellendi; geçici olarak izin verilmezse yer tutucu olarak görünecektir.",
+      "continueWithPlaceholders": "Dışa Aktarmaya Devam Et (Yer Tutucuları Koru)",
+      "allowAndExport": "Geçici İzin Ver ve Dışa Aktar"
+    },
+    "generatePreview": "Önizleme oluştur",
+    "refreshPreview": "Önizlemeyi yenile",
+    "retryPreview": "Önizlemeyi yeniden dene",
+    "savePreview": "PDF Kaydet",
+    "cancel": "İptal",
+    "preview": {
+      "emptyTitle": "Henüz oluşturulmadı",
+      "empty": "Kaydetmeden önce gerçek sayfa düzenini kontrol etmek için bir önizleme oluşturun.",
+      "generatingTitle": "Önizleme oluşturuluyor...",
+      "generating": "Geçerli ayarlarla gerçek PDF sayfaları oluşturuluyor...",
+      "readyTitle": "Önizleme hazır",
+      "ready": "Kaydedildiğinde tam olarak bu oluşturulan PDF yazılır.",
+      "staleTitle": "Önizleme güncel değil",
+      "stale": "Önceki önizleme gösteriliyor. Kaydetmeden önce önizlemeyi yenileyin.",
+      "savingTitle": "PDF kaydediliyor...",
+      "saving": "Kaydediliyor...",
+      "savedTitle": "PDF kaydedildi",
+      "saved": "Kaydedildi.",
+      "failedTitle": "Önizleme oluşturulamadı",
+      "failed": "Önizleme oluşturulamadı.",
+      "failedDetail": "Önizlemeyi yeniden oluşturmayı deneyin veya dışa aktarmayı iptal edin.",
+      "saveFailedTitle": "PDF kaydedilemedi",
+      "saveFailedDetail": "Önizleme ve geçerli sayfa korundu. Başka bir yol seçin veya yeniden deneyin.",
+      "lastPreviewBadge": "Son önizleme",
+      "missingImageLabel": "Eksik görsel",
+      "missingResources": "{count} eksik görsel yer tutucusu; önizleme yine de kaydedilebilir",
+      "missingImagesSummary": "{count} eksik görsel yer tutucusu; PDF yine de kaydedilebilir",
+      "missingImagesKnownOnly": "Çerçeve boyutunu koruyan {count} eksik görsel yer tutucusu; PDF yine de kaydedilebilir",
+      "missingImagesUnknownPagination": "{count} eksik görsel yer tutucusu ({unknownCount} kompakt); görseller geri yüklendiğinde sayfa sonları değişebilir. PDF yine de kaydedilebilir",
+      "missingKnownSizeTag": "Bilinen boyut",
+      "missingUnknownSizeTag": "Kompakt yer tutucu",
+      "missingUnknownPaginationNote": "Kompakt yer tutucular son görsel boyutlarını korumadığından görseller geri yüklendiğinde sayfa sonları değişebilir.",
+      "missingUnnamedImage": "Görsel #{index}",
+      "expandMissingList": "Listeyi göster",
+      "collapseMissingList": "Listeyi gizle",
+      "locatePreview": "Önizlemede bul",
+      "locateEditor": "Düzenleyicide bul",
+      "missingItemPage": "Sayfa {page}",
+      "missingItemPageUnknown": "Sayfa —",
+      "pagePlaceholderEmpty": "PDF sayfası",
+      "pagePlaceholderFailed": "Kullanılabilir önizleme yok",
+      "previous": "Önceki",
+      "next": "Sonraki",
+      "pageOf": "Sayfa {current} / {total}"
+    },
     "noPreviousExport": "Önceki dışa aktarma hedefi yok.",
     "options": {
       "pageSizes": {
@@ -440,6 +775,7 @@
     "welcomeDescription": "Yeni bir belge oluşturun veya mevcut bir dosyayı açın.",
     "actions": "Belge işlemleri",
     "openFile": "Dosya aç",
+    "openFolder": "Klasör Aç",
     "quickOpen": "Bir dosyayı hızlıca açmak için {shortcut} tuşuna basın",
     "documents": "Son kullanılan belgeler",
     "empty": "Son kullanılan belge yok.",
@@ -454,9 +790,15 @@
   "import": {
     "title": "İçe Aktar veya Aç",
     "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın",
+    "dropOverlayTitle": "Açmak veya içe aktarmak için bırakın",
+    "chooseFileButton": "Yerel dosya seç...",
+    "supportedFormatsLabel": "Desteklenen biçimler:",
+    "pandocChecking": "Yerel Pandoc kullanılabilirliği denetleniyor...",
+    "pandocReady": "Pandoc hazır. 5 içe aktarma biçiminin tamamı destekleniyor.",
+    "pandocMissing": "Pandoc algılanmadı: .md ve .html doğrudan içe aktarılabilir; .docx, .tex ve .wiki için Pandoc gerekir.",
+    "pandocGuideLink": "Kılavuzu görüntüle ↗",
     "textBundleButton": "TextBundle / TextPack...",
-    "cleanNotionExport": "Clean Notion Export",
-    "dropOverlayTitle": "Açmak veya içe aktarmak için bırakın"
+    "cleanNotionExport": "Clean Notion Export"
   },
   "preferences": {
     "title": "Tercihler",
@@ -489,6 +831,7 @@
         "restoreLayoutState": "Başlangıçta önceki düzenleyici durumunu geri yükle",
         "defaultDirectoryToOpen": "startUp=folder olduğunda başlangıçta açılması gereken varsayılan klasör",
         "language": "Inkiva'in kullandığı dil",
+        "shortcutStyle": "Yerleşik klavye kısayolları için kullanılan kısayol stili",
         "editorFontFamily": "Düzenleyici yazı tipi ailesi",
         "fontSize": "Piksel cinsinden yazı tipi boyutu",
         "lineHeight": "Satır Yüksekliği",
@@ -521,6 +864,7 @@
         "isHtmlEnabled": "HTML işlemeyi etkinleştir",
         "isGitlabCompatibilityEnabled": "GitLab uyumluluk modunu etkinleştir",
         "sequenceTheme": "Dizi diyagramı teması",
+        "plantumlServer": "PlantUML sunucu URL'si",
         "theme": "Inkiva'te kullanılan temayı seçin",
         "followSystemTheme": "Sistem Temasını Takip Et",
         "lightModeTheme": "Sistem açık moddayken kullanılacak tema",
@@ -532,17 +876,20 @@
         "imagePreferRelativeDirectory": "Göreli görsel klasörünün tercih edilip edilmeyeceği",
         "imageRelativeDirectoryBase": "Göreli görsellerin nereye kopyalanacağı",
         "imageRelativeDirectoryName": "Göreli görsel klasörünün adı",
-        "plantumlServer": "PlantUML sunucu URL'si",
         "autoNormalizeLineEndings": "Dosyaları açarken yeni satır karakterlerini otomatik olarak normalleştir. Devre dışı bırakıldığında dosyalar olduğu gibi açılır.",
         "fileSortOrder": "Açık klasörlerdeki dosyaların sıralama düzeni: artan veya azalan.",
         "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği.",
+        "blockRemoteImages": "Uzak görselleri engelle (çevrimdışı gizlilik modu)",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
         "languagetoolLanguage": "LanguageTool checking language",
         "bibtexPluginEnabled": "BibTeX / CSL Akademik Atıfları Etkinleştir",
         "bibtexLibraryPath": "Varsayılan kaynakça dosyası (.bib veya CSL-JSON)",
         "bibtexCslPath": "İsteğe bağlı CSL atıf stili dosyası (.csl)"
-      }
+      },
+      "filterPagePlaceholder": "Bu bölümdeki ayarları filtrele (İngilizce veya yerelleştirilmiş)",
+      "noMatches": "Eşleşen ayar bulunamadı",
+      "clearSearch": "Aramayı temizle"
     },
     "categories": {
       "general": "Genel",
@@ -560,6 +907,11 @@
         "title": "Otomatik Kaydet",
         "description": "Otomatik kaydet",
         "delayDescription": "Otomatik kaydetme gecikmesi",
+        "protectionNote": "Otomatik Kaydetme Markdown dosyasına yazar. Otomatik Kaydetme kapalıyken Inkiva yine de geçici taslakları korumaya çalışır. Yalnızca ‘Yalnızca Inkiva içinde korumalı’ durumu, o düzeltmenin kurtarma deposunda olduğunu doğrular; korumalı taslak, kaydedilmiş dosyayla aynı değildir.",
+        "autoReloadOnExternalChange": "Harici değişiklikte temiz dosyaları otomatik yeniden yükle",
+        "autoReloadOnExternalChangeNotes": "Temiz belgeler diskte değiştirildiğinde sessizce yenile ve önce yerel geçmiş kontrol noktası kaydet.",
+        "openFilesReadOnlyByDefault": "Dosyaları varsayılan olarak salt okunur modda aç",
+        "openFilesReadOnlyByDefaultNotes": "Yeni açılan disk dosyalarını varsayılan olarak salt okunur kilitle; durum çubuğundan istediğiniz zaman sekme bazında değiştirin.",
         "hotExitEnabled": "Quietly keep unsaved drafts on exit (Hot Exit)",
         "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders.",
         "hotExitScratchDirectory": "Optional folder for saving untitled drafts on exit",
@@ -576,6 +928,11 @@
           "not-writable": "This folder cannot be written to. Choose another folder."
         }
       },
+      "privacy": {
+        "title": "Gizlilik ve Güvenlik",
+        "blockRemoteImages": "Uzak http(s) görsellerinin yüklenmesini engelle",
+        "blockRemoteImagesNotes": "Uzak http(s) görselleri için dışarı giden ağ isteklerini engelle ve bunun yerine hafif yer tutucular göster. Yerel görseller normal şekilde işlenmeye devam eder."
+      },
       "window": {
         "title": "Pencere",
         "titleBarStyle": {
@@ -586,6 +943,16 @@
         "requiresRestart": "Yeniden başlatma gerektirir",
         "hideScrollbars": "Kaydırma çubuklarını gizle",
         "openFilesInNewWindow": "Dosyaları yeni pencerede aç",
+        "sidebarOpenMode": "Kenar çubuğu tek tıkla açma davranışı",
+        "sidebarOpenModeNewTab": "Yeni sekmede aç (varsayılan)",
+        "sidebarOpenModeReplaceCurrent": "Geçerli sekmeyi değiştir",
+        "sidebarOpenModeProtectionNote": "Geçerli sekmede kaydedilmemiş düzenlemeler varsa, değişiklikleri kaybetmemek için otomatik olarak yeni sekmede açılır.",
+        "externalOpenMode": "Harici dosya açma davranışı (çift tık / CLI)",
+        "externalOpenModeCurrentWindowTab": "Geçerli etkin pencerede sekme olarak aç (varsayılan)",
+        "externalOpenModeNewWindow": "Yeni pencerede aç",
+        "newTabPosition": "Yeni sekme ekleme konumu",
+        "newTabPositionRightOfCurrent": "Geçerli sekmenin sağına",
+        "newTabPositionEnd": "Sekme çubuğunun sonuna",
         "openFoldersInNewWindow": "Klasörleri yeni pencerede aç",
         "zoom": "Yakınlaştırma"
       },
@@ -605,6 +972,10 @@
         "title": "Kenar Çubuğu",
         "wrapTextInToc": "İçindekilerde metni kaydır",
         "showOpenedFiles": "Açık dosyaları göster",
+        "showHiddenFiles": "Dosya ağacında gizli dosyaları ve nokta klasörlerini göster",
+        "showHiddenFilesNotes": "\".\" ile başlayan dosya ve klasörleri (.github, .claude gibi) gösterir; .git/ ve node_modules/ her zaman yoksayılır.",
+        "searchIncludeHidden": "Genel aramaya gizli dosya ve klasörleri dahil et",
+        "searchIncludeHiddenNotes": "Nokta klasörlerinde istenmeyen toplu değiştirmeleri önlemek için dosya ağacı geçişinden bağımsız kontrol edilir.",
         "excludePatterns": "Hariç tutma desenleri",
         "excludePatternsNotes": "Hariç tutma desenleri (Notlar)",
         "fileSortBy": {
@@ -636,6 +1007,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "Geliştirici / CLI (PATH)",
+        "statusInstalled": "Kurulu",
+        "statusNotInstalled": "Kurulu değil",
+        "statusBrokenPath": "Yol güncelleme gerektiriyor",
+        "statusConflict": "Çakışma",
+        "installButton": "'inkiva' Aracını PATH'e Kur",
+        "updateButton": "PATH Güncelle",
+        "uninstallButton": "Kaldır",
+        "brokenPathNote": "Şu anda şurayı gösteriyor: {target}",
+        "conflictNote": "{path} konumunda Inkiva dışı bir dosya var. Üzerine yazma reddedildi.",
+        "dmgMountedNote": "Bağlı bir DMG üzerinden çalışıyor. Kurmadan önce Inkiva.app dosyasını /Applications klasörüne sürükleyin.",
+        "translocationNote": "Gatekeeper App Translocation altında çalışıyor. Kurmadan önce Inkiva.app dosyasını /Applications klasörüne taşıyın.",
+        "windowsUserScopeNote": "Windows, UAC olmadan kullanıcı düzeyinde bir .cmd dosyası kurar ve HKCU PATH değişkeninizi günceller."
       }
     },
     "editor": {
@@ -700,7 +1086,8 @@
           "default": "Varsayılan",
           "crlf": "CRLF(Windows)",
           "lf": "LF(Linux/Mac)"
-        }
+        },
+        "tabWidthNotes": "Yalnızca Kaynak Kodu modunda geçerlidir."
       },
       "misc": {
         "title": "Çeşitli",
@@ -713,7 +1100,12 @@
         "hideLinkPopup": "Bağlantı açılır penceresini gizle",
         "autoCheck": "Otomatik işaretle",
         "autoNormalizeLineEndings": "Açılışta satır sonlarını LF'ye otomatik normalleştir",
-        "wrapCodeBlocks": "Kod bloklarını kaydır"
+        "wrapCodeBlocks": "Kod bloklarını kaydır",
+        "wordCountExcludeFrontmatter": "Kelime sayımından YAML frontmatter'ı hariç tut",
+        "editorBottomOverscroll": "Alt aşırı kaydırma boşluğu",
+        "editorBottomOverscrollNotes": "En alta kaydırırken son satırın altına ek nefes alanı (~%45 görünüm yüksekliği) ekle. Varsayılan olarak kapalıdır.",
+        "editorAutoNumberingHeadings": "Canlı başlık numaralandırma",
+        "editorAutoNumberingHeadingsNotes": "Markdown'ı değiştirmeden H2–H6 başlıklarında (H1 atlanır) hiyerarşik numaralar göster."
       },
       "snippets": {
         "title": "Özel Kod Parçacıkları",
@@ -746,6 +1138,13 @@
     },
     "image": {
       "title": "Görsel",
+      "caption": {
+        "title": "Görsel Alt Yazıları",
+        "showCaption": "Bağımsız görsellerin altında alt yazı göster",
+        "showCaptionNotes": "Bağımsız blok görsellerin altında Markdown başlık (title) özniteliğini gösterir (satır içi görseller ve rozetler alt yazı almaz).",
+        "fallbackToAlt": "Başlık (Title) boşsa Alt metnine geri dön",
+        "fallbackToAltNotes": "Title belirtilmediğinde tam ham Alt metnini (kaynağı değiştirmeden noktalama işaretlerini koruyarak) kullanır."
+      },
       "actions": {
         "upload": "Buluta yükle",
         "folder": "Klasöre kopyala",
@@ -762,6 +1161,27 @@
         "copyRelativeToFolder": "Klasöre göre",
         "relativeFolderName": "Göreli klasör adı",
         "filenameNote": "Dosya adı otomatik olarak oluşturulacak."
+      },
+      "naming": {
+        "title": "Görsel Adlandırma Kuralları",
+        "presetLabel": "Varsayılan adlandırma deseni",
+        "presets": {
+          "timestamp": "Zaman damgası (image-YYYYMMDD-HHmmss)",
+          "filenameTimestamp": "Belge adı + zaman damgası",
+          "prompt": "Yapıştırmada özel ad sor"
+        },
+        "promptToggle": "Görsel yapıştırırken dosya adını onaylamayı veya özelleştirmeyi sor",
+        "templateLabel": "Özel şablon",
+        "templatePlaceholder": "örn. ${filename}-${date}-${hash8}",
+        "variablesLabel": "Değişken ekle",
+        "previewLabel": "Önizleme",
+        "sanitizationHint": "Geçersiz karakterler, ../ bölümleri ve ayrılmış işletim sistemi adları otomatik temizlenir; ad çakışmalarında üzerine yazmadan -2, -3 eklenir.",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
       },
       "uploader": {
         "title": "Görsel Yükleyici",
@@ -847,13 +1267,16 @@
         "superSubScript": "Üst/Alt Simge",
         "footnote": "Dipnot",
         "footnoteNotes": "Dipnot notları",
+        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
+        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough.",
+        "katexMacrosTitle": "Özel KaTeX Makroları (JSON)",
+        "katexMacrosNotes": "Genel LaTeX makrolarını, (\\ ile başlayan) makro adlarını açılımlarına eşleyen bir JSON nesnesi olarak tanımlayın.",
+        "katexMacrosInvalid": "Geçersiz makro JSON'u: anahtarları \\ ile başlayan ve değerleri dize olan bir nesne bekleniyor.",
         "frontmatterType": {
           "jsonBrace": "Süslü Parantezli JSON",
           "jsonSemicolon": "Noktalı Virgüllü JSON",
           "title": "Ön Bilgi Türü"
-        },
-        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
-        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough."
+        }
       },
       "diagrams": {
         "title": "Diyagramlar",
@@ -909,6 +1332,23 @@
       "customCss": "Özel CSS",
       "customCssNotes": "Aşağıdaki CSS değişkenlerini veya seçicilerini düzenleyin; değişiklikler alandan çıkınca uygulanır.",
       "importCustomThemes": "Özel temaları içe aktar",
+      "snippetsTitle": "CSS Parçacıkları",
+      "snippetsSubtitle": "Düzenleyici yazım yüzeyiyle (.mu-container / .markdown-body) sınırlandırılmıştır.",
+      "openSnippetsDir": "Parçacıklar Klasörünü Aç",
+      "newSnippet": "Yeni Parçacık",
+      "snippetNamePlaceholder": "Parçacık adı (örn. Geniş Kod Yazı Tipi)",
+      "snippetCssPlaceholder": ".mu-paragraph { line-height: 1.8; }",
+      "snippetNameRequired": "Lütfen bir parçacık adı girin.",
+      "snippetsEmpty": "Henüz CSS parçacığı yok. Bir tane oluşturun veya aşağıdan bir Typora .css teması içe aktarın.",
+      "snippetParseError": "CSS sözdizimi hatası",
+      "snippetIgnoredRules": "Arayüz kabuğunu korumak için {count} @import veya genel pencere kuralı yoksayıldı.",
+      "toggleSnippet": "{name} değiştir",
+      "openSnippetFile": "CSS dosyasını aç",
+      "deleteSnippet": "Parçacığı sil",
+      "confirmDelete": "Onayla",
+      "importTyporaTitle": "Typora Temasını İçe Aktar (.css)",
+      "importTyporaSubtitle": "#write seçicilerini otomatik çevirir ve genel arayüz kurallarını filtreler.",
+      "importTyporaButton": "Typora .css Temasını İçe Aktar",
       "importTheme": "Temayı İçe Aktar",
       "openFolder": "Klasör Aç",
       "openThemesFolder": "Temalar klasörünü aç"
@@ -916,6 +1356,9 @@
     "keybindings": {
       "title": "Kısayol Tuşları",
       "description": "Klavye kısayollarını özelleştir",
+      "styleDescription": "Kısayol stili (hızlı geçersiz kılma; aşağıdaki özel kısayollar korunur ve önceliklidir)",
+      "marktext": "Inkiva",
+      "typora": "Typora",
       "save": "Kaydet",
       "restoreDefaults": "Varsayılanları geri yükle",
       "debugOptions": "Hata Ayıklama Seçenekleri",
@@ -937,7 +1380,9 @@
         "options": "Seçenekler",
         "reset": "Sıfırla",
         "unbind": "Bağlantıyı Kaldır"
-      }
+      },
+      "searchPlaceholder": "Kısayolları ada veya tuş birleşimine göre filtrele (örn. Ctrl+Shift+T)",
+      "noMatches": "Eşleşen kısayol bulunamadı"
     },
     "selectFont": "Yazı Tipi Seç",
     "spellchecker": {
@@ -953,6 +1398,11 @@
       },
       "defaultLanguage": "Varsayılan dil",
       "enableSpellChecking": "Yazım denetimini etkinleştir",
+      "offlineDescription": "Belge içeriğini buluta yüklemeden yerel olarak çalışır; CJK karakterleri otomatik olarak atlanır.",
+      "multiLanguageTitle": "Paralel Sözlükler",
+      "multiLanguageBadge": "Çoklu seçim",
+      "offlineNotice": "Önbelleğe alınmamış bir dilin ilk kez seçilmesi bir Chromium .bdic sözlük paketi indirir; çevrimdışıysanız bu değişiklik atlanır ve önceki yapılandırmanız korunur.",
+      "macSystemNote": "Etkin sistem dillerini macOS Sistem Ayarları -> Klavye -> Yazım bölümünden yapılandırın.",
       "hideMarksForErrors": "Yazım hataları için işaretleri gizle",
       "title": "Yazım Denetleyici"
     },
@@ -998,6 +1448,9 @@
     "copyrightContributors": "GitHub katkıda bulunanlarına teşekkürler"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "Kenar Çubuğu: Gizli Dosyaları Göster/Gizle"
+    },
     "mt": {
       "hide": "Inkiva'i Gizle",
       "hideOthers": "Diğerlerini Gizle"
@@ -1005,12 +1458,15 @@
     "file": {
       "newWindow": "Yeni Pencere",
       "newTab": "Yeni Sekme",
+      "newFromTemplate": "Şablondan Yeni...",
       "openFile": "Dosya Aç",
       "openFolder": "Klasör Aç",
       "save": "Kaydet",
       "saveAs": "Farklı Kaydet",
+      "reloadFromDisk": "Diskten Yeniden Yükle",
       "moveFile": "Dosyayı Taşı",
       "renameFile": "Dosyayı Yeniden Adlandır",
+      "cleanUnusedImages": "Kullanılmayan Yerel Görselleri Temizle",
       "quickOpen": "Hızlı Aç",
       "changeEncoding": "Kodlamayı Değiştir",
       "changeLineEnding": "Satır Sonunu Değiştir",
@@ -1018,6 +1474,7 @@
       "print": "Yazdır",
       "preferences": "Tercihler",
       "closeTab": "Sekmeyi Kapat",
+      "reopenClosedTab": "Kapatılan Sekmeyi Yeniden Aç",
       "closeWindow": "Pencereyi Kapat",
       "quit": "Çıkış",
       "toggleAutoSave": "Otomatik Kaydetmeyi Aç/Kapat",
@@ -1049,10 +1506,12 @@
     },
     "edit": {
       "undo": "Geri Al",
+      "addFrontmatter": "YAML Frontmatter Ekle",
       "redo": "Yinele",
       "cut": "Kes",
       "copy": "Kopyala",
       "paste": "Yapıştır",
+      "copyAsPlainText": "Düz Metin Olarak Kopyala",
       "copyAsRich": "Zengin Metin Olarak Kopyala",
       "copyAsMarkdown": "Markdown Olarak Kopyala",
       "copyAsHtml": "HTML Olarak Kopyala",
@@ -1061,6 +1520,8 @@
       "duplicate": "Çoğalt",
       "createParagraph": "Paragraf Oluştur",
       "deleteParagraph": "Paragrafı Sil",
+      "renumberFootnotes": "Sayısal Dipnotları Görünüm Sırasına Göre Yeniden Numaralandır",
+      "formatCjkMarkdown": "CJK / Markdown Boşluklarını Biçimlendir",
       "find": "Bul",
       "findNext": "Sonrakini Bul",
       "findPrevious": "Öncekini Bul",
@@ -1077,9 +1538,18 @@
       "heading6": "Başlık 6",
       "upgradeHeading": "Başlığı Yükselt",
       "degradeHeading": "Başlığı Alçalt",
+      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
+      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
+      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)",
       "table": "Tablo",
       "codeFence": "Kod Bloğu",
       "quoteBlock": "Alıntı Bloğu",
+      "alertNote": "Uyarı Ekle: Not",
+      "alertTip": "Uyarı Ekle: İpucu",
+      "alertImportant": "Uyarı Ekle: Önemli",
+      "alertWarning": "Uyarı Ekle: İkaz",
+      "alertCaution": "Uyarı Ekle: Dikkat",
+      "calloutTip": "Daraltılabilir Bilgi Kutusu Ekle",
       "mathFormula": "Matematik Formülü",
       "htmlBlock": "HTML Bloğu",
       "orderList": "Sıralı Liste",
@@ -1092,9 +1562,7 @@
       "resetParagraph": "Paragrafı Sıfırla",
       "mathBlock": "Matematik Bloğu",
       "horizontalRule": "Yatay Çizgi",
-      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
-      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
-      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)"
+      "pageBreak": "Sayfa Sonu Ekle"
     },
     "format": {
       "strong": "Kalın",
@@ -1127,9 +1595,20 @@
       "toggleSourceCodeMode": "Kaynak Kod Modunu Aç/Kapat",
       "toggleTypewriterMode": "Daktilo Modunu Aç/Kapat",
       "toggleFocusMode": "Odak Modunu Aç/Kapat",
+      "toggleReadOnly": "Salt Okunur Modu Aç/Kapat",
       "toggleSidebar": "Kenar Çubuğunu Aç/Kapat",
+      "pinOutlineRight": "Anahatı Sağa Sabitle",
       "toggleToc": "İçindekileri Aç/Kapat",
       "toggleTabbar": "Sekme Çubuğunu Aç/Kapat",
+      "toggleStatusbar": "Durum Çubuğunu Göster/Gizle",
+      "toggleSectionFold": "Geçerli Bölümü Katla/Aç",
+      "foldAll": "Tüm Bölümleri Katla",
+      "unfoldAll": "Tüm Bölümleri Aç",
+      "navigateBack": "Geri Git",
+      "navigateForward": "İleri Git",
+      "slideshowStart": "Slayt Gösterisini Başlat",
+      "slideshowFromCursor": "İmleçten Slayt Gösterisini Başlat",
+      "splitEditor": "Split Editor",
       "toggleDevTools": "Geliştirici Araçlarını Aç/Kapat",
       "devReload": "Geliştirici Yeniden Yükleme",
       "reloadImages": "Görselleri Yeniden Yükle",
@@ -1143,7 +1622,6 @@
       "multiChapterRead": "Görünüm: Çok Bölümlü Sürekli Okuma",
       "promptRunner": "Görünüm: Prompt Değişken Çalıştırıcı",
       "inlineReview": "Toggle Inline Review Bar",
-      "splitEditor": "Split Editor",
       "styleLinter": "Style & Lint Check",
       "textDirectionLtr": "Left to Right",
       "textDirectionRtl": "Right to Left"
@@ -1171,6 +1649,10 @@
     "spellchecker": {
       "switchLanguage": "Dili Değiştir"
     },
+    "cli": {
+      "install": "'inkiva' Komutunu PATH'e Kur",
+      "uninstall": "'inkiva' Komutunu PATH'ten Kaldır"
+    },
     "publish": {
       "openHub": "Blog Taslağını Gönder / Çoklu Platform Kopyası"
     }
@@ -1185,6 +1667,11 @@
     "changesWillBeLost": "Değişiklikler kaybolacak",
     "close": "Kapat",
     "dontSave": "Kaydetme",
+    "keepForRecovery": "Kurtarma İçin Sakla",
+    "discardChanges": "Değişiklikleri Yoksay",
+    "confirmDiscardChanges": "Bu değişiklikler yoksayılsın mı?",
+    "discardCannotRecover": "Bu işlem saklanan Inkiva taslağını kaldırır. Bu değişiklikler sonradan kurtarılamaz.",
+    "unsavedProtectionDetail": "Kaydet işlemi Markdown dosyasına yazar. Kurtarma İçin Sakla yalnızca Inkiva bir kurtarma taslağını doğruladıktan sonra kapatır. Yoksay bu değişiklikleri kalıcı olarak siler.",
     "file": "Dosya",
     "fileExists": "Dosya zaten var: {filename}",
     "files": "Dosyalar",
@@ -1226,7 +1713,32 @@
     "downloadFailed": "Unable to download the update.",
     "openRelease": "Open release page",
     "macosManualUpdate": "Download and install the update from the release page.",
-    "disabled": "Stable updates are unavailable for this build."
+    "disabled": "Stable updates are unavailable for this build.",
+    "downloadingTitle": "Inkiva v{version} indiriliyor (%{percent})",
+    "downloadingMeta": "Güncelleme indiriliyor · {bytes}",
+    "backgroundContinue": "Arka Planda Devam Et",
+    "cancelDownload": "İptal",
+    "readyTitle": "Inkiva v{version} kurulmaya hazır",
+    "readyDesc": "Güncellemeyi uygulamak için yeniden başlatın. Kaydedilmemiş belgeler kapatılmadan önce sorulacaktır.",
+    "macosTitle": "Inkiva v{version} artık kullanıma hazır",
+    "macosDesc": "macOS'ta sürüm paketini indirin ve uygulamayı el ile değiştirin.",
+    "macosInAppDesc": "İndir, SHA-256 sağlama toplamını doğrula ve Inkiva'yı yerinde değiştir.",
+    "macosRestrictedFallback": "Uygulama içi güncellemeleri etkinleştirmek için Inkiva.app dosyasını yazılabilir bir /Applications klasörüne taşıyın veya el ile indirin.",
+    "updateNow": "Şimdi güncelle",
+    "gotIt": "Anladım",
+    "verifyingTitle": "Inkiva v{version} doğrulanıyor",
+    "verifyingPackage": "SHA-256 sağlama toplamı doğrulanıyor ve uygulama paketi hazırlanıyor…",
+    "errorTitle": "Güncelleme başarısız oldu",
+    "errorCheckTitle": "Güncellemeler denetlenemiyor",
+    "errorFallbackDesc": "Ağ bağlantınızı kontrol edin veya yükleyiciyi sürüm sayfasından el ile indirin.",
+    "manualDownloadLink": "Sürüm sayfasından indir",
+    "retryDownload": "İndirmeyi yeniden dene",
+    "retryCheck": "Yeniden dene",
+    "pillDownloading": "Güncelleme %{percent}",
+    "pillReady": "Güncelleme hazır",
+    "pillError": "Güncelleme başarısız · Yeniden dene",
+    "pillAvailable": "v{version} mevcut",
+    "closeCard": "Kapat"
   },
   "notifications": {
     "defaultMessage": "Varsayılan mesaj",
@@ -1243,26 +1755,130 @@
       "imageDeletionUrlTitle": "Görsel silme URL'si",
       "imageDeletionUrlMessage": "Yüklenen görselin silme URL'sini panoya kopyalamak için tıklayın {url}",
       "errorWhileSaving": "Kaydedilirken bir hata oluştu: {msg}",
+      "errorWhileProtectingDraft": "Inkiva en son taslağı kurtarma için koruyamadı: {msg}",
       "exportSuccessTitle": "Başarıyla dışa aktarıldı",
       "exportSuccessMessage": "\"{name}\" başarıyla dışa aktarıldı!",
+      "exportSuccessMessageWithMissingImages": "\"{name}\", {count} eksik görsel yer tutucusuyla dışa aktarıldı.",
       "fileRemovedOnDisk": "\"{name}\" diskten kaldırıldı.",
-      "fileChangedOnDisk": "\"{name}\" dosyasında değişiklikler var, yeniden yüklensin mi?"
+      "fileChangedOnDisk": "\"{name}\" dosyasında değişiklikler var, yeniden yüklensin mi?",
+      "fileUpToDate": "\"{name}\" zaten diskteki sürümle güncel.",
+      "compareDiff": "Farkı Karşılaştır",
+      "loadDiskVersion": "Disk Sürümünü Yükle",
+      "keepLocalVersion": "Yerel Sürümü Koru",
+      "saveAs": "Farklı Kaydet",
+      "resaveToOriginalPath": "Özgün Yola Kaydet"
     }
   },
   "spellchecker": {
     "failedToRemoveWord": "Sözcük sözlükten kaldırılamadı",
     "unexpectedError": "Beklenmeyen yazım denetleyici hatası"
   },
+  "recovery": {
+    "untitled": {
+      "title": "Kaydedilmemiş taslakları kurtar",
+      "description": "Inkiva, önceki oturum beklenmedik şekilde sona ermeden önce korunan adsız taslaklar buldu.",
+      "documentName": "Adsız taslak {index}",
+      "protectedAt": "Korumalı sürüm",
+      "stats": "{words} kelime · {size}",
+      "count": "{count} kurtarılabilir taslak",
+      "restoreToNewTab": "Yeni Sekmeye Geri Yükle",
+      "saveAsHint": "Kurtarma sonrasında belgeyi adlandırmaya hazır olduğunuzda mevcut Farklı Kaydet komutunu kullanın.",
+      "later": "Daha Sonra",
+      "emptyPreview": "Boş taslak"
+    }
+  },
+  "recoveryCenter": {
+    "reviewAction": "Kurtarmayı İncele",
+    "dialogTitle": "Kurtarma Merkezi",
+    "safeModeNotice": "Önceki düzeniniz geri yüklenirken bir sorun oluştuğundan Inkiva Güvenli Modda başlatıldı. Aşağıdaki her kurtarma öğesini inceleyin.",
+    "continueBlankLayout": "Boş Düzenle Devam Et",
+    "discardWorkspaceAction": "Önceki Oturum Durumunu Yoksay…",
+    "damagedSourceTitle": "Bozuk kurtarma verileri",
+    "untitledDocument": "Adsız Belge",
+    "differsFromDisk": "Diskteki dosyadan farklı",
+    "unreadableRecoveryData": "Kurtarma verileri okunamadı.",
+    "retry": "Yeniden Dene",
+    "showLocation": "Klasörde Göster",
+    "discardItemAction": "Kurtarma Taslağını Yoksay…",
+    "currentFile": "Geçerli Dosya",
+    "recoveredVersion": "Kurtarılan Sürüm",
+    "openAsNewDocument": "Kurtarma Kopyasını Yeni Belge Olarak Aç",
+    "replaceFileAction": "Dosyayı Kurtarma Sürümüyle Değiştir…",
+    "confirmReplaceTitle": "Geçerli dosya değiştirilsin mi?",
+    "confirmReplaceDetail": "Inkiva, kurtarma taslağını yazmadan önce geçerli disk sürümünü yerel geçmişe kaydeder.",
+    "confirmReplaceButton": "Değiştirmeyi Onayla",
+    "confirmDiscardTitle": "Bu kurtarma öğesi yoksayılsın mı?",
+    "confirmDiscardDetail": "Bu kurtarma öğesi yalnızca siz açıkça yoksaydığınızda kaldırılır.",
+    "confirmDiscardButton": "Yoksaymayı Onayla",
+    "emptyState": "Bekleyen kurtarma öğesi yok.",
+    "confirmDiscardWorkspaceTitle": "Önceki oturum durumu yoksayılsın mı?",
+    "confirmDiscardWorkspaceDetail": "Bu işlem kayıtlı klasörü, belge kurtarma durumunu ve bozuk kurtarma kaynaklarını temizler. Diskteki Markdown dosyaları değiştirilmez.",
+    "confirmDiscardWorkspaceButton": "Oturum Durumunu Yoksaymayı Onayla",
+    "later": "Daha Sonra İlgilen",
+    "diskUnavailable": "Geçerli dosya mevcut değil veya okunamıyor.",
+    "recoveryUnavailable": "Kurtarılan sürüm okunamadı.",
+    "bannerSafeMode": "Önceki düzen geri yüklenirken sorun oluştu",
+    "bannerItemsFound": "Kaydedilmemiş olabilecek {count} öğe bulundu",
+    "documentNoteFromSource": "{name} kurtarma kopyasından açıldı · Henüz farklı kaydedilmedi",
+    "documentNoteUntitled": "Adsız belgenin kurtarma kopyasından açıldı · Henüz farklı kaydedilmedi",
+    "unknownTime": "Bilinmeyen zaman",
+    "openCopyError": "Kurtarma taslağı açılamadı.",
+    "externalChangeError": "Dosya diskte değişti. Değiştirme durduruldu—yeniden karşılaştırın veya yeni belge olarak açıp Farklı Kaydedin.",
+    "replaceError": "Dosya değiştirilemedi.",
+    "savedGroupHeader": "Kaydedilmiş Belge Kurtarma",
+    "untitledGroupHeader": "Adsız Taslak Kurtarma",
+    "discardUntitledTitle": "Bu adsız taslak yoksayılsın mı?",
+    "discardUntitledDetail": "Yoksayıldıktan sonra bu kaydedilmemiş taslak kurtarılamaz."
+  },
   "editor": {
+    "degradedNotice": "Büyük belge modu tam metni düzenlenebilir tutar; işlenmemiş bölümlerde tam anahat ve sözdizimi süslemeleri duraklatılır.",
+    "remoteImagesBlocked": {
+      "regionLabel": "Uzak görsel engelleme bildirimi",
+      "banner": "{count} uzak görsel engellendi",
+      "bannerMeta": "(yalnızca bu oturum, kaynak değişmez)",
+      "allowOnce": "Bu oturum için uzak görsellere izin ver",
+      "dismiss": "Bildirimi kapat",
+      "dismissTooltip": "Bildirimi daralt (durum çubuğundan yeniden açılabilir)",
+      "allowedBanner": "Bu belge için uzak görsellere geçici olarak izin verildi; sekme kapatıldığında engelleme yeniden başlar",
+      "restoreBlock": "Engellemeyi geri yükle",
+      "collapse": "Bildirimi daralt",
+      "placeholderBadge": "Uzak görsel engellendi"
+    },
     "export": {
       "error": "Dışa aktarma hatası",
       "errorExporting": "{type} dosyası dışa aktarılırken hata",
       "failed": "{type} dışa aktarma başarısız"
     },
+    "linkCompletion": {
+      "title": "Bağlantı ekle",
+      "destination": "Hedef",
+      "placeholder": "Açık klasördeki Markdown belgelerini arayın veya bir URL girin",
+      "suggestions": "Açık klasördeki Markdown belgeleri",
+      "loading": "Açık klasör aranıyor…",
+      "unavailable": "Öneriler kullanılamıyor. Hedefi el ile girebilirsiniz.",
+      "noWorkspace": "Belge önerilerini görmek için bir klasör açın. Yine de bir URL girebilirsiniz.",
+      "saveAsFirst": "Taşınabilir bir göreli bağlantı oluşturmak için önce bu belgeyi kaydedin.",
+      "noMatches": "Açık klasörde eşleşen belge yok"
+    },
     "insertTable": {
       "title": "Tablo Ekle",
       "rows": "Satırlar",
       "columns": "Sütunlar"
+    },
+    "tablePaste": {
+      "overwriteTitle": "Mevcut tablo hücreleri değiştirilsin mi?",
+      "overwriteMessage": "Yapıştırılan veriler {range} aralığındaki hücreleri değiştirecek.",
+      "nonEmptyCount": "{count} boş olmayan hücre zaten içerik barındırıyor.",
+      "replace": "Değiştir",
+      "unrecognizedTitle": "Metin olarak yapıştırıldı",
+      "unrecognizedMessage": "Pano verisi düzgün bir tablo dikdörtgeni değildi; bu nedenle seçili tablo hedefi için düz metin olarak işlendi."
+    },
+    "tableResize": {
+      "confirmTitle": "Tablo yeniden boyutlandırılsın ve içerik kaldırılsın mı?",
+      "resizeMessage": "Tabloyu {from} boyutundan {to} boyutuna getir.",
+      "removeMessage": "Bu işlem {rows} satır ve {columns} sütun kaldırır.",
+      "nonEmptyCount": "{count} boş olmayan hücre silinecek.",
+      "resize": "Yeniden Boyutlandır"
     },
     "notifications": {
       "notificationNotFound": "Bildirim bulunamadı"
@@ -1282,6 +1898,58 @@
       "switchError": "{languageCode} için yazım denetimi değiştirme hatası, {error}",
       "title": "Yazım Denetimi"
     },
+    "orphanImages": {
+      "title": "Kullanılmayan Yerel Görselleri Temizle",
+      "scopeBadgeFolder": "{docs} .md dosyası + {dirty} kirli arabellek denetlendi",
+      "scopeBadgeSingle": "Tek dosya modu (açık klasör yok)",
+      "scanning": "Yerel görsel başvuruları taranıyor (salt okunur)…",
+      "noDocument": "Kullanılmayan yerel görselleri taramadan önce bir Markdown belgesi açıp kaydedin.",
+      "singleFileWarningTitle": "Tek dosya modu risk bildirimi:",
+      "singleFileWarningBody": "Açık klasör yok. Aynı dizindeki diğer Markdown belgeleri hâlâ bu görsellere başvuruyor olabilir. Seçim işaretsiz başlar—Çöp Kutusuna taşımadan önce her görseli inceleyin.",
+      "unreadableFailClosed": "{files} okunamadı. Güvenlik için tüm görseller korumalı bırakıldı ve atlandı.",
+      "selectAll": "Kullanılmayan tüm görselleri seç ({count} · {size})",
+      "lazyHint": "Gecikmeli yüklenen küçük resimler (loading=\"lazy\")",
+      "brokenPlaceholder": "Önizleme kullanılamıyor",
+      "skippedSummary": "Otomatik atlandı ({count} tanesi başka yerde kullanılıyor)",
+      "skippedToggle": "Ayrıntılar",
+      "referencedBy": "Şunlar tarafından kullanılıyor: {docs}",
+      "dynamicGuardReason": "Dinamik yol Fail-Closed korumasıyla güvence altında",
+      "emptyTitle": "Kullanılmayan Yerel Görsel Yok",
+      "emptyDescription": "Kapsamdaki {docs} .md belgesi ve açık sekme arabellekleri denetlendi. Tüm yerel görseller şu anda kullanılıyor.",
+      "gotIt": "Anladım",
+      "footerHint": "Çöp kutusuna taşımadan önce başvuruları yeniden doğrular · Hata durumunda kalıcı silme yerine güvenle atlar",
+      "cancel": "İptal",
+      "moveToTrash": "Çöp Kutusuna Taşı ({count})",
+      "trashing": "Yeniden doğrulanıyor ve Çöp Kutusuna taşınıyor…",
+      "trashResultSummary": "{trashed} görsel Çöp Kutusuna taşındı; {skipped} atlandı; hata nedeniyle {failed} atlandı (kalıcı silinmedi).",
+      "newlyReferencedReason": "Çöp kutusuna taşımadan önce yeni başvuru bulundu ({docs}), atlandı"
+    },
+    "imageRenamePrompt": {
+      "title": "Yapıştırılan Görseli Adlandır",
+      "description": "Görsel klasörünüze kaydetmeden önce bir dosya adı girin. Güvensiz yol bölümleri ve ayrılmış adlar otomatik temizlenir.",
+      "inputLabel": "Görsel dosya adı (uzantı olmadan)",
+      "previewLabel": "Kaydedilen dosya adı",
+      "confirm": "Görseli Kaydet",
+      "cancel": "İptal"
+    },
+    "assetsRename": {
+      "titleExclusive": "Belgeyi ve İlişkili Kaynakları Yeniden Adlandır",
+      "titleShared": "Belgeyi Yeniden Adlandır (Paylaşılan Kaynaklar Korumalı)",
+      "badgeExclusive": "Özel · {count} dosya",
+      "badgeShared": "Paylaşılan · {count} belge",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "İlişkili kaynak dizinini de yeniden adlandır ({oldDir} -> {newDir}) ve göreli görsel yollarını güncelle",
+      "sharedToggle": "Paylaşılan kaynak dizinini değiştirme ({oldDir})",
+      "sharedWarning": "Bu dizin hâlâ {docs} tarafından kullanılıyor. O belgelerin çalışmaya devam etmesi için ilişkili yeniden adlandırma kilitlendi.",
+      "failClosedWarning": "Tüm açık dosya veya klasör girdileri güvenle doğrulanamadı; bozuk bağlantıları önlemek için ilişkili dizin yeniden adlandırma kilitlendi.",
+      "orderNote": "Yürütme sırası: önce {oldDir} yeniden adlandırılır, sonra {to} yeniden adlandırılır, en son belge içindeki göreli görsel bağlantıları yeniden yazılır. Herhangi bir dizin hatası, Markdown'da sıfır değişiklikle işlemi iptal eder.",
+      "refCount": "{doc} içinde {count} göreli kaynak başvurusu algılandı.",
+      "confirm": "Yeniden Adlandır ve Güncelle",
+      "confirmShared": "Yalnızca Belgeyi Yeniden Adlandır",
+      "cancel": "İptal",
+      "abortedTitle": "Yeniden adlandırma iptal edildi",
+      "failedFallback": "İlişkili kaynak dizini yeniden adlandırılamadı; belge ve bağlantılar dokunulmadan bırakıldı."
+    },
     "edgeWidth": {
       "fullWidth": "Tam genişlik",
       "comfortWidth": "Rahat genişlik"
@@ -1298,6 +1966,216 @@
       "cjkHalfwidth": "Half-width ASCII Punctuation",
       "feedback": "Dönüştürüldü: {action}"
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "İnceleme Notları ({count})",
+    "addAction": "Ekle",
+    "close": "İnceleme notları panelini kapat",
+    "filterLabel": "Notları filtrele",
+    "filterAll": "Tümü",
+    "filterOpen": "Açık",
+    "filterResolved": "Çözüldü",
+    "filterOrphaned": "Sahipsiz",
+    "kindEdit": "Düzenleme",
+    "kindDelete": "Silme",
+    "kindQuestion": "Soru",
+    "stateResolved": "Çözüldü",
+    "stateOrphaned": "Sahipsiz",
+    "composerPlaceholder": "Bir inceleme notu yazın (kaydetmek için Cmd/Ctrl+Enter)...",
+    "save": "Kaydet",
+    "cancel": "İptal",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "resolve": "Çözüldü olarak işaretle",
+    "reopen": "Yeniden aç",
+    "empty": "Bu filtreyle eşleşen inceleme notu yok.",
+    "unsavedNotice": "Kalıcı yerel inceleme notları eklemek için bu Markdown dosyasını diske kaydedin.",
+    "copyPrompt": "İnceleme İstemini Kopyala ({count})",
+    "copiedPrompt": "Panoya kopyalandı",
+    "clearAll": "Tümünü temizle",
+    "confirmClear": "Temizleme onaylansın mı?",
+    "commandTogglePanel": "Görünüm: İnceleme Notları Panelini Aç/Kapat",
+    "commandAdd": "Düzenle: İnceleme Notu Ekle"
+  },
+  "contextBundle": {
+    "commandTitle": "AI Bağlam Paketi: Çalışma Alanı Markdown Paketle",
+    "title": "AI Bağlam Paketi",
+    "subtitle": "Çevrimdışı token tahmincisi ve çoklu belge paketleyici",
+    "close": "Kapat",
+    "budgetSummary": "Seçilen ~{selected} / {budget} tok",
+    "overBudgetWarning": "Bütçeyi ~{over} token aşıyor",
+    "fileBreakdown": "Dosya başına token dağılımı ({count})",
+    "searchPlaceholder": "Çalışma alanı Markdown dosyalarını filtrele...",
+    "selectCurrent": "Geçerli dosya",
+    "selectAll": "Tümünü seç",
+    "clear": "Temizle",
+    "loading": "Çalışma alanı taranıyor...",
+    "empty": "Çalışma alanında Markdown dosyası bulunamadı",
+    "loadingSections": "Başlıklar yükleniyor...",
+    "noHeadings": "Bu dosyada başlık yok",
+    "stripFrontmatter": "Frontmatter'ı Çıkar",
+    "stripComments": "Yorumları Çıkar",
+    "previewDirectory": "Ağacı Önizle",
+    "directoryPreviewTitle": "Paketlenen Dizin Yapısı",
+    "copyBundle": "Bağlam Paketini Kopyala",
+    "copiedToast": "Kopyalandı!"
+  },
+  "gotoLine": {
+    "commandTitle": "Satıra Git...",
+    "title": "Satıra Git",
+    "placeholder": "Satır veya satır:sütun (1–{maxLine})",
+    "go": "Git",
+    "invalidFormat": "42 veya 42:8 gibi bir satır numarası girin",
+    "outOfRange": "Satır numarası 1 ile {maxLine} arasında olmalıdır"
+  },
+  "aiPaste": {
+    "detectedSummary": "AI yapıştırma biçimlendirmesi algılandı ({count}): {rules}",
+    "applyFix": "Şimdi düzelt",
+    "ignore": "Yoksay",
+    "fixedLabel": "Temizlendi",
+    "undo": "Geri Al",
+    "close": "Kapat",
+    "rules": {
+      "normalize-invisible-whitespace": "Görünmez boşluk",
+      "convert-latex-delimiters": "LaTeX sınırlayıcıları",
+      "repair-broken-table": "Tablo satırları",
+      "strip-ai-citations": "AI alıntıları"
+    }
+  },
+  "lightbox": {
+    "title": "Görsel Işık Kutusu",
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "actualSize": "Gerçek boyut (1:1)",
+    "fitScreen": "Sığdır",
+    "close": "Kapat",
+    "redact": {
+      "mosaic": "Mozaik",
+      "rect": "Kutu",
+      "arrow": "Ok",
+      "undo": "Geri al",
+      "clear": "Temizle",
+      "applyAndWriteBack": "Uygula ve Yerel Dosyaya Yaz",
+      "saving": "Kaydediliyor...",
+      "revertBackup": "Yedeği Geri Yükle",
+      "readOnlyDisabled": "Salt okunur"
+    }
+  },
+  "imageExport": {
+    "title": "Uzun PNG Olarak Dışa Aktar",
+    "widthLabel": "Tuval Genişliği",
+    "widthDesktop": "Masaüstü (860px)",
+    "widthMobile": "Mobil (430px)",
+    "paddingLabel": "Sayfa İç Boşluğu",
+    "paddingCompact": "Kompakt (24px)",
+    "paddingComfortable": "Rahat (40px)",
+    "themeLabel": "Arka Plan Teması",
+    "themeLight": "Açık",
+    "themeDark": "Koyu",
+    "themePaper": "Kağıt",
+    "estimateLabel": "Tahmini Boyut",
+    "estimating": "Boyutlar tahmin ediliyor...",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "Çok uzun belge ({height} px). Dışa aktarılan görsel büyük olabilir veya 16.000 px üzerinde otomatik bölünebilir.",
+    "exportButton": "PNG Dışa Aktar..."
+  },
+  "slideshow": {
+    "ariaLabel": "Slayt gösterisi sunumu",
+    "outlineTitle": "Slaytlar",
+    "prev": "Önceki slayt",
+    "next": "Sonraki slayt",
+    "jump": "Slayta git (G)",
+    "fullscreen": "Tam ekranı aç/kapat (F)",
+    "exit": "Slayt gösterisinden çık (Esc)"
+  },
+  "frontmatter": {
+    "ariaLabel": "YAML Frontmatter özellikleri",
+    "emptySummary": "Boş frontmatter",
+    "unsupportedSummary": "Karmaşık YAML (salt okunur)",
+    "unsupportedNotice": "Karmaşık veya iç içe YAML algılandı. Yapıyı korumak için Kaynak Modunda düzenleyin.",
+    "switchToSource": "Kaynak Moduna Geç",
+    "deleteProperty": "Özelliği sil",
+    "addProperty": "Ekle",
+    "keyPlaceholder": "Anahtar",
+    "valuePlaceholder": "Değer"
+  },
+  "templates": {
+    "dialogTitle": "Şablondan Yeni Belge",
+    "searchPlaceholder": "Şablon ara...",
+    "titlePlaceholder": "Belge başlığı ({{title}} için)",
+    "emptyHint": "Şablonlar klasörünüzde henüz Markdown şablonu bulunamadı.",
+    "openDir": "Şablonlar Klasörünü Aç",
+    "create": "Oluştur"
+  },
+  "split": {
+    "openSplit": "Böl",
+    "closeSplit": "Bölmeyi Kapat",
+    "modeWysiwygSource": "WYSIWYG + Kaynak",
+    "modeDualDocument": "Çift Belge",
+    "syncScroll": "Eşzamanlı Kaydırma",
+    "sourceBadge": "Kaynak",
+    "useAsEditor": "Düzenleyici olarak kullan",
+    "selectSecondaryDocument": "İkincil belgeyi seç",
+    "secondaryPaneAriaLabel": "İkincil belge bölmesi",
+    "resizerAriaLabel": "Bölünmüş bölmeleri yeniden boyutlandır",
+    "narrowWindowNotice": "Pencere genişliği 960px altında; rahat düzenleme için ikincil bölme duraklatıldı.",
+    "degradedNotice": "Aşırı büyük belgeler sınırlı bir ikincil önizleme kullanır. Tam kaynağı düzenlemek için sekmeyi etkinleştirin."
+  },
+  "agentsLint": {
+    "commandTitle": "Agent Spec Lint: Tanılamaları Aç/Kapat",
+    "panelTitle": "Agent Spec Lint",
+    "refresh": "Yeniden denetle",
+    "close": "Kapat",
+    "metrics": "~{tokens} token · {lines} satır",
+    "checkingRoutes": "Yollar denetleniyor...",
+    "errorCount": "{count} hata",
+    "warningCount": "{count} uyarı",
+    "infoCount": "{count} bilgi",
+    "notAgentSpec": "Geçerli dosya bir Agent belirtimi değil (AGENTS.md, CLAUDE.md, SKILL.md veya .cursorrules).",
+    "allClear": "Tüm denetimler geçti. Belirtim sağlıklı ve öz görünüyor.",
+    "lineNumber": "Satır {line}",
+    "badgeIdle": "Spec Lint",
+    "badgeOk": "Spec Tamam",
+    "badgeIssues": "Spec: {errors}H {warnings}U",
+    "badgeTooltip": "Agent Spec Lint tanılama panelini aç/kapat",
+    "rules": {
+      "tokenBudgetError": "Belge {threshold} token sınırını aşıyor (~{tokens} token); bu durum bağlam şişmesi riski oluşturur.",
+      "tokenBudgetWarning": "Belge büyük (~{tokens} token, {lines} satır); agent belirtimlerini öz tutun.",
+      "skillFrontmatterMissing": "SKILL.md, \"name\" ve \"description\" içeren bir YAML frontmatter ile başlamalıdır.",
+      "skillFrontmatterField": "SKILL.md frontmatter boş olmayan bir \"{field}\" alanı gerektirir.",
+      "brokenRelativeRoute": "Göreli yol hedefi bulunamadı: {target}",
+      "duplicateHeading": "Yinelenen başlık \"{heading}\" (ilk olarak {firstLine}. satırda tanımlandı).",
+      "conflictingDirective": "{line}. satır birbiriyle çelişebilecek mutlak yönergeler içeriyor.",
+      "structureCompleteness": "Şunlar için açık bölümler eklemeyi düşünün: {sections}."
+    }
+  },
+  "batchExport": {
+    "title": "Klasörü Toplu Dışa Aktar",
+    "sourceDir": "Kaynak Klasör",
+    "outputDir": "Çıktı Klasörü",
+    "format": "Biçim",
+    "selfContainedHtml": "Kendi İçinde Bağımsız HTML",
+    "filesHeader": "Markdown Dosyaları",
+    "selectAll": "Tümünü Seç",
+    "invertSelection": "Seçimi Ters Çevir",
+    "chooseFolder": "Klasör Seç...",
+    "browse": "Gözat...",
+    "scanning": "Dizin taranıyor...",
+    "noFolderOpen": "Şu anda açık klasör yok",
+    "noMarkdownFiles": "Bu klasörde Markdown dosyası bulunamadı",
+    "exporting": "Dışa aktarılıyor...",
+    "statusDone": "Toplu dışa aktarma tamamlandı",
+    "statusCancelled": "Toplu dışa aktarma iptal edildi",
+    "succeededCount": "{count} başarılı",
+    "failedCount": "{count} başarısız",
+    "cancelledBadge": "İptal edildi",
+    "itemSucceeded": "Dışa aktarıldı",
+    "itemFailed": "Başarısız",
+    "itemCancelled": "İptal edildi",
+    "openOutputDir": "Çıktı Klasörünü Aç",
+    "cancel": "İptal",
+    "close": "Kapat",
+    "startExport": "Dışa Aktarmayı Başlat"
   },
   "documentExport": {
     "formats": {
@@ -1603,17 +2481,6 @@
       }
     }
   },
-  "statusBar": {
-    "osReadOnlyBadge": "Salt Okunur (İS)",
-    "osReadOnlyTooltip": "Sistem salt okunur / Yazma izni yok: İS dosya izinleriyle korunuyor. Yazılabilir bir konuma kaydetmek için «Kopya Kaydet»i kullanın.",
-    "osReadOnlyTabTooltip": "Salt Okunur (İS)",
-    "osReadOnlyBlockedMsg": "Sistem salt okunur dosyası — doğrudan kaydedilemez",
-    "saveAsCopy": "Kopya Kaydet",
-    "editInMemory": "Bellekte Düzenle",
-    "osReadOnlyInMemoryBadge": "Bellekte · Farklı Kaydet",
-    "osReadOnlyInMemoryTooltip": "İS salt okunur dosyası bellekte düzenleniyor. Değişiklikleri diske yazmak için Farklı Kaydet’i kullanın.",
-    "saveBlockedBadge": "Kaydedilmedi · Yazma Engellendi"
-  },
   "saveFailure": {
     "modalTitle": "Özgün Dosyaya Kaydedilemedi",
     "safetyNote": "Kaydedilmemiş değişiklikler dahil tüm düzenlemeleriniz bu sekmede veri kaybı olmadan güvenle korunmaktadır.",
@@ -1722,7 +2589,9 @@
       "weak": "Weak",
       "medium": "Fair",
       "strong": "Strong"
-    }
+    },
+    "hotExitNotice": "Şifrelenmiş belgeler Hot Exit kapsamı dışındadır ve çıkmadan önce elle kaydedilmelidir.",
+    "unsupportedParams": "Bu şifrelenmiş belge, Inkiva güvenlik sınırlarını aşan anahtar türetme parametreleri kullanıyor."
   },
   "authorship": {
     "drawerTitle": "Yazım Kaynağı İzleme",
@@ -2154,6 +3023,20 @@
     "deleteNode": "Delete node",
     "canvasRegionLabel": "Workspace Morph Canvas",
     "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "batchRefactor": {
+      "presetLabel": "Cleanup presets",
+      "presetCustom": "Custom Rules",
+      "presetNotion": "Notion Export Cleanup",
+      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
+      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
+      "ruleRepairBrokenImages": "Audit and repair broken local image links",
+      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
+      "undoAll": "Undo all",
+      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
+      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
+      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
+      "rollbackFailed": "Failed to undo batch cleanup changes."
+    },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
     "fromKeyPlaceholder": "From key",
@@ -2191,20 +3074,6 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
-    },
-    "batchRefactor": {
-      "presetLabel": "Cleanup presets",
-      "presetCustom": "Custom Rules",
-      "presetNotion": "Notion Export Cleanup",
-      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
-      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
-      "ruleRepairBrokenImages": "Audit and repair broken local image links",
-      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
-      "undoAll": "Undo all",
-      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
-      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
-      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
-      "rollbackFailed": "Failed to undo batch cleanup changes."
     }
   },
   "ocr": {
@@ -2214,19 +3083,6 @@
     "copyText": "Metni Kopyala",
     "copied": "Kopyalandı",
     "insertMarkdown": "Markdown olarak ekle"
-  },
-  "lightbox": {
-    "redact": {
-      "mosaic": "Mozaik",
-      "rect": "Kutu",
-      "arrow": "Ok",
-      "undo": "Geri al",
-      "clear": "Temizle",
-      "applyAndWriteBack": "Uygula ve Yerel Dosyaya Yaz",
-      "saving": "Kaydediliyor...",
-      "revertBackup": "Yedeği Geri Yükle",
-      "readOnlyDisabled": "Salt okunur"
-    }
   },
   "inlineReview": {
     "title": "Inline Change Review",
@@ -2291,6 +3147,279 @@
     },
     "bundle": {
       "exportBtn": "Export .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "Kapat"
+    },
+    "welcome": {
+      "scenariosTitle": "İş Akışına Göre Hızlı Başlangıç",
+      "collapseScenarios": "Başlangıç Kartlarını Gizle",
+      "expandScenarios": "Başlangıç Kartlarını Göster",
+      "cardAiTitle": "AI Ortak İnceleme",
+      "cardAiDesc": "Anlamsal satır içi fark ve tek tıkla MCP kurulumu",
+      "cardManuscriptTitle": "Kitap Taslağı ve Slaytlar",
+      "cardManuscriptDesc": "Bölümleri ayır, iki dilli eşitleme ve Teslim Merkezi",
+      "cardZeroVaultTitle": "Kasa Gerektirmeyen Veri ve Panolar",
+      "cardZeroVaultDesc": "Formüller, SVG grafikler ve anında Kanban/Canvas",
+      "cardMigrateTitle": "Obsidian / Typora'dan Geçiş",
+      "cardMigrateDesc": "Toplu [[wikilink]] dönüştürme ve CSS içe aktarma",
+      "sandboxCta": "▶ 60 sn Etkileşimli Deneme Alanı"
+    },
+    "sandbox": {
+      "title": "60 sn Etkileşimli Deneme Alanı",
+      "toolbarLabel": "Deneme alanı ilerleme çubuğu",
+      "stagesLabel": "5 Birleşik Motor aşaması",
+      "progress": "Deneme Alanı {done}/{total}",
+      "inMemoryBadge": "Bellekte · Diske Yazmaz",
+      "reset": "Sıfırla",
+      "exit": "Deneme Alanından Çık",
+      "completedBanner": "5 motorun tamamı keşfedildi! İstediğiniz zaman kendi klasörünüzü açın.",
+      "stage1Old": "Önbellek TTL: 60s",
+      "stage1New": "Önbellek TTL: 300s (AI önerisi)",
+      "stage1Lock": "Korumalı <!-- inkiva:lock --> aralığı değişmedi",
+      "stage1Accept": "Değişikliği Kabul Et",
+      "stage1Reject": "Değişikliği Reddet",
+      "stage2Q1Label": "Temel Q1 Değeri",
+      "stage3SwitchKanban": "Kanban Görünümüne Geç",
+      "stage3KanbanOn": "Kanban Etkin",
+      "stage3MoveCard": "Kartı Yapılıyor'a Taşı",
+      "stage3CardTitle": "Deneme Alanı Görev Kartı",
+      "stage4Chapter1": "# Bölüm 1 Bağlam",
+      "stage4Chapter2": "## Bölüm 2 Ayrıntılar",
+      "stage4ReorderBtn": "Anahat Bölümünü Yeniden Sırala",
+      "stage5RedactBtn": "Güvenlik Kapısını Çalıştır ve Anahtarı Maskele"
+    },
+    "hints": {
+      "neverShow": "Bir daha gösterme"
+    },
+    "palette": {
+      "filterAll": "Tümü",
+      "filterRecent": "Son Kullanılanlar",
+      "engine1": "E1 İnceleme",
+      "engine2": "E2 Canlı Bloklar",
+      "engine3": "E3 Görünümler",
+      "engine4": "E4 Stüdyo",
+      "engine5": "E5 Hijyen",
+      "intentsSection": "5 Motor Niyet Eşleşmeleri"
+    },
+    "cheatsheet": {
+      "title": "5 Motor Yetenekleri ve Kısayol Kılavuzu",
+      "subtitle": "İstediğiniz zaman kapatmak için Esc tuşuna basın veya dışarıya tıklayın.",
+      "tryNow": "Deneme Alanında Dene"
+    },
+    "whatsNew": {
+      "capsule": "v{version} Yenilikler",
+      "title": "Inkiva v{version} Sürümündeki Yenilikler",
+      "subtitle": "Düzenleyicinizi kalabalıklaştırmadan çevrimdışı hazır 5 Birleşik Motor.",
+      "tryStage": "Deneme Alanında Dene"
+    },
+    "prefs": {
+      "title": "Aşamalı Keşif ve İlk Kullanım",
+      "contextualHintsToggle": "Bağlamsal keşif mikro ipuçlarını göster",
+      "contextualHintsNotes": "Gerçek iş akışı anlarında engelleyici olmayan 6 sn'lik ipuçları (oturum başına en fazla 2, en az 3 dk arayla).",
+      "resetAll": "Tüm ilk kullanım kılavuzlarını sıfırla"
+    }
+  },
+  "exportCenter": {
+    "title": "Dışa Aktarma Merkezi",
+    "subtitle": "Tek belge, çok belgeli kitap ve profesyonel dizgi dışa aktarmalarını tek yerden yönetin",
+    "navAriaLabel": "Dışa aktarma biçimi gezintisi",
+    "defaultFooterHint": "Dışa aktarmalar arka planda çalışır — bu pencereyi kapatmak görevinizi kesintiye uğratmaz",
+    "groups": {
+      "single": "Tek Belge",
+      "batchBook": "Toplu ve Kitap",
+      "proArchive": "Dizgi ve Arşiv"
+    },
+    "formats": {
+      "pdf": {
+        "name": "PDF Belgesi",
+        "desc": "Canlı sayfa düzeni önizlemesi",
+        "action": "PDF Dışa Aktar…"
+      },
+      "html": {
+        "name": "Web HTML",
+        "desc": "Çevrimdışı web ve boyut denetimi",
+        "action": "HTML Dışa Aktar…"
+      },
+      "png": {
+        "name": "Uzun PNG Görseli",
+        "desc": "Paylaşılabilir görsel ve boyut",
+        "action": "Uzun PNG Dışa Aktar…"
+      },
+      "batch": {
+        "name": "Toplu Dışa Aktar",
+        "desc": "Klasörde çoklu dosya çıktısı",
+        "action": "Toplu Dışa Aktarmayı Başlat…"
+      },
+      "book": {
+        "name": "Kitap Birleştir",
+        "desc": "PDF / EPUB e-Kitap",
+        "action": "e-Kitap Oluştur…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "Pandoc ile dönüştür",
+        "action": "Word / ODT Dışa Aktar…"
+      },
+      "typst": {
+        "name": "Akademik PDF",
+        "desc": "Typst ile dizgi",
+        "action": "Akademik PDF Dışa Aktar…"
+      },
+      "archive": {
+        "name": "Arşiv Paketi",
+        "desc": "ZIP / TextBundle",
+        "action": "Arşiv Dışa Aktar…"
+      },
+      "print": {
+        "name": "Yazdır",
+        "desc": "Sistem yazdırma penceresi",
+        "action": "Sistem Yazdırmayı Aç…"
+      },
+      "epub": {
+        "name": "EPUB e-Kitap",
+        "desc": "Standart EPUB 3 kitabı",
+        "action": "EPUB e-Kitap Oluştur…"
+      }
+    },
+    "common": {
+      "copyCommand": "Komutu Kopyala",
+      "copied": "Kopyalandı",
+      "viewInstallGuide": "Kurulum Kılavuzunu Görüntüle",
+      "readyNoExtraConfig": "Dönüştürmeye hazır"
+    },
+    "pdf": {
+      "advancedOptions": "Daha fazla tipografi ve içindekiler seçeneği",
+      "footerSynced": "Önizleme geçerli ayarlarla eşitlendi · Dışa aktarma arka planda güvenle çalışır",
+      "footerStale": "Ayarlar değişti — hazır olduğunuzda önizlemeyi yenileyin veya kaydedin"
+    },
+    "html": {
+      "title": "Tek Dosya HTML Web Sayfası",
+      "subtitle": "E-posta paylaşımı, arşivleme veya herhangi bir tarayıcıda okuma için stillendirilmiş bir çevrimdışı web sayfası oluşturun",
+      "readingThemeLabel": "Okuma Teması",
+      "themeFollow": "Uygulamayı İzle",
+      "estimatedSizePrefix": "Tahmini boyut: ",
+      "sizeHealthy": "Kompakt Boyut",
+      "relativePathsHint": "Görsel gömme devre dışı: dışa aktarılan HTML göreli görsel yollarını korur."
+    },
+    "png": {
+      "subtitle": "Mobil okuma ve sosyal paylaşım için tüm belgeyi net, kesintisiz bir görsel olarak işleyin",
+      "previewCaption": "Düzen önizlemesi: boşluklar, genişlik ve kod blokları seçtiğiniz temaya uyum sağlar.",
+      "footerHint": "Mobil ve sosyal platformlarda net görüntüleme için 2x yüksek çözünürlükte işlenir"
+    },
+    "batch": {
+      "subtitle": "Bir klasördeki birden fazla Markdown belgesini tek seferde PDF veya tek dosya HTML'e aktarın",
+      "docsUnit": "belge",
+      "footerCount": "{total} Markdown belgesinden {selected} tanesi seçildi",
+      "actionCount": "{count} Dosyayı Toplu Dışa Aktar…",
+      "titlePdf": "PDF Olarak Toplu Dışa Aktar",
+      "titleHtml": "HTML Olarak Toplu Dışa Aktar",
+      "subtitlePdf": "Biçim sol tarafta belirlendi — buradan klasör, dosya ve çıktı dizinini seçin",
+      "subtitleHtml": "Biçim sol tarafta belirlendi — bağımsız çevrimdışı HTML dosyalarını toplu oluşturun",
+      "actionPdfCount": "{count} PDF Toplu Dışa Aktar…",
+      "actionHtmlCount": "{count} HTML Toplu Dışa Aktar…"
+    },
+    "book": {
+      "subtitle": "Birden fazla belgeyi özel bölüm sırasıyla kapak ve içindekiler içeren eksiksiz bir e-Kitapta birleştirin",
+      "pdfLabel": "PDF e-Kitap",
+      "actionPdf": "PDF e-Kitap Oluştur…",
+      "actionEpub": "EPUB 3 e-Kitap Oluştur…",
+      "titlePdf": "Kitap Birleştir · PDF",
+      "titleEpub": "Kitap Birleştir · EPUB",
+      "subtitlePdf": "Bölümleri yeniden sıralayın ve kapaklı, içindekilerli tek bir PDF kitap oluşturun",
+      "subtitleEpub": "Bölümleri yeniden sıralayın ve standart bir EPUB 3 e-Kitap oluşturun (tek belge desteklenir)",
+      "currentDocTag": "Geçerli",
+      "unsavedDocHint": "Geçerli belgeyi bölüm olarak otomatik eklemek için önce kaydedin."
+    },
+    "pandoc": {
+      "subtitle": "Başlıkları ve tabloları koruyarak Markdown'ı düzenlenebilir Word veya OpenDocument dosyalarına dönüştürün",
+      "missingTitle": "Bu cihazda Pandoc algılanmadı",
+      "missingDesc": "Word (.docx) veya ODT'ye dışa aktarma ücretsiz açık kaynaklı Pandoc aracını gerektirir. Kurulumdan sonra Inkiva'yı yeniden başlatmadan Yeniden Denetle'ye tıklayın.",
+      "readyText": "Hazır · Pandoc {version} algılandı",
+      "targetFormatLabel": "Hedef Biçim",
+      "embedAssetsTitle": "Belge görsellerini ve dipnotları göm",
+      "embedAssetsSub": "Yerel görselleri ve çapraz başvuruları Word içinde bozulmadan koru",
+      "actionDocx": "Word (.docx) Dışa Aktar…",
+      "actionOdt": "ODT (.odt) Dışa Aktar…",
+      "footerMissing": "Dışa aktarmayı etkinleştirmek için Pandoc'u kurun ve Yeniden Denetle'ye tıklayın",
+      "footerReady": "Pandoc hazır — görseller ve tablolar korunacak"
+    },
+    "typst": {
+      "title": "Akademik Dizgi PDF (Typst)",
+      "subtitle": "Yayın kalitesinde formüller, alıntılar ve incelikli sayfa üst/alt bilgileri üretin",
+      "missingTitle": "Bu cihazda Typst algılanmadı",
+      "missingDesc": "Akademik PDF dizgisi hafif yerel Typst aracını kullanır. Kurun ve tüm yerleşik şablonların kilidini hemen açmak için Yeniden Denetle'ye tıklayın.",
+      "readyText": "Hazır · Typst {version} algılandı",
+      "readyExtra": "Matematik ve alıntıları destekler",
+      "footerMissing": "Akademik PDF dışa aktarmayı etkinleştirmek için Typst'i kurun ve Yeniden Denetle'ye tıklayın",
+      "footerReady": "Typst hızlı akademik PDF derlemesi için hazır"
+    },
+    "archive": {
+      "subtitle": "Kolay aktarım veya uzun süreli arşivleme için belgenizi ve başvurulan tüm yerel görselleri paketleyin",
+      "zipTitle": "Taşınabilir ZIP (.zip)",
+      "zipDesc": "Markdown ve assets/ klasörü içeren standart arşiv",
+      "textbundleTitle": "TextBundle",
+      "textbundleDesc": "Bear, Ulysses ve diğerleriyle uyumlu açık paket",
+      "textpackTitle": "TextPack (.textpack)",
+      "textpackDesc": "E-posta veya bulutla kolay paylaşılan sıkıştırılmış tek dosya paketi",
+      "manifestTitle": "Arşiv İçeriği",
+      "assetsSummary": "{count} yerel görsel",
+      "metadataLabel": "arşiv üst verisi",
+      "actionZip": "Taşınabilir ZIP Dışa Aktar…",
+      "actionTextbundle": "TextBundle Dışa Aktar…",
+      "actionTextpack": "TextPack Dışa Aktar…",
+      "footerHint": "Eksik kaynakları önlemek için Markdown ve tüm yerel görselleri birlikte paketler"
+    },
+    "print": {
+      "title": "Belgeyi Yazdır",
+      "subtitle": "Sayfa tercihlerini ayarlayın ve doğrudan sistem yazdırma pencerenize gönderin",
+      "defaultPrinterTitle": "Sistem Varsayılan Yazıcısı",
+      "defaultPrinterDesc": "Aşağıdaki düğmeye tıklamak işletim sistemi yazdırma önizlemenizi açar",
+      "headerFooterTitle": "Üst bilgi ve sayfa numaralarını yazdır",
+      "headerFooterSub": "Her sayfanın altında ortalanmış sayfa numaralarını göster",
+      "avoidSplitTitle": "Kod bloklarının ve tabloların sayfalar arasında bölünmesini önle",
+      "avoidSplitSub": "Yer elverdiğince çok satırlı blokları bütün tut",
+      "footerHint": "Sistem yazdırma penceresinde geçerli düzen seçeneklerinizi kullanır"
+    },
+    "toast": {
+      "exporting": "{format} arka planda dışa aktarılıyor…",
+      "completed": "{format} dışa aktarma tamamlandı",
+      "failed": "{format} dışa aktarma başarısız oldu",
+      "runningInBackground": "Arka planda çalışıyor — düzenlemeye devam edebilirsiniz",
+      "gotIt": "Anladım",
+      "showInFolder": "Klasörde Göster"
+    },
+    "scopes": {
+      "label": "Kapsam",
+      "current": "Geçerli Belge",
+      "batch": "Toplu Dışa Aktar",
+      "book": "Kitap Birleştir"
+    },
+    "docPill": {
+      "batch": "Klasör · {name}",
+      "book": "Kitap · {name}"
+    },
+    "engines": {
+      "ariaLabel": "PDF dizgi motoru",
+      "standard": "Standart (Canlı Önizleme)",
+      "typst": "Typst Dizgi",
+      "academicTag": "Akademik",
+      "standardHint": "Yerleşik standart düzen · WYSIWYG",
+      "typstHint": "Yerel Typst motoru · Hassas formüller ve yayın düzeni"
+    },
+    "disabledReasons": {
+      "htmlBook": "Yalnızca PDF ve EPUB kitap olarak birleştirmeyi destekler",
+      "pngOnlyCurrent": "Uzun PNG yalnızca geçerli belgenin dışa aktarılmasını destekler",
+      "epubOnlyBook": "EPUB kitap birleştirme modunu kullanır (tek belge de çalışır)",
+      "epubNoBatch": "EPUB toplu dağınık dışa aktarmayı desteklemez — Kitap Birleştir'i kullanın",
+      "pandocOnlyCurrent": "Word / ODT yalnızca geçerli belgenin dışa aktarılmasını destekler",
+      "archiveOnlyCurrent": "Arşiv Paketi yalnızca geçerli belgenin dışa aktarılmasını destekler"
+    },
+    "autoFallback": {
+      "epubBook": "Kitap Birleştir moduna geçildi ve geçerli belge önceden seçildi (tek belge de çalışır)",
+      "switched": "{scope} kapsamına geri dönüldü ({reason})"
     }
   }
 }

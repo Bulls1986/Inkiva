@@ -2,7 +2,7 @@
   <aside
     class="outline-intel-drawer"
     data-testid="outline-intelligence-drawer"
-    role="complementary"
+    role="dialog"
     :aria-label="t('outlineStudio.intelligence.title')"
   >
     <header class="oi-head">
@@ -36,6 +36,7 @@
           <select
             class="oi-select"
             :value="audienceMode"
+            :aria-label="t('outlineStudio.audience.label')"
             data-testid="oi-audience-select"
             @change="onAudienceChange"
           >
@@ -133,6 +134,7 @@
             max="400"
             step="10"
             :value="ttsRateWpm"
+            :aria-label="t('outlineStudio.tts.rateLabel')"
             class="oi-slider"
             data-testid="oi-tts-rate-slider"
             @input="onTtsRateInput"
@@ -197,6 +199,7 @@
         <select
           class="oi-select"
           :value="bilingualTargetTabId"
+          :aria-label="t('outlineStudio.bilingual.title')"
           data-testid="oi-bilingual-select"
           @change="onBilingualTabChange"
         >

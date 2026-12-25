@@ -568,7 +568,7 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
 .uc-btn-primary {
   border: 1px solid transparent;
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
 }
 
 .uc-btn-primary:hover {

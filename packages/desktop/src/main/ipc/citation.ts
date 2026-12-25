@@ -36,6 +36,9 @@ const stopWatchForSender = (senderId: number): void => {
   watchersBySender.delete(senderId)
 }
 
+const MAX_BIB_FILE_BYTES = 5 * 1024 * 1024
+const destroyedListenerSenders = new Set<number>()
+
 const readSnapshotFromResolved = async(
   bibPath: string | null,
   cslPath: string | null,
@@ -59,6 +62,15 @@ const readSnapshotFromResolved = async(
         sourceOrigin,
         entries: [],
         error: 'Bibliography path is not a file.'
+      }
+    }
+    if (stat.size > MAX_BIB_FILE_BYTES) {
+      return {
+        sourcePath: bibPath,
+        cslPath,
+        sourceOrigin,
+        entries: [],
+        error: 'Bibliography file exceeds maximum supported size (5 MB).'
       }
     }
     const content = await fsPromises.readFile(bibPath, 'utf8')
@@ -126,9 +138,13 @@ const attachWatcherForSender = (
       debounceTimer: null
     })
 
-    sender.once('destroyed', () => {
-      stopWatchForSender(senderId)
-    })
+    if (!destroyedListenerSenders.has(senderId)) {
+      destroyedListenerSenders.add(senderId)
+      sender.once('destroyed', () => {
+        destroyedListenerSenders.delete(senderId)
+        stopWatchForSender(senderId)
+      })
+    }
   } catch {
     /* ignore fs.watch unavailability */
   }

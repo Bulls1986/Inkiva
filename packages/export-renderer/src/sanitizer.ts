@@ -62,6 +62,9 @@ export function sanitizeUrl(rawUrl: string, kind: SanitizedUrlKind = 'link'): st
     .trim()
 
   if (!normalized) return ''
+  if (normalized.startsWith('//') || normalized.startsWith('\\\\')) {
+    return ''
+  }
   if (normalized.startsWith('#') || normalized.startsWith('/')) {
     return trimmed
   }

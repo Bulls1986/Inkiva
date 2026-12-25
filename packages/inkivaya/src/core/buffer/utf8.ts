@@ -4,8 +4,39 @@ export const sharedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
 // Scratch buffer for zero-allocation dual measurements ([utf16Len, lineCount])
 const scratchMeasure = new Uint32Array(2)
 
+const isCont = (b: number): boolean => (b & 0xc0) === 0x80
+
 /**
- * Counts UTF-16 code units and LF ('\n') newlines in bytes[start..end)
+ * Returns [byteStep, utf16Units] for the UTF-8 sequence starting at bytes[i]
+ * without reading past `end`. Truncated or invalid bytes advance by 1 byte.
+ */
+function utf8SequenceStep(bytes: Uint8Array, i: number, end: number): readonly [number, number] {
+  const b = bytes[i]
+  if (b < 0x80) return [1, 1]
+  if (b >= 0xc2 && b < 0xe0) {
+    if (i + 2 <= end && isCont(bytes[i + 1])) return [2, 1]
+    return [1, 1]
+  }
+  if (b >= 0xe0 && b < 0xf0) {
+    if (i + 3 <= end && isCont(bytes[i + 1]) && isCont(bytes[i + 2])) return [3, 1]
+    return [1, 1]
+  }
+  if (b >= 0xf0 && b <= 0xf4) {
+    if (
+      i + 4 <= end &&
+      isCont(bytes[i + 1]) &&
+      isCont(bytes[i + 2]) &&
+      isCont(bytes[i + 3])
+    ) {
+      return [4, 2]
+    }
+    return [1, 1]
+  }
+  return [1, 1]
+}
+
+/**
+ * Counts UTF-16 code units and newlines (LF, CRLF as one, standalone CR) in bytes[start..end)
  * without allocating any string or result object.
  * Result is written to `out[0] = utf16Len`, `out[1] = lineCount`.
  */
@@ -22,17 +53,16 @@ export function measureUtf8Range(
     const b = bytes[i]
     if (b < 0x80) {
       utf16++
-      if (b === 0x0a) lines++
+      if (b === 0x0a) {
+        lines++
+      } else if (b === 0x0d && (i + 1 >= end || bytes[i + 1] !== 0x0a)) {
+        lines++
+      }
       i++
-    } else if (b < 0xe0) {
-      utf16++
-      i += 2
-    } else if (b < 0xf0) {
-      utf16++
-      i += 3
     } else {
-      utf16 += 2
-      i += 4
+      const [step, units] = utf8SequenceStep(bytes, i, end)
+      utf16 += units
+      i += step
     }
   }
   out[0] = utf16
@@ -52,15 +82,10 @@ export function sliceByteToUtf16(bytes: Uint8Array, start: number, relByte: numb
     if (b < 0x80) {
       utf16++
       i++
-    } else if (b < 0xe0) {
-      utf16++
-      i += 2
-    } else if (b < 0xf0) {
-      utf16++
-      i += 3
     } else {
-      utf16 += 2
-      i += 4
+      const [step, units] = utf8SequenceStep(bytes, i, end)
+      utf16 += units
+      i += step
     }
   }
   return utf16
@@ -78,15 +103,10 @@ export function sliceUtf16ToByte(bytes: Uint8Array, start: number, end: number, 
     if (b < 0x80) {
       utf16++
       i++
-    } else if (b < 0xe0) {
-      utf16++
-      i += 2
-    } else if (b < 0xf0) {
-      utf16++
-      i += 3
     } else {
-      utf16 += 2
-      i += 4
+      const [step, units] = utf8SequenceStep(bytes, i, end)
+      utf16 += units
+      i += step
     }
   }
   return i - start

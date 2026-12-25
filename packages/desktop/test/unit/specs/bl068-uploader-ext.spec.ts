@@ -51,6 +51,32 @@ vi.mock('electron', () => ({
   }
 }))
 
+vi.mock('electron-log', () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}))
+
+vi.mock('electron-store', () => ({
+  default: class MockElectronStore {
+    private data: Record<string, unknown> = {}
+    get(key: string) {
+      return this.data[key]
+    }
+
+    set(key: string | Record<string, unknown>, value?: unknown) {
+      if (typeof key === 'string') this.data[key] = value
+      else Object.assign(this.data, key)
+    }
+
+    get store() {
+      return this.data
+    }
+
+    set store(next: Record<string, unknown>) {
+      this.data = { ...next }
+    }
+  }
+}))
+
 interface FakeChildProcess extends EventEmitter {
   stdout: EventEmitter
   stderr: EventEmitter
@@ -259,7 +285,15 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
     })
 
     const uploader = await import('main_renderer/ipc/uploader')
-    uploader.registerUploaderHandlers()
+    uploader.registerUploaderHandlers({
+      getDataCenter: () => ({
+        getAll: async() => ({
+          currentUploader: 'cliScript',
+          cliCommand: '/usr/local/bin/custom-cli',
+          cliArgs: ['upload', FILE_PATH]
+        })
+      })
+    })
 
     const customTestCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::test-custom-cli')
     const piclistTestCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::test-piclist')
@@ -315,7 +349,14 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
 
     try {
       const uploader = await import('main_renderer/ipc/uploader')
-      uploader.registerUploaderHandlers()
+      uploader.registerUploaderHandlers({
+        getDataCenter: () => ({
+          getAll: async() => ({
+            currentUploader: 'cliScript',
+            cliScript: '/usr/local/bin/legacy-upload.sh'
+          })
+        })
+      })
       const uploadCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::upload')
       expect(uploadCall).toBeDefined()
       const handler = uploadCall?.[1] as (_e: unknown, req: unknown) => Promise<string>
@@ -361,7 +402,14 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
 
     try {
       const uploader = await import('main_renderer/ipc/uploader')
-      uploader.registerUploaderHandlers()
+      uploader.registerUploaderHandlers({
+        getDataCenter: () => ({
+          getAll: async() => ({
+            currentUploader: 'picgo',
+            cliScript: ''
+          })
+        })
+      })
       const uploadCall = ipcHandleMock.mock.calls.find(([channel]) => channel === 'mt::uploader::upload')
       expect(uploadCall).toBeDefined()
       const handler = uploadCall?.[1] as (_e: unknown, req: unknown) => Promise<string>

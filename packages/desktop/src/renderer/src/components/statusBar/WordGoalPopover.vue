@@ -4,7 +4,7 @@
     data-testid="word-goal-popover"
     role="dialog"
     :aria-label="t('wordGoal.title')"
-    @keydown.esc.stop="emit('close')"
+    @keydown.esc.stop="($event) => { if (!$event.isComposing && $event.keyCode !== 229) emit('close') }"
   >
     <header class="wg-head">
       <strong class="wg-title">{{ t('wordGoal.title') }}</strong>
@@ -74,8 +74,9 @@
           step="100"
           class="wg-number-input tabular-nums"
           :placeholder="t('wordGoal.placeholder')"
+          :aria-label="t('wordGoal.title')"
           data-testid="word-goal-target-input"
-          @keydown.enter.prevent="handleSave"
+          @keydown.enter="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); handleSave() } }"
         >
       </div>
 

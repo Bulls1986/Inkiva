@@ -162,7 +162,13 @@ const defaultSearchText = (pathname: string, rootPath?: string): string => {
   const normalizedRoot = root.replace(/\\/g, '/')
   if (normalizedPath === normalizedRoot) return ''
   const prefix = normalizedRoot + '/'
-  return normalizedPath.startsWith(prefix) ? normalizedPath.slice(prefix.length) : pathname
+  if (normalizedPath.startsWith(prefix)) {
+    return normalizedPath.slice(prefix.length)
+  }
+  if (/^[a-z]:\//i.test(normalizedRoot) && getPathKey(normalizedPath).startsWith(getPathKey(prefix))) {
+    return normalizedPath.slice(prefix.length)
+  }
+  return pathname
 }
 
 /**

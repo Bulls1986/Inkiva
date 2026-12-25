@@ -477,7 +477,9 @@ const setSectionCollapsed = (slug: unknown, collapsed: boolean): void => {
   bus.emit('view:set-heading-collapsed', { slug, collapsed })
 }
 
-const isReadOnlyDocument = computed(() => Boolean(currentFile.value?.isReadOnly))
+const isReadOnlyDocument = computed(() =>
+  Boolean(currentFile.value?.isReadOnly || currentFile.value?.isLocked)
+)
 
 const contextMenuState = ref<{
   slug: string

@@ -85,7 +85,7 @@ const { t } = useI18n()
   border: none;
   border-radius: var(--radius-md);
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
   cursor: pointer;

@@ -607,6 +607,12 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .de-spinner {
+    animation: none;
+  }
+}
+
 .de-modal-backdrop {
   position: fixed;
   inset: 0;

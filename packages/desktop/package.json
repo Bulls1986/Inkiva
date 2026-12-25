@@ -124,8 +124,6 @@
     "plist": "^5.1.2",
     "postcss-preset-env": "^11.6.3",
     "prismjs": "^1.30.0",
-    "snabbdom": "^3.6.4",
-    "snabbdom-to-html": "^7.1.0",
     "tsx": "^4.22.4",
     "turndown": "^7.2.5",
     "typescript": "6.0.3",

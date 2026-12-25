@@ -16,7 +16,15 @@
         role="alert"
         data-testid="batch-refactor-no-workspace"
       >
-        {{ t('viewMorph.batchRefactor.noWorkspaceError') }}
+        <span>{{ t('viewMorph.batchRefactor.noWorkspaceError') }}</span>
+        <button
+          type="button"
+          class="vm-modal-btn"
+          data-testid="batch-refactor-open-folder-btn"
+          @click="handleOpenFolder"
+        >
+          {{ t('viewMorph.browseFolder') }}
+        </button>
       </div>
 
       <div
@@ -381,6 +389,10 @@ const close = (): void => {
   viewMorphStore.batchRefactorOpen = false
 }
 
+const handleOpenFolder = (): void => {
+  window.electron?.commands?.openFolderDialog?.()
+}
+
 const handlePreview = async (): Promise<void> => {
   if (!viewMorphStore.workspaceRoot) {
     notice.notify({
@@ -480,12 +492,20 @@ const handleRollback = async (): Promise<void> => {
 }
 
 .vm-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.vm-warn-banner .vm-modal-btn {
+  flex-shrink: 0;
 }
 
 .vm-preset-bar {

@@ -22,6 +22,7 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 - **Mermaid three-theme adaptive palette & export consistency (`BL-141`, PR #636)**: Mermaid diagrams now adapt across `light`, `dark`, and `paper` appearances through a shared serial renderer (`mermaidTheme.ts`) for consistent output across editor preview, HTML, PDF, and Book exports.
 - **Non-exploding WYSIWYG link hover card & cross-syntax selection guard (`BL-136`, PR #632)**: Improved inline link hover editing so inspecting links no longer expands raw Markdown unexpectedly, and hardened cross-syntax selection guards.
 - **Shared modal and drawer primitives (`TD-019 PR 3A-2`, PR #633)**: Migrated 10 P0 modals and 2 drawers to the shared `<InkModal>` and `<InkDrawer>` base components.
+- **Preferences & 10-locale parity cleanup**: Hidden 11 inactive legacy preferences from the settings UI (retaining their keys in `schema.json` and `preference.json` for backward compatibility), removed the resulting empty **Lists** and **Compatibility** groups, annotated `tabSize` as **Source Code mode only**, synced all 10 source locale JSON files with `en.json`, and added `scripts/sync-locales-min.mjs` to generate and verify `*.min.json` bundles.
 
 **Fixed & Security**
 
@@ -59,6 +60,7 @@ Hot Exit, Bulk Heading Shift, Smart Auto-Replace, Strict Double-Tilde Strikethro
 - **Mermaid 三主题自适应配色与导出一致性（`BL-141`，PR #636）**：Mermaid 图表通过共享串行渲染器（`mermaidTheme.ts`）随 `light`、`dark`、`paper` 三种主题自适应配色，并保持编辑器预览、HTML、PDF 与成书导出一致。
 - **所见即所得防炸开链接悬停卡与跨语法选区防误触（`BL-136`，PR #632）**：优化行内链接悬停交互以避免查看/悬停时意外展开原始 Markdown，并加固跨语法选区防误触守卫。
 - **弹窗与抽屉底座迁移（`TD-019 PR 3A-2`，PR #633）**：将 10 个 P0 弹窗与 2 个抽屉迁移至统一的 `<InkModal>` / `<InkDrawer>` 底座组件。
+- **偏好设置收敛与 10 国语言包全量同步**：从设置页 UI 隐藏 11 个无效历史残留开关（保留 `schema.json` 与 `preference.json` 键定义以确保老配置零报错兼容），移除空出的 **Lists** 与 **Compatibility** 分组，为 `tabSize` 标注「仅源码模式生效」，补齐全部 10 国语言包缺失键并新增 `scripts/sync-locales-min.mjs` 生成与校验脚本。
 
 **修复与安全**
 

@@ -2,7 +2,7 @@
   <aside
     class="prompt-runner-drawer"
     data-testid="prompt-runner-drawer"
-    role="complementary"
+    role="dialog"
     :aria-label="t('liveLinks.promptRunner.title')"
   >
     <header class="pr-head">

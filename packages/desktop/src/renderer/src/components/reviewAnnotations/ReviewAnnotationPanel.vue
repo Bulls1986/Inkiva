@@ -99,6 +99,7 @@
         data-testid="review-composer-input"
         rows="3"
         :placeholder="t('reviewAnnotations.composerPlaceholder')"
+        :aria-label="t('reviewAnnotations.composerPlaceholder')"
         @keydown="handleComposerKeydown"
       />
       <div class="review-composer-actions">
@@ -204,6 +205,7 @@
             v-model="editBody"
             class="review-composer-textarea"
             rows="2"
+            :aria-label="t('reviewAnnotations.composerPlaceholder')"
             :data-testid="`review-edit-input-${item.id}`"
           />
           <div class="review-composer-actions">
@@ -736,7 +738,7 @@ const confirmClearAll = async (): Promise<void> => {
   border-radius: var(--radius-sm);
   border: none;
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -965,7 +967,7 @@ const confirmClearAll = async (): Promise<void> => {
   border: none;
   border-radius: var(--radius-sm);
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

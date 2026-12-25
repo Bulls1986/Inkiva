@@ -77,11 +77,6 @@
           :on-change="(value) => onSelectChange('codeBlockLineNumbers', value)"
         />
         <bool
-          :description="t('preferences.editor.codeBlock.removeEmptyLines')"
-          :bool="trimUnnecessaryCodeBlockEmptyLines"
-          :on-change="(value) => onSelectChange('trimUnnecessaryCodeBlockEmptyLines', value)"
-        />
-        <bool
           :description="t('preferences.editor.misc.wrapCodeBlocks')"
           :bool="wrapCodeBlocks"
           :on-change="(value) => onSelectChange('wrapCodeBlocks', value)"
@@ -219,6 +214,7 @@
       <template #children>
         <cur-select
           :description="t('preferences.editor.fileRepresentation.tabWidth')"
+          :notes="t('preferences.editor.fileRepresentation.tabWidthNotes')"
           :value="tabSize"
           :options="tabSizeOptions"
           :on-change="(value) => onSelectChange('tabSize', value)"
@@ -355,7 +351,6 @@ const {
   codeFontSize,
   codeFontFamily,
   codeBlockLineNumbers,
-  trimUnnecessaryCodeBlockEmptyLines,
   hideQuickInsertHint,
   hideLinkPopup,
   autoCheck,

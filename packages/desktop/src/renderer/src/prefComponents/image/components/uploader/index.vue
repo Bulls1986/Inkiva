@@ -85,7 +85,10 @@
                   <!-- Initial button (becomes animation after 0.5 seconds) -->
                   <button
                     v-if="showInitialButton"
+                    type="button"
                     class="initial-button"
+                    :aria-label="t('preferences.image.uploader.checkPicgo')"
+                    :title="t('preferences.image.uploader.checkPicgo')"
                   >
                     <svg
                       width="14"
@@ -112,16 +115,22 @@
                   <!-- Status indicator button (icon removed) -->
                   <button
                     v-if="showStatusIndicator"
+                    type="button"
                     class="status-indicator"
                     :class="getStatusIndicatorClass()"
+                    :aria-label="t('preferences.image.uploader.checkPicgo')"
+                    :title="t('preferences.image.uploader.checkPicgo')"
                     @click="manualDetection"
                   >
                     <!-- All SVG icons removed -->
                   </button>
                   <button
                     v-if="showRefreshButton"
+                    type="button"
                     class="refresh-button"
                     :disabled="isDetecting"
+                    :aria-label="t('preferences.image.uploader.refresh')"
+                    :title="t('preferences.image.uploader.refresh')"
                     @click="manualDetection"
                   >
                     <svg
@@ -191,7 +200,10 @@
             <div class="install-link">
               <span
                 class="link"
+                role="button"
+                tabindex="0"
                 @click="open('https://github.com/PicGo/PicGo-Core')"
+                @keydown.enter.prevent="open('https://github.com/PicGo/PicGo-Core')"
               >picgo<LinkIcon
                 :size="14"
                 class="link-icon"
@@ -230,7 +242,10 @@
             <div class="usage-link">
               <span
                 class="link"
+                role="button"
+                tabindex="0"
                 @click="open('https://picgo.github.io/PicGo-Core-Doc/')"
+                @keydown.enter.prevent="open('https://picgo.github.io/PicGo-Core-Doc/')"
               >{{
                 t('preferences.image.uploader.usageGuide.documentation')
               }}<LinkIcon
@@ -1592,6 +1607,14 @@ const testPicgo = async (): Promise<void> => {
   }
   50% {
     opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pref-image-uploader .auto-detection-info,
+  .pref-image-uploader .detecting,
+  .pref-image-uploader .loading-dot.animate {
+    animation: none;
   }
 }
 

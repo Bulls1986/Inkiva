@@ -4,65 +4,10 @@
     <compound>
       <template #head>
         <h6 class="title">
-          {{ t('preferences.markdown.lists.title') }}
-        </h6>
-      </template>
-      <template #children>
-        <bool
-          :description="t('preferences.markdown.lists.preferLooseListItem')"
-          :bool="preferLooseListItem"
-          :on-change="(value) => onSelectChange('preferLooseListItem', value)"
-          :more="looseListDocUrl"
-        />
-        <cur-select
-          :description="t('preferences.markdown.lists.bulletListMarker')"
-          :value="bulletListMarker"
-          :options="bulletListMarkerOptions"
-          :on-change="(value) => onSelectChange('bulletListMarker', value)"
-          :more="bulletListMarkerDocUrl"
-        />
-        <cur-select
-          :description="t('preferences.markdown.lists.orderListDelimiter')"
-          :value="orderListDelimiter"
-          :options="orderListDelimiterOptions"
-          :on-change="(value) => onSelectChange('orderListDelimiter', value)"
-          :more="orderedListDocUrl"
-        />
-        <cur-select
-          :description="t('preferences.markdown.lists.listIndentation.title')"
-          :value="listIndentation"
-          :options="getListIndentationOptions()"
-          :on-change="(value) => onSelectChange('listIndentation', value)"
-        />
-      </template>
-    </compound>
-
-    <compound>
-      <template #head>
-        <h6 class="title">
           {{ t('preferences.markdown.extensions.title') }}
         </h6>
       </template>
       <template #children>
-        <cur-select
-          :description="t('preferences.markdown.extensions.frontmatterType.title')"
-          :value="frontmatterType"
-          :options="getFrontmatterTypeOptions()"
-          :on-change="(value) => onSelectChange('frontmatterType', value)"
-        />
-        <bool
-          :description="t('preferences.markdown.extensions.superSubScript')"
-          :bool="superSubScript"
-          :on-change="(value) => onSelectChange('superSubScript', value)"
-          :more="superSubScriptDocUrl"
-        />
-        <bool
-          :description="t('preferences.markdown.extensions.footnote')"
-          :notes="t('preferences.markdown.extensions.footnoteNotes')"
-          :bool="footnote"
-          :on-change="(value) => onSelectChange('footnote', value)"
-          :more="footnoteDocUrl"
-        />
         <bool
           :description="t('preferences.markdown.extensions.strictDoubleTildeStrikethrough')"
           :notes="t('preferences.markdown.extensions.strictDoubleTildeStrikethroughNotes')"
@@ -103,37 +48,10 @@
     <compound>
       <template #head>
         <h6 class="title">
-          {{ t('preferences.markdown.compatibility.title') }}
-        </h6>
-      </template>
-      <template #children>
-        <bool
-          :description="t('preferences.markdown.compatibility.enableHtml')"
-          :bool="isHtmlEnabled"
-          :on-change="(value) => onSelectChange('isHtmlEnabled', value)"
-        />
-        <bool
-          :description="t('preferences.markdown.compatibility.enableGitlab')"
-          :bool="isGitlabCompatibilityEnabled"
-          :on-change="(value) => onSelectChange('isGitlabCompatibilityEnabled', value)"
-        />
-      </template>
-    </compound>
-
-    <compound>
-      <template #head>
-        <h6 class="title">
           {{ t('preferences.markdown.diagrams.title') }}
         </h6>
       </template>
       <template #children>
-        <cur-select
-          :description="t('preferences.markdown.diagrams.sequenceTheme.title')"
-          :value="sequenceTheme"
-          :options="getSequenceThemeOptions()"
-          :on-change="(value) => onSelectChange('sequenceTheme', value)"
-          :more="sequenceDiagramDocUrl"
-        />
         <text-box
           :description="t('preferences.markdown.diagrams.plantumlServer.title')"
           :input="plantumlServer"
@@ -151,42 +69,18 @@ import Compound from '../common/compound/index.vue'
 import { usePreferencesStore } from '@/store/preferences'
 import type { PreferencesState } from '@/store/preferences'
 import Bool from '../common/bool/index.vue'
-import CurSelect from '../common/select/index.vue'
 import TextBox from '../common/textBox/index.vue'
-import {
-  bulletListMarkerOptions,
-  orderListDelimiterOptions,
-  getListIndentationOptions,
-  getFrontmatterTypeOptions,
-  getSequenceThemeOptions
-} from './config'
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
 const { t } = useI18n()
-const looseListDocUrl = 'https://spec.commonmark.org/0.29/#loose'
-const bulletListMarkerDocUrl = 'https://spec.commonmark.org/0.29/#bullet-list-marker'
-const orderedListDocUrl = 'https://spec.commonmark.org/0.29/#ordered-list'
-const superSubScriptDocUrl = 'https://pandoc.org/MANUAL.html#superscripts-and-subscripts'
-const footnoteDocUrl = 'https://pandoc.org/MANUAL.html#footnotes'
-const sequenceDiagramDocUrl = 'https://bramp.github.io/js-sequence-diagrams/'
 const plantumlDefaultServerUrl = 'https://www.plantuml.com/plantuml'
 
 const preferenceStore = usePreferencesStore()
 
 const {
-  preferLooseListItem,
-  bulletListMarker,
-  orderListDelimiter,
-  listIndentation,
-  frontmatterType,
-  superSubScript,
-  footnote,
   strictDoubleTildeStrikethrough,
   katexMacros,
-  isHtmlEnabled,
-  isGitlabCompatibilityEnabled,
-  sequenceTheme,
   plantumlServer
 } = storeToRefs(preferenceStore)
 

@@ -2,7 +2,7 @@
   <aside
     class="authorship-review-drawer"
     data-testid="authorship-review-drawer"
-    role="complementary"
+    role="dialog"
     :aria-label="t('authorship.drawerTitle')"
   >
     <header class="drawer-header">

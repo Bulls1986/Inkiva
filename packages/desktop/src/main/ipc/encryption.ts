@@ -26,17 +26,39 @@ import {
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
 const registeredWindows = new Set<number>()
+const senderTabIds = new Map<number, Set<string>>()
+const senderWindowIds = new Map<number, number>()
 
-const trackSenderLifecycle = (event: IpcMainInvokeEvent): number => {
+const trackSenderLifecycle = (event: IpcMainInvokeEvent, tabId?: string): number => {
   const win = BrowserWindow.fromWebContents(event.sender)
   const windowId = win?.id ?? -1
   const senderId = event.sender.id
+  if (windowId >= 0) {
+    senderWindowIds.set(senderId, windowId)
+  }
+  if (tabId) {
+    let tabs = senderTabIds.get(senderId)
+    if (!tabs) {
+      tabs = new Set<string>()
+      senderTabIds.set(senderId, tabs)
+    }
+    tabs.add(tabId)
+  }
   if (!registeredWindows.has(senderId)) {
     registeredWindows.add(senderId)
     event.sender.once('destroyed', () => {
       registeredWindows.delete(senderId)
-      if (windowId >= 0) {
-        documentEncryptionSessions.clearWindowSessions(windowId)
+      const trackedWinId = senderWindowIds.get(senderId) ?? windowId
+      senderWindowIds.delete(senderId)
+      if (trackedWinId >= 0) {
+        documentEncryptionSessions.clearWindowSessions(trackedWinId)
+      }
+      const tabs = senderTabIds.get(senderId)
+      senderTabIds.delete(senderId)
+      if (tabs) {
+        for (const id of tabs) {
+          documentEncryptionSessions.lockTab(id)
+        }
       }
     })
   }
@@ -76,7 +98,7 @@ const decodeDecryptedMarkdown = (
   let adjustLineEndingOnSave = false
   if (isMixedLineEndings || isUnknownEnding || lineEnding !== 'lf') {
     markdown = markdown.replace(LINE_ENDING_REG, '\n')
-    adjustLineEndingOnSave = !req.autoNormalizeLineEndings && lineEnding !== 'lf'
+    adjustLineEndingOnSave = !req.autoNormalizeLineEndings && (isMixedLineEndings || lineEnding !== 'lf')
   }
 
   let trimTrailingNewline =
@@ -114,7 +136,7 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.encrypt,
     async(event, req: EncryptDocumentRequest): Promise<EncryptDocumentResult> => {
-      const windowId = trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event, req?.tabId)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!req?.tabId || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Tab ID and password are required.' }
@@ -189,7 +211,7 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.unlock,
     async(event, req: UnlockDocumentRequest): Promise<UnlockDocumentResult> => {
-      const windowId = trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event, req?.tabId)
       if (!req?.tabId || !req?.pathname || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Path and password are required.' }
       }
@@ -199,6 +221,13 @@ export const registerEncryptionHandlers = (): void => {
         const envelope = await fsPromises.readFile(resolvedPath, 'utf8')
         const decrypted = await decryptDocumentEnvelope(envelope, req.password)
         if (!decrypted.ok) {
+          if (decrypted.reason === 'unsupported-params') {
+            return {
+              ok: false,
+              reason: 'unsupported-version',
+              message: 'Unsupported encryption KDF parameters (exceeds memory limit).'
+            }
+          }
           return { ok: false, reason: decrypted.reason }
         }
 
@@ -231,7 +260,7 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.changePassword,
     async(event, req: ChangePasswordRequest): Promise<EncryptionActionResult> => {
-      const windowId = trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event, req?.tabId)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!req?.tabId || !req?.pathname || !req?.currentPassword || !req?.newPassword) {
         return { ok: false, reason: 'invalid-input', message: 'Current and new passwords are required.' }

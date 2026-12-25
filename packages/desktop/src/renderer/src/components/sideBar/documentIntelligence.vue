@@ -243,7 +243,8 @@
               class="checkpoint-input"
               data-testid="checkpoint-name-input"
               :placeholder="t('sideBar.documentIntelligence.checkpointPlaceholder')"
-              @keydown.escape.prevent="cancelCreateCheckpoint"
+              :aria-label="t('sideBar.documentIntelligence.checkpointPlaceholder')"
+              @keydown.escape="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); cancelCreateCheckpoint() } }"
             >
             <div class="checkpoint-form__actions">
               <button
@@ -294,7 +295,8 @@
                       maxlength="40"
                       class="checkpoint-input"
                       data-testid="checkpoint-rename-input"
-                      @keydown.escape.prevent="cancelRename"
+                      :aria-label="t('sideBar.documentIntelligence.checkpointPlaceholder')"
+                      @keydown.escape="($event) => { if (!$event.isComposing && $event.keyCode !== 229) { $event.preventDefault(); cancelRename() } }"
                     >
                     <div class="checkpoint-form__actions">
                       <button
@@ -1060,7 +1062,7 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
 }
 
 .restore-button--primary {
-  color: #fff;
+  color: var(--text-on-accent);
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
 }

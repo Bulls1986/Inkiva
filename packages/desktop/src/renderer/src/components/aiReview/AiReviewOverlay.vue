@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, toRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ProposalRecord } from '@inkiva/inkivaya'
 import type { StagingStore } from '@/editor/ai/stagingStore'
 import {
@@ -31,6 +32,13 @@ const props = withDefaults(
     refreshToken: 0
   }
 )
+
+const { t, te } = useI18n()
+const label = (key: string, fallback: string): string => (te(key) ? t(key) : fallback)
+const formatCountLabel = (count: number): string =>
+  te('aiReview.pendingCount')
+    ? t('aiReview.pendingCount', { count })
+    : `${count} 项待处理`
 
 const activeStreamsRef = toRef(props, 'activeStreams')
 const docPathRef = toRef(props, 'docPath')
@@ -77,12 +85,12 @@ onBeforeUnmount(() => {
     class="ai-review-overlay"
     data-testid="ai-review-overlay"
     role="region"
-    aria-label="AI 变更审阅"
+    :aria-label="label('aiReview.title', 'AI 变更审阅')"
   >
     <header class="ai-review-header">
-      <span class="ai-review-title">AI 变更审阅</span>
+      <span class="ai-review-title">{{ label('aiReview.title', 'AI 变更审阅') }}</span>
       <span class="ai-review-count">
-        {{ review.visibleProposals.value.length }} 项待处理
+        {{ formatCountLabel(review.visibleProposals.value.length) }}
       </span>
     </header>
 
@@ -110,7 +118,7 @@ onBeforeUnmount(() => {
       data-testid="ai-review-stream-card"
     >
       <div class="ai-review-card-top">
-        <span class="ai-review-badge is-stream">流式生成中</span>
+        <span class="ai-review-badge is-stream">{{ label('aiReview.streaming', '流式生成中') }}</span>
         <span class="ai-review-meta">{{ stream.byteLength }} B</span>
         <button
           type="button"
@@ -118,7 +126,7 @@ onBeforeUnmount(() => {
           data-testid="ai-review-abort-stream"
           @click="review.abortStream(stream.streamId)"
         >
-          Abort
+          {{ label('aiReview.abort', '中止') }}
         </button>
       </div>
       <pre class="ai-review-preview">{{ stream.previewText }}</pre>
@@ -162,7 +170,7 @@ onBeforeUnmount(() => {
           :disabled="proposal.status === 'stale' || review.busyProposalId.value === proposal.proposalId"
           @click="review.accept(proposal.proposalId)"
         >
-          Accept
+          {{ label('aiReview.accept', '接受') }}
         </button>
         <button
           type="button"
@@ -171,7 +179,7 @@ onBeforeUnmount(() => {
           :disabled="review.busyProposalId.value === proposal.proposalId"
           @click="review.reject(proposal.proposalId)"
         >
-          Reject
+          {{ label('aiReview.reject', '拒绝') }}
         </button>
       </div>
     </article>
@@ -192,10 +200,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 12px;
   border-radius: 10px;
-  border: 1px solid var(--floatBorderColor, rgba(128, 128, 128, 0.28));
-  background: var(--floatBgColor, var(--editorBgColor, #ffffff));
-  color: var(--editorColor, #1f2328);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--elevation-floating);
   font-size: 12px;
 }
 
@@ -216,12 +224,19 @@ onBeforeUnmount(() => {
   font-size: 11px;
 }
 
-.ai-review-alert,
+.ai-review-alert {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: 11px;
+}
+
 .ai-review-error {
   padding: 6px 8px;
   border-radius: 6px;
-  background: rgba(217, 119, 6, 0.12);
-  color: #b45309;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
   font-size: 11px;
 }
 
@@ -231,11 +246,11 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 8px;
   border-radius: 8px;
-  border: 1px solid rgba(128, 128, 128, 0.2);
+  border: 1px solid var(--border-subtle);
 }
 
 .ai-review-card.is-stale {
-  border-color: rgba(217, 119, 6, 0.45);
+  border-color: var(--color-warning-text);
 }
 
 .ai-review-card-top {
@@ -251,18 +266,19 @@ onBeforeUnmount(() => {
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
-  background: rgba(128, 128, 128, 0.16);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
 }
 
 .ai-review-badge.is-stream {
-  background: rgba(59, 130, 246, 0.16);
-  color: #2563eb;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
 }
 
 .ai-review-badge.is-stale,
 .ai-review-badge.is-degraded {
-  background: rgba(217, 119, 6, 0.16);
-  color: #b45309;
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
 }
 
 .ai-review-preview {
@@ -295,15 +311,15 @@ onBeforeUnmount(() => {
 }
 
 .ai-review-btn.is-accept {
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #059669;
+  border-color: var(--color-success);
+  color: var(--color-success-text);
   font-weight: 600;
 }
 
 .ai-review-btn.is-danger {
   margin-left: auto;
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #dc2626;
+  border-color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 .ai-review-btn:disabled {

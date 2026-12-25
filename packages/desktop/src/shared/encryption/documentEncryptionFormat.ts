@@ -2,6 +2,7 @@ export const INKIVA_ENCRYPTION_BEGIN = '-----BEGIN INKIVA ENCRYPTED DOCUMENT----
 export const INKIVA_ENCRYPTION_END = '-----END INKIVA ENCRYPTED DOCUMENT-----'
 export const INKIVA_ENCRYPTION_VERSION = 'INKIVA-ENC-v1'
 export const INKIVA_ENCRYPTION_CIPHER = 'aes-256-gcm'
+export const MAX_SCRYPT_MEM = 64 * 1024 * 1024
 
 export type PasswordStrengthLevel = 'weak' | 'medium' | 'strong'
 
@@ -31,19 +32,45 @@ export interface ParsedEncryptedEnvelope {
 
 export type ParseEnvelopeResult =
   | { ok: true; value: ParsedEncryptedEnvelope }
-  | { ok: false; reason: 'not-encrypted' | 'invalid-envelope' | 'unsupported-version' }
+  | { ok: false; reason: 'not-encrypted' | 'invalid-envelope' | 'unsupported-version' | 'unsupported-params' }
+
+const hasValidEnvelopeHeaderLines = (trimmed: string): boolean => {
+  const normalized = trimmed.replace(/\r\n?/g, '\n')
+  if (!normalized.startsWith(`${INKIVA_ENCRYPTION_BEGIN}\n`)) return false
+  const lines = normalized.split('\n').slice(1, 10)
+  let hasVersion = false
+  for (const line of lines) {
+    if (line === '' || line === INKIVA_ENCRYPTION_END) break
+    if (line === `Version: ${INKIVA_ENCRYPTION_VERSION}`) {
+      hasVersion = true
+    } else if (!/^[A-Za-z]+:\s/.test(line)) {
+      return false
+    }
+  }
+  return hasVersion
+}
 
 /**
- * Fast prefix check used by loaders, history guards, recovery stores, and scanners
+ * Prefix-only check for streaming disk probes (where the END marker may lie beyond the read window).
+ */
+export const isEncryptedDocumentPrefix = (content: string | null | undefined): boolean => {
+  if (typeof content !== 'string' || !content) return false
+  const trimmed = content.replace(/^\uFEFF/, '').trimStart()
+  return hasValidEnvelopeHeaderLines(trimmed)
+}
+
+const END_MARKER_LINE_RE = new RegExp(`\\n${INKIVA_ENCRYPTION_END}(?:\\n|$)`)
+
+/**
+ * Fast structural check used by loaders, history guards, recovery stores, and scanners
  * to detect an Inkiva encrypted envelope without touching key material.
  */
 export const isEncryptedDocumentContent = (content: string | null | undefined): boolean => {
   if (typeof content !== 'string' || !content) return false
-  const trimmed = content.trimStart()
-  return (
-    trimmed.startsWith(INKIVA_ENCRYPTION_BEGIN) &&
-    trimmed.includes(`Version: ${INKIVA_ENCRYPTION_VERSION}`)
-  )
+  const trimmed = content.replace(/^\uFEFF/, '').trimStart()
+  if (!hasValidEnvelopeHeaderLines(trimmed)) return false
+  const normalized = trimmed.replace(/\r\n?/g, '\n')
+  return END_MARKER_LINE_RE.test(normalized)
 }
 
 export const formatEncryptedEnvelope = (input: {
@@ -71,21 +98,28 @@ export const formatEncryptedEnvelope = (input: {
   ].join('\n')
 }
 
-const parseScryptSpec = (raw: string): ScryptParams | null => {
+const parseScryptSpec = (
+  raw: string
+): { ok: true; value: ScryptParams } | { ok: false; reason: 'invalid-envelope' | 'unsupported-params' } => {
   const parts = raw.split(';').map((p) => p.trim())
-  if (parts[0] !== 'scrypt') return null
+  if (parts[0] !== 'scrypt') return { ok: false, reason: 'invalid-envelope' }
   const values: Record<string, number> = {}
   for (let i = 1; i < parts.length; i += 1) {
     const [k, v] = parts[i].split('=')
-    if (!k || !v) return null
+    if (!k || !v) return { ok: false, reason: 'invalid-envelope' }
     const num = Number(v)
-    if (!Number.isInteger(num) || num <= 0) return null
+    if (!Number.isInteger(num) || num <= 0) return { ok: false, reason: 'invalid-envelope' }
     values[k] = num
   }
   const { N, r, p, dkLen } = values
-  if (!N || !r || !p || !dkLen) return null
-  if (N > 1048576 || r > 64 || p > 16 || dkLen !== 32) return null
-  return { N, r, p, dkLen }
+  if (!N || !r || !p || !dkLen) return { ok: false, reason: 'invalid-envelope' }
+  if (N > 1048576 || r > 64 || p > 16 || dkLen !== 32) {
+    return { ok: false, reason: 'unsupported-params' }
+  }
+  if (128 * N * r > MAX_SCRYPT_MEM) {
+    return { ok: false, reason: 'unsupported-params' }
+  }
+  return { ok: true, value: { N, r, p, dkLen } }
 }
 
 export const parseEncryptedEnvelope = (raw: string): ParseEnvelopeResult => {
@@ -133,8 +167,9 @@ export const parseEncryptedEnvelope = (raw: string): ParseEnvelopeResult => {
     return { ok: false, reason: 'invalid-envelope' }
   }
 
-  const scrypt = parseScryptSpec(kdf)
-  if (!scrypt) return { ok: false, reason: 'invalid-envelope' }
+  const scryptParsed = parseScryptSpec(kdf)
+  if (!scryptParsed.ok) return { ok: false, reason: scryptParsed.reason }
+  const scrypt = scryptParsed.value
 
   const salt = Buffer.from(saltB64, 'base64')
   const iv = Buffer.from(ivB64, 'base64')

@@ -734,11 +734,16 @@ export function attachInkivayaImageTools(
       }
     }).imageLocalize
 
+    const isZh = (typeof document !== 'undefined' ? document.documentElement?.lang : 'en')
+      ?.trim()
+      .toLowerCase()
+      .startsWith('zh') ?? false
+
     try {
       if (op === 'localize') {
         const fn = localizeRemoteImage ?? winLocalize?.localizeRemote
         if (!fn) {
-          notifyUser('error', '当前环境不支持远端图片本地化')
+          notifyUser('error', isZh ? '当前环境不支持远端图片本地化' : 'Remote image localization is unavailable')
           return
         }
         let res = await fn({
@@ -761,18 +766,18 @@ export function attachInkivayaImageTools(
           })
         }
         if (!res.ok) {
-          notifyUser('error', `下载图片失败：${res.message}`)
+          notifyUser('error', isZh ? `下载图片失败：${res.message}` : `Failed to download image: ${res.message}`)
           return
         }
         commitImageMeta(meta, { src: res.markdownSrc })
-        notifyUser('success', `已转存本地路径：${res.markdownSrc}`)
+        notifyUser('success', isZh ? `已转存本地路径：${res.markdownSrc}` : `Saved locally: ${res.markdownSrc}`)
         return
       }
 
       if (op === 'toBase64') {
         const fn = readLocalImageForBase64 ?? winLocalize?.readLocalForBase64
         if (!fn) {
-          notifyUser('error', '当前环境不支持转为 Base64 内嵌')
+          notifyUser('error', isZh ? '当前环境不支持转为 Base64 内嵌' : 'Base64 inline conversion is unavailable')
           return
         }
         let res = await fn({ src: meta.rawSrc, documentPath })

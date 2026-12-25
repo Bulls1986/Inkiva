@@ -433,6 +433,7 @@
       "partialWorkspace": "已打开文件夹的链接索引未完成：已索引 {indexed} 个文档，{skipped} 个条目跳过或无法验证。",
       "line": "第 {line} 行",
       "localHistory": "本地历史",
+      "cleanUnusedImages": "清理未引用本地图片…",
       "noHistory": "暂无本地历史。",
       "saveBeforeRestore": "恢复历史前请先保存当前修改。",
       "restore": "恢复",
@@ -472,7 +473,6 @@
         "unknown": "快照"
       },
       "tabLinks": "链接",
-      "cleanUnusedImages": "清理未引用本地图片…",
       "tabHistory": "历史",
       "checkpointBadge": "检查点",
       "checkpointsHeading": "命名检查点",
@@ -577,6 +577,7 @@
     }
   },
   "exportSettings": {
+    "autoNumberingHeadings": "自动编号标题",
     "title": "导出选项",
     "viewSettings": "查看设置",
     "info": {
@@ -627,6 +628,7 @@
       "footerHint": "零静默失败 · 主进程流式编码",
       "exportButton": "继续导出单文件…"
     },
+    "showFrontMatter": "显示前置元数据",
     "style": {
       "label": "样式",
       "overwriteThemeFont": "覆盖主题字体设置",
@@ -640,23 +642,23 @@
       "theme": "主题"
     },
     "headerFooter": {
-      "label": "页眉和页脚",
-      "description": "如果定义了页眉和/或页脚，文本将出现在所有页面上。",
-      "headerType": "页眉类型",
-      "footerType": "页脚类型",
-      "leftHeaderText": "左页眉文本",
-      "mainHeaderText": "主页眉文本",
-      "rightHeaderText": "右页眉文本",
-      "leftFooterText": "左页脚文本",
-      "mainFooterText": "主页脚文本",
-      "rightFooterText": "右页脚文本",
-      "customizeStyle": "自定义样式",
       "allowStyled": "允许样式文本",
       "showPageNumber": "显示页码",
       "pageNumberPattern": "第 %page% / %total% 页",
       "pageNumberHint": "页码显示在页脚下方独立一行。下边距过小或页脚过高时，会提示版面不足并禁止保存。",
       "pageNumberLayoutBlocked": "当前版面无法把正文、页脚和页码分开。请增大下边距或缩短页脚文字，然后重新生成预览。",
+      "customizeStyle": "自定义样式",
       "fontSize": "字体大小",
+      "footerType": "页脚类型",
+      "headerType": "页眉类型",
+      "label": "页眉和页脚",
+      "leftFooterText": "左页脚文本",
+      "leftHeaderText": "左页眉文本",
+      "mainFooterText": "主页脚文本",
+      "mainHeaderText": "主页眉文本",
+      "rightFooterText": "右页脚文本",
+      "rightHeaderText": "右页眉文本",
+      "description": "如果定义了页眉和/或页脚，文本将出现在所有页面上。",
       "untitled": "未命名",
       "variableChipsLabel": "插入变量",
       "chipTitle": "+ 标题",
@@ -671,13 +673,11 @@
       "presetAcademic": "学术规范"
     },
     "toc": {
-      "label": "目录",
-      "title": "目录",
       "includeTopHeading": "包含顶级标题",
-      "includeTopHeadingDetail": "包含顶级标题详情"
+      "includeTopHeadingDetail": "包含顶级标题详情",
+      "label": "目录",
+      "title": "目录"
     },
-    "autoNumberingHeadings": "自动编号标题",
-    "showFrontMatter": "显示前置元数据",
     "export": "导出…",
     "quickExportPdf": "沿用上次设置快速导出",
     "remoteImagesBlocked": {
@@ -820,7 +820,6 @@
       "items": {
         "autoSave": "自动保存正在编辑的内容",
         "autoSaveDelay": "文件保存前的延迟时间（毫秒）",
-        "autoNormalizeLineEndings": "打开文件时自动规范化行尾。禁用时按原样打开文件",
         "titleBarStyle": "标题栏样式（仅限 Windows 和 Linux 系统）",
         "openFilesInNewWindow": "在新窗口中打开文件",
         "openFolderInNewWindow": "通过菜单在新窗口中打开文件夹",
@@ -877,6 +876,7 @@
         "imagePreferRelativeDirectory": "是否首选相对图片目录",
         "imageRelativeDirectoryBase": "相对图片的复制位置",
         "imageRelativeDirectoryName": "相对图片文件夹名称",
+        "autoNormalizeLineEndings": "打开文件时自动规范化行尾。禁用时按原样打开文件",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
         "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
@@ -1086,7 +1086,8 @@
           "default": "默认",
           "crlf": "CRLF (Windows)",
           "lf": "LF (Unix/macOS)"
-        }
+        },
+        "tabWidthNotes": "仅源码模式生效。"
       },
       "misc": {
         "title": "杂项",
@@ -1304,13 +1305,13 @@
       "lists": {
         "bulletListMarker": "无序列表标记",
         "listIndentation": {
+          "title": "列表缩进",
           "dfm": "DFM 样式",
           "fourSpaces": "四个空格",
           "oneSpace": "一个空格",
           "tab": "制表符",
           "threeSpaces": "三个空格",
-          "twoSpaces": "两个空格",
-          "title": "列表缩进"
+          "twoSpaces": "两个空格"
         },
         "orderListDelimiter": "有序列表分隔符",
         "preferLooseListItem": "首选宽松列表项",
@@ -1468,6 +1469,7 @@
       "cleanUnusedImages": "清理未引用图片",
       "quickOpen": "快速打开",
       "changeEncoding": "更改编码",
+      "changeLineEnding": "切换行尾符",
       "trailingNewline": "尾随换行",
       "print": "打印",
       "preferences": "打开偏好设置",
@@ -1481,7 +1483,6 @@
       "exportFilePdf": "导出 PDF",
       "exportFileAgain": "再次导出",
       "zoom": "缩放",
-      "changeLineEnding": "切换行尾符",
       "exportFileDocx": "导出 Word (.docx)",
       "exportFileOdt": "导出 OpenDocument (.odt)",
       "exportFilePortableZip": "导出便携压缩包 (.zip)",
@@ -1549,7 +1550,6 @@
       "alertWarning": "插入提示块：Warning",
       "alertCaution": "插入提示块：Caution",
       "calloutTip": "插入可折叠 Callout",
-      "mathBlock": "数学块",
       "mathFormula": "插入公式块",
       "htmlBlock": "HTML 块",
       "orderList": "有序列表",
@@ -1557,10 +1557,11 @@
       "taskList": "任务列表",
       "looseListItem": "宽松列表项",
       "paragraph": "转为正文",
-      "horizontalRule": "水平分割线",
       "horizontalLine": "插入分割线",
       "frontMatter": "前置元数据",
       "resetParagraph": "重置段落",
+      "mathBlock": "数学块",
+      "horizontalRule": "水平分割线",
       "pageBreak": "插入分页符"
     },
     "format": {
@@ -1607,12 +1608,13 @@
       "navigateForward": "前进",
       "slideshowStart": "从头开始演示",
       "slideshowFromCursor": "从当前页开始演示",
+      "splitEditor": "切换双栏源码对照",
       "toggleDevTools": "切换开发者工具",
-      "actualSize": "实际大小",
-      "devToggleDeveloperTools": "切换开发者工具",
       "devReload": "开发者重载",
       "reloadImages": "重新加载图片",
       "textDirection": "文本方向",
+      "actualSize": "实际大小",
+      "devToggleDeveloperTools": "切换开发者工具",
       "widenEditorColumn": "加宽写作列宽",
       "narrowEditorColumn": "收窄写作列宽",
       "toggleFullComfortWidth": "切换全宽 / 舒适宽",
@@ -1620,7 +1622,6 @@
       "multiChapterRead": "多章连读工作台",
       "promptRunner": "Prompt 变量运行器",
       "inlineReview": "打开/关闭内联变更审阅条",
-      "splitEditor": "切换双栏源码对照",
       "styleLinter": "文风与规范检查",
       "textDirectionLtr": "从左到右",
       "textDirectionRtl": "从右到左"
@@ -1843,6 +1844,11 @@
       "collapse": "收起提示条",
       "placeholderBadge": "已拦截远端图片"
     },
+    "export": {
+      "error": "导出错误",
+      "errorExporting": "导出 {type} 文件时出错",
+      "failed": "{type} 导出失败"
+    },
     "linkCompletion": {
       "title": "插入链接",
       "destination": "链接目标",
@@ -1877,25 +1883,20 @@
     "notifications": {
       "notificationNotFound": "未找到通知"
     },
-    "sourceCode": {
-      "cursorNullComment": "光标位置无注释",
-      "imageStructureDeletedComment": "图片结构注释已删除"
-    },
-    "export": {
-      "error": "导出错误",
-      "errorExporting": "导出 {type} 文件时出错",
-      "failed": "{type} 导出失败"
-    },
     "print": {
       "error": "打印“{title}”时出错",
       "failed": "打印失败"
     },
+    "sourceCode": {
+      "cursorNullComment": "光标位置无注释",
+      "imageStructureDeletedComment": "图片结构注释已删除"
+    },
     "spellcheck": {
-      "title": "拼写检查",
       "disabledError": "拼写检查已禁用错误",
       "errorSwitchingLanguage": "切换拼写检查语言 {languageCode} 时出错",
       "languageMissing": "拼写检查语言缺失：{languageCode}",
-      "switchError": "切换拼写检查语言 {languageCode} 失败：{error}"
+      "switchError": "切换拼写检查语言 {languageCode} 失败：{error}",
+      "title": "拼写检查"
     },
     "orphanImages": {
       "title": "清理未引用本地图片",
@@ -2588,7 +2589,9 @@
       "weak": "弱",
       "medium": "中",
       "strong": "强"
-    }
+    },
+    "hotExitNotice": "加密文档不参与热退出自动保留，退出前需手动保存。",
+    "unsupportedParams": "该加密文档使用的密钥派生参数超出 Inkiva 安全上限，无法解密。"
   },
   "authorship": {
     "drawerTitle": "人机写作溯源",
