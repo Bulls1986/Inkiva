@@ -489,7 +489,7 @@ button.button-primary:not(.custom):focus-visible,
 }
 
 .image-viewer {
-  z-index: 10001;
+  z-index: calc(var(--z-modal, 200) + 10);
 }
 
 .el-tabs__active-bar {

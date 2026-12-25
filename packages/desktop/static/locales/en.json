@@ -913,7 +913,7 @@
         "openFilesReadOnlyByDefault": "Open files in read-only mode by default",
         "openFilesReadOnlyByDefaultNotes": "Lock newly opened disk files to read-only by default; toggle per tab anytime from the status bar.",
         "hotExitEnabled": "Quietly keep unsaved drafts on exit (Hot Exit)",
-        "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders.",
+        "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders. To prevent plaintext writes, unsaved encrypted documents still prompt for save confirmation on exit.",
         "hotExitScratchDirectory": "Optional folder for saving untitled drafts on exit",
         "hotExitScratchDirectoryNotes": "Only when set, closing untitled notes saves them as standard .md files here using timestamp and title. Encrypted notes are never written as plain text.",
         "hotExitScratchChoose": "Choose folder",
@@ -1048,7 +1048,7 @@
         "autoCompleteMarkdown": "Auto complete markdown",
         "autoCloseQuotes": "Auto close quotes",
         "autoReplaceEnabled": "Smart typography replacements while typing",
-        "autoReplaceEnabledNotes": "Automatically convert sequences like --, ->, and ... into typographic symbols. Skipped in code and math blocks; press Undo once to revert.",
+        "autoReplaceEnabledNotes": "Space-triggered typography replacements (WYSIWYG mode only) converting sequences like --, ->, and ... into symbols. Skipped in code, math, frontmatter, and URLs; press Undo once to revert.",
         "autoReplacePresets": {
           "dash": "Em dash",
           "arrow": "Arrow",

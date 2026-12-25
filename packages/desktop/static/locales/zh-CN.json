@@ -913,7 +913,7 @@
         "openFilesReadOnlyByDefault": "默认以只读方式打开文件",
         "openFilesReadOnlyByDefaultNotes": "新打开的磁盘文档默认锁定为只读防误改，可随时在状态栏或标签页一键解锁。",
         "hotExitEnabled": "退出时静默保留未保存内容（热退出）",
-        "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在 Inkiva 内，下次打开自动接续，不会写入或污染你的项目目录。",
+        "hotExitEnabledNotes": "关闭窗口或重启时不弹保存确认，未命名草稿与未保存修改会安全留在 Inkiva 内，下次打开自动接续，不会写入或污染你的项目目录。为防止明文落盘，未保存的加密文档在退出时仍会弹出保存确认。",
         "hotExitScratchDirectory": "未命名草稿自动保存目录（可选）",
         "hotExitScratchDirectoryNotes": "仅在你主动选择目录后生效：关闭未命名草稿时，会自动按时间戳和标题保存为标准 .md 文件，不覆盖同名文件。已加密文档绝不会以明文写入该目录。",
         "hotExitScratchChoose": "选择目录",
@@ -1048,7 +1048,7 @@
         "autoCompleteMarkdown": "自动完成 Markdown",
         "autoCloseQuotes": "自动关闭引号",
         "autoReplaceEnabled": "输入时自动替换智能符号",
-        "autoReplaceEnabledNotes": "输入 --、->、... 等组合时自动转为排印符号；代码块与公式内自动跳过，按一次撤销即可恢复原符号。",
+        "autoReplaceEnabledNotes": "仅限所见即所得模式，输入 --、->、... 等组合并按空格触发替换为排印符号；代码块、公式、Frontmatter 与 URL 内自动跳过，按一次撤销即可恢复原符号。",
         "autoReplacePresets": {
           "dash": "破折号",
           "arrow": "箭头",

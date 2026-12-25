@@ -1230,9 +1230,9 @@ const activateSecondary = (): void => {
   color: var(--color-warning-text);
 }
 .os-ro-intercept-cta {
-  background: var(--color-warning);
-  border: 1px solid var(--color-warning);
-  color: #fff;
+  background: var(--color-warning-solid);
+  border: 1px solid var(--color-warning-solid);
+  color: var(--text-on-accent);
 }
 .os-ro-intercept-cta:hover { filter: brightness(0.94); }
 .os-ro-intercept-sec {
@@ -1247,7 +1247,7 @@ const activateSecondary = (): void => {
 .os-ro-intercept-sec:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .as-fail { background: var(--color-danger-soft); border-left: 3px solid var(--color-danger); }
 .as-fail__i {
-  width: 20px; height: 20px; border-radius: 50%; background: var(--color-danger); color: #fff; font: 700 12px/1 sans-serif;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--color-danger-solid); color: var(--text-on-accent); font: 700 12px/1 sans-serif;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .as-fail b { color: var(--color-danger-text); font-weight: 500; }

@@ -29,10 +29,10 @@ export const WHATS_NEW_RELEASE_HIGHLIGHTS: readonly WhatsNewReleaseHighlight[] =
   },
   {
     id: 'search-notion-mermaid',
-    titleZh: '多词快搜、Notion 清理与三主题图表',
-    titleEn: 'Multi-token search, Notion cleanup & adaptive Mermaid',
-    summaryZh: '快速打开与行内链接补全支持多词无序模糊匹配；内置 Notion 导出清理预设（需打开工作区文件夹）；Mermaid 图表适配亮/暗/纸张三主题。',
-    summaryEn: 'Unordered multi-token fuzzy matching in Quick Open & link completion, Notion export cleanup preset, and light/dark/paper Mermaid themes.'
+    titleZh: '快搜、Notion 清理、三主题图表与链接悬停卡',
+    titleEn: 'Multi-token search, Notion cleanup, Mermaid & link hover card',
+    summaryZh: '快速打开与行内链接补全支持多词无序模糊匹配；内置 Notion 导出清理预设（需打开工作区文件夹）；Mermaid 适配亮/暗/纸张三主题；新增「不炸版」链接悬停卡与跨语法拖选防偏移保护。',
+    summaryEn: 'Unordered multi-token fuzzy matching in Quick Open & link completion, Notion export cleanup preset (requires an open workspace folder), light/dark/paper Mermaid themes, and a non-expanding link hover card with cross-syntax selection guards.'
   }
 ]
 

@@ -170,6 +170,7 @@
             class="context-bundle-drawer__checkbox"
             :checked="isFileChecked(entry.relativePath)"
             :indeterminate.prop="isFileIndeterminate(entry.relativePath)"
+            :aria-label="entry.relativePath"
             :data-testid="`check-file-${entry.relativePath}`"
             @change="toggleFileSelection(entry.relativePath)"
           >
@@ -209,6 +210,7 @@
               type="checkbox"
               class="context-bundle-drawer__checkbox"
               :checked="isSectionChecked(entry.relativePath, sec.id)"
+              :aria-label="sec.title"
               :data-testid="`check-section-${entry.relativePath}-${sec.id}`"
               @change="toggleSectionSelection(entry.relativePath, sec.id)"
             >

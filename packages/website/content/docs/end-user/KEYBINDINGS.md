@@ -28,6 +28,7 @@ The preset changes the most frequently used commands while leaving the rest of t
 | Toggle heading section fold | <kbd>Ctrl</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>[</kbd> |
 | Fold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> |
 | Unfold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> |
+| Bulk promote / demote headings (`paragraph.bulk-shift-headings`, `BL-135`) | Unbound by default (customizable in **Keybindings** / `keybindings.json`) | Unbound by default (customizable in **Keybindings** / `keybindings.json`) |
 | Insert table | <kbd>Ctrl</kbd>+<kbd>T</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>T</kbd> |
 | Insert code block | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>C</kbd> |
 | Insert quote block | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Q</kbd> |

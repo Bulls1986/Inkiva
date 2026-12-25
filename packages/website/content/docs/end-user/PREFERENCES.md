@@ -12,7 +12,7 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | autoSaveDelay          | Number  | `5000`        | Delay in milliseconds before an automatic save. Minimum `1000`.                                                  |
 | autoReloadOnExternalChange | Boolean | `true`    | Automatically hot-reload clean documents when modified externally (decoupled from `autoSave`).                   |
 | openFilesReadOnlyByDefault | Boolean | `false`   | Open existing files in Read-Only Mode by default (new untitled drafts remain editable).                          |
-| hotExitEnabled             | Boolean | `false`   | Keep unsaved drafts and dirty changes in internal recovery storage on exit without save prompts (`BL-134`).      |
+| hotExitEnabled             | Boolean | `false`   | Keep unsaved drafts and dirty changes in internal recovery storage on exit without save prompts (`BL-134`). To prevent plaintext writes, unsaved encrypted documents still prompt for save confirmation on exit. |
 | hotExitScratchDirectory    | String  | `""`      | Optional folder where untitled drafts are saved as Markdown files on exit when `hotExitEnabled` is enabled.      |
 | blockRemoteImages          | Boolean | `false`   | Block loading of remote http(s) images (offline privacy mode, Preferences → General → **Privacy & Security**): cancels outbound requests for remote images and shows lightweight placeholders; local images are unaffected. See [Image support](IMAGES.md). |
 | titleBarStyle          | String  | `custom`      | Windows titlebar style: `custom` or `native`.                                                                    |

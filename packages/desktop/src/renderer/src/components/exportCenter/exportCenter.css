@@ -138,7 +138,7 @@
 }
 
 .ec-btn--danger {
-  background: var(--color-danger);
+  background: var(--color-danger-solid);
   border-color: transparent;
   color: var(--text-on-accent);
 }

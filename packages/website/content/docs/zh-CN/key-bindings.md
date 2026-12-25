@@ -14,6 +14,7 @@
 | 折叠 / 展开当前标题节 | `Ctrl+[` | `Command+Option+[` |
 | 全部折叠标题节 | `Ctrl+Alt+Shift+[` | `Command+Option+Shift+[` |
 | 全部展开标题节 | `Ctrl+Alt+Shift+]` | `Command+Option+Shift+]` |
+| 批量升降级标题（`paragraph.bulk-shift-headings`，`BL-135`） | 默认未绑定（可在**快捷键**页或 `keybindings.json` 自定义） | 默认未绑定（可在**快捷键**页或 `keybindings.json` 自定义） |
 | 打开快捷键设置 | `Ctrl+Shift+/`（`Ctrl+?`） | `Command+Shift+/`（`Cmd+?`） |
 | 跨目录极速切换（`view.workspace-switcher`） | `Ctrl+Shift+O` | `Command+Shift+O` |
 

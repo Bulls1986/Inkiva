@@ -119,6 +119,7 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 - **Canvas edge width drag (`BL-059`)**: Drag the left or right edge of the editor canvas to resize `editorLineWidth` smoothly without stealing caret focus or modifying `.md` content.
 - **OS read-only cues & Save As recovery (`BL-058`)**: Files marked read-only by the OS show non-blocking read-only cues; if a save fails due to permissions or external locks, Inkiva offers an explicit **Save As** recovery path so buffer edits are never lost.
+- **Non-exploding link hover card & cross-syntax selection guard (`BL-136`)**: Hovering an inline link in WYSIWYG mode opens a lightweight preview/edit card without unexpectedly expanding raw Markdown syntax, and dragging selections across inline syntax boundaries avoids offset jumps.
 
 ## Inline Change Lens: Track Changes, 3-way merge & review bundles
 

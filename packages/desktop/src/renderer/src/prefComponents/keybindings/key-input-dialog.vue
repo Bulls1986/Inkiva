@@ -195,7 +195,7 @@ const isRawKeyCode = (event: KeyboardEvent, keyCode: string): boolean => {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-floating);
-  z-index: 10000;
+  z-index: var(--z-modal, 200);
 }
 .input-wrapper {
   display: block;
