@@ -5,6 +5,7 @@ import { buildMiniZip, type MiniZipEntry } from '../export/miniZipWriter'
 import {
   escapeHtmlText,
   generateGithubSlug,
+  parseAtxHeading,
   type BookHeadingAnchor,
   type MergedBookResult
 } from './bookMergeService'
@@ -57,6 +58,9 @@ const formatInlineMarkdownToXhtml = (
         idx = closeIdx + tickLen
         continue
       }
+      segments.push(escapeHtmlText(closer))
+      idx += tickLen
+      continue
     }
     const nextTick = text.indexOf('`', idx)
     const slice = nextTick === -1 ? text.slice(idx) : text.slice(idx, nextTick)
@@ -214,13 +218,15 @@ export const renderChapterMarkdownToXhtml = (
     }
 
     // ATX headings
-    const atxMatch = /^ {0,3}(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+    const atxMatch = parseAtxHeading(line)
     if (atxMatch) {
-      const level = atxMatch[1].length
-      const content = atxMatch[2]
-      const id = nextHeadingId(content)
+      if (!atxMatch.content) {
+        i += 1
+        continue
+      }
+      const id = nextHeadingId(atxMatch.content)
       blocks.push(
-        `<h${level} id="${escapeHtmlText(id)}">${formatInlineMarkdownToXhtml(content, resolveImageHref)}</h${level}>`
+        `<h${atxMatch.level} id="${escapeHtmlText(id)}">${formatInlineMarkdownToXhtml(atxMatch.content, resolveImageHref)}</h${atxMatch.level}>`
       )
       i += 1
       continue

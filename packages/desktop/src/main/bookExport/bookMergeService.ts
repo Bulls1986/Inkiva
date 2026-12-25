@@ -28,6 +28,11 @@ export interface BookHeadingAnchor {
   id: string
 }
 
+export interface ParsedAtxHeading {
+  level: number
+  content: string
+}
+
 export interface ResolvedBookImage {
   rawSrc: string
   absPath: string
@@ -100,6 +105,22 @@ export const generateGithubSlug = (text: string): string =>
     .replace(/[^\w\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
+
+/**
+ * Parse an ATX heading line with a single shared rule for book merging and
+ * built-in EPUB rendering. Closing `#` runs are stripped only when preceded by
+ * whitespace or at the start of the heading content (preserving e.g. `C#`),
+ * while marker-only headings return an empty `content` string so callers can
+ * skip them without falling through to Setext or paragraph parsing.
+ */
+export const parseAtxHeading = (line: string): ParsedAtxHeading | null => {
+  const match = /^ {0,3}(#{1,6})\s+(.*)$/.exec(line)
+  if (!match) return null
+  return {
+    level: match[1].length,
+    content: match[2].replace(/(?:^|\s+)#+\s*$/, '').trim()
+  }
+}
 
 const stripScalarQuotes = (value: string): string => {
   const trimmed = value.trim()
@@ -288,9 +309,11 @@ const extractHeadingsAndDeduplicate = (
     const line = lines[i]
     const inCode = line.length > 0 && mask[offset] === 1
     if (!inCode) {
-      const atx = /^ {0,3}(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+      const atx = parseAtxHeading(line)
       if (atx) {
-        reserveUniqueSlug(atx[2], atx[1].length)
+        if (atx.content) {
+          reserveUniqueSlug(atx.content, atx.level)
+        }
       } else if (i + 1 < lines.length && line.trim().length > 0) {
         const nextLine = lines[i + 1]
         const nextOffset = offset + line.length + 1
