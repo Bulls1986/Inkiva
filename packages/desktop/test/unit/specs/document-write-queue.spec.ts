@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import * as writeQueueModule from 'main_renderer/filesystem/writeQueue'
 import { DocumentWriteQueue } from 'main_renderer/filesystem/writeQueue'
 
 describe('DocumentWriteQueue', () => {
@@ -462,5 +463,191 @@ describe('DocumentWriteQueue', () => {
     expect(stats._retiredScopes.size).toBeLessThanOrEqual(2)
 
     queue.dispose()
+  })
+
+  it('isolates concurrent windows sharing mt-0 and handles whole-window reopen via DocumentWriteScopeRegistry', async() => {
+    const Registry = (writeQueueModule as Record<string, unknown>).DocumentWriteScopeRegistry as
+      | (new () => {
+        getScope(windowId: number, tabId: string): string
+        retireTab(windowId: number, tabId: string): string
+        retireWindow(windowId: number): string | null
+        isScopeRetired(scope: string): boolean
+        dispose(): void
+      })
+      | undefined
+    expect(Registry, 'DocumentWriteScopeRegistry must be exported').toBeTypeOf('function')
+    const registry = new Registry!()
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname: string, scope: string) => registry.isScopeRetired(scope)
+    } as never)
+    const writes: string[] = []
+
+    const win1Scope = registry.getScope(1, 'mt-0')
+    const win2Scope = registry.getScope(2, 'mt-0')
+    expect(win1Scope).not.toBe(win2Scope)
+
+    // Window 1 writes rev 3, then closes mt-0. Window 2 (also mt-0) must still write rev 1 and rev 4.
+    await expect(
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 3, revisionScope: win1Scope, write: async() => { writes.push('win1:r3') } })
+    ).resolves.toMatchObject({ written: true, revision: 3 })
+    registry.retireTab(1, 'mt-0')
+    queue.retireScope('/tmp/shared-mt0.md', win1Scope)
+
+    await expect(
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: win2Scope, write: async() => { writes.push('win2:r1') } })
+    ).resolves.toMatchObject({ written: true, skipped: false, revision: 1 })
+    await expect(
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 4, revisionScope: win2Scope, write: async() => { writes.push('win2:r4') } })
+    ).resolves.toMatchObject({ written: true, skipped: false, revision: 4 })
+
+    // Late write from closed win1 mt-0 must be rejected.
+    await expect(
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 5, revisionScope: win1Scope, write: async() => { writes.push('win1:late-r5') } })
+    ).resolves.toMatchObject({ written: false, skipped: true, superseded: true, retired: true })
+
+    // Whole-window close & reopen reusing windowId=1 and tabId='mt-0' gets a fresh generation.
+    const prefix = registry.retireWindow(1)
+    expect(prefix).toBeTruthy()
+    const reopenedWin1Scope = registry.getScope(1, 'mt-0')
+    expect(reopenedWin1Scope).not.toBe(win1Scope)
+    await expect(
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: reopenedWin1Scope, write: async() => { writes.push('win1-reopen:r1') } })
+    ).resolves.toMatchObject({ written: true, skipped: false, revision: 1 })
+
+    expect(writes).toEqual(['win1:r3', 'win2:r1', 'win2:r4', 'win1-reopen:r1'])
+    queue.dispose()
+    registry.dispose()
+  })
+
+  it('cancels pending queued writes behind a slow task when tab or window retires', async() => {
+    const Registry = (writeQueueModule as Record<string, unknown>).DocumentWriteScopeRegistry as
+      | (new () => {
+        getScope(windowId: number, tabId: string): string
+        retireTab(windowId: number, tabId: string): string
+        retireWindow(windowId: number): string | null
+        isScopeRetired(scope: string): boolean
+        dispose(): void
+      })
+      | undefined
+    expect(Registry, 'DocumentWriteScopeRegistry must be exported').toBeTypeOf('function')
+    const registry = new Registry!()
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname: string, scope: string) => registry.isScopeRetired(scope)
+    } as never)
+    const writes: string[] = []
+    let releaseSlow: (() => void) | undefined
+
+    const slow = queue.enqueueTask('/tmp/slow.md', async() => {
+      writes.push('slow:start')
+      await new Promise<void>((resolve) => { releaseSlow = resolve })
+      writes.push('slow:end')
+    })
+
+    const oldScope = registry.getScope(1, 'mt-0')
+    const queuedOld = queue.enqueue({
+      pathname: '/tmp/slow.md',
+      revision: 2,
+      revisionScope: oldScope,
+      write: async() => { writes.push('old:queued-r2') }
+    })
+
+    const otherWinScope = registry.getScope(2, 'mt-0')
+    const queuedOtherWin = queue.enqueue({
+      pathname: '/tmp/slow.md',
+      revision: 1,
+      revisionScope: otherWinScope,
+      write: async() => { writes.push('win2:r1') }
+    })
+
+    await Promise.resolve()
+    registry.retireTab(1, 'mt-0')
+    queue.retireScope('/tmp/slow.md', oldScope)
+
+    const winPrefix = registry.retireWindow(2)
+    expect(winPrefix).toBeTruthy()
+    ;(queue as unknown as { retireWindow?: (prefix: string) => void }).retireWindow?.(winPrefix!)
+
+    releaseSlow?.()
+    await slow
+    await expect(queuedOld).resolves.toMatchObject({ written: false, skipped: true, retired: true })
+    await expect(queuedOtherWin).resolves.toMatchObject({ written: false, skipped: true, retired: true })
+    expect(writes).toEqual(['slow:start', 'slow:end'])
+
+    queue.dispose()
+    registry.dispose()
+  })
+
+  it('never resurrects retired or active stale writes after 65 scopes or 1025 paths and reclaims empty entries', async() => {
+    const Registry = (writeQueueModule as Record<string, unknown>).DocumentWriteScopeRegistry as
+      | (new () => {
+        getScope(windowId: number, tabId: string): string
+        retireTab(windowId: number, tabId: string): string
+        retireWindow(windowId: number): string | null
+        isScopeRetired(scope: string): boolean
+        dispose(): void
+      })
+      | undefined
+    expect(Registry, 'DocumentWriteScopeRegistry must be exported').toBeTypeOf('function')
+    const registry = new Registry!()
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname: string, scope: string) => registry.isScopeRetired(scope)
+    } as never)
+    const writes: string[] = []
+
+    // D5: 65 retired scopes on the same path
+    const pSame = '/tmp/evict-same.md'
+    const oldSame = registry.getScope(1, 'mt-0')
+    await queue.enqueue({ pathname: pSame, revision: 3, revisionScope: oldSame, write: async() => { writes.push('oldSame:r3') } })
+    registry.retireTab(1, 'mt-0')
+    queue.retireScope(pSame, oldSame)
+    for (let i = 1; i <= 65; i += 1) {
+      const s = registry.getScope(1, `mt-${i}`)
+      registry.retireTab(1, `mt-${i}`)
+      queue.retireScope(pSame, s)
+    }
+    await expect(
+      queue.enqueue({ pathname: pSame, revision: 1, revisionScope: oldSame, write: async() => { writes.push('oldSame:resurrect-r1') } })
+    ).resolves.toMatchObject({ written: false, skipped: true, retired: true })
+
+    // D6: 1025 retired paths
+    const pZero = '/tmp/evict-path-0.md'
+    const oldZero = registry.getScope(2, 'mt-0')
+    await queue.enqueue({ pathname: pZero, revision: 3, revisionScope: oldZero, write: async() => { writes.push('oldZero:r3') } })
+    registry.retireTab(2, 'mt-0')
+    queue.retireScope(pZero, oldZero)
+    for (let i = 1; i <= 1025; i += 1) {
+      const s = registry.getScope(100 + i, 'mt-0')
+      const prefix = registry.retireWindow(100 + i)
+      if (prefix) (queue as unknown as { retireWindow?: (p: string) => void }).retireWindow?.(prefix)
+      queue.retireScope(`/tmp/evict-path-${i}.md`, s)
+    }
+    await expect(
+      queue.enqueue({ pathname: pZero, revision: 1, revisionScope: oldZero, write: async() => { writes.push('oldZero:resurrect-r1') } })
+    ).resolves.toMatchObject({ written: false, skipped: true, retired: true })
+
+    // D7: 65 live active scopes on the same path (s-0 must not lose rev=5 watermark and s-65 rev=1 must write)
+    const pActive = '/tmp/evict-active.md'
+    const active0 = registry.getScope(3, 'mt-0')
+    await queue.enqueue({ pathname: pActive, revision: 5, revisionScope: active0, write: async() => { writes.push('active0:r5') } })
+    for (let i = 1; i <= 65; i += 1) {
+      const s = registry.getScope(3, `mt-${i}`)
+      const res = await queue.enqueue({ pathname: pActive, revision: 1, revisionScope: s, write: async() => {} })
+      expect(res).toMatchObject({ written: true, revision: 1 })
+    }
+    await expect(
+      queue.enqueue({ pathname: pActive, revision: 1, revisionScope: active0, write: async() => { writes.push('active0:stale-r1') } })
+    ).resolves.toMatchObject({ written: false, skipped: true, superseded: true })
+
+    // Empty _entries reclaimed after 1030 duplicate short-circuits
+    for (let i = 0; i < 1030; i += 1) {
+      await queue.enqueue({ pathname: `/tmp/dup-leak-${i}.md`, revision: 1, revisionScope: active0, write: async() => {} })
+      await queue.enqueue({ pathname: `/tmp/dup-leak-${i}.md`, revision: 1, revisionScope: active0, write: async() => {} })
+    }
+    const stats = queue as unknown as { _entries: Map<string, unknown> }
+    expect(stats._entries.size).toBe(0)
+    expect(writes).toEqual(['oldSame:r3', 'oldZero:r3', 'active0:r5'])
+
+    queue.dispose()
+    registry.dispose()
   })
 })

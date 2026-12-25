@@ -9,6 +9,7 @@ import type Accessor from '../app/accessor'
 import { ensureWindowPosition, zoomIn, zoomOut } from './utils'
 import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx } from '../config'
 import { showEditorContextMenu } from '../contextMenu/editor'
+import { retireDocumentWriteWindow } from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../spellchecker'
 import type { BufferStoreState } from '../editorBufferStore/restore'
@@ -697,6 +698,9 @@ class EditorWindow extends BaseWindow {
 
   override reload(): void {
     const { id } = this
+    if (id != null) {
+      retireDocumentWriteWindow(id)
+    }
     ipcMain.emit('watcher-unwatch-all-by-id', id)
     this._directoryToOpen = ''
     this._filesToOpen = []
@@ -720,6 +724,9 @@ class EditorWindow extends BaseWindow {
   }
 
   override destroy(): void {
+    if (this.id != null) {
+      retireDocumentWriteWindow(this.id)
+    }
     super.destroy()
     this._directoryToOpen = null
     this._filesToOpen = null

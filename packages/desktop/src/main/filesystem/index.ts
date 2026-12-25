@@ -5,7 +5,12 @@ import { performance } from 'node:perf_hooks'
 import path from 'path'
 import log from 'electron-log'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
-import { DocumentWriteQueue, type DocumentWriteResult } from './writeQueue'
+import {
+  DocumentWriteQueue,
+  DocumentWriteScopeRegistry,
+  WriteScopeRetiredError,
+  type DocumentWriteResult
+} from './writeQueue'
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { createSaveFailureError } from './saveError'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
@@ -14,7 +19,10 @@ import { getViewStateStore } from '../documentState/viewStateStore'
 import { rekeyImageDimensionsAfterVerifiedSave } from '../pdfPreview/imageDimensionService'
 import { mainPerformance } from '../performance/runtime'
 
-const documentWriteQueue = new DocumentWriteQueue()
+const documentWriteScopeRegistry = new DocumentWriteScopeRegistry()
+const documentWriteQueue = new DocumentWriteQueue({
+  isScopeRetired: (pathname, scope) => documentWriteScopeRegistry.isScopeRetired(scope) && Boolean(pathname)
+})
 
 /**
  * Normalize the path into an absolute path and resolves the link target if needed.
@@ -64,8 +72,33 @@ export const runInDocumentWriteQueue = <T>(
   return documentWriteQueue.enqueueTask(pathname, task)
 }
 
-export const retireDocumentWriteScope = (pathname: string, revisionScope: string): void => {
-  documentWriteQueue.retireScope(pathname, revisionScope)
+export const getDocumentWriteScope = (windowId: number, tabId: string): string => {
+  return documentWriteScopeRegistry.getScope(windowId, tabId)
+}
+
+export const isDocumentWriteScopeRetired = (pathname: string, revisionScope: string): boolean => {
+  return documentWriteQueue.isScopeRetired(pathname, revisionScope)
+}
+
+export const retireDocumentWriteScope = (
+  pathname: string,
+  revisionScopeOrTabId: string,
+  windowId?: number
+): void => {
+  if (windowId !== undefined) {
+    const scope = documentWriteScopeRegistry.retireTab(windowId, revisionScopeOrTabId)
+    documentWriteQueue.retireScope(pathname, scope)
+    documentWriteQueue.retireScopeEverywhere(scope)
+    return
+  }
+  documentWriteQueue.retireScope(pathname, revisionScopeOrTabId)
+}
+
+export const retireDocumentWriteWindow = (windowId: number): void => {
+  const prefix = documentWriteScopeRegistry.retireWindow(windowId)
+  if (prefix) {
+    documentWriteQueue.retireWindow(prefix)
+  }
 }
 
 export const writeFileDirect = async(
@@ -155,6 +188,10 @@ export const writeFile = async(
         await ensureDir(dir)
       }
       const ensureDirMs = roundDurationMs(performance.now() - ensureDirStart)
+
+      if (revisionScope && documentWriteQueue.isScopeRetired(pathname, revisionScope)) {
+        throw new WriteScopeRetiredError(pathname, revisionScope)
+      }
 
       // Durable atomic save with four-point `tmpfileCreated` physical identity
       // receipt verification (C-02): migrate collapse state and image dimension

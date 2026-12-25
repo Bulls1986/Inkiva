@@ -22,12 +22,13 @@ export interface EncryptedAwareSaveResult {
  */
 export const writeTabMarkdownToDisk = async(input: {
   tabId: string
+  revisionScope?: string
   filePath: string
   markdown: string
   options: MarkdownDocumentOptions
   revision?: number
 }): Promise<EncryptedAwareSaveResult> => {
-  const { tabId, filePath, markdown, options, revision } = input
+  const { tabId, revisionScope = tabId, filePath, markdown, options, revision } = input
   const extension = path.extname(filePath) || '.md'
 
   if (documentEncryptionSessions.hasActiveSession(tabId)) {
@@ -47,9 +48,9 @@ export const writeTabMarkdownToDisk = async(input: {
       extension,
       undefined,
       revision,
-      tabId
+      revisionScope
     )
-    if (!writeResult?.superseded) {
+    if (!writeResult || writeResult.written) {
       documentEncryptionSessions.updatePathname(tabId, filePath)
     }
     return {
@@ -63,7 +64,7 @@ export const writeTabMarkdownToDisk = async(input: {
     throw new Error('Encrypted document is locked; unlock before saving.')
   }
 
-  const writeResult = await writeMarkdownFile(filePath, markdown, options, revision, tabId)
+  const writeResult = await writeMarkdownFile(filePath, markdown, options, revision, revisionScope)
   return {
     isEncrypted: false,
     expectedWatcherContent: markdown,

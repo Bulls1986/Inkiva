@@ -33,6 +33,7 @@ vi.mock('electron-log', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  getDocumentWriteScope: vi.fn((winId: number, tabId: string) => `win:${winId}:g:1:tab:${tabId}`),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))

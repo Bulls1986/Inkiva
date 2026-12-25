@@ -9,7 +9,7 @@ import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
   WATCHER_STABILITY_POLL_INTERVAL
 } from '../filesystem/watcher'
-import { retireDocumentWriteScope } from '../filesystem'
+import { retireDocumentWriteScope, retireDocumentWriteWindow } from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { onInternalChannel } from '../utils/internalIpc'
 import type BaseWindow from '../windows/base'
@@ -184,6 +184,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     const { _windows } = this
     const window = this.get(windowId)
     if (window) {
+      retireDocumentWriteWindow(windowId)
       window.removeAllListeners('window-focus')
 
       this._windowActivity.delete(windowId)
@@ -378,7 +379,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     const { id: windowId } = browserWindow
     const { _appMenu, _windows } = this
 
-    // Free watchers used by this window
+    // Free watchers and retire write scopes owned by this window
+    retireDocumentWriteWindow(windowId)
     this._watcher.unwatchByWindowId(windowId)
 
     // Application clearup and remove listeners
@@ -441,12 +443,20 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
       if (typeof tabId === 'string' && tabId) {
-        retireDocumentWriteScope(pathname, tabId)
+        retireDocumentWriteScope(pathname, tabId, win.id)
       }
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)
         this.emit('tabClosed', win.id, pathname)
+      }
+    })
+
+    ipcMain.on('mt::window-tab-write-retired', (e, pathname: string, tabId?: string) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win) return
+      if (typeof tabId === 'string' && tabId) {
+        retireDocumentWriteScope(pathname, tabId, win.id)
       }
     })
 

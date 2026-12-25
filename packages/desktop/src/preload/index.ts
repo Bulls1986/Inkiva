@@ -696,6 +696,7 @@ const ALLOWED_SEND_CHANNELS = new Set<string>([
   WINDOW_PRELOAD_READY_CHANNEL,
   'mt::document-editable',
   'mt::window-tab-closed',
+  'mt::window-tab-write-retired',
   'mt::window-change-file-path',
   'mt::window-closed-tabs-state',
   'mt::window-toggle-always-on-top',

@@ -23,7 +23,7 @@ import { showTabBar } from './view'
 import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
-import { normalizeAndResolvePath, writeFile } from '../../filesystem'
+import { getDocumentWriteScope, normalizeAndResolvePath, writeFile } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
@@ -190,9 +190,11 @@ const saveFileForResponse = async(
   revision?: number
 ): Promise<SavedCloseTabInfo | void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
-  if (!win) {
+  if (!win || win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
     return Promise.resolve()
   }
+  // Capture main-process window+generation+tab write scope before any dialog await.
+  const revisionScope = getDocumentWriteScope(win.id, id)
   // If the file doesn't exist on disk add it to the recently used documents later
   // and execute file from filesystem watcher for a short time. The file may exists
   // on disk nevertheless but is already tracked by Inkiva.
@@ -228,17 +230,23 @@ const saveFileForResponse = async(
   // is safe at this seam.
   return writeTabMarkdownToDisk({
     tabId: id,
+    revisionScope,
     filePath,
     markdown,
     options: options as MarkdownDocumentOptions,
     revision
   })
     .then(({ expectedWatcherContent, writeResult }) => {
-      if (writeResult?.superseded) {
-        // A newer revision in this same tab already superseded this write.
-        // Acknowledge so autosaveQueue clears the stale in-flight request
-        // without updating watcher expectations or marking newer edits saved.
-        win.webContents.send('mt::tab-saved', id, revision)
+      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+        return undefined
+      }
+      if (writeResult && !writeResult.written) {
+        // Skipped (superseded, retired, or duplicate) writes must never report
+        // saved, clear dirty flags, update watcher state, or close tabs/windows.
+        const reason = writeResult.retired
+          ? 'retired'
+          : (writeResult.superseded ? 'superseded' : 'duplicate')
+        win.webContents.send('mt::tab-save-skipped', id, revision, reason)
         return undefined
       }
       if (!alreadyExistOnDisk) {
@@ -267,8 +275,10 @@ const saveFileForResponse = async(
     })
     .catch((err: unknown) => {
       log.error('Error while saving:', err)
-      const msg = err instanceof Error ? err.message : String(err)
-      win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+      if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+        const msg = err instanceof Error ? err.message : String(err)
+        win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+      }
       throw err
     })
 }
@@ -326,16 +336,27 @@ export const saveUnsavedFilesForUpdate = async(
     if (!filePath.endsWith(extension)) filePath += extension
 
     try {
+      const revisionScope = getDocumentWriteScope(win.id, file.id)
       const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
         tabId: file.id,
+        revisionScope,
         filePath,
         markdown: file.markdown,
         options: file.options as MarkdownDocumentOptions,
         revision: file.revision
       })
 
-      if (writeResult?.superseded) {
-        win.webContents.send('mt::tab-saved', file.id, file.revision)
+      if (writeResult && !writeResult.written) {
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          const reason = writeResult.retired
+            ? 'retired'
+            : (writeResult.superseded ? 'superseded' : 'duplicate')
+          win.webContents.send('mt::tab-save-skipped', file.id, file.revision, reason)
+        }
+        return false
+      }
+
+      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
         return false
       }
 
@@ -355,8 +376,10 @@ export const saveUnsavedFilesForUpdate = async(
       }
     } catch (error) {
       log.error('Error while saving before update install:', error)
-      const message = error instanceof Error ? error.message : String(error)
-      win.webContents.send('mt::tab-save-failure', file.id, message, file.revision, classifySaveError(error))
+      if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+        const message = error instanceof Error ? error.message : String(error)
+        win.webContents.send('mt::tab-save-failure', file.id, message, file.revision, classifySaveError(error))
+      }
       return false
     }
   }
@@ -514,9 +537,10 @@ ipcMain.on(
     revision?: number
   ) => {
     const win = BrowserWindow.fromWebContents(e.sender)
-    if (!win) {
+    if (!win || win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
       return
     }
+    const revisionScope = getDocumentWriteScope(win.id, id)
     let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
     if (!recommendFilename) {
       recommendFilename = filename || 'Untitled'
@@ -536,14 +560,21 @@ ipcMain.on(
       filePath = path.resolve(filePath)
       writeTabMarkdownToDisk({
         tabId: id,
+        revisionScope,
         filePath,
         markdown,
         options: options as MarkdownDocumentOptions,
         revision
       })
         .then(({ expectedWatcherContent, writeResult }) => {
-          if (writeResult?.superseded) {
-            win.webContents.send('mt::tab-saved', id, revision)
+          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+            return
+          }
+          if (writeResult && !writeResult.written) {
+            const reason = writeResult.retired
+              ? 'retired'
+              : (writeResult.superseded ? 'superseded' : 'duplicate')
+            win.webContents.send('mt::tab-save-skipped', id, revision, reason)
             return
           }
           if (!alreadyExistOnDisk) {
@@ -577,8 +608,10 @@ ipcMain.on(
         })
         .catch((err: unknown) => {
           log.error('Error while save as:', err)
-          const msg = err instanceof Error ? err.message : String(err)
-          win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            const msg = err instanceof Error ? err.message : String(err)
+            win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
+          }
         })
     }
   }

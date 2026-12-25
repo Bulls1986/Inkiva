@@ -295,6 +295,75 @@ describe('save queue & snapshot consistency regression tests', () => {
     expect(blockStart).toBeGreaterThan(-1)
     expect(blockEnd).toBeGreaterThan(blockStart)
     const block = wmSrc.slice(blockStart, blockEnd)
-    expect(block).toContain('retireDocumentWriteScope(pathname, tabId)')
+    expect(block).toContain('retireDocumentWriteScope(pathname, tabId, win.id)')
+  })
+
+  it('retires replaced tab write scope without unwatching path on mt::set-pathname', () => {
+    const editor = useEditorStore()
+    const sourceTab = makeTab('source-a', { pathname: '', filename: 'Untitled', isSaved: false })
+    const replacedTab = makeTab('target-b', { pathname: '/tmp/b.md', filename: 'b.md', isSaved: false })
+    editor.tabs = [sourceTab, replacedTab]
+    editor.currentFile = sourceTab
+    editor.updateTabIdToIndex()
+
+    editor.LISTEN_FOR_SET_PATHNAME()
+    const setPathname = mocks.handlers.get('mt::set-pathname')
+    setPathname?.({}, { id: sourceTab.id, pathname: '/tmp/b.md', filename: 'b.md' })
+
+    expect(mocks.send).toHaveBeenCalledWith('mt::window-tab-write-retired', '/tmp/b.md', 'target-b')
+    expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::window-tab-closed')).toHaveLength(0)
+  })
+
+  it('does not mark tab saved or clear failure state on mt::tab-save-skipped', () => {
+    const editor = useEditorStore()
+    const tab = makeTab('dirty-skip', { pathname: '/tmp/skip.md', filename: 'skip.md', isSaved: false })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    editor.saveFailureByTabId[tab.id] = {
+      tabId: tab.id,
+      pathname: tab.pathname,
+      filename: tab.filename,
+      category: 'unknown',
+      titleKey: 'saveFailure.generic.title',
+      reasonKey: 'saveFailure.generic.reason',
+      hintKey: 'saveFailure.generic.hint',
+      rawMessage: 'err',
+      trigger: 'manual',
+      revision: 1
+    } as never
+
+    editor.LISTEN_FOR_SET_PATHNAME()
+    const skipped = mocks.handlers.get('mt::tab-save-skipped')
+    expect(skipped, 'mt::tab-save-skipped listener must be registered').toBeTypeOf('function')
+    skipped?.({}, tab.id, 1, 'retired')
+
+    expect(tab.isSaved).toBe(false)
+    expect(editor.saveFailureByTabId[tab.id]).toBeTruthy()
+  })
+
+  it('never sends mt::tab-saved when writeResult is skipped in file save actions', () => {
+    const fileSrc = readFileSync(
+      path.resolve(__dirname, '../../../src/main/menu/actions/file.ts'),
+      'utf8'
+    )
+    expect(fileSrc).not.toContain("if (writeResult?.superseded) {\n        // A newer revision in this same tab already superseded this write.\n        // Acknowledge so autosaveQueue clears the stale in-flight request\n        // without updating watcher expectations or marking newer edits saved.\n        win.webContents.send('mt::tab-saved', id, revision)")
+    expect(fileSrc).toContain('mt::tab-save-skipped')
+  })
+
+  it('retires window write scope in WindowManager and EditorWindow lifecycle hooks', () => {
+    const wmSrc = readFileSync(
+      path.resolve(__dirname, '../../../src/main/app/windowManager.ts'),
+      'utf8'
+    )
+    expect(wmSrc).toContain('retireDocumentWriteWindow(windowId)')
+    expect(wmSrc).toContain("'mt::window-tab-write-retired'")
+
+    const editorWinSrc = readFileSync(
+      path.resolve(__dirname, '../../../src/main/windows/editor.ts'),
+      'utf8'
+    )
+    expect(editorWinSrc).toContain('retireDocumentWriteWindow(id)')
+    expect(editorWinSrc).toContain('retireDocumentWriteWindow(this.id)')
   })
 })

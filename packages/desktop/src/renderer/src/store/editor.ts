@@ -1456,6 +1456,13 @@ export const useEditorStore = defineStore('editor', {
           (t) => t.id !== id && window.fileUtils.isSamePathSync(t.pathname, pathname)
         )
         if (existingTab) {
+          if (existingTab.pathname) {
+            window.electron.ipcRenderer.send(
+              'mt::window-tab-write-retired',
+              existingTab.pathname,
+              existingTab.id
+            )
+          }
           this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
 
@@ -1515,12 +1522,6 @@ export const useEditorStore = defineStore('editor', {
         const tab = this.tabs.find((f) => f.id === tabId)
         const savedRevision =
           revision ?? autosaveAck?.request.revision ?? getDocumentRevision(tabId)
-        if (tab) {
-          this.durabilityByTabId[tabId] = markFileSaved(
-            this.ENSURE_DOCUMENT_DURABILITY(tabId),
-            savedRevision
-          )
-        }
         if (autosaveAck && !autosaveAck.isLatest) {
           // The write that just completed belongs to an older dirty revision.
           // Leave the tab dirty; the queue will drain the newest pending
@@ -1530,6 +1531,10 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         if (tab && savedRevision >= getDocumentRevision(tabId)) {
+          this.durabilityByTabId[tabId] = markFileSaved(
+            this.ENSURE_DOCUMENT_DURABILITY(tabId),
+            savedRevision
+          )
           const lastEditIndex = tab.history.lastEditIndex
           if (
             typeof lastEditIndex === 'number' &&
@@ -1546,6 +1551,15 @@ export const useEditorStore = defineStore('editor', {
           this.CLEAR_SAVE_FAILURE_STATE(tabId)
           debouncedSendBufferedState()
         }
+      })
+
+      window.electron.ipcRenderer.on('mt::tab-save-skipped', (_, tabId, revision, reason) => {
+        // Release in-flight autosave state without marking the tab saved,
+        // advancing durability, or clearing any save failure banner/modal.
+        if (reason === 'retired') {
+          autosaveQueue.cancel(tabId)
+        }
+        autosaveQueue.acknowledge(tabId, revision)
       })
 
       window.electron.ipcRenderer.on('mt::tab-save-failure', (_, tabId, msg, revision, failure) => {

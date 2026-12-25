@@ -502,13 +502,16 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     }
 
     const nextEncoding = {
-      encoding: snapshot.encoding ?? latest.encoding.encoding,
-      isBom: typeof snapshot.isBom === 'boolean' ? snapshot.isBom : latest.encoding.isBom
+      encoding: snapshot.encoding ?? 'utf8',
+      isBom: Boolean(snapshot.isBom)
     }
-    const nextLineEnding = snapshot.lineEnding ?? latest.lineEnding
-    const nextAdjustLineEndingOnSave = snapshot.lineEnding
-      ? snapshot.lineEnding !== 'lf'
-      : latest.adjustLineEndingOnSave
+    const isMixedLineEndings =
+      !snapshot.lineEnding &&
+      /\r\n/.test(snapshot.content) &&
+      /(^|[^\r])\n/.test(snapshot.content)
+    const nextLineEnding: 'lf' | 'crlf' =
+      snapshot.lineEnding ?? (!isMixedLineEndings && /\r\n/.test(snapshot.content) ? 'crlf' : 'lf')
+    const nextAdjustLineEndingOnSave = nextLineEnding === 'crlf'
 
     editorStore.loadChange({
       pathname: latest.pathname,
@@ -518,6 +521,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
         encoding: nextEncoding,
         lineEnding: nextLineEnding,
         adjustLineEndingOnSave: nextAdjustLineEndingOnSave,
+        isMixedLineEndings,
         trimTrailingNewline: latest.trimTrailingNewline
       }
     })

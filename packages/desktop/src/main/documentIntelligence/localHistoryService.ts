@@ -198,7 +198,14 @@ const decodeBufferForRollback = async(
   }
 }
 
-const encodeSnapshotForRestore = (snapshot: LocalHistorySnapshot): Buffer => {
+interface EncodedSnapshotResult {
+  buffer: Buffer
+  encoding: string
+  isBom: boolean
+  lineEnding?: LocalHistorySnapshot['lineEnding']
+}
+
+const encodeSnapshotForRestore = (snapshot: LocalHistorySnapshot): EncodedSnapshotResult => {
   const encoding = snapshot.encoding === undefined ? 'utf8' : snapshot.encoding.trim()
   if (!encoding || !iconv.encodingExists(encoding)) {
     throw new LocalHistoryEncodingError(
@@ -219,7 +226,12 @@ const encodeSnapshotForRestore = (snapshot: LocalHistorySnapshot): Buffer => {
       `Local History restore refused because snapshot content cannot be encoded losslessly in ${encoding}`
     )
   }
-  return buffer
+  return {
+    buffer,
+    encoding,
+    isBom,
+    lineEnding: snapshot.lineEnding ?? detectLineEnding(normalized)
+  }
 }
 
 const defaultFiles: LocalHistoryFileAdapter = {
@@ -320,7 +332,8 @@ export class LocalHistoryService {
       await this.ensureWritable(request.filePath)
 
       // Validate target snapshot encoding losslessly before touching disk or history.
-      const encodedSnapshot = encodeSnapshotForRestore(snapshot)
+      const encoded = encodeSnapshotForRestore(snapshot)
+      const encodedSnapshot = encoded.buffer
 
       const readFileBuffer = this.files.readFileBuffer?.bind(this.files)
       const initial = readFileBuffer
@@ -396,7 +409,17 @@ export class LocalHistoryService {
         await afterWrite(request.filePath, snapshot.content)
       }
 
-      return snapshot
+      const resolvedSnapshot: LocalHistorySnapshot = {
+        ...snapshot,
+        encoding: encoded.encoding,
+        isBom: encoded.isBom
+      }
+      if (encoded.lineEnding) {
+        resolvedSnapshot.lineEnding = encoded.lineEnding
+      } else {
+        delete resolvedSnapshot.lineEnding
+      }
+      return resolvedSnapshot
     })
   }
 }

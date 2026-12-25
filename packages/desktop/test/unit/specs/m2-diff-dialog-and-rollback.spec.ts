@@ -429,5 +429,135 @@ describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected 
       })
       expect(resaved).toEqual(gbkBytes)
     })
+
+    it('does not inherit old tab BOM/CRLF when restoring a snapshot with missing format metadata (A656-04 / C4)', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'missing-meta.md')
+      const originalDisk = Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('old\r\nline\r\n', 'utf8')])
+      writeFileSync(filePath, originalDisk)
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn()
+          .mockReturnValueOnce('snap-plain')
+          .mockReturnValueOnce('snap-gbk-nobom')
+          .mockReturnValueOnce('snap-rollback-1')
+          .mockReturnValueOnce('snap-rollback-2')
+      })
+      // Snapshot intentionally omits encoding, isBom, and lineEnding.
+      await history.createSnapshot({ filePath, content: 'a\nb' })
+      // Snapshot specifies encoding: gbk with isBom omitted (C4).
+      await history.createSnapshot({ filePath, content: '中文\r\n', encoding: 'gbk', lineEnding: 'crlf' })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-missing-meta',
+        pathname: filePath,
+        filename: 'missing-meta.md',
+        markdown: 'old\nline\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: true },
+        lineEnding: 'crlf',
+        adjustLineEndingOnSave: true,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      const ok1 = await docIntelStore.RESTORE_SNAPSHOT('snap-plain')
+      expect(ok1).toBe(true)
+      const disk1 = readFileSync(filePath)
+      expect(disk1).toEqual(Buffer.from('a\nb', 'utf8'))
+      expect(tab.encoding).toEqual({ encoding: 'utf8', isBom: false })
+      expect(tab.lineEnding).toBe('lf')
+      expect(tab.adjustLineEndingOnSave).toBe(false)
+      expect(encodeMarkdownBuffer(tab.markdown, {
+        encoding: tab.encoding,
+        lineEnding: tab.lineEnding as 'lf' | 'crlf',
+        adjustLineEndingOnSave: tab.adjustLineEndingOnSave
+      })).toEqual(disk1)
+
+      // Reset tab to UTF-8 BOM + CRLF and restore GBK with isBom: undefined (C4)
+      writeFileSync(filePath, originalDisk)
+      tab.markdown = 'old\nline\n'
+      tab.encoding = { encoding: 'utf8', isBom: true }
+      tab.lineEnding = 'crlf'
+      tab.adjustLineEndingOnSave = true
+      tab.isSaved = true
+
+      const ok2 = await docIntelStore.RESTORE_SNAPSHOT('snap-gbk-nobom')
+      expect(ok2).toBe(true)
+      const disk2 = readFileSync(filePath)
+      expect(tab.encoding).toEqual({ encoding: 'gbk', isBom: false })
+      expect(encodeMarkdownBuffer(tab.markdown, {
+        encoding: tab.encoding,
+        lineEnding: tab.lineEnding as 'lf' | 'crlf',
+        adjustLineEndingOnSave: tab.adjustLineEndingOnSave
+      })).toEqual(disk2)
+    })
+
+    it('normalizes mixed-EOL snapshot without inheriting old tab BOM/CRLF', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'mixed-eol.md')
+      const originalDisk = Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('old\r\nline\r\n', 'utf8')])
+      writeFileSync(filePath, originalDisk)
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-mixed').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({ filePath, content: 'a\r\nb\nc\n' })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-mixed-eol',
+        pathname: filePath,
+        filename: 'mixed-eol.md',
+        markdown: 'old\nline\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: true },
+        lineEnding: 'crlf',
+        adjustLineEndingOnSave: true,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      const ok = await docIntelStore.RESTORE_SNAPSHOT('snap-mixed')
+      expect(ok).toBe(true)
+      // Must NOT inherit old tab's BOM or CRLF
+      expect(tab.encoding).toEqual({ encoding: 'utf8', isBom: false })
+      expect(tab.lineEnding).toBe('lf')
+      expect(tab.adjustLineEndingOnSave).toBe(false)
+      expect(readFileSync(filePath)).toEqual(Buffer.from('a\r\nb\nc\n', 'utf8'))
+    })
   })
 })
