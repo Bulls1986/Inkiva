@@ -185,4 +185,28 @@ describe('AutosaveQueue', () => {
 
     queue.dispose()
   })
+
+  it('A656-R4-04: settles requestId-bound in-flight write on synchronous send throw so subsequent save dispatches', () => {
+    const sent: AutosaveRequest[] = []
+    let failFirst = true
+    const queue = new AutosaveQueue({
+      send: value => {
+        if (failFirst) {
+          failFirst = false
+          throw new Error('sync IPC teardown error')
+        }
+        sent.push(value)
+      }
+    })
+
+    queue.schedule({ ...request(1), requestId: 'req-1' }, 0)
+    vi.runOnlyPendingTimers()
+    expect(queue.peekInFlight('doc-1')).toBeNull()
+
+    queue.schedule({ ...request(2), requestId: 'req-2' }, 0)
+    vi.runOnlyPendingTimers()
+    expect(sent.map(value => [value.revision, value.requestId])).toEqual([[2, 'req-2']])
+
+    queue.dispose()
+  })
 })

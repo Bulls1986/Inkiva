@@ -34,6 +34,7 @@ interface QueueEntry {
 
 export interface AutosaveQueueOptions {
   send: (request: AutosaveRequest) => void
+  onDiscard?: (request: AutosaveRequest) => void
   setTimeout?: SetTimer
   clearTimeout?: ClearTimer
 }
@@ -44,12 +45,14 @@ export interface AutosaveQueueOptions {
  */
 export class AutosaveQueue {
   private readonly send: (request: AutosaveRequest) => void
+  private readonly onDiscard?: (request: AutosaveRequest) => void
   private readonly setTimer: SetTimer
   private readonly clearTimer: ClearTimer
   private readonly entries = new Map<string, QueueEntry>()
 
   constructor(options: AutosaveQueueOptions) {
     this.send = options.send
+    this.onDiscard = options.onDiscard
     this.setTimer = options.setTimeout ?? ((handler, timeout) => setTimeout(handler, timeout))
     this.clearTimer = options.clearTimeout ?? ((timer) => clearTimeout(timer))
   }
@@ -68,6 +71,9 @@ export class AutosaveQueue {
     }
 
     entry.latestRevision = Math.max(entry.latestRevision, request.revision)
+    if (entry.pending !== null) {
+      this.onDiscard?.(entry.pending)
+    }
     entry.pending = request
     if (entry.timer !== null) this.clearTimer(entry.timer)
     entry.timer = this.setTimer(() => {
@@ -127,7 +133,11 @@ export class AutosaveQueue {
     if (!entry) return
     if (entry.timer !== null) this.clearTimer(entry.timer)
     entry.timer = null
-    entry.pending = null
+    if (entry.pending !== null) {
+      const discarded = entry.pending
+      entry.pending = null
+      this.onDiscard?.(discarded)
+    }
     if (entry.inFlight === null) this.entries.delete(id)
   }
 
@@ -182,7 +192,8 @@ export class AutosaveQueue {
       // IPC send is normally asynchronous and non-throwing. If the renderer
       // is already tearing down, settle the queue locally so it cannot remain
       // permanently blocked behind a failed dispatch.
-      this.acknowledge(id, request.revision, error)
+      this.acknowledge(id, request.revision, error, request.requestId)
+      this.onDiscard?.(request)
     }
   }
 }

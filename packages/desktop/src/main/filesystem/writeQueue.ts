@@ -201,10 +201,11 @@ const recordRetiredToken = (tracker: NumericIntervalTracker, token: string): voi
       }
       insertInterval(ranges, num)
       if (ranges.length > MAX_RETIRED_INTERVALS_PER_PREFIX) {
-        if (!promoteDensestIntervalChunk(tracker, prefix, ranges)) {
-          tracker.overflowed = true
-          ranges.length = MAX_RETIRED_INTERVALS_PER_PREFIX
-        }
+        // Collapse dense 4096-ID buckets into 512B bitmaps first. If intervals
+        // are purely sparse across distinct buckets, keep them exact in sorted
+        // order instead of setting `overflowed` and bricking live/new tabs.
+        // All per-window retired state is reclaimed on window close/reload.
+        promoteDensestIntervalChunk(tracker, prefix, ranges)
       }
       return
     }
@@ -466,8 +467,9 @@ const addLru = <T>(set: Set<T>, value: T, maxSize: number): void => {
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
-  private readonly _evictedFloorByPath = new Map<string, Map<string, number>>()
+  private readonly _liveFloorsByScope = new Map<string, Map<string, number>>()
   private _evictedFloorCount = 0
+  private _nextExternalSweepAt: number
   private readonly _retiredScopes = new Map<string, Set<string>>()
   private readonly _maxTrackedPaths: number
   private readonly _maxScopesPerPath: number
@@ -479,6 +481,7 @@ export class DocumentWriteQueue {
     this._maxScopesPerPath = options.maxScopesPerPath ?? DEFAULT_MAX_SCOPES_PER_PATH
     this._maxRetiredScopesPerPath =
       options.maxRetiredScopesPerPath ?? DEFAULT_MAX_RETIRED_SCOPES_PER_PATH
+    this._nextExternalSweepAt = this._maxTrackedPaths
     this._externalIsScopeRetired = options.isScopeRetired
   }
 
@@ -495,6 +498,7 @@ export class DocumentWriteQueue {
       revisionScope !== undefined &&
       this._isScopeRetiredByKey(key, revisionScope)
     ) {
+      this._deleteEvictedFloor(key, revisionScope)
       return Promise.resolve(skippedResult(revision, true, true))
     }
 
@@ -610,8 +614,10 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
     }
-    for (const key of [...this._evictedFloorByPath.keys()]) {
-      this._deleteEvictedFloor(key, revisionScope)
+    const floors = this._liveFloorsByScope.get(revisionScope)
+    if (floors) {
+      this._evictedFloorCount -= floors.size
+      this._liveFloorsByScope.delete(revisionScope)
     }
   }
 
@@ -626,15 +632,10 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, matchesWindow)
     }
-    for (const [key, floors] of [...this._evictedFloorByPath.entries()]) {
-      for (const scope of [...floors.keys()]) {
-        if (matchesWindow(scope)) {
-          floors.delete(scope)
-          this._evictedFloorCount -= 1
-        }
-      }
-      if (floors.size === 0) {
-        this._evictedFloorByPath.delete(key)
+    for (const [scope, floors] of [...this._liveFloorsByScope.entries()]) {
+      if (matchesWindow(scope)) {
+        this._evictedFloorCount -= floors.size
+        this._liveFloorsByScope.delete(scope)
       }
     }
     for (const [key, retired] of [...this._retiredScopes.entries()]) {
@@ -650,8 +651,9 @@ export class DocumentWriteQueue {
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
-    this._evictedFloorByPath.clear()
+    this._liveFloorsByScope.clear()
     this._evictedFloorCount = 0
+    this._nextExternalSweepAt = this._maxTrackedPaths
     this._retiredScopes.clear()
   }
 
@@ -705,58 +707,57 @@ export class DocumentWriteQueue {
   }
 
   private _getEvictedFloor(key: string, scope: string): number | undefined {
-    return this._evictedFloorByPath.get(key)?.get(scope)
+    return this._liveFloorsByScope.get(scope)?.get(key)
   }
 
   private _deleteEvictedFloor(key: string, scope: string): void {
-    const floors = this._evictedFloorByPath.get(key)
-    if (!floors?.has(scope)) return
-    floors.delete(scope)
+    const floors = this._liveFloorsByScope.get(scope)
+    if (!floors?.has(key)) return
+    floors.delete(key)
     this._evictedFloorCount -= 1
     if (floors.size === 0) {
-      this._evictedFloorByPath.delete(key)
+      this._liveFloorsByScope.delete(scope)
     }
   }
 
+  private _sweepExternallyRetiredFloors(): void {
+    if (!this._externalIsScopeRetired) return
+    for (const [scope, floors] of [...this._liveFloorsByScope.entries()]) {
+      for (const key of [...floors.keys()]) {
+        if (this._externalIsScopeRetired(key, scope)) {
+          floors.delete(key)
+          this._evictedFloorCount -= 1
+        }
+      }
+      if (floors.size === 0) {
+        this._liveFloorsByScope.delete(scope)
+      }
+    }
+    this._nextExternalSweepAt = Math.max(this._maxTrackedPaths, this._evictedFloorCount * 2)
+  }
+
   private _recordEvictedRevision(key: string, scope: string | undefined, revision: number): void {
+    // Keep evicted revision floors pinned for the exact lifetime of a live
+    // scope so stale/same-rev retries can never resurrect after hot-cache LRU
+    // eviction. Reclaim immediately on retireScope / retireScopeEverywhere /
+    // retireWindow / dispose (or amortized sweep when externally retired).
     if (scope === undefined || this._isScopeRetiredByKey(key, scope)) return
-    let floors = this._evictedFloorByPath.get(key)
+    let floors = this._liveFloorsByScope.get(scope)
     if (!floors) {
       floors = new Map<string, number>()
-    } else {
-      // Refresh path LRU position
-      this._evictedFloorByPath.delete(key)
+      this._liveFloorsByScope.set(scope, floors)
     }
 
-    const prev = floors.get(scope)
-    const nextFloor = prev === undefined || revision > prev ? revision : prev
-    if (prev !== undefined) {
-      floors.delete(scope)
-    } else {
+    const prev = floors.get(key)
+    if (prev === undefined) {
+      floors.set(key, revision)
       this._evictedFloorCount += 1
-    }
-    floors.set(scope, nextFloor)
-    this._evictedFloorByPath.set(key, floors)
-
-    while (floors.size > this._maxScopesPerPath) {
-      const oldestScope = floors.keys().next().value
-      if (oldestScope === undefined) break
-      floors.delete(oldestScope)
-      this._evictedFloorCount -= 1
+    } else if (revision > prev) {
+      floors.set(key, revision)
     }
 
-    while (this._evictedFloorCount > this._maxTrackedPaths || this._evictedFloorByPath.size > this._maxTrackedPaths) {
-      const oldestEntry = this._evictedFloorByPath.entries().next().value
-      if (!oldestEntry) break
-      const [oldestPath, oldestFloors] = oldestEntry
-      const oldestScope = oldestFloors.keys().next().value
-      if (oldestScope !== undefined) {
-        oldestFloors.delete(oldestScope)
-        this._evictedFloorCount -= 1
-      }
-      if (oldestFloors.size === 0) {
-        this._evictedFloorByPath.delete(oldestPath)
-      }
+    if (this._externalIsScopeRetired && this._evictedFloorCount >= this._nextExternalSweepAt) {
+      this._sweepExternallyRetiredFloors()
     }
   }
 

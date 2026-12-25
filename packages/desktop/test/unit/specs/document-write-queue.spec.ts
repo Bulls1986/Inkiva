@@ -1016,13 +1016,15 @@ describe('DocumentWriteQueue', () => {
       expect(crossPathRev1.written, 'evicted floor on pathA must not reject legitimate rev1 on pathB').toBe(true)
       expect(readFileSync(pathB, 'utf8')).toBe('VALID-B-REV1')
 
-      // 3. Boundedness with default thresholds: 4096 active scopes across 1030 paths
+      // 3. Hot cache stays bounded at default thresholds across 4096 active scopes / 1030 paths;
+      //    active floors stay alive only until their scope/window retires.
+      const winPrefix = 'win:9:g:1:'
       for (let s = 0; s < 4096; s += 1) {
         const p = path.join(fixtureDir, `b-${s % 1030}.md`)
         await boundedQueue.enqueue({
           pathname: p,
           revision: 1,
-          revisionScope: `active-s-${s}`,
+          revisionScope: `${winPrefix}inst:w9-g1-t${s}:tab:mt-${s}`,
           write: async() => {}
         })
       }
@@ -1030,11 +1032,264 @@ describe('DocumentWriteQueue', () => {
         getStats: () => { trackedPaths: number; evictedFloors: number; retiredScopes: number }
       }).getStats()
       expect(stats.trackedPaths).toBeLessThanOrEqual(1024)
-      expect(stats.evictedFloors, 'evictedFloors must stay strictly bounded').toBeLessThanOrEqual(1024)
       expect(stats.retiredScopes).toBeLessThanOrEqual(1024)
+      boundedQueue.retireWindow(winPrefix)
+      const afterRetire = (boundedQueue as unknown as {
+        getStats: () => { trackedPaths: number; evictedFloors: number; retiredScopes: number }
+      }).getStats()
+      expect(afterRetire.trackedPaths).toBe(0)
+      expect(afterRetire.evictedFloors).toBe(0)
+      expect(afterRetire.retiredScopes).toBe(0)
     } finally {
       queue.dispose()
       boundedQueue.dispose()
+      rmSync(fixtureDir, { recursive: true, force: true })
+    }
+  })
+
+  it('A656-R4-01: rejects same/lower-rev retries after 129 and 257 scopes on one path while allowing cross-path rev1', async() => {
+    for (const totalScopes of [129, 257]) {
+      const fixtureDir = mkdtempSync(path.join(tmpdir(), 'inkiva-wq-r4-scopes-'))
+      const queue = new DocumentWriteQueue()
+      try {
+        const pathA = path.join(fixtureDir, 'same.md')
+        const pathB = path.join(fixtureDir, 'other.md')
+        writeFileSync(pathA, 'init-a', 'utf8')
+        writeFileSync(pathB, 'init-b', 'utf8')
+
+        await queue.enqueue({
+          pathname: pathA,
+          revision: 5,
+          revisionScope: 'scope-0',
+          write: async() => { writeFileSync(pathA, 'SCOPE-0-REV5', 'utf8') }
+        })
+        for (let i = 1; i <= totalScopes; i += 1) {
+          await queue.enqueue({
+            pathname: pathA,
+            revision: 1,
+            revisionScope: `scope-${i}`,
+            write: async() => { writeFileSync(pathA, `DRAFT-${i}`, 'utf8') }
+          })
+        }
+        const newest = `DRAFT-${totalScopes}`
+        expect(readFileSync(pathA, 'utf8')).toBe(newest)
+
+        const retrySame = await queue.enqueue({
+          pathname: pathA,
+          revision: 5,
+          revisionScope: 'scope-0',
+          write: async() => { writeFileSync(pathA, 'STALE-SAME-REV5', 'utf8') }
+        })
+        expect(retrySame.written, `same-rev retry after ${totalScopes} scopes must be rejected`).toBe(false)
+        expect(retrySame.skipped).toBe(true)
+        expect(readFileSync(pathA, 'utf8')).toBe(newest)
+
+        const retryLower = await queue.enqueue({
+          pathname: pathA,
+          revision: 1,
+          revisionScope: 'scope-0',
+          write: async() => { writeFileSync(pathA, 'STALE-LOW-REV1', 'utf8') }
+        })
+        expect(retryLower.written, `lower-rev retry after ${totalScopes} scopes must be rejected`).toBe(false)
+        expect(retryLower.skipped).toBe(true)
+        expect(retryLower.superseded).toBe(true)
+        expect(readFileSync(pathA, 'utf8')).toBe(newest)
+
+        const crossPath = await queue.enqueue({
+          pathname: pathB,
+          revision: 1,
+          revisionScope: 'scope-0',
+          write: async() => { writeFileSync(pathB, 'VALID-B-REV1', 'utf8') }
+        })
+        expect(crossPath.written, `cross-path rev1 after ${totalScopes} scopes must succeed`).toBe(true)
+        expect(readFileSync(pathB, 'utf8')).toBe('VALID-B-REV1')
+      } finally {
+        queue.dispose()
+        rmSync(fixtureDir, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('A656-R4-02: rejects same/lower-rev retries after 2049 and 4096 paths and reclaims on retireWindow', async() => {
+    for (const totalPaths of [2049, 4096]) {
+      const fixtureDir = mkdtempSync(path.join(tmpdir(), 'inkiva-wq-r4-paths-'))
+      const queue = new DocumentWriteQueue()
+      try {
+        const path0 = path.join(fixtureDir, 'p-0.md')
+        const pathCross = path.join(fixtureDir, 'p-cross.md')
+        writeFileSync(path0, 'init-0', 'utf8')
+        writeFileSync(pathCross, 'init-cross', 'utf8')
+
+        const win1Prefix = 'win:1:g:1:'
+        const scope0 = `${win1Prefix}inst:w1-g1-t0:tab:mt-0`
+        await queue.enqueue({
+          pathname: path0,
+          revision: 5,
+          revisionScope: scope0,
+          write: async() => { writeFileSync(path0, 'WIN1-REV5', 'utf8') }
+        })
+        await queue.enqueue({
+          pathname: path0,
+          revision: 1,
+          revisionScope: 'win:2:g:1:inst:w2-g1-t0:tab:mt-0',
+          write: async() => { writeFileSync(path0, 'WIN2-NEW-DRAFT', 'utf8') }
+        })
+
+        for (let p = 1; p <= totalPaths; p += 1) {
+          await queue.enqueue({
+            pathname: path.join(fixtureDir, `p-${p}.md`),
+            revision: 1,
+            revisionScope: `${win1Prefix}inst:w1-g1-t${p}:tab:mt-${p}`,
+            write: async() => {}
+          })
+        }
+
+        const retrySame = await queue.enqueue({
+          pathname: path0,
+          revision: 5,
+          revisionScope: scope0,
+          write: async() => { writeFileSync(path0, 'ZOMBIE-SAME-REV5', 'utf8') }
+        })
+        expect(retrySame.written, `same-rev retry after ${totalPaths} paths must be rejected`).toBe(false)
+        expect(retrySame.skipped).toBe(true)
+        expect(readFileSync(path0, 'utf8')).toBe('WIN2-NEW-DRAFT')
+
+        const retryLower = await queue.enqueue({
+          pathname: path0,
+          revision: 2,
+          revisionScope: scope0,
+          write: async() => { writeFileSync(path0, 'ZOMBIE-LOW-REV2', 'utf8') }
+        })
+        expect(retryLower.written, `lower-rev retry after ${totalPaths} paths must be rejected`).toBe(false)
+        expect(retryLower.skipped).toBe(true)
+        expect(retryLower.superseded).toBe(true)
+        expect(readFileSync(path0, 'utf8')).toBe('WIN2-NEW-DRAFT')
+
+        const crossPath = await queue.enqueue({
+          pathname: pathCross,
+          revision: 1,
+          revisionScope: scope0,
+          write: async() => { writeFileSync(pathCross, 'CROSS-VALID-REV1', 'utf8') }
+        })
+        expect(crossPath.written, `cross-path rev1 after ${totalPaths} paths must succeed`).toBe(true)
+        expect(readFileSync(pathCross, 'utf8')).toBe('CROSS-VALID-REV1')
+
+        queue.retireWindow(win1Prefix)
+        const afterWin1 = (queue as unknown as {
+          getStats: () => { evictedFloors: number }
+        }).getStats()
+        // Only window 2's still-active scope floor may remain; all win1 floors are reclaimed.
+        expect(afterWin1.evictedFloors).toBe(1)
+
+        queue.retireWindow('win:2:g:1:')
+        const afterWin2 = (queue as unknown as {
+          getStats: () => { evictedFloors: number }
+        }).getStats()
+        expect(afterWin2.evictedFloors).toBe(0)
+      } finally {
+        queue.dispose()
+        rmSync(fixtureDir, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('A656-R4-03: keeps live/new tabs writable after retiring 129 sparse tabs across 4096-ID buckets and frees on window close', async() => {
+    const fixtureDir = mkdtempSync(path.join(tmpdir(), 'inkiva-wq-r4-sparse-'))
+    const mod = writeQueueModule as unknown as {
+      DocumentWriteScopeRegistry: new () => {
+        issueWindowGeneration: (windowId: number) => { windowGeneration: number; windowInstanceId: string }
+        resolveBoundScope: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        retireTab: (
+          windowId: number,
+          tabId: string,
+          meta?: { windowGeneration?: number; tabInstanceId?: string }
+        ) => string | null
+        retireWindow: (windowId: number) => string | null
+        isScopeRetired: (scope: string) => boolean
+        getStats: () => {
+          retiredIntervalCount: number
+          retiredBitmapChunkCount: number
+          retiredRawStringCount: number
+          overflowedWindowCount: number
+        }
+        dispose: () => void
+      }
+    }
+    const registry = new mod.DocumentWriteScopeRegistry()
+    const queue = new DocumentWriteQueue({
+      isScopeRetired: (_pathname, scope) => registry.isScopeRetired(scope)
+    })
+    try {
+      const target = path.join(fixtureDir, 'sparse.md')
+      writeFileSync(target, 'init-sparse', 'utf8')
+      const gen = registry.issueWindowGeneration(1)
+      const closedScopes: string[] = []
+
+      for (let b = 0; b < 129; b += 1) {
+        const id = b * 4096
+        const meta = { windowGeneration: gen.windowGeneration, tabInstanceId: `${gen.windowInstanceId}-t${id}` }
+        closedScopes.push(registry.resolveBoundScope(1, `mt-${id}`, meta)!)
+        registry.retireTab(1, `mt-${id}`, meta)
+      }
+
+      const liveScope = registry.resolveBoundScope(1, 'mt-1', {
+        windowGeneration: gen.windowGeneration,
+        tabInstanceId: `${gen.windowInstanceId}-t1`
+      })!
+      const newScope = registry.resolveBoundScope(1, 'mt-9999', {
+        windowGeneration: gen.windowGeneration,
+        tabInstanceId: `${gen.windowInstanceId}-t9999`
+      })!
+
+      for (const closed of closedScopes) {
+        expect(registry.isScopeRetired(closed)).toBe(true)
+      }
+      expect(registry.isScopeRetired(liveScope), 'live tab must remain writable across 129 sparse buckets').toBe(false)
+      expect(registry.isScopeRetired(newScope), 'new tab must remain writable across 129 sparse buckets').toBe(false)
+
+      const zombie = await queue.enqueue({
+        pathname: target,
+        revision: 1,
+        revisionScope: closedScopes[128],
+        write: async() => { writeFileSync(target, 'ZOMBIE-SPARSE', 'utf8') }
+      })
+      expect(zombie).toMatchObject({ written: false, skipped: true, retired: true })
+      expect(readFileSync(target, 'utf8')).toBe('init-sparse')
+
+      const liveRes = await queue.enqueue({
+        pathname: target,
+        revision: 1,
+        revisionScope: liveScope,
+        write: async() => { writeFileSync(target, 'LIVE-SPARSE', 'utf8') }
+      })
+      expect(liveRes).toMatchObject({ written: true, skipped: false, revision: 1 })
+      expect(readFileSync(target, 'utf8')).toBe('LIVE-SPARSE')
+
+      const newRes = await queue.enqueue({
+        pathname: target,
+        revision: 1,
+        revisionScope: newScope,
+        write: async() => { writeFileSync(target, 'NEW-SPARSE', 'utf8') }
+      })
+      expect(newRes).toMatchObject({ written: true, skipped: false, revision: 1 })
+      expect(readFileSync(target, 'utf8')).toBe('NEW-SPARSE')
+
+      expect(registry.getStats().overflowedWindowCount).toBe(0)
+
+      const prefix = registry.retireWindow(1)!
+      queue.retireWindow(prefix)
+      const afterClose = registry.getStats()
+      expect(afterClose.retiredIntervalCount).toBe(0)
+      expect(afterClose.retiredBitmapChunkCount).toBe(0)
+      expect(afterClose.retiredRawStringCount).toBe(0)
+      expect(registry.isScopeRetired(liveScope)).toBe(true)
+    } finally {
+      queue.dispose()
+      registry.dispose()
       rmSync(fixtureDir, { recursive: true, force: true })
     }
   })

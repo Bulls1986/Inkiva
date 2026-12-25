@@ -535,7 +535,7 @@ describe('save queue & snapshot consistency regression tests', () => {
     mocks.send.mockClear()
     const closePromise = mocks.handlers.get('mt::flush-saved-and-close-window')?.(
       {},
-      [{ id: tab.id, revision: rev3, windowGeneration: 5, tabInstanceId: currentMeta?.tabInstanceId }],
+      [{ id: tab.id, revision: rev3, windowGeneration: 5, tabInstanceId: currentMeta?.tabInstanceId, requestId: 'close-5' }],
       { windowGeneration: 5, requestId: 'close-5' }
     )
     const rev4 = documentRevisionSnapshots.advanceContentRevision(tab.id)
@@ -683,5 +683,125 @@ describe('save queue & snapshot consistency regression tests', () => {
       toPath: '/tmp/renamed.md',
       pathKind: 'file'
     })
+  })
+
+  it('A656-R4-05: rejects missing/stale requestId with no in-flight request, rejects flush-saved entry missing identity, and preserves valid Save As/close/rename', async() => {
+    const editor = useEditorStore()
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_SET_PATHNAME()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    mocks.handlers.get('mt::bootstrap-editor')?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: 7,
+      writeWindowInstanceId: 'w1-g7'
+    })
+
+    const tab = makeTab('mt-r4', {
+      pathname: '/tmp/r4.md',
+      filename: 'r4.md',
+      markdown: '# r4\n',
+      isSaved: false
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, tab.markdown)
+
+    // Trigger one FILE_SAVE so tabInstanceId is bound, then ack it so inFlight becomes null.
+    mocks.send.mockClear()
+    editor.FILE_SAVE(tab.id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const saveCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save')
+    const meta1 = saveCall?.[8] as { windowGeneration: number; tabInstanceId: string; requestId: string }
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev1, meta1)
+    expect(tab.isSaved).toBe(true)
+
+    // Dirty again at rev2 with NO in-flight request.
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# r4 v2\n')
+    tab.markdown = '# r4 v2\n'
+    tab.isSaved = false
+
+    // 1. Missing requestId with no inFlight MUST NOT clear dirty
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev2, {
+      windowGeneration: meta1.windowGeneration,
+      tabInstanceId: meta1.tabInstanceId
+    })
+    expect(tab.isSaved, 'missing requestId with no inFlight must not clear dirty').toBe(false)
+
+    // 2. Replayed/stale requestId (meta1.requestId) with no inFlight MUST NOT clear dirty
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev2, meta1)
+    expect(tab.isSaved, 'replayed/stale requestId with no inFlight must not clear dirty').toBe(false)
+
+    // 3. Forged/expired requestId with no inFlight MUST NOT clear dirty
+    mocks.handlers.get('mt::tab-saved')?.({}, tab.id, rev2, {
+      windowGeneration: meta1.windowGeneration,
+      tabInstanceId: meta1.tabInstanceId,
+      requestId: 'expired-req-999'
+    })
+    expect(tab.isSaved, 'forged/expired requestId with no inFlight must not clear dirty').toBe(false)
+
+    // 4. flush-saved-and-close-window where savedTabs entry omits identity fields MUST NOT close window or clear dirty
+    mocks.send.mockClear()
+    await mocks.handlers.get('mt::flush-saved-and-close-window')?.(
+      {},
+      [{ id: tab.id, revision: rev2 }],
+      { windowGeneration: 7, requestId: 'close-7' }
+    )
+    expect(tab.isSaved, 'flush-saved entry missing identity must not clear dirty').toBe(false)
+    expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(0)
+
+    // 5. Positive: legitimate Save As (bypasses autosaveQueue, so inFlight is null) updates path and clears dirty
+    mocks.send.mockClear()
+    editor.FILE_SAVE_AS(tab.id)
+    const saveAsCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save-as')
+    const saveAsMeta = saveAsCall?.[8] as { windowGeneration: number; tabInstanceId: string; requestId: string }
+    expect(saveAsMeta?.requestId).toBeTruthy()
+    mocks.handlers.get('mt::set-pathname')?.({}, {
+      id: tab.id,
+      pathname: '/tmp/r4-saved-as.md',
+      filename: 'r4-saved-as.md',
+      revision: rev2,
+      writeMeta: saveAsMeta
+    })
+    expect(tab.pathname).toBe('/tmp/r4-saved-as.md')
+    expect(tab.isSaved).toBe(true)
+
+    // 6. Positive: legitimate close-window-confirm + flush-saved-and-close-window closes window
+    const rev3 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev3, '# r4 v3\n')
+    tab.markdown = '# r4 v3\n'
+    tab.isSaved = false
+    mocks.send.mockClear()
+    editor.LISTEN_FOR_CLOSE()
+    mocks.invoke.mockResolvedValueOnce(true)
+    mocks.handlers.get('mt::ask-for-close')?.({})
+    const confirmCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::close-window-confirm')
+    const closeReqId = confirmCall?.[2] as string
+    const confirmFiles = confirmCall?.[1] as Array<{ id: string; revision: number; writeMeta: { windowGeneration: number; tabInstanceId: string; requestId: string } }>
+    expect(closeReqId).toBeTruthy()
+    mocks.send.mockClear()
+    await mocks.handlers.get('mt::flush-saved-and-close-window')?.(
+      {},
+      confirmFiles.map((f) => ({
+        id: f.id,
+        revision: f.revision,
+        windowGeneration: f.writeMeta.windowGeneration,
+        tabInstanceId: f.writeMeta.tabInstanceId,
+        requestId: f.writeMeta.requestId
+      })),
+      { windowGeneration: 7, requestId: closeReqId }
+    )
+    expect(tab.isSaved).toBe(true)
+    expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
   })
 })

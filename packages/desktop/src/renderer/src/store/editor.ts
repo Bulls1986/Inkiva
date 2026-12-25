@@ -414,6 +414,27 @@ let activeWindowInstanceId = ''
 let tabInstanceSeq = 0
 let writeRequestSeq = 0
 const tabWriteIdentityById = new Map<string, { windowGeneration: number; tabInstanceId: string }>()
+const issuedWriteRequestIdsByTab = new Map<string, Set<string>>()
+
+const recordIssuedWriteRequestId = (tabId: string, requestId: string): void => {
+  if (!tabId || !requestId) return
+  let issued = issuedWriteRequestIdsByTab.get(tabId)
+  if (!issued) {
+    issued = new Set<string>()
+    issuedWriteRequestIdsByTab.set(tabId, issued)
+  }
+  issued.add(requestId)
+}
+
+const consumeIssuedWriteRequestId = (tabId: string, requestId: string | undefined): void => {
+  if (!tabId || !requestId) return
+  const issued = issuedWriteRequestIdsByTab.get(tabId)
+  if (!issued) return
+  issued.delete(requestId)
+  if (issued.size === 0) {
+    issuedWriteRequestIdsByTab.delete(tabId)
+  }
+}
 
 interface PendingCloseTx {
   requestId: string
@@ -434,6 +455,7 @@ const setActiveWindowWriteGeneration = (
       ? windowInstanceId
       : `w-g${generation}`
   tabWriteIdentityById.clear()
+  issuedWriteRequestIdsByTab.clear()
   pendingCloseWindowTx = null
   pendingCloseTabsTx = null
 }
@@ -458,6 +480,7 @@ const takeTabWriteIdentity = (
 ): { windowGeneration: number; tabInstanceId: string } | undefined => {
   const identity = ensureTabWriteIdentity(tabId)
   tabWriteIdentityById.delete(tabId)
+  issuedWriteRequestIdsByTab.delete(tabId)
   return identity
 }
 
@@ -467,10 +490,12 @@ const nextWriteRequestId = (tabId: string, prefix: string): string =>
 const buildTabWriteMeta = (tabId: string, prefix: string): WriteScopeMeta | undefined => {
   const identity = ensureTabWriteIdentity(tabId)
   if (!identity) return undefined
+  const requestId = nextWriteRequestId(tabId, prefix)
+  recordIssuedWriteRequestId(tabId, requestId)
   return {
     windowGeneration: identity.windowGeneration,
     tabInstanceId: identity.tabInstanceId,
-    requestId: nextWriteRequestId(tabId, prefix)
+    requestId
   }
 }
 
@@ -513,11 +538,22 @@ const isReceiptCurrentForTab = (
 }
 
 const isRequestIdCurrentForInFlight = (
+  tabId: string,
   inFlight: AutosaveRequest | null,
   writeMeta?: WriteScopeMeta
 ): boolean => {
-  if (inFlight?.requestId === undefined) return true
-  return typeof writeMeta?.requestId === 'string' && writeMeta.requestId === inFlight.requestId
+  if (activeWindowGeneration !== null) {
+    if (typeof writeMeta?.requestId !== 'string' || !writeMeta.requestId) {
+      return false
+    }
+  }
+  if (inFlight?.requestId !== undefined) {
+    return typeof writeMeta?.requestId === 'string' && writeMeta.requestId === inFlight.requestId
+  }
+  if (activeWindowGeneration !== null && writeMeta?.requestId) {
+    return issuedWriteRequestIdsByTab.get(tabId)?.has(writeMeta.requestId) === true
+  }
+  return true
 }
 
 const isCloseMetaCurrent = (
@@ -559,6 +595,9 @@ const stampUnsavedFilesForTx = (
       tabInstanceId: identity?.tabInstanceId,
       revision
     })
+    if (identity) {
+      recordIssuedWriteRequestId(file.id, requestId)
+    }
     return {
       ...file,
       revision,
@@ -623,6 +662,9 @@ const snapshotMarkdownForFile = (file: IFileState): string => {
 }
 
 const autosaveQueue = new AutosaveQueue({
+  onDiscard: (request: AutosaveRequest) => {
+    consumeIssuedWriteRequestId(request.id, request.requestId)
+  },
   send: (request: AutosaveRequest) => {
     const writeMeta =
       request.windowGeneration !== undefined ||
@@ -1790,9 +1832,13 @@ export const useEditorStore = defineStore('editor', {
         if (!isReceiptCurrentForTab(id, writeMeta)) {
           return
         }
-        if (!identityMove && !isRequestIdCurrentForInFlight(autosaveQueue.peekInFlight(id), writeMeta)) {
+        if (activeWindowGeneration !== null && (typeof writeMeta?.requestId !== 'string' || !writeMeta.requestId)) {
           return
         }
+        if (!identityMove && !isRequestIdCurrentForInFlight(id, autosaveQueue.peekInFlight(id), writeMeta)) {
+          return
+        }
+        consumeIssuedWriteRequestId(id, writeMeta?.requestId)
 
         // If a tab with the same file path already exists we need to close the tab.
         // The existing tab is overwritten by this tab, so close it silently
@@ -1820,6 +1866,7 @@ export const useEditorStore = defineStore('editor', {
             }
           } else {
             tabWriteIdentityById.delete(existingTab.id)
+            issuedWriteRequestIdsByTab.delete(existingTab.id)
           }
           this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
@@ -1881,9 +1928,10 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
+        if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
           return
         }
+        consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
         const autosaveAck = autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta?.requestId)
         const savedRevision =
           revision ?? autosaveAck?.request.revision ?? getDocumentRevision(tabId)
@@ -1923,9 +1971,10 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
+        if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
           return
         }
+        consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
         // Release in-flight autosave state without marking the tab saved,
         // advancing durability, clearing any save failure banner/modal,
         // or cancelling a newer queued manual save.
@@ -1944,9 +1993,10 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (!isRequestIdCurrentForInFlight(inFlight, writeMeta)) {
+        if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
           return
         }
+        consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
         const inFlightTrigger = inFlight?.trigger
         if (inFlightTrigger === 'autosave') {
           // Drop queued pending autosave revisions so an unrecoverable permission
@@ -2354,7 +2404,10 @@ export const useEditorStore = defineStore('editor', {
         await flushBufferedStateBeforeClose(() => this.tabs)
       })
       window.electron.ipcRenderer.on('mt::flush-saved-and-close-window', async(_, savedTabs, closeMeta) => {
-        if (!isCloseMetaCurrent(closeMeta, pendingCloseWindowTx)) {
+        if (
+          !isCloseMetaCurrent(closeMeta, pendingCloseWindowTx) ||
+          (activeWindowGeneration !== null && (typeof closeMeta?.requestId !== 'string' || !closeMeta.requestId))
+        ) {
           return
         }
         const tx = pendingCloseWindowTx
@@ -2377,15 +2430,34 @@ export const useEditorStore = defineStore('editor', {
                   requestId: saved.requestId
                 }
                 : undefined
-            if (writeMeta && !isReceiptCurrentForTab(saved.id, writeMeta)) {
+            if (activeWindowGeneration !== null) {
+              if (
+                !writeMeta ||
+                typeof writeMeta.requestId !== 'string' ||
+                !writeMeta.requestId ||
+                !isReceiptCurrentForTab(saved.id, writeMeta)
+              ) {
+                canClose = false
+                continue
+              }
+              if (closeMeta?.requestId && writeMeta.requestId !== closeMeta.requestId) {
+                canClose = false
+                continue
+              }
+            } else if (writeMeta && !isReceiptCurrentForTab(saved.id, writeMeta)) {
               canClose = false
               continue
             }
             const txEntry = tx?.tabs.get(saved.id)
-            if (txEntry?.tabInstanceId && saved.tabInstanceId && saved.tabInstanceId !== txEntry.tabInstanceId) {
+            if (txEntry?.tabInstanceId && saved.tabInstanceId !== txEntry.tabInstanceId) {
               canClose = false
               continue
             }
+            if (tx && writeMeta?.requestId !== tx.requestId) {
+              canClose = false
+              continue
+            }
+            consumeIssuedWriteRequestId(saved.id, writeMeta?.requestId)
             if (saved.pathname) {
               tab.pathname = saved.pathname
               if (saved.filename) tab.filename = saved.filename
