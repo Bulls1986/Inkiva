@@ -8,24 +8,34 @@
     "file": {
       "file": "ファイル",
       "newTab": "新しいタブ",
+      "newFromTemplate": "テンプレートから新規作成...",
       "newWindow": "新しいウィンドウ",
       "openFile": "ファイルを開く...",
       "openFolder": "フォルダを開く...",
       "openRecent": "最近使用したファイル",
       "recoveryContents": "復元内容…",
+      "localHistory": "ローカル履歴…",
+      "cleanUnusedImages": "未使用のローカル画像を整理…",
       "clearRecentlyUsed": "最近使用したファイルをクリア",
       "save": "保存",
       "saveAs": "名前を付けて保存...",
+      "reloadFromDisk": "ディスクから再読み込み",
       "autoSave": "自動保存",
       "moveTo": "移動",
       "rename": "名前を変更",
       "export": "エクスポート",
+      "exportCenter": "書き出し…",
       "exportHtml": "HTMLとしてエクスポート",
       "exportPdf": "PDFとしてエクスポート",
+      "exportLongPng": "ロング PNG としてエクスポート",
+      "quickExportPdf": "クイック PDF エクスポート",
+      "batchExport": "フォルダを一括エクスポート (PDF / HTML)...",
       "exportAgain": "再度エクスポート",
       "import": "インポート",
+      "importDocument": "ドキュメントを読み込む…",
       "print": "印刷",
       "closeTab": "タブを閉じる",
+      "reopenClosedTab": "閉じたタブを開き直す",
       "closeWindow": "ウィンドウを閉じる",
       "quit": "終了",
       "preferences": "環境設定",
@@ -43,17 +53,18 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "リッチテキストコピー / 下書き投稿...",
-      "exportCenter": "書き出し…",
-      "importDocument": "ドキュメントを読み込む…"
+      "publishCopyHub": "リッチテキストコピー / 下書き投稿..."
     },
     "edit": {
       "edit": "編集",
       "undo": "元に戻す",
+      "addFrontmatter": "YAML フロントマターを追加",
       "redo": "やり直し",
       "cut": "切り取り",
       "copy": "コピー",
+      "copyAs": "形式を指定してコピー…",
       "paste": "貼り付け",
+      "copyAsPlainText": "プレーンテキストとしてコピー",
       "copyAsRich": "リッチテキストとしてコピー",
       "copyAsMarkdown": "Markdownとしてコピー",
       "copyAsHtml": "HTMLとしてコピー",
@@ -62,6 +73,8 @@
       "duplicate": "複製",
       "createParagraph": "段落を作成",
       "deleteParagraph": "段落を削除",
+      "renumberFootnotes": "数値脚注を出現順に振り直す",
+      "formatCjkMarkdown": "日中韓 / Markdown のスペースを整形",
       "find": "検索",
       "replace": "置換",
       "findNext": "次を検索",
@@ -92,6 +105,13 @@
       "table": "表",
       "codeFences": "コードブロック",
       "quoteBlock": "引用ブロック",
+      "alertCallout": "アラート / コールアウト",
+      "alertNote": "アラート: 注記",
+      "alertTip": "アラート: ヒント",
+      "alertImportant": "アラート: 重要",
+      "alertWarning": "アラート: 警告",
+      "alertCaution": "アラート: 注意",
+      "calloutTip": "折りたたみ可能なコールアウト",
       "mathBlock": "数式ブロック",
       "htmlBlock": "HTMLブロック",
       "orderedList": "番号付きリスト",
@@ -99,6 +119,7 @@
       "taskList": "タスクリスト",
       "looseListItem": "ルーズリストアイテム",
       "horizontalRule": "水平線",
+      "pageBreak": "改ページを挿入",
       "frontMatter": "フロントマター"
     },
     "window": {
@@ -112,6 +133,9 @@
     },
     "help": {
       "help": "ヘルプ",
+      "interactiveSandbox": "60秒インタラクティブ・サンドボックス...",
+      "shortcutCheatsheet": "キーボードショートカット…",
+      "whatsNew": "このバージョンの新機能...",
       "markdownReference": "Markdownリファレンス",
       "changelog": "変更履歴",
       "reportBug": "バグを報告",
@@ -120,7 +144,24 @@
       "support": "Inkivaを支援",
       "license": "ライセンス",
       "checkForUpdates": "更新を確認",
-      "about": "について"
+      "downloadingUpdate": "アップデートをダウンロード中 ({percent}%)…",
+      "restartToUpdate": "再起動して v{version} にアップデート…",
+      "downloadNewVersion": "新バージョン v{version} をダウンロード…",
+      "about": "について",
+      "installCliCommand": "「inkiva」コマンドラインツールをインストール…",
+      "cliRestrictionTitle": "現在の場所からは CLI をインストールできません",
+      "cliDmgMountedDetail": "Inkiva はマウントされた DMG (/Volumes) から実行されています。先に Inkiva.app を /Applications にドラッグして開き直してください。",
+      "cliTranslocationDetail": "Inkiva は Gatekeeper の App Translocation 下で実行されています。先に Inkiva.app を /Applications に移動して開き直してください。",
+      "cliConflictTitle": "パスの競合が検出されました",
+      "cliConflictDetail": "{path} には Inkiva 以外のファイルが既に存在するため、上書きを中止しました。",
+      "cliInstalledTitle": "inkiva CLI はインストール済みです",
+      "cliInstalledDetail": "インストール先: {path}",
+      "cliBrokenPathTitle": "inkiva CLI のパスを更新する必要があります",
+      "cliBrokenPathDetail": "{path} は現在 {target} を指しています。",
+      "cliOk": "OK",
+      "cliUpdate": "更新",
+      "cliUninstall": "アンインストール",
+      "cliCancel": "キャンセル"
     },
     "marktext": {
       "title": "Inkiva",
@@ -136,15 +177,24 @@
       "view": "表示",
       "toggleSidebar": "サイドバーの切り替え",
       "toggleTabbar": "タブバーの切り替え",
+      "toggleStatusbar": "ステータスバーの表示/非表示",
+      "toggleSectionFold": "現在のセクションを折りたたむ/展開",
+      "foldAll": "すべてのセクションを折りたたむ",
+      "unfoldAll": "すべてのセクションを展開",
+      "navigateBack": "戻る",
+      "navigateForward": "進む",
+      "splitEditor": "分割エディター",
       "commandPalette": "コマンドパレット",
       "sourceCodeMode": "ソースコードモード",
       "typewriterMode": "タイプライターモード",
       "focusMode": "フォーカスモード",
+      "toggleReadOnly": "読み取り専用モードを切り替え",
       "toggleTableOfContents": "目次の切り替え",
+      "pinOutlineRight": "アウトラインを右側に固定",
+      "slideshowMode": "スライドショーモード",
       "reloadImages": "画像を再読み込み",
       "showDeveloperTools": "開発者ツールを表示",
-      "reloadWindow": "ウィンドウを再読み込み",
-      "splitEditor": "分割エディター"
+      "reloadWindow": "ウィンドウを再読み込み"
     },
     "format": {
       "format": "フォーマット",
@@ -173,9 +223,57 @@
       "clearRecent": "最近の項目を消去"
     }
   },
+  "statusBar": {
+    "tokenTooltip": "AI コンテキスト見積もり用のオフライン概算トークン数（クリックして path:line をコピー）",
+    "tokenCopied": "参照をコピーしました",
+    "sourceModeExit": "ソースモード · 終了",
+    "plainTextMode": "プレーンテキスト",
+    "plainTextTooltip": "プレーンテキストの設定/データファイル (.json / .yaml / .toml / .txt) はソースモードで直接開きます",
+    "readOnlyBadge": "読み取り専用",
+    "editableBadge": "編集可能",
+    "readOnlyTooltip": "読み取り専用モードが有効（クリックしてロック解除）",
+    "editableTooltip": "編集可能（クリックして読み取り専用にロック）",
+    "readOnlyUnavailableTooltip": "読み取り専用にロックする前にこの下書きをディスクに保存してください",
+    "readOnlyBlockedHint": "読み取り専用モード · クリックしてロック解除",
+    "readOnlyTabTooltip": "読み取り専用",
+    "externalSyncNotice": "外部の変更を同期しました",
+    "viewDiff": "差分を表示",
+    "dismiss": "閉じる",
+    "remoteImagesBlockedPill": "{count} 件ブロック · 表示",
+    "remoteImagesBlockedTooltip": "クリックしてリモート画像バナーを展開",
+    "sourceLabel": "ソース",
+    "focusLabel": "フォーカス",
+    "typewriterLabel": "タイプライター",
+    "sourceTooltip": "ソースコードモードを切り替え",
+    "focusTooltip": "フォーカスモードを切り替え",
+    "typewriterTooltip": "タイプライターモードを切り替え",
+    "wordCountSummary": "{words} 語 · {chars} 文字",
+    "lineEndingLabel": "改行コード: {eol}",
+    "spellcheck": {
+      "title": "ローカルオフラインスペルチェック",
+      "pillTooltip": "ローカルスペルチェックの切り替え・設定",
+      "winHint": "日中韓の文字は自動的に除外されます · 内容は一切アップロードされません",
+      "macNotice": "macOS ではネイティブの NSSpellChecker により言語をローカルで自動検出するため、辞書の手動選択は不要です。",
+      "cachedBadge": "キャッシュ済み",
+      "downloadBadge": ".bdic が必要",
+      "downloadFailed": "{lang} の辞書をオフラインでダウンロードできなかったため、以前の設定を保持しました。"
+    },
+    "osReadOnlyBadge": "読み取り専用 (OS)",
+    "osReadOnlyTooltip": "システム読み取り専用 / 書き込み権限なし：OS の権限で保護されており直接上書きできません。「コピーを保存」で書き込み可能な場所に保存してください。",
+    "osReadOnlyTabTooltip": "読み取り専用 (OS)",
+    "osReadOnlyBlockedMsg": "システム読み取り専用ファイルのため直接保存できません",
+    "saveAsCopy": "コピーを保存",
+    "editInMemory": "メモリ上で編集",
+    "osReadOnlyInMemoryBadge": "メモリ編集 · 別名保存が必要",
+    "osReadOnlyInMemoryTooltip": "OS 読み取り専用ファイルをメモリ上で編集中です。保存するには「名前を付けて保存」を使用してください。",
+    "saveBlockedBadge": "未保存 · 書き込み失敗"
+  },
   "titlebar": {
     "saved": "保存済み",
     "unsaved": "未保存",
+    "savedFile": "ファイルに保存済み",
+    "protected": "Inkiva 内のみで保護済み",
+    "unprotected": "未保護",
     "untitled": "無題のドキュメント",
     "menu": "アプリケーションメニュー",
     "maximize": "ウィンドウを最大化",
@@ -184,7 +282,9 @@
   "contextMenu": {
     "cut": "切り取り",
     "copy": "コピー",
+    "copyAs": "形式を指定してコピー…",
     "paste": "貼り付け",
+    "copyAsPlainText": "プレーンテキストとしてコピー",
     "copyAsRich": "リッチテキストとしてコピー",
     "copyAsMarkdown": "Markdownとしてコピー",
     "copyAsHtml": "HTMLとしてコピー",
@@ -204,6 +304,7 @@
       "rename": "名前を変更",
       "moveToTrash": "ゴミ箱に移動",
       "showInFolder": "フォルダで表示",
+      "toggleHiddenFiles": "隠しファイルとフォルダの表示/非表示",
       "bookExport": "1冊に結合してエクスポート…"
     },
     "tabs": {
@@ -240,37 +341,182 @@
     "search": {
       "searchInFolder": "フォルダ内を検索...",
       "noFolderOpen": "フォルダが開かれていません",
+      "noFolderDescription": "Markdown ファイル内を横断検索するにはローカルフォルダを開いてください。",
+      "emptyPrompt": "上にキーワードを入力して、開いているフォルダ内のファイルを検索します。",
       "noResultsFound": "結果が見つかりませんでした。",
       "cancel": "キャンセル",
       "openFolder": "フォルダを開く",
-      "showMoreMatches": "さらに一致するものを表示"
+      "showMoreMatches": "さらに一致するものを表示",
+      "replaceToggle": "一括置換を切り替え",
+      "replacePlaceholder": "置換後の文字列...",
+      "replaceEmptyValue": "(空)",
+      "replaceScopeNotice": "対象: 開いているフォルダ内の Markdown ファイル (.md / .markdown)",
+      "replaceNoFolderNotice": "フォルダが開かれていません。単一ファイル検索のみ利用可能で、ファイル横断置換は無効です。",
+      "replaceDirtyDraftBadge": "未保存の下書き",
+      "replaceDirtyOtherWindowBadge": "別ウィンドウで未保存",
+      "replaceMatchSummary": "{fileCount} ファイル · {matchCount} 件一致",
+      "replaceFileMatchCount": "{count} 件一致",
+      "replaceAction": "選択項目を置換 ({fileCount} ファイル · {matchCount} 件)…",
+      "replaceApplying": "置換中…",
+      "replaceEmptyPattern": "置換前に検索テキストを入力してください。",
+      "replaceConfirmTitle": "ファイル横断の一括置換を確認",
+      "replaceConfirmLeadPrefix": "選択した次の一致箇所を置換します:",
+      "replaceConfirmLeadArrow": "→",
+      "replaceDirtyWarningTitle": "未保存のタブ {count} 件が選択されています ({files}):",
+      "replaceDirtyWarningBody": "未保存のタブはメモリ上でのみ更新され、未保存状態が維持されます（Ctrl+Z で元に戻せます）。下書きはディスクに書き込まれません。他の {diskCount} 件のファイルは文字コードと改行コードを保持したままディスク上でアトミックに更新されます。",
+      "replaceOtherWindowDirtyWarning": "選択した {count} 件のファイルは別ウィンドウに未保存の変更があるため、安全のためスキップされます。",
+      "replaceProtectionLabel": "置換前にローカル履歴の保護スナップショットを作成する（推奨）",
+      "replaceProtectionMeta": "ラベル: {label} · ドキュメント情報 -> 履歴 からいつでも復元できます",
+      "replaceSafetyNote": "書き込み前にファイルの同一性とコンテンツハッシュを検証します。",
+      "replaceConfirmAction": "置換を確定",
+      "replacePartialSummaryTitle": "一括置換の一部をスキップしました ({completed}/{total} ファイル更新済み、未変更のファイルは保持)",
+      "replaceOutcomeReason": "{file}: {reason}",
+      "replaceCompletedNotice": "{files} 件のファイルで {matches} 件の一致を置換しました。"
     },
     "tree": {
       "openedFiles": "開いているファイル",
       "saveAll": "すべて保存",
       "closeAll": "すべて閉じる",
       "emptyProject": "空のプロジェクト",
+      "noFolderDescription": "ここで Markdown ファイルを閲覧・切り替えするにはローカルフォルダを開いてください。",
       "createFile": "ファイルを作成",
-      "openFolder": "フォルダを開く"
+      "openFolder": "フォルダを開く",
+      "showHiddenFiles": "\".\" で始まるファイルとフォルダを表示 (.git を除く)",
+      "hideHiddenFiles": "\".\" で始まるファイルとフォルダを非表示"
     },
     "toc": {
       "title": "目次",
+      "pinnedTitle": "アウトライン（固定）",
+      "pinRight": "アウトラインを右側に固定 (>=1200px)",
+      "unpinRight": "アウトラインの右側固定を解除",
       "search": "見出しを検索…",
       "expandAll": "すべて展開",
       "collapseAll": "すべて折りたたむ",
+      "foldAllSections": "すべてのセクションを折りたたむ ({shortcut})",
+      "unfoldAllSections": "すべてのセクションを展開 ({shortcut})",
+      "navigateBack": "戻る ({shortcut})",
+      "navigateForward": "進む ({shortcut})",
+      "foldedInEditor": "エディタ内で折りたたみ中 — クリックして展開 ({shortcut})",
+      "foldSectionInEditor": "エディタ内でセクションを折りたたむ ({shortcut})",
+      "unfoldSectionInEditor": "エディタ内でセクションを展開 ({shortcut})",
+      "promoteAllHeadings": "Promote all headings (one level up)",
+      "demoteAllHeadings": "Demote all headings (one level down)",
       "noMatches": "一致する見出しはありません",
       "empty": "見出しがありません",
+      "emptyHeading": "(無題の見出し)",
       "expandAllWithShortcut": "すべて展開 ({shortcut})",
       "collapseAllWithShortcut": "すべて折りたたむ ({shortcut})",
       "collapsedDescendantsPill": "{count} 件の小見出しと本文を折りたたみ済み — クリックして展開",
-      "collapsedBodyPill": "本文を折りたたみ済み — クリックして展開",
-      "promoteAllHeadings": "Promote all headings (one level up)",
-      "demoteAllHeadings": "Demote all headings (one level down)"
+      "collapsedBodyPill": "本文を折りたたみ済み — クリックして展開"
+    },
+    "documentIntelligence": {
+      "title": "ドキュメント情報",
+      "refresh": "ドキュメント情報を更新",
+      "noDocument": "ドキュメント情報を表示するには、保存済みの Markdown ファイルを開いてください。",
+      "loading": "ドキュメント情報を読み込み中…",
+      "backlinks": "バックリンク",
+      "noBacklinks": "確認済みのフォルダと開いているドキュメント内にバックリンクはありません。",
+      "noBacklinksPartial": "これまでに確認したドキュメント内にバックリンクは見つかりませんでした。",
+      "brokenLinks": "リンク切れの Markdown リンク",
+      "checkingLinks": "開いているフォルダ内のリンクを確認中…",
+      "brokenPartial": "開いているフォルダ内のすべてのファイルやリンクを確認できなかったため、結果は部分的です。",
+      "diagnosticUnavailable": "リンク診断を検証できませんでした。ドキュメントは変更されていません。もう一度更新してください。",
+      "noBrokenLinks": "確認済みのフォルダ内にリンク切れのローカル Markdown リンクはありません。",
+      "noBrokenLinksPartial": "これまでに確認した対象にリンク切れはありません。",
+      "missingFile": "ファイルが見つかりません",
+      "unverified": "検証不可",
+      "locateBrokenLink": "元の出現箇所へ移動",
+      "repairBrokenLink": "このリンクを修復",
+      "repair": "修復",
+      "locateFirst": "先に元のリンク位置を開いてください",
+      "repairUnavailable": "このリンクが変更されたか、エディタが利用できません。テキストは編集されていません。位置を確認して再試行してください。",
+      "partialWorkspace": "フォルダのリンクインデックスが不完全です: {indexed} 件インデックス済み、{skipped} 件スキップまたは未検証。",
+      "line": "{line} 行目",
+      "localHistory": "ローカル履歴",
+      "cleanUnusedImages": "未使用のローカル画像を整理…",
+      "noHistory": "ローカル履歴はまだありません。",
+      "saveBeforeRestore": "履歴を復元する前に現在の変更を保存してください。",
+      "restore": "復元",
+      "restoring": "復元中…",
+      "preview": "バージョンを表示",
+      "previewTitle": "履歴バージョンプレビュー",
+      "readonlyPreview": "読み取り専用プレビュー",
+      "previewUnchanged": "プレビューしても現在のファイルは変更されません。",
+      "openCopy": "新しいドキュメントとして開く",
+      "restoreCurrent": "現在のバージョンとして復元…",
+      "confirmRestoreTitle": "この履歴バージョンを復元しますか？",
+      "confirmRestoreBody": "ディスクの内容を置き換える前に、現在のファイルのロールバックポイントが Inkiva によって作成されます。",
+      "confirmRestoreReadOnlyNotice": "このタブは読み取り専用モードです。復元すると以前のバージョンが安全にディスクに書き込まれ、読み取り専用モードは維持されます。",
+      "externalSyncBeforeTitle": "外部変更前 ({date})",
+      "externalSyncAfterTitle": "現在のディスクバージョン",
+      "dirtyConflictLocalTitle": "現在の未保存ローカルバージョン",
+      "dirtyConflictDiskTitle": "最新のディスクバージョン",
+      "prevHunk": "前の変更",
+      "nextHunk": "次の変更",
+      "hunkCounter": "{current} / {total}",
+      "adoptDiskVersion": "ディスクバージョンを読み込む（スナップショット保持）",
+      "keepLocalVersion": "ローカルバージョンを保持",
+      "cancel": "キャンセル",
+      "closePreview": "履歴プレビューを閉じる",
+      "restoreEntry": "{date} のスナップショットを復元",
+      "bytes": "{count} B",
+      "kilobytes": "{count} KB",
+      "historyReasons": {
+        "manual": "手動",
+        "before-save": "保存済み",
+        "before-restore": "復元前",
+        "before-external-change": "外部変更",
+        "external-sync": "外部変更前",
+        "autosave": "編集中",
+        "close": "終了時",
+        "import": "インポート",
+        "unknown": "スナップショット"
+      },
+      "tabLinks": "リンク",
+      "tabHistory": "履歴",
+      "checkpointBadge": "チェックポイント",
+      "checkpointsHeading": "名前付きチェックポイント",
+      "snapshotsHeading": "スナップショット",
+      "createCheckpoint": "名前付きチェックポイントを保存",
+      "checkpointPlaceholder": "チェックポイント名（1〜40文字）",
+      "saveCheckpoint": "保存",
+      "renameCheckpoint": "チェックポイント名を変更",
+      "deleteCheckpoint": "チェックポイントを削除",
+      "confirmDeleteCheckpointTitle": "このチェックポイントを削除しますか？",
+      "confirmDeleteCheckpointBody": "この保存済みチェックポイントのみが削除され、Markdown ファイルは変更されません。",
+      "confirmDelete": "削除",
+      "checkpointSaveFirst": "名前付きチェックポイントを作成する前にファイルを保存してください。",
+      "checkpointNameError": "チェックポイント名は 1〜40 文字で入力してください。",
+      "checkpointLimitReached": "このドキュメントには既に 20 件の手動チェックポイントがあります。古いものを削除してください。",
+      "diffView": "差分",
+      "rawView": "テキスト",
+      "onlyChangedLines": "変更行のみ",
+      "copyOldSegment": "旧内容をコピー",
+      "copied": "コピーしました",
+      "expandUnchanged": "未変更の {count} 行を表示",
+      "computingDiff": "バージョンを比較中…",
+      "noDiffChanges": "現在のエディタ内容と同一です。",
+      "readonlyCompareNote": "読み取り専用プレビュー · 現在のドキュメントは変更されていません",
+      "restoreVersionProtected": "このバージョンを復元（保護ポイントを保存）",
+      "previewCompareHeading": "ローカル履歴: {name} — {date}",
+      "confirmRestoreProtectedBody": "未保存の編集がある場合、Inkiva は復元前に自動で保護スナップショットを保存します。",
+      "errors": {
+        "load": "ドキュメント情報を読み込めませんでした。",
+        "sync": "ドキュメント情報を更新できませんでした。",
+        "restore": "このスナップショットを復元できませんでした。",
+        "restore-unsaved": "履歴を復元する前に現在の変更を保存してください。",
+        "restore-stale": "復元の完了前にファイルが変更されたため、上書きされませんでした。",
+        "checkpoint-limit": "このドキュメントには既に 20 件の手動チェックポイントがあります。古いものを削除してください。",
+        "checkpoint-invalid": "チェックポイント名は 1〜40 文字で入力してください。",
+        "checkpoint-unsaved": "名前付きチェックポイントを作成する前にファイルを保存してください。"
+      }
     },
     "icons": {
       "files": "ファイル",
       "search": "検索",
       "toc": "目次",
+      "documentIntelligence": "リンクと履歴",
+      "documentIntelligenceShort": "リンク",
       "settings": "設定",
       "tagsTasks": "タグとタスク",
       "tagsTasksShort": "タグ"
@@ -333,6 +579,7 @@
   "exportSettings": {
     "autoNumberingHeadings": "見出しの自動番号付け",
     "title": "エクスポートオプション",
+    "viewSettings": "設定を表示",
     "info": {
       "label": "情報",
       "description": "ページレイアウトを調整して、'エクスポート'をクリックして続行してください。"
@@ -341,15 +588,45 @@
       "label": "ページ",
       "pageTitle": "ページタイトル:",
       "pageSize": "ページサイズ:",
+      "orientation": "用紙の向き",
+      "portrait": "縦向き",
+      "landscape": "横向き",
       "landscapeOrientation": "横向き:",
       "pageMargin": "ページ余白 (mm):",
+      "marginTop": "上余白",
+      "marginBottom": "下余白",
+      "marginLeft": "左余白",
+      "marginRight": "右余白",
       "topBottom": "上/下:",
       "leftRight": "左/右:",
       "widthHeight": "幅/高さ (mm):",
+      "pageWidth": "ページ幅",
+      "pageHeight": "ページ高さ",
+      "unitMm": "mm",
+      "marginRangeError": "余白は 0〜100 mm の範囲で指定してください",
+      "customSizeError": "幅と高さは 100 mm 以上にしてください",
+      "avoidCodeAndTableSplit": "コードブロックと短い表が分割されないようにする",
       "marginPresetLabel": "Margin presets",
       "marginCompact": "Compact (12mm)",
       "marginStandard": "Standard (20mm)",
       "marginWide": "Wide (28mm)"
+    },
+    "htmlSelfContained": {
+      "toggleTitle": "自己完結型の単一ファイル HTML としてエクスポート（オフライン対応）",
+      "toggleSubtitle": "ローカル画像（SVG Base64 を含む）、Mermaid 図、KaTeX フォントを 1 つの .html ファイルに埋め込みます",
+      "sizeSummary": "推定サイズ（ローカル画像 {images} 件 · Mermaid {mermaid} 件{mathSuffix}）",
+      "mathSuffix": " · KaTeX フォント",
+      "oversizeTitle": "出力サイズが大きめです（エクスポートは続行可能）:",
+      "oversizeSingleDetail": "10 MB を超える単一画像が含まれています ({name}, {size})。",
+      "oversizeTotalDetail": "推定合計サイズが 25 MB を超えています ({size})。",
+      "oversizeAdvice": "エクスポートは完了しますが、メールやチャットのファイルサイズ制限に注意してください。",
+      "anomaliesSummary": "リソース通知 {count} 件（ローカル欠落 / リモート / PlantUML）",
+      "anomaliesToggleHint": "展開 / 折りたたみ ▾",
+      "anomalyMissing": "ローカルファイル欠落 · プレースホルダー表示",
+      "anomalyRemote": "リモート画像 · リンク保持（ネット接続が必要）",
+      "anomalyPlantuml": "リモート PlantUML · URL 保持（ネット接続が必要）",
+      "footerHint": "サイレント失敗なし · メインプロセスでストリーミング処理",
+      "exportButton": "単一ファイルをエクスポート..."
     },
     "showFrontMatter": "フロントマターを表示",
     "style": {
@@ -382,6 +659,13 @@
       "rightFooterText": "右フッターテキスト",
       "rightHeaderText": "右ヘッダーテキスト",
       "description": "ヘッダーやフッターが定義されている場合、テキストはすべてのページに表示されます。",
+      "untitled": "無題",
+      "variableChipsLabel": "変数を挿入",
+      "chipTitle": "+ タイトル",
+      "chipFilename": "+ ファイル名",
+      "chipDate": "+ 日付",
+      "chipPage": "+ ページ",
+      "chipPages": "+ 総ページ数",
       "presetLabel": "Header & footer presets",
       "presetNone": "None",
       "presetMinimalPage": "Minimal page",
@@ -395,6 +679,57 @@
       "title": "目次"
     },
     "export": "エクスポート...",
+    "quickExportPdf": "クイック PDF エクスポート",
+    "remoteImagesBlocked": {
+      "summary": "プライバシーモードにより {count} 件のリモート画像がブロックされており、一時的に許可しない限りプレースホルダーとして表示されます。",
+      "continueWithPlaceholders": "プレースホルダーのまま続行",
+      "allowAndExport": "一時的に許可してエクスポート"
+    },
+    "generatePreview": "プレビューを生成",
+    "refreshPreview": "プレビューを更新",
+    "retryPreview": "プレビューを再試行",
+    "savePreview": "PDF を保存",
+    "cancel": "キャンセル",
+    "preview": {
+      "emptyTitle": "まだ生成されていません",
+      "empty": "保存前に実際のページ割りをプレビューで確認できます。",
+      "generatingTitle": "プレビューを生成中...",
+      "generating": "現在の設定で実際の PDF ページを生成しています...",
+      "readyTitle": "プレビューの準備完了",
+      "ready": "保存すると、ここで生成された PDF がそのまま書き出されます。",
+      "staleTitle": "プレビューが古くなっています",
+      "stale": "以前のプレビューを表示しています。保存前に更新してください。",
+      "savingTitle": "PDF を保存中...",
+      "saving": "保存中...",
+      "savedTitle": "PDF を保存しました",
+      "saved": "保存しました。",
+      "failedTitle": "プレビューを生成できませんでした",
+      "failed": "プレビューの生成に失敗しました。",
+      "failedDetail": "プレビュー生成を再試行するか、エクスポートをキャンセルしてください。",
+      "saveFailedTitle": "PDF を保存できませんでした",
+      "saveFailedDetail": "プレビューと現在のページは保持されています。別の保存先を選ぶか再試行してください。",
+      "lastPreviewBadge": "前回のプレビュー",
+      "missingImageLabel": "画像欠落",
+      "missingResources": "欠落画像のプレースホルダーが {count} 件あります（プレビューは保存可能）",
+      "missingImagesSummary": "欠落画像のプレースホルダーが {count} 件あります（PDF は保存可能）",
+      "missingImagesKnownOnly": "枠サイズを保持した欠落画像プレースホルダーが {count} 件あります（PDF は保存可能）",
+      "missingImagesUnknownPagination": "欠落画像プレースホルダーが {count} 件あります（うちコンパクト {unknownCount} 件）。画像を復元すると改ページ位置が変わる場合があります（PDF は保存可能）",
+      "missingKnownSizeTag": "サイズ既知",
+      "missingUnknownSizeTag": "コンパクト表示",
+      "missingUnknownPaginationNote": "コンパクト表示のプレースホルダーは元の画像サイズを保持しないため、画像復元後に改ページが変わる可能性があります。",
+      "missingUnnamedImage": "画像 #{index}",
+      "expandMissingList": "一覧を表示",
+      "collapseMissingList": "一覧を隠す",
+      "locatePreview": "プレビューで表示",
+      "locateEditor": "エディタで表示",
+      "missingItemPage": "{page} ページ",
+      "missingItemPageUnknown": "ページ —",
+      "pagePlaceholderEmpty": "PDF ページ",
+      "pagePlaceholderFailed": "プレビューを利用できません",
+      "previous": "前へ",
+      "next": "次へ",
+      "pageOf": "{current} / {total} ページ"
+    },
     "noPreviousExport": "前回のエクスポート先がありません。",
     "options": {
       "pageSizes": {
@@ -440,6 +775,7 @@
     "welcomeDescription": "新しいドキュメントを作成するか、既存のファイルを開きます。",
     "actions": "ドキュメント操作",
     "openFile": "ファイルを開く",
+    "openFolder": "フォルダを開く",
     "quickOpen": "{shortcut} でファイルをすばやく開く",
     "documents": "最近使ったドキュメント",
     "empty": "最近使ったドキュメントはありません。",
@@ -454,6 +790,13 @@
   "import": {
     "title": "インポートまたは開く",
     "description": "ここにドラッグしてInkivaにコンテンツをインポート",
+    "dropOverlayTitle": "ドロップして開く / インポート",
+    "chooseFileButton": "ローカルファイルを選択...",
+    "supportedFormatsLabel": "対応形式:",
+    "pandocChecking": "ローカルの Pandoc を確認中...",
+    "pandocReady": "Pandoc が利用可能です。全 5 形式のインポートに対応しています。",
+    "pandocMissing": "Pandoc が検出されませんでした: .md と .html は直接インポートできますが、.docx・.tex・.wiki には Pandoc が必要です。",
+    "pandocGuideLink": "ガイドを表示 ↗",
     "textBundleButton": "TextBundle / TextPack...",
     "cleanNotionExport": "Clean Notion Export"
   },
@@ -477,7 +820,6 @@
       "items": {
         "autoSave": "編集中のコンテンツを自動保存",
         "autoSaveDelay": "変更後にファイルが保存されるまでの時間（ミリ秒）",
-        "autoNormalizeLineEndings": "ファイルを開くときに改行コードを自動正規化します。無効にすると、ファイルはそのまま開かれます",
         "titleBarStyle": "タイトルバーのスタイル（WindowsおよびLinuxシステムのみ）",
         "openFilesInNewWindow": "新しいウィンドウでファイルを開く",
         "openFolderInNewWindow": "メニューから新しいウィンドウでフォルダを開く",
@@ -489,6 +831,7 @@
         "restoreLayoutState": "起動時に前回のエディター状態を復元",
         "defaultDirectoryToOpen": "startUp=folderの場合に起動時に開かれるデフォルトディレクトリ",
         "language": "Inkivaが使用する言語",
+        "shortcutStyle": "組み込みキーボードショートカットのスタイル",
         "editorFontFamily": "エディターのフォントファミリー",
         "fontSize": "フォントサイズ（ピクセル）",
         "lineHeight": "行の高さ",
@@ -533,15 +876,20 @@
         "imagePreferRelativeDirectory": "相対画像ディレクトリを優先するかどうか",
         "imageRelativeDirectoryBase": "相対画像のコピー先",
         "imageRelativeDirectoryName": "相対画像フォルダ名",
+        "autoNormalizeLineEndings": "ファイルを開くときに改行コードを自動正規化します。無効にすると、ファイルはそのまま開かれます",
         "fileSortOrder": "開いたフォルダ内のファイルの並べ替え順、昇順または降順",
         "openedFilesInSidebar": "開いているファイルをサイドバーに表示するかどうか",
+        "blockRemoteImages": "リモート画像をブロック（オフライン・プライバシーモード）",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
         "languagetoolLanguage": "LanguageTool checking language",
         "bibtexPluginEnabled": "BibTeX / CSL 学術引用プラグインを有効化",
         "bibtexLibraryPath": "デフォルト文献ライブラリ (.bib / CSL-JSON)",
         "bibtexCslPath": "引用スタイルファイル (.csl、任意)"
-      }
+      },
+      "filterPagePlaceholder": "このセクションの設定を絞り込み（英語または現在の言語）",
+      "noMatches": "一致する設定が見つかりません",
+      "clearSearch": "検索をクリア"
     },
     "categories": {
       "general": "一般",
@@ -559,6 +907,11 @@
         "title": "自動保存",
         "description": "自動保存",
         "delayDescription": "自動保存の遅延",
+        "protectionNote": "自動保存は Markdown ファイルに直接書き込みます。自動保存がオフでも Inkiva は一時下書きの保護を試みます。「Inkiva 内のみで保護済み」と表示された場合のみ復旧ストレージへの保存が確定しており、保護された下書きは保存済みファイルとは異なります。",
+        "autoReloadOnExternalChange": "外部変更時に未編集ファイルを自動で再読み込み",
+        "autoReloadOnExternalChangeNotes": "ディスク上で変更された未編集ドキュメントを静かに更新し、事前にローカル履歴チェックポイントを保存します。",
+        "openFilesReadOnlyByDefault": "デフォルトで読み取り専用モードでファイルを開く",
+        "openFilesReadOnlyByDefaultNotes": "新しく開いたディスクファイルをデフォルトで読み取り専用にロックします。ステータスバーからタブごとにいつでも切り替え可能です。",
         "hotExitEnabled": "Quietly keep unsaved drafts on exit (Hot Exit)",
         "hotExitEnabledNotes": "Close or restart without save prompts. Unsaved notes and changes stay safely inside Inkiva and return automatically next time — without touching your project folders.",
         "hotExitScratchDirectory": "Optional folder for saving untitled drafts on exit",
@@ -575,6 +928,11 @@
           "not-writable": "This folder cannot be written to. Choose another folder."
         }
       },
+      "privacy": {
+        "title": "プライバシーとセキュリティ",
+        "blockRemoteImages": "リモート http(s) 画像の読み込みをブロック",
+        "blockRemoteImagesNotes": "リモート http(s) 画像への外部通信を防ぎ、軽量のプレースホルダーを表示します。ローカル画像は通常通り表示されます。"
+      },
       "window": {
         "title": "ウィンドウ",
         "titleBarStyle": {
@@ -585,6 +943,16 @@
         "requiresRestart": "再起動が必要",
         "hideScrollbars": "スクロールバーを隠す",
         "openFilesInNewWindow": "新しいウィンドウでファイルを開く",
+        "sidebarOpenMode": "サイドバーでのシングルクリック時の動作",
+        "sidebarOpenModeNewTab": "新しいタブで開く（デフォルト）",
+        "sidebarOpenModeReplaceCurrent": "現在のタブを置き換える",
+        "sidebarOpenModeProtectionNote": "現在のタブに未保存の編集がある場合、変更を失わないよう自動で新しいタブで開きます。",
+        "externalOpenMode": "外部からファイルを開く際の動作（ダブルクリック / CLI）",
+        "externalOpenModeCurrentWindowTab": "現在のアクティブウィンドウにタブとして開く（デフォルト）",
+        "externalOpenModeNewWindow": "新しいウィンドウで開く",
+        "newTabPosition": "新規タブの挿入位置",
+        "newTabPositionRightOfCurrent": "現在のタブの右側",
+        "newTabPositionEnd": "タブバーの末尾",
         "openFoldersInNewWindow": "新しいウィンドウでフォルダを開く",
         "zoom": "ズーム"
       },
@@ -604,6 +972,10 @@
         "title": "サイドバー",
         "wrapTextInToc": "目次でテキストを折り返し",
         "showOpenedFiles": "開いているファイルを表示",
+        "showHiddenFiles": "ファイルツリーに隠しファイルとドットフォルダを表示",
+        "showHiddenFilesNotes": "\".\" で始まるファイルとフォルダ (.github, .claude など) を表示します。.git/ と node_modules/ は常に除外されます。",
+        "searchIncludeHidden": "グローバル検索に隠しファイルとフォルダを含める",
+        "searchIncludeHiddenNotes": "ドットフォルダ内の意図しない一括置換を防ぐため、ファイルツリーの表示設定とは独立して管理されます。",
         "excludePatterns": "除外パターン",
         "excludePatternsNotes": "除外パターンの注意事項",
         "fileSortBy": {
@@ -635,6 +1007,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "開発者 / CLI (PATH)",
+        "statusInstalled": "インストール済み",
+        "statusNotInstalled": "未インストール",
+        "statusBrokenPath": "パス更新が必要",
+        "statusConflict": "競合",
+        "installButton": "PATH に 'inkiva' をインストール",
+        "updateButton": "PATH を更新",
+        "uninstallButton": "アンインストール",
+        "brokenPathNote": "現在のリンク先: {target}",
+        "conflictNote": "{path} には Inkiva 以外のファイルが存在するため、上書きを中止しました。",
+        "dmgMountedNote": "マウントされた DMG から実行中です。インストールする前に Inkiva.app を /Applications へドラッグしてください。",
+        "translocationNote": "Gatekeeper の App Translocation 下で実行中です。インストールする前に Inkiva.app を /Applications へ移動してください。",
+        "windowsUserScopeNote": "Windows ではユーザーレベルの .cmd シムをインストールし、UAC なしで HKCU の PATH を更新します。"
       }
     },
     "editor": {
@@ -699,7 +1086,8 @@
           "default": "デフォルト",
           "crlf": "CRLF (Windows)",
           "lf": "LF (Linux/Mac)"
-        }
+        },
+        "tabWidthNotes": "ソースコードモードでのみ有効です。"
       },
       "misc": {
         "title": "その他",
@@ -712,7 +1100,12 @@
         "hideLinkPopup": "リンクポップアップを隠す",
         "autoCheck": "自動チェック",
         "autoNormalizeLineEndings": "開くときに改行コードを自動的にLFに正規化する",
-        "wrapCodeBlocks": "コードブロックを折り返し"
+        "wrapCodeBlocks": "コードブロックを折り返し",
+        "wordCountExcludeFrontmatter": "文字数・語数カウントから YAML フロントマターを除外",
+        "editorBottomOverscroll": "下端のオーバースクロール余白",
+        "editorBottomOverscrollNotes": "末尾までスクロールした際、最終行の下に約 45% ビューポート分の余白を追加します（デフォルトはオフ）。",
+        "editorAutoNumberingHeadings": "見出しのライブ自動採番",
+        "editorAutoNumberingHeadingsNotes": "Markdown を変更せずに、H2〜H6 見出し（H1 を除く）に階層番号を表示します。"
       },
       "snippets": {
         "title": "カスタムスニペット",
@@ -745,6 +1138,13 @@
     },
     "image": {
       "title": "画像",
+      "caption": {
+        "title": "画像キャプション",
+        "showCaption": "独立した画像の下にキャプションを表示",
+        "showCaptionNotes": "独立ブロック画像の下に Markdown の title 属性を表示します（インライン画像やバッジには表示されません）。",
+        "fallbackToAlt": "Title が空の場合は Alt テキストを使用",
+        "fallbackToAltNotes": "Title が省略されている場合、ソースを変更せずに生の Alt テキスト全体（句読点含む）を表示します。"
+      },
       "actions": {
         "upload": "クラウドにアップロード",
         "folder": "フォルダにコピー",
@@ -762,9 +1162,30 @@
         "relativeFolderName": "相対フォルダ名",
         "filenameNote": "ファイル名は自動生成されます。"
       },
+      "naming": {
+        "title": "画像命名ルール",
+        "presetLabel": "デフォルトの命名パターン",
+        "presets": {
+          "timestamp": "タイムスタンプ (image-YYYYMMDD-HHmmss)",
+          "filenameTimestamp": "ドキュメント名 + タイムスタンプ",
+          "prompt": "貼り付け時にカスタム名を入力"
+        },
+        "promptToggle": "画像貼り付け時にファイル名の確認・カスタマイズを求める",
+        "templateLabel": "カスタムテンプレート",
+        "templatePlaceholder": "例: ${filename}-${date}-${hash8}",
+        "variablesLabel": "変数を挿入",
+        "previewLabel": "プレビュー",
+        "sanitizationHint": "使用できない文字、../ セグメント、OS の予約名は自動的に無害化されます。同名が衝突する場合は上書きせず -2, -3 を付与します。",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "画像アップローダー",
-        "currentUploader": "現在のアップローダー",
+        "currentUploader": "現在のアップローダー: {name}",
         "picgoNotInstalled": "PicGoがインストールされていません",
         "picgoInstalled": "PicGoがインストールされています",
         "picgoDetectionFailed": "PicGo検出に失敗しました",
@@ -775,6 +1196,7 @@
         "chooseInstallMethod": "インストール方法を選択:",
         "retestPicgo": "再テスト",
         "lastDetectionTime": "最後の検出時間",
+        "picgoDetection": "PicGo検出",
         "usageGuide": {
           "title": "PicGo基本使用ガイド",
           "step1": "アップローダーを設定",
@@ -785,6 +1207,9 @@
           "step3Description": "以下のコマンドを使用して現在の設定を表示してください：",
           "documentation": "完全なドキュメントを表示"
         },
+        "lastSuccessTime": "最後の成功時刻",
+        "neverDetected": "検出されたことがない",
+        "neverSuccessful": "成功したことがない",
         "scriptDescription": "スクリプトの説明",
         "scriptLocation": "スクリプトの場所",
         "save": "保存",
@@ -797,10 +1222,6 @@
         },
         "pleaseInstall": "インストールしてください",
         "scriptPath": "スクリプトパス",
-        "picgoDetection": "PicGo検出",
-        "lastSuccessTime": "最後の成功時刻",
-        "neverDetected": "検出されたことがない",
-        "neverSuccessful": "成功したことがない",
         "browse": "参照…",
         "testUpload": "テストアップロード",
         "copyStderr": "stderr をコピー",
@@ -846,13 +1267,16 @@
         "superSubScript": "上付き/下付き文字",
         "footnote": "脚注",
         "footnoteNotes": "脚注",
+        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
+        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough.",
+        "katexMacrosTitle": "カスタム KaTeX マクロ (JSON)",
+        "katexMacrosNotes": "マクロ名（\\ で開始）と展開内容のペアを JSON オブジェクトとして定義し、グローバル LaTeX マクロを追加します。",
+        "katexMacrosInvalid": "無効なマクロ JSON です。キーが \\ で始まり値が文字列のオブジェクトを指定してください。",
         "frontmatterType": {
           "jsonBrace": "JSON括弧",
           "jsonSemicolon": "JSONセミコロン",
           "title": "フロントマタータイプ"
-        },
-        "strictDoubleTildeStrikethrough": "Require double tildes (~~) for strikethrough",
-        "strictDoubleTildeStrikethroughNotes": "Keep single tildes (such as ~100) as plain text so approximations are not formatted as strikethrough."
+        }
       },
       "diagrams": {
         "title": "図表",
@@ -908,6 +1332,23 @@
       "customCss": "カスタムCSS",
       "customCssNotes": "下の CSS 変数またはセレクターを編集してください。フィールドから移動すると変更が適用されます。",
       "importCustomThemes": "カスタムテーマをインポート",
+      "snippetsTitle": "CSS スニペット",
+      "snippetsSubtitle": "エディタの執筆領域 (.mu-container / .markdown-body) に限定適用されます。",
+      "openSnippetsDir": "スニペットフォルダを開く",
+      "newSnippet": "新規スニペット",
+      "snippetNamePlaceholder": "スニペット名（例: 広めのコードフォント）",
+      "snippetCssPlaceholder": ".mu-paragraph { line-height: 1.8; }",
+      "snippetNameRequired": "スニペット名を入力してください。",
+      "snippetsEmpty": "CSS スニペットはまだありません。新規作成するか、下から Typora の .css テーマをインポートしてください。",
+      "snippetParseError": "CSS 構文エラー",
+      "snippetIgnoredRules": "UI を保護するため、@import またはグローバルウィンドウのルール {count} 件を無視しました。",
+      "toggleSnippet": "{name} を切り替え",
+      "openSnippetFile": "CSS ファイルを開く",
+      "deleteSnippet": "スニペットを削除",
+      "confirmDelete": "確定",
+      "importTyporaTitle": "Typora テーマをインポート (.css)",
+      "importTyporaSubtitle": "#write セレクタを自動変換し、UI 全体に影響するグローバルルールを除外します。",
+      "importTyporaButton": "Typora .css テーマをインポート",
       "importTheme": "テーマをインポート",
       "openFolder": "フォルダを開く",
       "openThemesFolder": "テーマフォルダを開く"
@@ -915,6 +1356,9 @@
     "keybindings": {
       "title": "キーバインド",
       "description": "キーバインドをカスタマイズ",
+      "styleDescription": "ショートカットスタイル（一括上書き。以下のカスタムショートカットは保持され優先されます）",
+      "marktext": "Inkiva",
+      "typora": "Typora",
       "save": "保存",
       "restoreDefaults": "デフォルトに復元",
       "debugOptions": "デバッグオプション",
@@ -928,7 +1372,7 @@
       "online": "オンライン",
       "saveError": "キーバインドの保存エラー",
       "shortcutInUse": "ショートカットが使用中",
-      "shortcutInUseMessage": "このショートカットは既に別のコマンドに割り当てられています",
+      "shortcutInUseMessage": "このショートカットは既に {accelerator} に割り当てられています",
       "table": {
         "description": "説明",
         "edit": "編集",
@@ -936,7 +1380,9 @@
         "options": "オプション",
         "reset": "リセット",
         "unbind": "バインド解除"
-      }
+      },
+      "searchPlaceholder": "名前またはキーの組み合わせで絞り込み（例: Ctrl+Shift+T）",
+      "noMatches": "一致するショートカットが見つかりません"
     },
     "selectFont": "フォントを選択",
     "spellchecker": {
@@ -952,6 +1398,11 @@
       },
       "defaultLanguage": "デフォルト言語",
       "enableSpellChecking": "スペルチェックを有効",
+      "offlineDescription": "ドキュメントをクラウドに送信せずローカルで実行されます。日中韓の文字は自動でスキップされます。",
+      "multiLanguageTitle": "複数辞書の併用",
+      "multiLanguageBadge": "複数選択可",
+      "offlineNotice": "未キャッシュの言語を初めて選択すると Chromium の .bdic 辞書パッケージをダウンロードします。オフライン時はその変更をスキップし、以前の設定を保持します。",
+      "macSystemNote": "有効なシステム言語は macOS の「システム設定 -> キーボード -> スペルチェック」で設定してください。",
       "hideMarksForErrors": "スペルエラーのマークを隠す",
       "title": "スペルチェック"
     },
@@ -997,6 +1448,9 @@
     "copyrightContributors": "GitHub の貢献者に感謝します"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "サイドバー: 隠しファイルの表示/非表示"
+    },
     "mt": {
       "hide": "Inkivaを隠す",
       "hideOthers": "他を隠す"
@@ -1004,12 +1458,15 @@
     "file": {
       "newWindow": "新しいウィンドウ",
       "newTab": "新しいタブ",
+      "newFromTemplate": "テンプレートから新規作成...",
       "openFile": "ファイルを開く",
       "openFolder": "フォルダを開く",
       "save": "保存",
       "saveAs": "名前を付けて保存",
+      "reloadFromDisk": "ディスクから再読み込み",
       "moveFile": "ファイルを移動",
       "renameFile": "ファイル名を変更",
+      "cleanUnusedImages": "未使用のローカル画像を整理",
       "quickOpen": "クイックオープン",
       "changeEncoding": "エンコーディングを変更",
       "changeLineEnding": "改行コードを変更",
@@ -1017,6 +1474,7 @@
       "print": "印刷",
       "preferences": "環境設定",
       "closeTab": "タブを閉じる",
+      "reopenClosedTab": "閉じたタブを開き直す",
       "closeWindow": "ウィンドウを閉じる",
       "quit": "終了",
       "toggleAutoSave": "自動保存を切り替え",
@@ -1048,10 +1506,12 @@
     },
     "edit": {
       "undo": "元に戻す",
+      "addFrontmatter": "YAML フロントマターを追加",
       "redo": "やり直し",
       "cut": "切り取り",
       "copy": "コピー",
       "paste": "貼り付け",
+      "copyAsPlainText": "プレーンテキストとしてコピー",
       "copyAsRich": "リッチテキストとしてコピー",
       "copyAsMarkdown": "Markdownとしてコピー",
       "copyAsHtml": "HTMLとしてコピー",
@@ -1060,6 +1520,8 @@
       "duplicate": "複製",
       "createParagraph": "段落を作成",
       "deleteParagraph": "段落を削除",
+      "renumberFootnotes": "数値脚注を出現順に振り直す",
+      "formatCjkMarkdown": "日中韓 / Markdown のスペースを整形",
       "find": "検索",
       "findNext": "次を検索",
       "findPrevious": "前を検索",
@@ -1076,9 +1538,18 @@
       "heading6": "見出し6",
       "upgradeHeading": "見出しレベルを上げる",
       "degradeHeading": "見出しレベルを下げる",
+      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
+      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
+      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)",
       "table": "表",
       "codeFence": "コードブロック",
       "quoteBlock": "引用ブロック",
+      "alertNote": "アラートを挿入: 注記",
+      "alertTip": "アラートを挿入: ヒント",
+      "alertImportant": "アラートを挿入: 重要",
+      "alertWarning": "アラートを挿入: 警告",
+      "alertCaution": "アラートを挿入: 注意",
+      "calloutTip": "折りたたみ可能なコールアウトを挿入",
       "mathFormula": "数式",
       "htmlBlock": "HTMLブロック",
       "orderList": "番号付きリスト",
@@ -1091,9 +1562,7 @@
       "resetParagraph": "段落をリセット",
       "mathBlock": "数式ブロック",
       "horizontalRule": "水平線",
-      "bulkShiftHeadings": "Bulk Shift Headings (Selection / Document)",
-      "bulkPromoteHeadings": "Bulk Promote Headings (Selection / Document)",
-      "bulkDemoteHeadings": "Bulk Demote Headings (Selection / Document)"
+      "pageBreak": "改ページを挿入"
     },
     "format": {
       "strong": "太字",
@@ -1111,12 +1580,12 @@
     },
     "window": {
       "minimize": "最小化",
+      "close": "閉じる",
       "toggleAlwaysOnTop": "常に最前面を切り替え",
       "zoomIn": "拡大",
       "zoomOut": "縮小",
       "toggleFullScreen": "フルスクリーンを切り替え",
-      "changeTheme": "テーマを変更",
-      "close": "閉じる"
+      "changeTheme": "テーマを変更"
     },
     "view": {
       "commandPalette": "コマンドパレット",
@@ -1126,9 +1595,20 @@
       "toggleSourceCodeMode": "ソースコードモードを切り替え",
       "toggleTypewriterMode": "タイプライターモードを切り替え",
       "toggleFocusMode": "フォーカスモードを切り替え",
+      "toggleReadOnly": "読み取り専用モードを切り替え",
       "toggleSidebar": "サイドバーを切り替え",
+      "pinOutlineRight": "アウトラインを右側に固定",
       "toggleToc": "目次を切り替え",
       "toggleTabbar": "タブバーを切り替え",
+      "toggleStatusbar": "ステータスバーの表示/非表示",
+      "toggleSectionFold": "現在のセクションを折りたたむ/展開",
+      "foldAll": "すべてのセクションを折りたたむ",
+      "unfoldAll": "すべてのセクションを展開",
+      "navigateBack": "戻る",
+      "navigateForward": "進む",
+      "slideshowStart": "スライドショーを開始",
+      "slideshowFromCursor": "カーソル位置からスライドショーを開始",
+      "splitEditor": "Split Editor",
       "toggleDevTools": "開発者ツールを切り替え",
       "devReload": "開発者リロード",
       "reloadImages": "画像を再読み込み",
@@ -1142,7 +1622,6 @@
       "multiChapterRead": "表示：複数章の連続閲覧",
       "promptRunner": "表示：Prompt 変数ランナー",
       "inlineReview": "Toggle Inline Review Bar",
-      "splitEditor": "Split Editor",
       "styleLinter": "Style & Lint Check",
       "textDirectionLtr": "Left to Right",
       "textDirectionRtl": "Right to Left"
@@ -1170,6 +1649,10 @@
     "spellchecker": {
       "switchLanguage": "言語を切り替え"
     },
+    "cli": {
+      "install": "PATH に 'inkiva' コマンドをインストール",
+      "uninstall": "PATH から 'inkiva' コマンドをアンインストール"
+    },
     "publish": {
       "openHub": "ブログ下書きを配信 / マルチプラットフォームコピー"
     }
@@ -1184,8 +1667,13 @@
     "changesWillBeLost": "変更が失われます",
     "close": "閉じる",
     "dontSave": "保存しない",
+    "keepForRecovery": "復旧用に保持",
+    "discardChanges": "変更を破棄",
+    "confirmDiscardChanges": "これらの変更を破棄しますか？",
+    "discardCannotRecover": "保持されている Inkiva の下書きが削除されます。削除後は変更を復旧できません。",
+    "unsavedProtectionDetail": "「保存」は Markdown ファイルに書き込みます。「復旧用に保持」は Inkiva が復旧用下書きの保存を確認した後にのみ閉じます。「破棄」は変更を完全に削除します。",
     "file": "ファイル",
-    "fileExists": "ファイルが存在します",
+    "fileExists": "ファイルが存在します: {filename}",
     "files": "ファイル",
     "importWarning": "インポート警告",
     "installPandoc": "Pandocをインストール",
@@ -1202,12 +1690,12 @@
   "error": {
     "configSchemaViolation": "設定スキーマ違反",
     "copyError": "コピーエラー",
-    "initializationFailed": "初期化に失敗",
+    "initializationFailed": "初期化に失敗しました: {hint}",
     "otherInstanceDetected": "Inkivaの別のインスタンスが既に実行中です",
     "report": "報告",
     "startupError": "起動エラー",
     "terminatedDueToError": "エラーにより終了",
-    "unexpectedErrorWithMessage": "予期しないエラーメッセージ",
+    "unexpectedErrorWithMessage": "予期しないエラーが発生しました: {message}",
     "unexpectedMainProcess": "予期しないメインプロセスエラー",
     "unexpectedRendererProcess": "予期しないレンダラープロセスエラー"
   },
@@ -1225,7 +1713,32 @@
     "downloadFailed": "Unable to download the update.",
     "openRelease": "Open release page",
     "macosManualUpdate": "Download and install the update from the release page.",
-    "disabled": "Stable updates are unavailable for this build."
+    "disabled": "Stable updates are unavailable for this build.",
+    "downloadingTitle": "Inkiva v{version} をダウンロード中 ({percent}%)",
+    "downloadingMeta": "アップデートをダウンロード中 · {bytes}",
+    "backgroundContinue": "バックグラウンドで続行",
+    "cancelDownload": "キャンセル",
+    "readyTitle": "Inkiva v{version} のインストール準備完了",
+    "readyDesc": "再起動してアップデートを適用します。未保存のドキュメントは終了前に確認されます。",
+    "macosTitle": "Inkiva v{version} が利用可能です",
+    "macosDesc": "macOS ではリリースビルドをダウンロードし、手動でアプリを置き換えてください。",
+    "macosInAppDesc": "ダウンロード後に SHA-256 チェックサムを検証し、Inkiva を直接置き換えます。",
+    "macosRestrictedFallback": "アプリ内アップデートを有効にするには Inkiva.app を書き込み可能な /Applications フォルダに移動するか、手動でダウンロードしてください。",
+    "updateNow": "今すぐ更新",
+    "gotIt": "了解",
+    "verifyingTitle": "Inkiva v{version} を検証中",
+    "verifyingPackage": "SHA-256 チェックサムを検証し、アプリバンドルを準備しています…",
+    "errorTitle": "アップデートに失敗しました",
+    "errorCheckTitle": "アップデートを確認できませんでした",
+    "errorFallbackDesc": "ネットワーク接続を確認するか、リリースページからインストーラーを手動でダウンロードしてください。",
+    "manualDownloadLink": "リリースページからダウンロード",
+    "retryDownload": "ダウンロードを再試行",
+    "retryCheck": "再試行",
+    "pillDownloading": "更新中 {percent}%",
+    "pillReady": "更新準備完了",
+    "pillError": "更新失敗 · 再試行",
+    "pillAvailable": "v{version} が利用可能",
+    "closeCard": "閉じる"
   },
   "notifications": {
     "defaultMessage": "デフォルトメッセージ",
@@ -1235,39 +1748,143 @@
     "editor": {
       "anchorLinkCopied": "アンカーリンクがコピーされました",
       "tabNotFound": "タブが見つかりません",
-      "tocItemNotFound": "目次アイテムが見つかりません",
+      "tocItemNotFound": "目次アイテム {key} が見つかりません",
       "errorLoadingTabTitle": "タブの読み込みエラー",
       "errorLoadingTabMessage": "ファイル変更の読み込み中にエラーが発生しました。タブが見つかりません。",
       "mixedLineEndingsNormalized": "「{name}」には混在した改行コードが含まれており、{lineEnding} に自動正規化されました。",
       "imageDeletionUrlTitle": "画像削除 URL",
       "imageDeletionUrlMessage": "アップロード済み画像の削除 URL をクリップボードにコピーします ({url})。",
       "errorWhileSaving": "保存中にエラーが発生しました: {msg}",
+      "errorWhileProtectingDraft": "復旧用に最新の下書きを保護できませんでした: {msg}",
       "exportSuccessTitle": "エクスポートに成功",
       "exportSuccessMessage": "「{name}」を正常にエクスポートしました！",
+      "exportSuccessMessageWithMissingImages": "「{name}」をエクスポートしました（欠落画像プレースホルダー {count} 件）。",
       "fileRemovedOnDisk": "「{name}」はディスク上で削除されました。",
-      "fileChangedOnDisk": "「{name}」はディスク上で変更されました。再読み込みしますか？"
+      "fileChangedOnDisk": "「{name}」はディスク上で変更されました。再読み込みしますか？",
+      "fileUpToDate": "「{name}」はディスクの内容と既に最新です。",
+      "compareDiff": "差分を比較",
+      "loadDiskVersion": "ディスクバージョンを読み込む",
+      "keepLocalVersion": "ローカルバージョンを保持",
+      "saveAs": "名前を付けて保存",
+      "resaveToOriginalPath": "元のパスに保存"
     }
   },
   "spellchecker": {
     "failedToRemoveWord": "辞書から単語を削除できませんでした",
     "unexpectedError": "予期しないスペルチェックエラー"
   },
+  "recovery": {
+    "untitled": {
+      "title": "未保存の下書きを復旧",
+      "description": "前回のセッションが予期せず終了する前に保護された無題の下書きが見つかりました。",
+      "documentName": "無題の下書き {index}",
+      "protectedAt": "保護バージョン",
+      "stats": "{words} 語 · {size}",
+      "count": "復旧可能な下書き {count} 件",
+      "restoreToNewTab": "新しいタブに復元",
+      "saveAsHint": "復旧後、ファイル名を付ける際は「名前を付けて保存」を使用してください。",
+      "later": "後で",
+      "emptyPreview": "空の下書き"
+    }
+  },
+  "recoveryCenter": {
+    "reviewAction": "復旧内容を確認",
+    "dialogTitle": "復旧センター",
+    "safeModeNotice": "前回のレイアウト復元で問題が発生したため、セーフモードで起動しました。以下の復旧項目を確認してください。",
+    "continueBlankLayout": "空のレイアウトで続行",
+    "discardWorkspaceAction": "前回のセッション状態を破棄…",
+    "damagedSourceTitle": "破損した復旧データ",
+    "untitledDocument": "無題のドキュメント",
+    "differsFromDisk": "ディスク上のファイルと異なります",
+    "unreadableRecoveryData": "復旧データを読み込めませんでした。",
+    "retry": "再試行",
+    "showLocation": "フォルダで表示",
+    "discardItemAction": "復旧下書きを破棄…",
+    "currentFile": "現在のファイル",
+    "recoveredVersion": "復旧バージョン",
+    "openAsNewDocument": "復旧コピーを新規ドキュメントとして開く",
+    "replaceFileAction": "復旧データでファイルを置き換える…",
+    "confirmReplaceTitle": "現在のファイルを置き換えますか？",
+    "confirmReplaceDetail": "復旧下書きを書き込む前に、現在のディスクバージョンをローカル履歴に保存します。",
+    "confirmReplaceButton": "置き換えを確定",
+    "confirmDiscardTitle": "この復旧項目を破棄しますか？",
+    "confirmDiscardDetail": "復旧項目は明示的に破棄した後にのみ削除されます。",
+    "confirmDiscardButton": "破棄を確定",
+    "emptyState": "保留中の復旧項目はありません。",
+    "confirmDiscardWorkspaceTitle": "前回のセッション状態を破棄しますか？",
+    "confirmDiscardWorkspaceDetail": "保存されたフォルダ、ドキュメント復旧状態、破損した復旧ソースが消去されます。ディスク上の Markdown ファイルは変更されません。",
+    "confirmDiscardWorkspaceButton": "セッション状態の破棄を確定",
+    "later": "後で処理",
+    "diskUnavailable": "現在のファイルが存在しないか、読み取れません。",
+    "recoveryUnavailable": "復旧バージョンを読み取れませんでした。",
+    "bannerSafeMode": "前回のレイアウト復元で問題が発生しました",
+    "bannerItemsFound": "未保存の可能性がある項目が {count} 件見つかりました",
+    "documentNoteFromSource": "{name} の復旧コピーから開きました · まだ別名で保存されていません",
+    "documentNoteUntitled": "無題ドキュメントの復旧コピーから開きました · まだ別名で保存されていません",
+    "unknownTime": "時刻不明",
+    "openCopyError": "復旧下書きを開けませんでした。",
+    "externalChangeError": "ディスク上でファイルが変更されたため置き換えを中止しました。再比較するか、新規ドキュメントとして開いて「名前を付けて保存」してください。",
+    "replaceError": "ファイルを置き換えられませんでした。",
+    "savedGroupHeader": "保存済みドキュメントの復旧",
+    "untitledGroupHeader": "無題の下書きの復旧",
+    "discardUntitledTitle": "この無題の下書きを破棄しますか？",
+    "discardUntitledDetail": "一度破棄すると、この未保存の下書きは復旧できません。"
+  },
   "editor": {
+    "degradedNotice": "大容量ドキュメントモードでは全文を編集可能に保ちつつ、未描画セクションのアウトライン全体と構文装飾を一時停止します。",
+    "remoteImagesBlocked": {
+      "regionLabel": "リモート画像のブロック通知",
+      "banner": "リモート画像を {count} 件ブロックしました",
+      "bannerMeta": "（このセッションのみ、ソース未変更）",
+      "allowOnce": "このセッションでリモート画像を許可",
+      "dismiss": "バナーを閉じる",
+      "dismissTooltip": "バナーを折りたたむ（ステータスバーから再表示可能）",
+      "allowedBanner": "このドキュメントのリモート画像を一時的に許可しました。タブを閉じると再びブロックされます",
+      "restoreBlock": "ブロックを復元",
+      "collapse": "バナーを折りたたむ",
+      "placeholderBadge": "リモート画像ブロック済み"
+    },
     "export": {
       "error": "エクスポートエラー",
-      "errorExporting": "ファイルのエクスポート中にエラーが発生しました",
-      "failed": "エクスポートに失敗しました"
+      "errorExporting": "{type} ファイルのエクスポート中にエラーが発生しました",
+      "failed": "{type} のエクスポートに失敗しました"
+    },
+    "linkCompletion": {
+      "title": "リンクを挿入",
+      "destination": "リンク先",
+      "placeholder": "開いているフォルダの Markdown ドキュメントを検索、または URL を入力",
+      "suggestions": "開いているフォルダの Markdown ドキュメント",
+      "loading": "開いているフォルダを検索中…",
+      "unavailable": "候補を取得できません。リンク先を手動で入力できます。",
+      "noWorkspace": "フォルダを開くとドキュメント候補が表示されます。URL は直接入力できます。",
+      "saveAsFirst": "持ち運び可能な相対リンクを作成するには、先にこのドキュメントを保存してください。",
+      "noMatches": "開いているフォルダに一致するドキュメントがありません"
     },
     "insertTable": {
       "title": "表を挿入",
       "rows": "行",
       "columns": "列"
     },
+    "tablePaste": {
+      "overwriteTitle": "既存の表セルを置き換えますか？",
+      "overwriteMessage": "貼り付けたデータで {range} のセルを置き換えます。",
+      "nonEmptyCount": "すでに内容が入っているセルが {count} 件あります。",
+      "replace": "置き換える",
+      "unrecognizedTitle": "テキストとして貼り付けました",
+      "unrecognizedMessage": "クリップボードのデータが整形された表形式ではないため、選択した表セルへの通常テキストとして貼り付けました。"
+    },
+    "tableResize": {
+      "confirmTitle": "表のサイズを変更して内容を削除しますか？",
+      "resizeMessage": "表のサイズを {from} から {to} に変更します。",
+      "removeMessage": "{rows} 行と {columns} 列が削除されます。",
+      "nonEmptyCount": "内容のあるセルが {count} 件削除されます。",
+      "resize": "サイズ変更"
+    },
     "notifications": {
       "notificationNotFound": "通知が見つかりません"
     },
     "print": {
-      "error": "印刷エラー",
+      "error": "「{title}」の印刷エラー",
       "failed": "印刷に失敗しました"
     },
     "sourceCode": {
@@ -1276,10 +1893,62 @@
     },
     "spellcheck": {
       "disabledError": "スペルチェックの無効化エラー",
-      "errorSwitchingLanguage": "スペルチェック言語の切り替えエラー",
-      "languageMissing": "スペルチェック言語が見つかりません",
-      "switchError": "スペルチェックの切り替えエラー",
+      "errorSwitchingLanguage": "スペルチェック言語 {languageCode} への切り替えエラー",
+      "languageMissing": "スペルチェック言語 {languageCode} が見つかりません",
+      "switchError": "スペルチェック言語 {languageCode} の切り替えエラー: {error}",
       "title": "スペルチェック"
+    },
+    "orphanImages": {
+      "title": "未使用のローカル画像を整理",
+      "scopeBadgeFolder": ".md ファイル {docs} 件 + 未保存バッファ {dirty} 件を確認済み",
+      "scopeBadgeSingle": "単一ファイルモード（フォルダ未選択）",
+      "scanning": "ローカル画像の参照をスキャン中（読み取り専用）…",
+      "noDocument": "未使用のローカル画像をスキャンする前に、Markdown ドキュメントを開いて保存してください。",
+      "singleFileWarningTitle": "単一ファイルモードの注意:",
+      "singleFileWarningBody": "フォルダが開かれていません。同じディレクトリ内の他の Markdown ドキュメントがこれらの画像を参照している可能性があります。初期状態は未選択です。ゴミ箱へ移す前に各画像を確認してください。",
+      "unreadableFailClosed": "{files} を読み取れませんでした。安全のため、すべての画像を保護しスキップしました。",
+      "selectAll": "すべての未使用画像を選択 ({count} · {size})",
+      "lazyHint": "遅延サムネイル (loading=\"lazy\")",
+      "brokenPlaceholder": "プレビュー利用不可",
+      "skippedSummary": "自動スキップ（他で参照中の {count} 件）",
+      "skippedToggle": "詳細",
+      "referencedBy": "{docs} から参照中",
+      "dynamicGuardReason": "動的パス Fail-Closed ガードにより保護",
+      "emptyTitle": "未使用のローカル画像はありません",
+      "emptyDescription": "対象範囲の .md ドキュメント {docs} 件と開いているタブのバッファを確認しました。すべてのローカル画像が参照されています。",
+      "gotIt": "了解",
+      "footerHint": "ゴミ箱移動前に参照を再検証 · 失敗時は完全削除せず安全にスキップ",
+      "cancel": "キャンセル",
+      "moveToTrash": "ゴミ箱に移動 ({count})",
+      "trashing": "参照を再検証してゴミ箱へ移動中…",
+      "trashResultSummary": "{trashed} 件をゴミ箱へ移動、{skipped} 件スキップ、エラーによりスキップ {failed} 件（完全削除なし）。",
+      "newlyReferencedReason": "移動前に新たに参照されたためスキップ ({docs})"
+    },
+    "imageRenamePrompt": {
+      "title": "貼り付ける画像に名前を付ける",
+      "description": "画像フォルダに保存する前のファイル名を入力してください。危険なパスや予約名は自動で無害化されます。",
+      "inputLabel": "画像ファイル名（拡張子なし）",
+      "previewLabel": "保存ファイル名",
+      "confirm": "画像を保存",
+      "cancel": "キャンセル"
+    },
+    "assetsRename": {
+      "titleExclusive": "ドキュメントと関連アセットの名前を変更",
+      "titleShared": "ドキュメント名を変更（共有アセットを保護）",
+      "badgeExclusive": "専用 · {count} ファイル",
+      "badgeShared": "共有 · {count} ドキュメント",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "関連アセットディレクトリも変更 ({oldDir} -> {newDir}) し、相対画像パスを更新",
+      "sharedToggle": "共有アセットディレクトリはそのまま維持 ({oldDir})",
+      "sharedWarning": "このディレクトリは {docs} からまだ参照されています。それらのドキュメントを維持するため、同時変更はロックされています。",
+      "failClosedWarning": "開いているすべてのファイルやフォルダ項目を安全に検証できなかったため、リンク切れ防止として関連ディレクトリの変更をロックしています。",
+      "orderNote": "実行順: 先に {oldDir} を変更し、次に {to} を変更し、最後にドキュメント内の相対画像リンクを書き換えます。途中で失敗した場合は Markdown を一切変更せず中止します。",
+      "refCount": "{doc} 内で {count} 件の相対アセット参照を検出しました。",
+      "confirm": "変更して更新",
+      "confirmShared": "ドキュメントのみ変更",
+      "cancel": "キャンセル",
+      "abortedTitle": "名前変更を中止しました",
+      "failedFallback": "関連アセットディレクトリの名前変更を完了できなかったため、ドキュメントとリンクは変更されていません。"
     },
     "edgeWidth": {
       "fullWidth": "全幅",
@@ -1297,6 +1966,216 @@
       "cjkHalfwidth": "Half-width ASCII Punctuation",
       "feedback": "変換済み: {action}"
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "レビュー注釈 ({count})",
+    "addAction": "追加",
+    "close": "レビュー注釈パネルを閉じる",
+    "filterLabel": "注釈を絞り込み",
+    "filterAll": "すべて",
+    "filterOpen": "未解決",
+    "filterResolved": "解決済み",
+    "filterOrphaned": "孤立",
+    "kindEdit": "編集",
+    "kindDelete": "削除",
+    "kindQuestion": "質問",
+    "stateResolved": "解決済み",
+    "stateOrphaned": "孤立",
+    "composerPlaceholder": "レビュー注釈を入力（Cmd/Ctrl+Enter で保存）...",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "edit": "編集",
+    "delete": "削除",
+    "resolve": "解決",
+    "reopen": "再オープン",
+    "empty": "条件に一致するレビュー注釈はありません。",
+    "unsavedNotice": "ローカルのレビュー注釈を永続化するには、この Markdown ファイルをディスクに保存してください。",
+    "copyPrompt": "レビュープロンプトをコピー ({count})",
+    "copiedPrompt": "クリップボードにコピーしました",
+    "clearAll": "すべてクリア",
+    "confirmClear": "クリアを確定しますか？",
+    "commandTogglePanel": "表示: レビュー注釈パネルを切り替え",
+    "commandAdd": "編集: レビュー注釈を追加"
+  },
+  "contextBundle": {
+    "commandTitle": "AI コンテキストバンドル: ワークスペース Markdown を一括梱包",
+    "title": "AI コンテキストバンドル",
+    "subtitle": "オフラインのトークン見積もりと複数ドキュメント梱包ツール",
+    "close": "閉じる",
+    "budgetSummary": "選択中 ~{selected} / {budget} tok",
+    "overBudgetWarning": "予算を約 {over} トークン超過しています",
+    "fileBreakdown": "ファイル別トークン内訳 ({count})",
+    "searchPlaceholder": "ワークスペースの Markdown ファイルを絞り込み...",
+    "selectCurrent": "現在のファイル",
+    "selectAll": "すべて選択",
+    "clear": "クリア",
+    "loading": "ワークスペースをスキャン中...",
+    "empty": "ワークスペースに Markdown ファイルが見つかりません",
+    "loadingSections": "見出しを読み込み中...",
+    "noHeadings": "このファイルに見出しはありません",
+    "stripFrontmatter": "フロントマターを除外",
+    "stripComments": "コメントを除外",
+    "previewDirectory": "ツリーをプレビュー",
+    "directoryPreviewTitle": "同梱ディレクトリ構造",
+    "copyBundle": "コンテキストバンドルをコピー",
+    "copiedToast": "コピーしました！"
+  },
+  "gotoLine": {
+    "commandTitle": "指定行へ移動...",
+    "title": "指定行へ移動",
+    "placeholder": "行番号または 行:列 (1〜{maxLine})",
+    "go": "移動",
+    "invalidFormat": "42 や 42:8 のように行番号を入力してください",
+    "outOfRange": "行番号は 1〜{maxLine} の範囲で入力してください"
+  },
+  "aiPaste": {
+    "detectedSummary": "AI 貼り付け書式を検出 ({count}): {rules}",
+    "applyFix": "今すぐ修正",
+    "ignore": "無視",
+    "fixedLabel": "整形済み",
+    "undo": "元に戻す",
+    "close": "閉じる",
+    "rules": {
+      "normalize-invisible-whitespace": "不可視の空白文字",
+      "convert-latex-delimiters": "LaTeX 区切り記号",
+      "repair-broken-table": "表の罫線崩れ",
+      "strip-ai-citations": "AI 引用タグ"
+    }
+  },
+  "lightbox": {
+    "title": "画像ライトボックス",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "actualSize": "原寸大 (1:1)",
+    "fitScreen": "画面に合わせる",
+    "close": "閉じる",
+    "redact": {
+      "mosaic": "モザイク",
+      "rect": "枠線",
+      "arrow": "矢印",
+      "undo": "元に戻す",
+      "clear": "クリア",
+      "applyAndWriteBack": "適用して上書き保存",
+      "saving": "保存中...",
+      "revertBackup": "元画像へ戻す",
+      "readOnlyDisabled": "読み取り専用"
+    }
+  },
+  "imageExport": {
+    "title": "ロング PNG としてエクスポート",
+    "widthLabel": "キャンバス幅",
+    "widthDesktop": "デスクトップ (860px)",
+    "widthMobile": "モバイル (430px)",
+    "paddingLabel": "ページ余白",
+    "paddingCompact": "コンパクト (24px)",
+    "paddingComfortable": "ゆったり (40px)",
+    "themeLabel": "背景テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "themePaper": "ペーパー",
+    "estimateLabel": "推定サイズ",
+    "estimating": "サイズを推定中...",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "非常に縦長のドキュメントです ({height} px)。出力画像が大きくなるか、16,000 px を超えると自動分割される場合があります。",
+    "exportButton": "PNG をエクスポート..."
+  },
+  "slideshow": {
+    "ariaLabel": "スライドショープレゼンテーション",
+    "outlineTitle": "スライド",
+    "prev": "前のスライド",
+    "next": "次のスライド",
+    "jump": "スライドへ移動 (G)",
+    "fullscreen": "全画面切り替え (F)",
+    "exit": "スライドショーを終了 (Esc)"
+  },
+  "frontmatter": {
+    "ariaLabel": "YAML フロントマターのプロパティ",
+    "emptySummary": "空のフロントマター",
+    "unsupportedSummary": "複雑な YAML（読み取り専用）",
+    "unsupportedNotice": "複雑またはネストされた YAML が検出されました。構造を保持するにはソースモードで編集してください。",
+    "switchToSource": "ソースに切り替え",
+    "deleteProperty": "プロパティを削除",
+    "addProperty": "追加",
+    "keyPlaceholder": "キー",
+    "valuePlaceholder": "値"
+  },
+  "templates": {
+    "dialogTitle": "テンプレートから新規ドキュメント",
+    "searchPlaceholder": "テンプレートを検索...",
+    "titlePlaceholder": "ドキュメントタイトル ({{title}} 用)",
+    "emptyHint": "テンプレートフォルダに Markdown テンプレートがまだありません。",
+    "openDir": "テンプレートフォルダを開く",
+    "create": "作成"
+  },
+  "split": {
+    "openSplit": "分割",
+    "closeSplit": "分割を閉じる",
+    "modeWysiwygSource": "WYSIWYG + ソース",
+    "modeDualDocument": "2 ドキュメント表示",
+    "syncScroll": "スクロール同期",
+    "sourceBadge": "ソース",
+    "useAsEditor": "エディタとして使用",
+    "selectSecondaryDocument": "サブドキュメントを選択",
+    "secondaryPaneAriaLabel": "サブドキュメントペイン",
+    "resizerAriaLabel": "分割ペインのサイズ変更",
+    "narrowWindowNotice": "ウィンドウ幅が 960px 未満のため、快適に編集できるようサブ分割ペインを一時停止しています。",
+    "degradedNotice": "超大容量ドキュメントでは軽量なサブプレビューを使用します。全文ソースを編集するにはタブをアクティブにしてください。"
+  },
+  "agentsLint": {
+    "commandTitle": "Agent 仕様チェック: 診断パネルを切り替え",
+    "panelTitle": "Agent 仕様チェック",
+    "refresh": "再チェック",
+    "close": "閉じる",
+    "metrics": "~{tokens} トークン · {lines} 行",
+    "checkingRoutes": "ルートを確認中...",
+    "errorCount": "エラー {count} 件",
+    "warningCount": "警告 {count} 件",
+    "infoCount": "情報 {count} 件",
+    "notAgentSpec": "現在のファイルは Agent 仕様ファイル（AGENTS.md、CLAUDE.md、SKILL.md、または .cursorrules）ではありません。",
+    "allClear": "すべてのチェックに合格しました。仕様は健全で簡潔です。",
+    "lineNumber": "{line} 行目",
+    "badgeIdle": "仕様チェック",
+    "badgeOk": "仕様 OK",
+    "badgeIssues": "仕様: {errors}E {warnings}W",
+    "badgeTooltip": "Agent 仕様チェック診断パネルを切り替え",
+    "rules": {
+      "tokenBudgetError": "ドキュメントが {threshold} トークンを超えています (~{tokens} トークン)。コンテキスト肥大化のリスクがあります。",
+      "tokenBudgetWarning": "ドキュメントが大きめです (~{tokens} トークン, {lines} 行)。Agent 仕様は簡潔に保つことを推奨します。",
+      "skillFrontmatterMissing": "SKILL.md は \"name\" と \"description\" を含む YAML フロントマターで始める必要があります。",
+      "skillFrontmatterField": "SKILL.md のフロントマターには空でない \"{field}\" フィールドが必要です。",
+      "brokenRelativeRoute": "相対パス先が見つかりません: {target}",
+      "duplicateHeading": "重複した見出し \"{heading}\"（最初の定義は {firstLine} 行目）。",
+      "conflictingDirective": "{line} 行目に矛盾の可能性がある絶対指示が含まれています。",
+      "structureCompleteness": "次の明示的なセクションの追加を検討してください: {sections}。"
+    }
+  },
+  "batchExport": {
+    "title": "フォルダを一括エクスポート",
+    "sourceDir": "入力フォルダ",
+    "outputDir": "出力フォルダ",
+    "format": "形式",
+    "selfContainedHtml": "自己完結型 HTML",
+    "filesHeader": "Markdown ファイル",
+    "selectAll": "すべて選択",
+    "invertSelection": "選択反転",
+    "chooseFolder": "フォルダを選択...",
+    "browse": "参照...",
+    "scanning": "ディレクトリをスキャン中...",
+    "noFolderOpen": "現在フォルダが開かれていません",
+    "noMarkdownFiles": "このフォルダに Markdown ファイルが見つかりません",
+    "exporting": "エクスポート中...",
+    "statusDone": "一括エクスポートが完了しました",
+    "statusCancelled": "一括エクスポートがキャンセルされました",
+    "succeededCount": "成功 {count} 件",
+    "failedCount": "失敗 {count} 件",
+    "cancelledBadge": "キャンセル済み",
+    "itemSucceeded": "エクスポート済み",
+    "itemFailed": "失敗",
+    "itemCancelled": "キャンセル済み",
+    "openOutputDir": "出力フォルダを開く",
+    "cancel": "キャンセル",
+    "close": "閉じる",
+    "startExport": "エクスポート開始"
   },
   "documentExport": {
     "formats": {
@@ -1602,17 +2481,6 @@
       }
     }
   },
-  "statusBar": {
-    "osReadOnlyBadge": "読み取り専用 (OS)",
-    "osReadOnlyTooltip": "システム読み取り専用 / 書き込み権限なし：OS の権限で保護されており直接上書きできません。「コピーを保存」で書き込み可能な場所に保存してください。",
-    "osReadOnlyTabTooltip": "読み取り専用 (OS)",
-    "osReadOnlyBlockedMsg": "システム読み取り専用ファイルのため直接保存できません",
-    "saveAsCopy": "コピーを保存",
-    "editInMemory": "メモリ上で編集",
-    "osReadOnlyInMemoryBadge": "メモリ編集 · 別名保存が必要",
-    "osReadOnlyInMemoryTooltip": "OS 読み取り専用ファイルをメモリ上で編集中です。保存するには「名前を付けて保存」を使用してください。",
-    "saveBlockedBadge": "未保存 · 書き込み失敗"
-  },
   "saveFailure": {
     "modalTitle": "元のファイルに保存できません",
     "safetyNote": "すべての変更（未保存の内容を含む）は現在のタブに安全に保持されており、失われていません。",
@@ -1721,7 +2589,9 @@
       "weak": "Weak",
       "medium": "Fair",
       "strong": "Strong"
-    }
+    },
+    "hotExitNotice": "暗号化されたドキュメントはホット終了の対象外のため、終了前に手動で保存する必要があります。",
+    "unsupportedParams": "この暗号化ドキュメントは Inkiva の安全上限を超える鍵導出パラメータを使用しているため、復号できません。"
   },
   "authorship": {
     "drawerTitle": "執筆来歴トラッキング",
@@ -2153,6 +3023,20 @@
     "deleteNode": "Delete node",
     "canvasRegionLabel": "Workspace Morph Canvas",
     "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "batchRefactor": {
+      "presetLabel": "Cleanup presets",
+      "presetCustom": "Custom Rules",
+      "presetNotion": "Notion Export Cleanup",
+      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
+      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
+      "ruleRepairBrokenImages": "Audit and repair broken local image links",
+      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
+      "undoAll": "Undo all",
+      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
+      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
+      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
+      "rollbackFailed": "Failed to undo batch cleanup changes."
+    },
     "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
     "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
     "fromKeyPlaceholder": "From key",
@@ -2190,20 +3074,6 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
-    },
-    "batchRefactor": {
-      "presetLabel": "Cleanup presets",
-      "presetCustom": "Custom Rules",
-      "presetNotion": "Notion Export Cleanup",
-      "ruleNotionStripHexId": "Strip trailing 32-char Notion hex IDs from names and rewrite relative links",
-      "ruleFixDoubleEncodedLinks": "Fix %25 double-encoded local links (only when target exists)",
-      "ruleRepairBrokenImages": "Audit and repair broken local image links",
-      "previewSummaryDetailed": "Will update {changed} files ({fixes} fixes); skipped {skipped} encrypted/read-only files",
-      "undoAll": "Undo all",
-      "noWorkspaceError": "Open a workspace folder first before running batch cleanup.",
-      "truncatedWarning": "This workspace exceeds the 2,000-file scan limit. File and folder renames were skipped to prevent broken links.",
-      "refactorFailed": "Batch cleanup failed. Check the snapshot banner if partial changes were written.",
-      "rollbackFailed": "Failed to undo batch cleanup changes."
     }
   },
   "ocr": {
@@ -2213,19 +3083,6 @@
     "copyText": "テキストコピー",
     "copied": "コピー済",
     "insertMarkdown": "Markdown として挿入"
-  },
-  "lightbox": {
-    "redact": {
-      "mosaic": "モザイク",
-      "rect": "枠線",
-      "arrow": "矢印",
-      "undo": "元に戻す",
-      "clear": "クリア",
-      "applyAndWriteBack": "適用して上書き保存",
-      "saving": "保存中...",
-      "revertBackup": "元画像へ戻す",
-      "readOnlyDisabled": "読み取り専用"
-    }
   },
   "inlineReview": {
     "title": "Inline Change Review",
@@ -2290,6 +3147,279 @@
     },
     "bundle": {
       "exportBtn": "Export .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "閉じる"
+    },
+    "welcome": {
+      "scenariosTitle": "ワークフロー別クイックスタート",
+      "collapseScenarios": "スターターを隠す",
+      "expandScenarios": "スターターを表示",
+      "cardAiTitle": "AI 共同レビュー",
+      "cardAiDesc": "セマンティックなインライン差分とワンクリック MCP 設定",
+      "cardManuscriptTitle": "原稿とスライド",
+      "cardManuscriptDesc": "章分割、バイリンガル同期、配信ハブ",
+      "cardZeroVaultTitle": "ゼロ保管庫データ＆ボード",
+      "cardZeroVaultDesc": "数式、SVG チャート、即席カンバン/キャンバス",
+      "cardMigrateTitle": "Obsidian / Typora から移行",
+      "cardMigrateDesc": "[[wikilink]] 一括変換と CSS インポート",
+      "sandboxCta": "▶ 60秒インタラクティブ・サンドボックス"
+    },
+    "sandbox": {
+      "title": "60秒インタラクティブ・プレイグラウンド",
+      "toolbarLabel": "サンドボックス進捗バー",
+      "stagesLabel": "5 つの融合エンジンステージ",
+      "progress": "サンドボックス {done}/{total}",
+      "inMemoryBadge": "メモリ上のみ · ディスク書き込みなし",
+      "reset": "リセット",
+      "exit": "サンドボックスを終了",
+      "completedBanner": "5 つのエンジンをすべて体験しました！いつでも自分のフォルダを開けます。",
+      "stage1Old": "キャッシュ TTL: 60秒",
+      "stage1New": "キャッシュ TTL: 300秒 (AI 提案)",
+      "stage1Lock": "保護された <!-- inkiva:lock --> 範囲は未変更",
+      "stage1Accept": "変更を採用",
+      "stage1Reject": "変更を却下",
+      "stage2Q1Label": "Q1 コア指標",
+      "stage3SwitchKanban": "カンバンに切り替え",
+      "stage3KanbanOn": "カンバン有効",
+      "stage3MoveCard": "カードを「進行中」へ移動",
+      "stage3CardTitle": "サンドボックスタスクカード",
+      "stage4Chapter1": "# 第1章 コンテキスト",
+      "stage4Chapter2": "## 第2章 詳細",
+      "stage4ReorderBtn": "アウトラインのセクションを並べ替え",
+      "stage5RedactBtn": "安全ゲートを実行してキーをマスク"
+    },
+    "hints": {
+      "neverShow": "次回から表示しない"
+    },
+    "palette": {
+      "filterAll": "すべて",
+      "filterRecent": "最近",
+      "engine1": "E1 レビュー",
+      "engine2": "E2 ライブブロック",
+      "engine3": "E3 ビュー",
+      "engine4": "E4 スタジオ",
+      "engine5": "E5 衛生管理",
+      "intentsSection": "5 エンジンの意図一致"
+    },
+    "cheatsheet": {
+      "title": "5 エンジン機能とショートカット一覧",
+      "subtitle": "Esc キーを押すか外側をクリックすると、いつでも閉じられます。",
+      "tryNow": "サンドボックスで試す"
+    },
+    "whatsNew": {
+      "capsule": "v{version} 新機能",
+      "title": "Inkiva v{version} の新機能",
+      "subtitle": "エディタを煩雑にせず、オフラインで使える 5 つの融合エンジン。",
+      "tryStage": "サンドボックスで試す"
+    },
+    "prefs": {
+      "title": "段階的な発見とオンボーディング",
+      "contextualHintsToggle": "文脈に応じたマイクロヒントを表示",
+      "contextualHintsNotes": "実際の操作タイミングに表示される邪魔にならない 6 秒ヒント（1 セッション最大 2 回、3 分以上の間隔）。",
+      "resetAll": "すべてのオンボーディングガイドをリセット"
+    }
+  },
+  "exportCenter": {
+    "title": "エクスポートセンター",
+    "subtitle": "単一ドキュメント、複数ドキュメントの書籍化、プロ向け組版エクスポートを一元管理",
+    "navAriaLabel": "エクスポート形式ナビゲーション",
+    "defaultFooterHint": "エクスポートはバックグラウンドで実行されます — ウィンドウを閉じても処理は中断されません",
+    "groups": {
+      "single": "単一ドキュメント",
+      "batchBook": "一括・書籍化",
+      "proArchive": "組版・アーカイブ"
+    },
+    "formats": {
+      "pdf": {
+        "name": "PDF ドキュメント",
+        "desc": "ライブレイアウトプレビュー",
+        "action": "PDF をエクスポート…"
+      },
+      "html": {
+        "name": "Web HTML",
+        "desc": "オフライン Web・サイズ確認",
+        "action": "HTML をエクスポート…"
+      },
+      "png": {
+        "name": "ロング PNG 画像",
+        "desc": "共有向け画像とサイズ",
+        "action": "ロング PNG をエクスポート…"
+      },
+      "batch": {
+        "name": "一括エクスポート",
+        "desc": "フォルダ内の複数ファイルを出力",
+        "action": "一括エクスポートを開始…"
+      },
+      "book": {
+        "name": "書籍マージ",
+        "desc": "PDF / EPUB 電子書籍",
+        "action": "電子書籍を作成…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "Pandoc で変換",
+        "action": "Word / ODT をエクスポート…"
+      },
+      "typst": {
+        "name": "学術 PDF",
+        "desc": "Typst で組版",
+        "action": "学術 PDF をエクスポート…"
+      },
+      "archive": {
+        "name": "アーカイブパッケージ",
+        "desc": "ZIP / TextBundle",
+        "action": "アーカイブをエクスポート…"
+      },
+      "print": {
+        "name": "印刷",
+        "desc": "システム印刷ダイアログ",
+        "action": "システム印刷を開く…"
+      },
+      "epub": {
+        "name": "EPUB 電子書籍",
+        "desc": "標準 EPUB 3 書籍",
+        "action": "EPUB 電子書籍を作成…"
+      }
+    },
+    "common": {
+      "copyCommand": "コマンドをコピー",
+      "copied": "コピーしました",
+      "viewInstallGuide": "インストールガイドを表示",
+      "readyNoExtraConfig": "変換の準備完了"
+    },
+    "pdf": {
+      "advancedOptions": "タイポグラフィと目次の詳細設定",
+      "footerSynced": "現在の設定と同期したプレビュー · バックグラウンドで安全に実行",
+      "footerStale": "設定が変更されました — プレビューを更新するか保存してください"
+    },
+    "html": {
+      "title": "単一ファイル HTML Web ページ",
+      "subtitle": "メール共有・アーカイブ・ブラウザ閲覧に最適なスタイル付きオフライン Web ページを生成",
+      "readingThemeLabel": "閲覧テーマ",
+      "themeFollow": "アプリに従う",
+      "estimatedSizePrefix": "推定サイズ: ",
+      "sizeHealthy": "コンパクト",
+      "relativePathsHint": "画像埋め込みオフ: エクスポートされた HTML は相対画像パスを保持します。"
+    },
+    "png": {
+      "subtitle": "モバイル閲覧や SNS 共有に適した鮮明な連続画像としてドキュメント全体を描画",
+      "previewCaption": "レイアウトプレビュー: 余白、幅、コードブロックが選択テーマに合わせて調整されます。",
+      "footerHint": "2x 高解像度で描画され、モバイルや SNS で鮮明に表示されます"
+    },
+    "batch": {
+      "subtitle": "フォルダ内の複数 Markdown ドキュメントをまとめて PDF または単一ファイル HTML に出力",
+      "docsUnit": "ドキュメント",
+      "footerCount": "{total} 件中 {selected} 件の Markdown ドキュメントを選択中",
+      "actionCount": "{count} 件を一括エクスポート…",
+      "titlePdf": "PDF として一括エクスポート",
+      "titleHtml": "HTML として一括エクスポート",
+      "subtitlePdf": "形式は左側で選択済み — ここでフォルダ、ファイル、出力先を指定します",
+      "subtitleHtml": "形式は左側で選択済み — スタンドアロンのオフライン HTML を一括生成します",
+      "actionPdfCount": "{count} 件の PDF を一括出力…",
+      "actionHtmlCount": "{count} 件の HTML を一括出力…"
+    },
+    "book": {
+      "subtitle": "複数ドキュメントを任意の章順でまとめ、表紙と目次付きの電子書籍を作成",
+      "pdfLabel": "PDF 電子書籍",
+      "actionPdf": "PDF 電子書籍を作成…",
+      "actionEpub": "EPUB 3 電子書籍を作成…",
+      "titlePdf": "書籍マージ · PDF",
+      "titleEpub": "書籍マージ · EPUB",
+      "subtitlePdf": "章を並べ替え、表紙と目次付きの単一 PDF 書籍を生成します",
+      "subtitleEpub": "章を並べ替え、標準 EPUB 3 電子書籍を生成します（単一ドキュメント対応）",
+      "currentDocTag": "現在",
+      "unsavedDocHint": "章として自動追加するには、現在のドキュメントを先に保存してください。"
+    },
+    "pandoc": {
+      "subtitle": "見出しや表を保持したまま Markdown を編集可能な Word / OpenDocument 形式に変換",
+      "missingTitle": "この端末で Pandoc が検出されませんでした",
+      "missingDesc": "Word (.docx) や ODT へのエクスポートには無料のオープンソースツール Pandoc が必要です。インストール後、Inkiva を再起動せずに「再確認」をクリックしてください。",
+      "readyText": "準備完了 · Pandoc {version} を検出",
+      "targetFormatLabel": "出力形式",
+      "embedAssetsTitle": "画像と脚注を埋め込む",
+      "embedAssetsSub": "ローカル画像と相互参照を Word 内にそのまま保持します",
+      "actionDocx": "Word (.docx) をエクスポート…",
+      "actionOdt": "ODT (.odt) をエクスポート…",
+      "footerMissing": "Pandoc をインストールして「再確認」するとエクスポートが有効になります",
+      "footerReady": "Pandoc の準備完了 — 画像と表は保持されます"
+    },
+    "typst": {
+      "title": "学術組版 PDF (Typst)",
+      "subtitle": "出版品質の数式、引用、洗練されたヘッダー/フッターを生成",
+      "missingTitle": "この端末で Typst が検出されませんでした",
+      "missingDesc": "学術 PDF 組版には軽量のローカルツール Typst を使用します。インストール後に「再確認」をクリックすると、内蔵テンプレートが即座に利用可能になります。",
+      "readyText": "準備完了 · Typst {version} を検出",
+      "readyExtra": "数式と引用に対応",
+      "footerMissing": "Typst をインストールして「再確認」すると学術 PDF エクスポートが有効になります",
+      "footerReady": "Typst の準備完了 — 高速な学術 PDF コンパイルが可能です"
+    },
+    "archive": {
+      "subtitle": "ドキュメントと参照中のローカル画像をひとまとめにし、共有や長期保管を容易にします",
+      "zipTitle": "ポータブル ZIP (.zip)",
+      "zipDesc": "Markdown と assets/ フォルダを含む標準アーカイブ",
+      "textbundleTitle": "TextBundle",
+      "textbundleDesc": "Bear や Ulysses などと互換性のあるオープン形式バンドル",
+      "textpackTitle": "TextPack (.textpack)",
+      "textpackDesc": "メールやクラウドで共有しやすい圧縮単一ファイルバンドル",
+      "manifestTitle": "アーカイブ内容",
+      "assetsSummary": "ローカル画像 {count} 件",
+      "metadataLabel": "アーカイブメタデータ",
+      "actionZip": "ポータブル ZIP をエクスポート…",
+      "actionTextbundle": "TextBundle をエクスポート…",
+      "actionTextpack": "TextPack をエクスポート…",
+      "footerHint": "Markdown と全ローカル画像を同梱し、リンク切れを防止します"
+    },
+    "print": {
+      "title": "ドキュメントを印刷",
+      "subtitle": "ページ設定を調整してシステムの印刷ダイアログへ直接送信",
+      "defaultPrinterTitle": "システムのデフォルトプリンター",
+      "defaultPrinterDesc": "下のボタンをクリックすると OS の印刷プレビューが開きます",
+      "headerFooterTitle": "ヘッダーとページ番号を印刷",
+      "headerFooterSub": "各ページの下部中央にページ番号を表示します",
+      "avoidSplitTitle": "コードブロックと表の改ページ分割を回避",
+      "avoidSplitSub": "余白が許す限り複数行ブロックを分割せずに配置します",
+      "footerHint": "システムの印刷ダイアログで現在のレイアウト設定を使用します"
+    },
+    "toast": {
+      "exporting": "バックグラウンドで {format} をエクスポート中…",
+      "completed": "{format} のエクスポートが完了しました",
+      "failed": "{format} のエクスポートに失敗しました",
+      "runningInBackground": "バックグラウンドで実行中 — 編集を続けられます",
+      "gotIt": "了解",
+      "showInFolder": "フォルダで表示"
+    },
+    "scopes": {
+      "label": "対象範囲",
+      "current": "現在の文書",
+      "batch": "一括エクスポート",
+      "book": "書籍マージ"
+    },
+    "docPill": {
+      "batch": "フォルダ · {name}",
+      "book": "書籍 · {name}"
+    },
+    "engines": {
+      "ariaLabel": "PDF 組版エンジン",
+      "standard": "Standard（ライブプレビュー）",
+      "typst": "Typst 組版",
+      "academicTag": "学術",
+      "standardHint": "標準内蔵レイアウト · WYSIWYG",
+      "typstHint": "ローカル Typst エンジン · 高精度な数式と出版品質レイアウト"
+    },
+    "disabledReasons": {
+      "htmlBook": "書籍マージに対応しているのは PDF と EPUB のみです",
+      "pngOnlyCurrent": "ロング PNG は現在のドキュメントのエクスポートのみ対応しています",
+      "epubOnlyBook": "EPUB は書籍マージモードを使用します（単一ドキュメントも可）",
+      "epubNoBatch": "EPUB は一括個別エクスポートに非対応です — 書籍マージを使用してください",
+      "pandocOnlyCurrent": "Word / ODT は現在のドキュメントのエクスポートのみ対応しています",
+      "archiveOnlyCurrent": "アーカイブパッケージは現在のドキュメントのエクスポートのみ対応しています"
+    },
+    "autoFallback": {
+      "epubBook": "書籍マージに切り替え、現在のドキュメントを自動選択しました（単一ドキュメントも可）",
+      "switched": "{scope} に戻りました（{reason}）"
     }
   }
 }
