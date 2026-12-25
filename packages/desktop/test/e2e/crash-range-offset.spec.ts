@@ -46,7 +46,7 @@ const waitAnimationFrames = async(page: Page, frames = 2): Promise<void> => {
   )
 }
 
-const waitForEditorContains = async(page: Page, text: string): Promise<void> => {
+const waitForEditorContains = async(page: Page, text: string | RegExp): Promise<void> => {
   await expect(page.locator('.editor-component')).toContainText(text, { timeout: 10_000 })
   await waitAnimationFrames(page, 2)
 }
@@ -291,7 +291,8 @@ test.describe('Crash: paste-induced setCursorRange', () => {
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
       )
     }, { h: html, selector: KERNEL_SELECTORS.paragraphText })
-    await waitForEditorContains(page, 'xyz')
+    // Inline Markdown markers remain in editor DOM textContent (e.g. "x**y**z *e*`c`").
+    await waitForEditorContains(page, /x(?:\*\*y\*\*|y)z/)
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('ArrowLeft')
     }
