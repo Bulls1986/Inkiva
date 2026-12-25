@@ -479,12 +479,15 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       current.markdown,
       current.lineEnding === 'lf' || current.lineEnding === 'crlf' ? current.lineEnding : undefined
     )
+    const expectedIsBom =
+      typeof current.encoding?.isBom === 'boolean' ? current.encoding.isBom : undefined
     const snapshot: LocalHistorySnapshot | null = coordinator
       ? await coordinator.restoreSnapshot(id, { protectUnsaved: true })
       : ((await window.documentIntelligence?.restoreSnapshot?.({
         id,
         filePath: current.pathname,
-        expectedCurrentContent
+        expectedCurrentContent,
+        ...(expectedIsBom !== undefined ? { expectedIsBom } : {})
       })) ?? null)
     if (!snapshot) return false
 
@@ -498,14 +501,23 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       return false
     }
 
+    const nextEncoding = {
+      encoding: snapshot.encoding ?? latest.encoding.encoding,
+      isBom: typeof snapshot.isBom === 'boolean' ? snapshot.isBom : latest.encoding.isBom
+    }
+    const nextLineEnding = snapshot.lineEnding ?? latest.lineEnding
+    const nextAdjustLineEndingOnSave = snapshot.lineEnding
+      ? snapshot.lineEnding !== 'lf'
+      : latest.adjustLineEndingOnSave
+
     editorStore.loadChange({
       pathname: latest.pathname,
       data: {
-        markdown: snapshot.content,
+        markdown: snapshot.content.replace(/\r\n/g, '\n'),
         filename: latest.filename,
-        encoding: latest.encoding,
-        lineEnding: snapshot.lineEnding ?? latest.lineEnding,
-        adjustLineEndingOnSave: latest.adjustLineEndingOnSave,
+        encoding: nextEncoding,
+        lineEnding: nextLineEnding,
+        adjustLineEndingOnSave: nextAdjustLineEndingOnSave,
         trimTrailingNewline: latest.trimTrailingNewline
       }
     })

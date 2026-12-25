@@ -509,7 +509,12 @@ export class DocumentIntelligenceCoordinator {
           return this.api.restoreSnapshot({
             filePath: current.pathname,
             id,
-            ...(current.isSaved ? { expectedCurrentContent: expectedContent } : {})
+            ...(current.isSaved
+              ? {
+                expectedCurrentContent: expectedContent,
+                ...(typeof current.isBom === 'boolean' ? { expectedIsBom: current.isBom } : {})
+              }
+              : {})
           })
         }
       )

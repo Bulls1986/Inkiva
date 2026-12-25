@@ -2868,7 +2868,7 @@ export const useEditorStore = defineStore('editor', {
       const { pathname } = file
       if (pathname && (options?.notifyMain ?? true)) {
         evictLastPersistedViewState(pathname)
-        window.electron.ipcRenderer.send('mt::window-tab-closed', pathname)
+        window.electron.ipcRenderer.send('mt::window-tab-closed', pathname, file.id)
       }
       this.SYNC_TAB_LIFECYCLE()
       debouncedSendBufferedState()
@@ -3017,7 +3017,7 @@ export const useEditorStore = defineStore('editor', {
 
         if (pathname) {
           evictLastPersistedViewState(pathname)
-          window.electron.ipcRenderer.send('mt::window-tab-closed', pathname)
+          window.electron.ipcRenderer.send('mt::window-tab-closed', pathname, id)
         }
 
         autosaveQueue.cancel(id)

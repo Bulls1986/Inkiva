@@ -342,4 +342,125 @@ describe('DocumentWriteQueue', () => {
 
     queue.dispose()
   })
+
+  it('blocks a late unseen rev2 from a closed tab after a new tab writes rev1 and rev2', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+
+    await expect(
+      queue.enqueue({
+        pathname: '/tmp/closed-tab.md',
+        revision: 1,
+        revisionScope: 'tab-1',
+        write: async() => { order.push('tab-1:rev-1') }
+      })
+    ).resolves.toMatchObject({ written: true, revision: 1 })
+
+    // Simulate real close IPC retiring tab-1's scope.
+    queue.retireScope('/tmp/closed-tab.md', 'tab-1')
+
+    // Reopened tab writes rev1 and rev2 cleanly.
+    await expect(
+      queue.enqueue({
+        pathname: '/tmp/closed-tab.md',
+        revision: 1,
+        revisionScope: 'tab-2',
+        write: async() => { order.push('tab-2:rev-1') }
+      })
+    ).resolves.toMatchObject({ written: true, revision: 1 })
+    await expect(
+      queue.enqueue({
+        pathname: '/tmp/closed-tab.md',
+        revision: 2,
+        revisionScope: 'tab-2',
+        write: async() => { order.push('tab-2:rev-2') }
+      })
+    ).resolves.toMatchObject({ written: true, revision: 2 })
+
+    // Closed tab-1's delayed rev2 (which tab-1 never wrote before closing) must NOT overwrite tab-2.
+    const lateClosed = await queue.enqueue({
+      pathname: '/tmp/closed-tab.md',
+      revision: 2,
+      revisionScope: 'tab-1',
+      write: async() => { order.push('tab-1:late-rev-2') }
+    })
+    expect(lateClosed).toMatchObject({ written: false, skipped: true, revision: 2, superseded: true })
+    expect(order).toEqual(['tab-1:rev-1', 'tab-2:rev-1', 'tab-2:rev-2'])
+
+    queue.dispose()
+  })
+
+  it('preserves concurrent multi-window writes and only retires the closed tab scope', async() => {
+    const queue = new DocumentWriteQueue()
+    const order: string[] = []
+
+    await queue.enqueue({
+      pathname: '/tmp/multi-win.md',
+      revision: 1,
+      revisionScope: 'win1-tab',
+      write: async() => { order.push('win1:rev-1') }
+    })
+    await queue.enqueue({
+      pathname: '/tmp/multi-win.md',
+      revision: 1,
+      revisionScope: 'win2-tab',
+      write: async() => { order.push('win2:rev-1') }
+    })
+    await queue.enqueue({
+      pathname: '/tmp/multi-win.md',
+      revision: 2,
+      revisionScope: 'win1-tab',
+      write: async() => { order.push('win1:rev-2') }
+    })
+
+    // Only window 1 closes its tab; window 2 must remain fully writable.
+    queue.retireScope('/tmp/multi-win.md', 'win1-tab')
+
+    const lateWin1 = await queue.enqueue({
+      pathname: '/tmp/multi-win.md',
+      revision: 3,
+      revisionScope: 'win1-tab',
+      write: async() => { order.push('win1:late-rev-3') }
+    })
+    expect(lateWin1).toMatchObject({ written: false, skipped: true, revision: 3, superseded: true })
+
+    const activeWin2 = await queue.enqueue({
+      pathname: '/tmp/multi-win.md',
+      revision: 2,
+      revisionScope: 'win2-tab',
+      write: async() => { order.push('win2:rev-2') }
+    })
+    expect(activeWin2).toMatchObject({ written: true, skipped: false, revision: 2 })
+    expect(order).toEqual(['win1:rev-1', 'win2:rev-1', 'win1:rev-2', 'win2:rev-2'])
+
+    queue.dispose()
+  })
+
+  it('bounds tracked paths and retired scopes to prevent unbounded memory growth', async() => {
+    const queue = new DocumentWriteQueue({
+      maxTrackedPaths: 2,
+      maxScopesPerPath: 2,
+      maxRetiredScopesPerPath: 2
+    })
+
+    for (let i = 0; i < 5; i += 1) {
+      const p = `/tmp/bounded-${i}.md`
+      await queue.enqueue({
+        pathname: p,
+        revision: 1,
+        revisionScope: `scope-${i}`,
+        write: async() => {}
+      })
+      queue.retireScope(p, `scope-${i}`)
+    }
+
+    const stats = queue as unknown as {
+      _lastWrittenRevisions: Map<string, Map<string | undefined, number>>
+      _retiredScopes: Map<string, Set<string>>
+    }
+    expect(stats._lastWrittenRevisions.size).toBeLessThanOrEqual(2)
+    expect(stats._retiredScopes.size).toBeLessThanOrEqual(2)
+
+    queue.dispose()
+  })
 })

@@ -252,6 +252,7 @@ export class LocalHistoryService {
     filePath: string
     id: string
     expectedCurrentContent?: string
+    expectedIsBom?: boolean
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {
@@ -276,7 +277,13 @@ export class LocalHistoryService {
         ? decodeBufferForRollback(await readFileBuffer(request.filePath), request.filePath)
         : detectTextFormatMetadata(await this.files.readFile(request.filePath))
 
-      const comparableCurrent = readFileBuffer ? initial.content : (initial.rawString ?? initial.content)
+      if (request.expectedIsBom !== undefined && initial.isBom !== request.expectedIsBom) {
+        throw new StaleLocalHistoryRestoreError(request.filePath)
+      }
+      const comparableCurrent =
+        readFileBuffer || request.expectedIsBom !== undefined
+          ? initial.content
+          : (initial.rawString ?? initial.content)
       if (
         request.expectedCurrentContent !== undefined &&
         comparableCurrent !== request.expectedCurrentContent

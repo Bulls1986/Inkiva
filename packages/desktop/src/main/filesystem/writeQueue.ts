@@ -47,6 +47,36 @@ const skippedResult = (revision?: number, superseded = false): DocumentWriteResu
   ...(superseded ? { superseded: true } : {})
 })
 
+export interface DocumentWriteQueueOptions {
+  maxTrackedPaths?: number
+  maxScopesPerPath?: number
+  maxRetiredScopesPerPath?: number
+}
+
+const DEFAULT_MAX_TRACKED_PATHS = 1024
+const DEFAULT_MAX_SCOPES_PER_PATH = 64
+const DEFAULT_MAX_RETIRED_SCOPES_PER_PATH = 64
+
+const setLru = <K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void => {
+  if (map.has(key)) map.delete(key)
+  map.set(key, value)
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
+const addLru = <T>(set: Set<T>, value: T, maxSize: number): void => {
+  if (set.has(value)) set.delete(value)
+  set.add(value)
+  while (set.size > maxSize) {
+    const oldest = set.values().next().value
+    if (oldest === undefined) break
+    set.delete(oldest)
+  }
+}
+
 /**
  * Serializes writes per document while allowing different documents to write
  * concurrently. A revision identifies the dirty snapshot that a write came
@@ -56,9 +86,29 @@ const skippedResult = (revision?: number, superseded = false): DocumentWriteResu
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
+  private readonly _retiredScopes = new Map<string, Set<string>>()
+  private readonly _maxTrackedPaths: number
+  private readonly _maxScopesPerPath: number
+  private readonly _maxRetiredScopesPerPath: number
+
+  constructor(options: DocumentWriteQueueOptions = {}) {
+    this._maxTrackedPaths = options.maxTrackedPaths ?? DEFAULT_MAX_TRACKED_PATHS
+    this._maxScopesPerPath = options.maxScopesPerPath ?? DEFAULT_MAX_SCOPES_PER_PATH
+    this._maxRetiredScopesPerPath =
+      options.maxRetiredScopesPerPath ?? DEFAULT_MAX_RETIRED_SCOPES_PER_PATH
+  }
 
   enqueue(request: DocumentWriteRequest): Promise<DocumentWriteResult> {
     const key = getPathKey(request.pathname)
+    const { revision, revisionScope } = request
+    if (
+      revision !== undefined &&
+      revisionScope !== undefined &&
+      this._retiredScopes.get(key)?.has(revisionScope)
+    ) {
+      return Promise.resolve(skippedResult(revision, true))
+    }
+
     let entry = this._entries.get(key)
     if (!entry) {
       entry = {
@@ -69,7 +119,6 @@ export class DocumentWriteQueue {
       this._entries.set(key, entry)
     }
 
-    const { revision, revisionScope } = request
     if (revision !== undefined) {
       const lastWritten = entry.lastWrittenByScope?.get(revisionScope)
       if (lastWritten !== undefined && revision <= lastWritten) {
@@ -140,9 +189,29 @@ export class DocumentWriteQueue {
     }).then(() => taskResult)
   }
 
+  retireScope(pathname: string, revisionScope: string): void {
+    if (!pathname || !revisionScope) return
+    const key = getPathKey(pathname)
+    const byScope = this._lastWrittenRevisions.get(key)
+    if (byScope) {
+      byScope.delete(revisionScope)
+      if (byScope.size === 0) {
+        this._lastWrittenRevisions.delete(key)
+      }
+    }
+    const entry = this._entries.get(key)
+    if (entry && entry.lastWrittenByScope?.size === 0) {
+      entry.lastWrittenByScope = undefined
+    }
+    const retired = this._retiredScopes.get(key) ?? new Set<string>()
+    addLru(retired, revisionScope, this._maxRetiredScopesPerPath)
+    setLru(this._retiredScopes, key, retired, this._maxTrackedPaths)
+  }
+
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
+    this._retiredScopes.clear()
   }
 
   private _join(task: WriteTask): Promise<DocumentWriteResult> {
@@ -165,13 +234,12 @@ export class DocumentWriteQueue {
           let byScope = this._lastWrittenRevisions.get(key)
           if (!byScope) {
             byScope = new Map<string | undefined, number>()
-            this._lastWrittenRevisions.set(key, byScope)
           }
-          entry.lastWrittenByScope = byScope
           const previous = byScope.get(task.revisionScope)
-          if (previous === undefined || task.revision > previous) {
-            byScope.set(task.revisionScope, task.revision)
-          }
+          const nextRev = previous === undefined || task.revision > previous ? task.revision : previous
+          setLru(byScope, task.revisionScope, nextRev, this._maxScopesPerPath)
+          setLru(this._lastWrittenRevisions, key, byScope, this._maxTrackedPaths)
+          entry.lastWrittenByScope = byScope
         }
         const result: DocumentWriteResult = {
           written: true,

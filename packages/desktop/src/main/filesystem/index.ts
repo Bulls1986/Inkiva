@@ -64,6 +64,10 @@ export const runInDocumentWriteQueue = <T>(
   return documentWriteQueue.enqueueTask(pathname, task)
 }
 
+export const retireDocumentWriteScope = (pathname: string, revisionScope: string): void => {
+  documentWriteQueue.retireScope(pathname, revisionScope)
+}
+
 export const writeFileDirect = async(
   pathname: string,
   content: string | Buffer,

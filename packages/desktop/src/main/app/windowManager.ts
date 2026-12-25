@@ -9,6 +9,7 @@ import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
   WATCHER_STABILITY_POLL_INTERVAL
 } from '../filesystem/watcher'
+import { retireDocumentWriteScope } from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { onInternalChannel } from '../utils/internalIpc'
 import type BaseWindow from '../windows/base'
@@ -436,9 +437,12 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       ;(editor as EditorWindow).openTab(filePath, options, true)
     })
 
-    ipcMain.on('mt::window-tab-closed', (e, pathname: string) => {
+    ipcMain.on('mt::window-tab-closed', (e, pathname: string, tabId?: string) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
+      if (typeof tabId === 'string' && tabId) {
+        retireDocumentWriteScope(pathname, tabId)
+      }
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)

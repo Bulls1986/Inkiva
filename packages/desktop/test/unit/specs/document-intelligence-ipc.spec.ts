@@ -175,4 +175,32 @@ describe('document intelligence IPC handlers', () => {
       handlers.createSnapshot({ filePath: '/docs/note.md', content: '# Note', reason: 'ai' })
     ).toThrow('reason is not supported')
   })
+
+  it('forwards boolean expectedIsBom on restoreSnapshot and rejects invalid values', async() => {
+    const service = createService()
+    const handlers = createDocumentIntelligenceHandlers(service, 1)
+
+    await handlers.restoreSnapshot({
+      filePath: '/docs/note.md',
+      id: 'snapshot-1',
+      expectedCurrentContent: 'hello\r\n',
+      expectedIsBom: true
+    })
+    expect(service.restoreSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filePath: '/docs/note.md',
+        id: 'snapshot-1',
+        expectedCurrentContent: 'hello\r\n',
+        expectedIsBom: true
+      })
+    )
+
+    expect(() =>
+      handlers.restoreSnapshot({
+        filePath: '/docs/note.md',
+        id: 'snapshot-1',
+        expectedIsBom: 'yes'
+      })
+    ).toThrow('expectedIsBom must be a boolean')
+  })
 })

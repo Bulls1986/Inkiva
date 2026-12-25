@@ -130,6 +130,7 @@ export interface LocalHistoryRestoreRequest {
   filePath: string
   id: string
   expectedCurrentContent?: string
+  expectedIsBom?: boolean
 }
 
 export interface MoveHistoryPathRequest {

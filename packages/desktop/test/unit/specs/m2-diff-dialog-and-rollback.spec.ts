@@ -1,12 +1,14 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path, { resolve } from 'node:path'
+import iconv from 'iconv-lite'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LocalHistoryService,
   StaleLocalHistoryRestoreError
 } from 'main_renderer/documentIntelligence/localHistoryService'
+import { encodeMarkdownBuffer } from 'main_renderer/filesystem/markdown'
 import { useDocumentIntelligenceStore } from '../../../src/renderer/src/store/documentIntelligence'
 import { useEditorStore } from '../../../src/renderer/src/store/editor'
 
@@ -121,7 +123,8 @@ describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected 
     expect(restoreSnapshotApi).toHaveBeenCalledWith({
       id: 'snap-before',
       filePath: '/tmp/plan.md',
-      expectedCurrentContent: '# External AI Plan'
+      expectedCurrentContent: '# External AI Plan',
+      expectedIsBom: false
     })
     expect(tab.markdown).toBe('# Original Plan')
     expect(tab.isReadOnly).toBe(true)
@@ -278,6 +281,149 @@ describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected 
         StaleLocalHistoryRestoreError
       )
       expect(readFileSync(filePath)).toEqual(Buffer.from(externalDisk, 'utf8'))
+    })
+
+    it.each([
+      {
+        label: 'BOM removed externally (isBom: true -> false)',
+        editorIsBom: true,
+        diskBytes: Buffer.from('alpha\r\nbeta\r\n', 'utf8'),
+        shouldFail: true
+      },
+      {
+        label: 'BOM added externally (isBom: false -> true)',
+        editorIsBom: false,
+        diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('alpha\r\nbeta\r\n', 'utf8')]),
+        shouldFail: true
+      },
+      {
+        label: 'unedited UTF-8 BOM file matches (isBom: true)',
+        editorIsBom: true,
+        diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('alpha\r\nbeta\r\n', 'utf8')]),
+        shouldFail: false
+      }
+    ])('handles expectedIsBom via RESTORE_SNAPSHOT fallback: $label', async({ editorIsBom, diskBytes, shouldFail }) => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'fallback-bom.md')
+      writeFileSync(filePath, diskBytes)
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-bom',
+        pathname: filePath,
+        filename: 'fallback-bom.md',
+        markdown: 'alpha\nbeta\n',
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: editorIsBom },
+        lineEnding: 'crlf',
+        adjustLineEndingOnSave: true,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      if (shouldFail) {
+        await expect(docIntelStore.RESTORE_SNAPSHOT('snap-target')).rejects.toBeInstanceOf(
+          StaleLocalHistoryRestoreError
+        )
+        expect(readFileSync(filePath)).toEqual(diskBytes)
+      } else {
+        await expect(docIntelStore.RESTORE_SNAPSHOT('snap-target')).resolves.toBe(true)
+        expect(readFileSync(filePath)).toEqual(Buffer.from('restored\r\n', 'utf8'))
+      }
+    })
+
+    it('syncs encoding, BOM, lineEnding, and adjustLineEndingOnSave after restore so re-save preserves exact format', async() => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'resave-format.md')
+      const originalDisk = 'plain lf\n'
+      writeFileSync(filePath, Buffer.from(originalDisk, 'utf8'))
+
+      const gbkText = '恢复后的中文第一行\r\n第二行内容\r\n'
+      const gbkBytes = iconv.encode(gbkText, 'gbk', { addBOM: false })
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-gbk').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({
+        filePath,
+        content: gbkText,
+        encoding: 'gbk',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+        restoreSnapshot: (req: { filePath: string; id: string; expectedCurrentContent?: string; expectedIsBom?: boolean }) =>
+          history.restoreSnapshot(req)
+      }
+
+      const editorStore = useEditorStore()
+      const docIntelStore = useDocumentIntelligenceStore()
+      const tab = {
+        id: 'tab-resave',
+        pathname: filePath,
+        filename: 'resave-format.md',
+        markdown: originalDisk,
+        isSaved: true,
+        isReadOnly: false,
+        notifications: [],
+        history: { stack: [], index: -1 },
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        adjustLineEndingOnSave: false,
+        trimTrailingNewline: 1,
+        cursor: null,
+        wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+        searchMatches: { matches: [], index: -1 },
+        scrollTop: 0,
+        muyaIndexCursor: null
+      }
+      editorStore.tabs.push(tab as never)
+      editorStore.currentFile = tab as never
+
+      const ok = await docIntelStore.RESTORE_SNAPSHOT('snap-gbk')
+      expect(ok).toBe(true)
+      expect(readFileSync(filePath)).toEqual(gbkBytes)
+      expect(tab.encoding).toEqual({ encoding: 'gbk', isBom: false })
+      expect(tab.lineEnding).toBe('crlf')
+      expect(tab.adjustLineEndingOnSave).toBe(true)
+      expect(tab.markdown).toBe('恢复后的中文第一行\n第二行内容\n')
+
+      // Re-saving from the restored tab state must preserve GBK + CRLF bytes verbatim.
+      const resaved = encodeMarkdownBuffer(tab.markdown, {
+        encoding: tab.encoding,
+        lineEnding: tab.lineEnding as 'lf' | 'crlf',
+        adjustLineEndingOnSave: tab.adjustLineEndingOnSave
+      })
+      expect(resaved).toEqual(gbkBytes)
     })
   })
 })

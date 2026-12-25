@@ -1302,7 +1302,7 @@ export interface IpcSendChannels {
   'mt::window-initialized': []
   [WINDOW_PRELOAD_READY_CHANNEL]: []
   'mt::document-editable': []
-  'mt::window-tab-closed': [pathname: string]
+  'mt::window-tab-closed': [pathname: string, tabId?: string]
   'mt::window-change-file-path': [payload: { src: string; dest: string; pathKind?: 'file' | 'directory' }]
   'mt::window-closed-tabs-state': [hasClosedTabs: boolean]
   'mt::window-toggle-always-on-top': []

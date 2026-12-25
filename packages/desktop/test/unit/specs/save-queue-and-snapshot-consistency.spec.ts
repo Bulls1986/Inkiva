@@ -270,4 +270,31 @@ describe('save queue & snapshot consistency regression tests', () => {
     bus.emit('mt::set-final-newline', 1)
     expect(tab.isSaved).toBe(false)
   })
+
+  it('sends tabId on mt::window-tab-closed for FORCE_CLOSE_TAB and CLOSE_TABS so main retires only that tab scope', () => {
+    const editor = useEditorStore()
+    const tabA = makeTab('tab-close-a', { pathname: '/tmp/shared.md', filename: 'shared.md', isSaved: true })
+    const tabB = makeTab('tab-close-b', { pathname: '/tmp/shared.md', filename: 'shared.md', isSaved: true })
+    editor.tabs = [tabA, tabB]
+    editor.currentFile = tabA
+    editor.updateTabIdToIndex()
+
+    editor.FORCE_CLOSE_TAB(tabA)
+    expect(mocks.send).toHaveBeenCalledWith('mt::window-tab-closed', '/tmp/shared.md', 'tab-close-a')
+
+    mocks.send.mockClear()
+    editor.CLOSE_TABS([tabB.id])
+    expect(mocks.send).toHaveBeenCalledWith('mt::window-tab-closed', '/tmp/shared.md', 'tab-close-b')
+
+    const wmSrc = readFileSync(
+      path.resolve(__dirname, '../../../src/main/app/windowManager.ts'),
+      'utf8'
+    )
+    const blockStart = wmSrc.indexOf("'mt::window-tab-closed'")
+    const blockEnd = wmSrc.indexOf("'mt::window-change-file-path'")
+    expect(blockStart).toBeGreaterThan(-1)
+    expect(blockEnd).toBeGreaterThan(blockStart)
+    const block = wmSrc.slice(blockStart, blockEnd)
+    expect(block).toContain('retireDocumentWriteScope(pathname, tabId)')
+  })
 })

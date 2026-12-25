@@ -662,4 +662,140 @@ describe('LocalHistoryService', () => {
     expect(queueEvents).toEqual(['enter', 'exit'])
     expect(readFileSync(filePath, 'utf8')).toBe('external newer edit\n')
   })
+
+  it.each([
+    {
+      label: 'Buffer: external BOM removed (expectedIsBom: true)',
+      diskBytes: Buffer.from('hello\r\nworld\r\n', 'utf8'),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: true
+    },
+    {
+      label: 'Buffer: external BOM added (expectedIsBom: false)',
+      diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('hello\r\nworld\r\n', 'utf8')]),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: false,
+      shouldFail: true
+    },
+    {
+      label: 'Buffer: unedited UTF-8 BOM file matches (expectedIsBom: true)',
+      diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('hello\r\nworld\r\n', 'utf8')]),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: false
+    }
+  ])(
+    'enforces expectedIsBom on real Buffer IO: $label',
+    async({ diskBytes, expectedCurrentContent, expectedIsBom, shouldFail }) => {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, 'bom-guard.md')
+      writeFileSync(filePath, diskBytes)
+      const targetBytes = Buffer.from('restored\r\n', 'utf8')
+
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback')
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      if (shouldFail) {
+        await expect(
+          service.restoreSnapshot({
+            filePath,
+            id: 'snap-target',
+            expectedCurrentContent,
+            expectedIsBom
+          } as Parameters<typeof service.restoreSnapshot>[0])
+        ).rejects.toBeInstanceOf(StaleLocalHistoryRestoreError)
+        expect(readFileSync(filePath)).toEqual(diskBytes)
+      } else {
+        await service.restoreSnapshot({
+          filePath,
+          id: 'snap-target',
+          expectedCurrentContent,
+          expectedIsBom
+        } as Parameters<typeof service.restoreSnapshot>[0])
+        expect(readFileSync(filePath)).toEqual(targetBytes)
+      }
+    }
+  )
+
+  it.each([
+    {
+      label: 'string: external BOM removed (expectedIsBom: true)',
+      diskText: 'hello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: true
+    },
+    {
+      label: 'string: external BOM added (expectedIsBom: false)',
+      diskText: '\uFEFFhello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: false,
+      shouldFail: true
+    },
+    {
+      label: 'string: unedited BOM file matches (expectedIsBom: true)',
+      diskText: '\uFEFFhello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: false
+    }
+  ])(
+    'enforces expectedIsBom on string file adapter: $label',
+    async({ diskText, expectedCurrentContent, expectedIsBom, shouldFail }) => {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, 'bom-string.md')
+      let current = diskText
+      const writeFile = vi.fn(async(_p: string, content: string | Buffer) => {
+        current = typeof content === 'string' ? content : content.toString('utf8')
+      })
+
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback'),
+        files: {
+          readFile: async() => current,
+          writeFile
+        }
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      if (shouldFail) {
+        await expect(
+          service.restoreSnapshot({
+            filePath,
+            id: 'snap-target',
+            expectedCurrentContent,
+            expectedIsBom
+          } as Parameters<typeof service.restoreSnapshot>[0])
+        ).rejects.toBeInstanceOf(StaleLocalHistoryRestoreError)
+        expect(writeFile).not.toHaveBeenCalled()
+        expect(current).toBe(diskText)
+      } else {
+        await service.restoreSnapshot({
+          filePath,
+          id: 'snap-target',
+          expectedCurrentContent,
+          expectedIsBom
+        } as Parameters<typeof service.restoreSnapshot>[0])
+        expect(writeFile).toHaveBeenCalledTimes(1)
+        expect(current).toBe('restored\r\n')
+      }
+    }
+  )
 })

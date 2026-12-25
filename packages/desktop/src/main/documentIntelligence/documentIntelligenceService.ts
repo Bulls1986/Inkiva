@@ -568,6 +568,7 @@ export class DocumentIntelligenceService {
     filePath: string
     id: string
     expectedCurrentContent?: string
+    expectedIsBom?: boolean
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {

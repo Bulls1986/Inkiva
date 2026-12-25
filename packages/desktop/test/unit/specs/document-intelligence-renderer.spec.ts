@@ -620,5 +620,71 @@ describe('renderer document intelligence coordinator', () => {
 
       coordinator.dispose()
     })
+
+    it.each([
+      {
+        label: 'BOM removed externally (isBom: true -> false)',
+        editorIsBom: true,
+        diskBytes: Buffer.from('line 1\r\nline 2\r\n', 'utf8'),
+        shouldFail: true
+      },
+      {
+        label: 'BOM added externally (isBom: false -> true)',
+        editorIsBom: false,
+        diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('line 1\r\nline 2\r\n', 'utf8')]),
+        shouldFail: true
+      },
+      {
+        label: 'unedited UTF-8 BOM file matches (isBom: true)',
+        editorIsBom: true,
+        diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('line 1\r\nline 2\r\n', 'utf8')]),
+        shouldFail: false
+      }
+    ])('handles expectedIsBom via coordinator restore: $label', async({ editorIsBom, diskBytes, shouldFail }) => {
+      const root = makeTempDir()
+      const filePath = path.join(root, 'note-bom.md')
+      writeFileSync(filePath, diskBytes)
+
+      const history = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback')
+      })
+      await history.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      const api = createApi()
+      vi.mocked(api.listSnapshots).mockImplementation((p) => history.listSnapshots(p))
+      vi.mocked(api.getSnapshot).mockImplementation((p, id) => history.getSnapshot(p, id))
+      vi.mocked(api.restoreSnapshot).mockImplementation((req) => history.restoreSnapshot(req))
+
+      const coordinator = new DocumentIntelligenceCoordinator({ api })
+      coordinator.updateDocuments(
+        [
+          document('line 1\nline 2\n', {
+            pathname: filePath,
+            isSaved: true,
+            isBom: editorIsBom,
+            lineEnding: 'crlf'
+          })
+        ],
+        'doc-1'
+      )
+
+      if (shouldFail) {
+        await expect(coordinator.restoreSnapshot('snap-target')).resolves.toBeNull()
+        expect(coordinator.getState().error).toBe('restore-stale')
+        expect(readFileSync(filePath)).toEqual(diskBytes)
+      } else {
+        await expect(coordinator.restoreSnapshot('snap-target')).resolves.not.toBeNull()
+        expect(readFileSync(filePath)).toEqual(Buffer.from('restored\r\n', 'utf8'))
+      }
+
+      coordinator.dispose()
+    })
   })
 })
