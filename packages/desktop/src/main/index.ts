@@ -243,6 +243,9 @@ const bootstrap = async(): Promise<void> => {
       !shouldDrainCriticalTasks &&
       !shouldDrainBufferWrites
     ) {
+      if (bufferWritesDrainTimedOut) {
+        accessor.editorBufferStore.flushPendingCloseCleanupsSync?.()
+      }
       bufferWritesDrainTimedOut = false
       return
     }

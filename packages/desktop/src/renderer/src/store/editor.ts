@@ -4260,6 +4260,11 @@ export const useEditorStore = defineStore('editor', {
         restored.markdown = ''
         restored.isSaved = true
       }
+      window.electron?.ipcRenderer?.send?.(
+        'mt::window-tab-reopened',
+        restored.pathname || '',
+        restored.id
+      )
       this.UPDATE_CURRENT_FILE(restored)
       if (closedTab.pinned) {
         this.pinnedTabIds = [...this.pinnedTabIds, restored.id]

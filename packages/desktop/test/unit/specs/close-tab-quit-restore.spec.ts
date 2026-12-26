@@ -614,4 +614,115 @@ describe('close tab then immediate quit restore regressions', () => {
     expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA])
     expect(saved.currentFileId).toBe('tab-a')
   })
+
+  it('P0: closing b.md does not delete independent unsaved draft B.md on a simulated Windows case-sensitive directory', async() => {
+    const dir = makeTempDir()
+    const lowerB = path.join(dir, 'b.md')
+    const upperB = path.join(dir, 'B.md')
+    const docA = path.join(dir, 'a.md')
+    const bufferId = 'win-32-case-sensitive'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-a',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-lower', pathname: lowerB, filename: 'b.md', markdown: '# lower', isSaved: true },
+        { id: 'tab-upper', pathname: upperB, filename: 'B.md', markdown: '# UPPER unsaved', isSaved: false }
+      ]
+    })
+
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    const origStatSync = fs.statSync.bind(fs)
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    const statSpy = vi.spyOn(fs, 'statSync').mockImplementation((target, opts) => {
+      const targetStr = String(target)
+      if (targetStr === lowerB) return { ino: 3001, dev: 9 } as unknown as ReturnType<typeof fs.statSync>
+      if (targetStr === upperB) return { ino: 3002, dev: 9 } as unknown as ReturnType<typeof fs.statSync>
+      return origStatSync(target, opts as never)
+    })
+
+    try {
+      store.recordClosedTab(bufferId, lowerB, 'tab-lower')
+      store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+      const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+      expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA, upperB])
+      expect(saved.tabs[1]?.markdown).toBe('# UPPER unsaved')
+    } finally {
+      statSpy.mockRestore()
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform)
+    }
+  })
+
+  it('P1: REOPEN_CLOSED_TAB notifies main process to clear closed tab record so a failed close write preserves reopened B', async() => {
+    const windowManagerSource = await readFile(
+      path.resolve(here, '../../../src/main/app/windowManager.ts'),
+      'utf8'
+    )
+    const editorStoreSource = await readFile(
+      path.resolve(here, '../../../src/renderer/src/store/editor.ts'),
+      'utf8'
+    )
+    expect(windowManagerSource).toContain("ipcMain.on('mt::window-tab-reopened'")
+    expect(editorStoreSource).toContain("'mt::window-tab-reopened'")
+  })
+
+  it('P2: drainPendingWrites atomically flushes pending close cleanups before returning false on timeout', async() => {
+    const dir = makeTempDir()
+    const docA = path.join(dir, 'doc-a.md')
+    const docB = path.join(dir, 'doc-b.md')
+    const bufferId = 'win-timeout-flush'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    // Disk initially holds AB.
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-b',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-b', pathname: docB, filename: 'doc-b.md', markdown: '# B', isSaved: true }
+      ]
+    })
+
+    store.recordClosedTab(bufferId, docB, 'tab-b')
+
+    let rejectWrite!: (err: unknown) => void
+    const writeStarted = new Promise<void>((resolve) => {
+      vi.spyOn(store, 'writeBufferStoreFile').mockImplementationOnce(async() => {
+        resolve()
+        await new Promise<void>((_resolve, reject) => {
+          rejectWrite = reject
+        })
+      })
+    })
+
+    const enqueue = (store as unknown as {
+      _enqueueBufferWrite: (filePath: string, state: unknown) => Promise<void>
+    })._enqueueBufferWrite.bind(store)
+
+    const writeA = enqueue(filePath, {
+      version: 1,
+      currentFileId: 'tab-a',
+      tabs: [{ id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true }]
+    })
+    await writeStarted
+
+    store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+    // Drain times out while writeA is still stuck (simulating >3.5s disk stall).
+    await expect(store.drainPendingWrites(40)).resolves.toBe(false)
+
+    // Before the stalled write settles (i.e. at process exit time), disk MUST already be pruned to A.
+    const savedAtTimeout = JSON.parse(readFileSync(filePath, 'utf8'))
+    expect(savedAtTimeout.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA])
+    expect(savedAtTimeout.currentFileId).toBe('tab-a')
+
+    // Clean up pending promise to avoid unhandled rejection.
+    rejectWrite(new Error('late disk failure'))
+    await expect(writeA).rejects.toThrow('late disk failure')
+  })
 })

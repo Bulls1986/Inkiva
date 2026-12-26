@@ -17,7 +17,6 @@ import buildRestorePlan, {
   type RestorePlan
 } from '../session/restorePlan'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
-import { isSamePathSync } from 'common/filesystem/paths'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
@@ -189,10 +188,20 @@ const isSameRecordedPath = (pathA: string, pathB: string): boolean => {
   const a = path.normalize(pathA)
   const b = path.normalize(pathB)
   if (a === b) return true
-  if (process.platform === 'win32' && a.toLowerCase() === b.toLowerCase()) {
-    return true
+  if (a.toLowerCase() !== b.toLowerCase()) return false
+  try {
+    const fiA = fs.statSync(a)
+    const fiB = fs.statSync(b)
+    if (fiA.dev === fiB.dev && fiA.ino === fiB.ino) {
+      if (fiA.ino !== 0) return true
+      if (typeof fs.realpathSync?.native === 'function') {
+        return fs.realpathSync.native(a) === fs.realpathSync.native(b)
+      }
+    }
+    return false
+  } catch {
+    return false
   }
-  return isSamePathSync(a, b, true)
 }
 
 const isClosedTabMatch = (
@@ -809,6 +818,19 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     return false
   }
 
+  flushPendingCloseCleanupsSync(): void {
+    const pendingCleanups = this._getPendingCloseCleanups()
+    if (pendingCleanups.size === 0) return
+    const closedTabsMap = this._getClosedTabsSinceWrite()
+    for (const [filePath, cleanup] of Array.from(pendingCleanups.entries())) {
+      pendingCleanups.delete(filePath)
+      const remainingClosed = closedTabsMap.get(filePath)
+      if (remainingClosed && remainingClosed.records.length > 0) {
+        this._applyCloseCleanupSync(filePath, cleanup)
+      }
+    }
+  }
+
   async drainPendingWrites(timeoutMs = 1500): Promise<boolean> {
     const deadline = Date.now() + Math.max(0, timeoutMs)
     while (true) {
@@ -825,6 +847,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) {
+        this.flushPendingCloseCleanupsSync()
         return false
       }
 
@@ -842,6 +865,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
         if (timeoutId !== undefined) clearTimeout(timeoutId)
       }
       if (timedOut) {
+        this.flushPendingCloseCleanupsSync()
         return false
       }
     }

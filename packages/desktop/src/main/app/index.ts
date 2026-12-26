@@ -1584,6 +1584,10 @@ class App {
       } else {
         const editor = this._windowManager.get(windowId) as EditorWindow | undefined
         if (editor) {
+          this._windowManager.editorBufferStore.clearClosedTab?.(
+            (editor.browserWindow as unknown as { restoreBufferId?: string })?.restoreBufferId,
+            resolvedPath
+          )
           editor.openTab(resolvedPath, {}, true)
         }
       }

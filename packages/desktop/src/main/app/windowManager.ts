@@ -102,7 +102,7 @@ interface EditorBufferStoreLike {
     options?: { preserveSecondary?: boolean }
   ): void
   recordClosedTab?(restoreBufferId: string | undefined, pathname?: string, tabId?: string): void
-  clearClosedTab?(restoreBufferId: string | undefined, pathname?: string): void
+  clearClosedTab?(restoreBufferId: string | undefined, pathname?: string, tabId?: string): void
 }
 
 class WindowManager extends TypedEmitter<WindowManagerEvents> {
@@ -485,6 +485,16 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         editor.removeFromOpenedFiles(pathname)
         this.emit('tabClosed', win.id, pathname)
       }
+    })
+
+    ipcMain.on('mt::window-tab-reopened', (e, pathname: string, tabId?: string) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win) return
+      this.editorBufferStore.clearClosedTab?.(
+        (win as unknown as { restoreBufferId?: string })?.restoreBufferId,
+        pathname || undefined,
+        typeof tabId === 'string' && tabId ? tabId : undefined
+      )
     })
 
     ipcMain.on('mt::window-tab-write-retired', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
