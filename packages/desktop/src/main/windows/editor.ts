@@ -20,6 +20,7 @@ import type { BufferStoreState } from '../editorBufferStore/restore'
 import { mainPerformance, mainProcessPerformanceMonitor } from '../performance/runtime'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
 import {
+  consolidateV2Manifests,
   createBlankRestorePlan,
   handoffV2SavedTabsToWindow,
   type RestorePlan
@@ -908,7 +909,9 @@ class EditorWindow extends BaseWindow {
         : undefined
     const stateToApply = hasPendingRecovery
       ? plan.automaticState
-      : (primaryWindowState ?? plan.state)
+      : hotExitAutoRestore
+        ? (primaryWindowState ?? plan.state)
+        : (plan.state ?? primaryWindowState)
     this._deferredRestorePlan = stateToApply
       ? { ...plan, state: stateToApply }
       : createBlankRestorePlan()
@@ -951,6 +954,26 @@ class EditorWindow extends BaseWindow {
         if (this.browserWindow) {
           ;(this.browserWindow as unknown as { restoreBufferId: string }).restoreBufferId =
             plan.primarySource.id
+        }
+        if (
+          !hotExitAutoRestore &&
+          plan.isV2 &&
+          plan.sources.length > 1 &&
+          this._accessor.sessionManifestStore
+        ) {
+          this._reserveInitialRestoreState(stateToApply)
+          const consolidateTask = consolidateV2Manifests(
+            plan,
+            stateToApply,
+            this._accessor.sessionManifestStore
+          ).catch((error: unknown) => {
+            log.warn('Failed to consolidate merged V2 session manifests:', error)
+          })
+          this._applyDeferredRestorePlan()
+          return Promise.all([
+            consolidateTask,
+            this._deferredContentReady ?? Promise.resolve()
+          ]).then(() => undefined)
         }
       }
       this._reserveInitialRestoreState(stateToApply)

@@ -75,14 +75,20 @@ test('restores multiple recovery files into one deduplicated editor window', asy
       new Set([fs.realpathSync(firstPath), fs.realpathSync(secondPath)])
     )
 
+    const v2SessionsDir = path.join(editorStatesDir, 'v2', 'sessions')
     await expect
-      .poll(
-        () =>
-          fs
-            .readdirSync(editorStatesDir)
-            .filter((file) => file.endsWith('_editor_buffer_store.json')).length
+      .poll(() =>
+        fs.existsSync(v2SessionsDir)
+          ? fs.readdirSync(v2SessionsDir).filter((file) => file.endsWith('.json')).length
+          : 0
       )
       .toBe(1)
+    // Legacy V1 migration sources stay strictly read-only under V2 storage.
+    expect(
+      fs
+        .readdirSync(editorStatesDir)
+        .filter((file) => file.endsWith('_editor_buffer_store.json')).length
+    ).toBe(3)
     await expectNoRendererErrors(launched.app)
   } finally {
     await closeElectron(launched.app)

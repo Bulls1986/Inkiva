@@ -1115,4 +1115,128 @@ describe('Stage 2 round-1 review regressions (C1-C6)', () => {
     expect(onBeforeQuit.isQuitting()).toBe(false)
     expect(resetDrain).toHaveBeenCalledTimes(2)
   })
+
+  it('ignores schema-valid empty V2 manifests without reporting them as damaged recovery sources', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const savedPath = path.join(dir, 'saved.md')
+    await writeFile(savedPath, '# Saved', 'utf8')
+
+    // Valid empty manifest (e.g. Welcome window with an open folder, or closed all tabs)
+    await manifestStore.commit('win-empty', {
+      activeId: null,
+      tabs: [],
+      retainedDraftIds: [],
+      project: { rootDirectory: dir },
+      layout: null
+    })
+
+    // Only empty manifests -> blank plan with zero skipped/damaged sources
+    const emptyOnlyPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(emptyOnlyPlan.kind).toBe('blank')
+    expect(emptyOnlyPlan.skippedSources).toEqual([])
+
+    // Empty manifest alongside a valid session with tabs -> valid session restored, no false damaged source
+    await manifestStore.commit('win-active', {
+      activeId: 'tab-1',
+      tabs: [{ id: 'tab-1', pathname: savedPath }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    const mixedPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(mixedPlan.kind).toBe('restore')
+    expect(mixedPlan.skippedSources).toEqual([])
+    expect(mixedPlan.sources.map((s) => s.id)).toEqual(['win-active'])
+  })
+
+  it('consolidates saved multi-window V2 manifests into primary source and preserves retained drafts', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const fileA = path.join(dir, 'a.md')
+    const fileB = path.join(dir, 'b.md')
+    const fileC = path.join(dir, 'c.md')
+    await writeFile(fileA, '# A', 'utf8')
+    await writeFile(fileB, '# B', 'utf8')
+    await writeFile(fileC, '# C', 'utf8')
+
+    await manifestStore.commit('win-1', {
+      activeId: 'tab-a',
+      tabs: [{ id: 'tab-a', pathname: fileA }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await manifestStore.commit('win-2', {
+      activeId: 'tab-b',
+      tabs: [{ id: 'tab-b', pathname: fileB }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await manifestStore.commit('win-3', {
+      activeId: 'tab-c',
+      tabs: [{ id: 'tab-c', pathname: fileC }],
+      retainedDraftIds: ['retained-1'],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-3', {
+      documentId: 'retained-1',
+      generation: 1,
+      revision: 1,
+      pathname: '',
+      markdown: '# Retained',
+      isSaved: false
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    const { consolidateV2Manifests } = await import('main_renderer/session/restorePlan')
+    await consolidateV2Manifests(plan, plan.state!, manifestStore)
+
+    const primary = await manifestStore.read('win-1')
+    expect(primary?.tabs.map((t) => t.id)).toEqual(['tab-a', 'tab-b', 'tab-c'])
+    expect(await manifestStore.read('win-2')).toBeNull()
+    // win-3 still owns retained-1 draft, so its manifest must not be removed.
+    expect(await manifestStore.read('win-3')).not.toBeNull()
+  })
+
+  it('does not treat a clean blank untitled tab without a draft file as pending recovery, but flags a corrupt untitled draft file', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+
+    // Clean blank untitled tab created by mt::new-untitled-tab (manifest entry only, no draft file)
+    await manifestStore.commit('win-blank', {
+      activeId: 'untitled-clean',
+      tabs: [{ id: 'untitled-clean', pathname: '' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    const cleanPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(cleanPlan.kind).toBe('restore')
+    expect(cleanPlan.pendingTabs).toEqual([])
+    expect(cleanPlan.pendingEntries).toEqual([])
+    expect(cleanPlan.skippedSources).toEqual([])
+    expect(cleanPlan.state?.tabs[0]?.isSaved).toBe(true)
+
+    // Corrupt draft file on disk for an untitled tab MUST remain flagged for recovery
+    const corruptDraftPath = draftStore.getDraftPath('win-corrupt', 'untitled-corrupt')
+    fs.mkdirSync(path.dirname(corruptDraftPath), { recursive: true })
+    await writeFile(corruptDraftPath, '{broken', 'utf8')
+    await manifestStore.commit('win-corrupt', {
+      activeId: 'untitled-corrupt',
+      tabs: [{ id: 'untitled-corrupt', pathname: '' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    const corruptPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(corruptPlan.pendingEntries?.map((e) => e.tab.id)).toEqual(['untitled-corrupt'])
+  })
 })

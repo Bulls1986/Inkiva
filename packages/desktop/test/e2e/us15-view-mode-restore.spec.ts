@@ -21,13 +21,14 @@ const viewModeChecked = async(app: ElectronApplication, id: string): Promise<boo
   }, id)
 
 const hasPersistedWindowModes = (editorStatesDir: string): boolean => {
-  if (!fs.existsSync(editorStatesDir)) return false
+  const v2SessionsDir = path.join(editorStatesDir, 'v2', 'sessions')
+  if (!fs.existsSync(v2SessionsDir)) return false
   return fs
-    .readdirSync(editorStatesDir)
-    .filter((file) => file.endsWith('_editor_buffer_store.json'))
+    .readdirSync(v2SessionsDir)
+    .filter((file) => file.endsWith('.json'))
     .some((file) => {
       try {
-        const state = JSON.parse(fs.readFileSync(path.join(editorStatesDir, file), 'utf8')) as {
+        const state = JSON.parse(fs.readFileSync(path.join(v2SessionsDir, file), 'utf8')) as {
           layout?: { focus?: boolean; typewriter?: boolean }
         }
         return state.layout?.focus === true && state.layout?.typewriter === true

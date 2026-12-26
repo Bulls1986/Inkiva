@@ -206,7 +206,8 @@ export const createBlankRestorePlan = (
 const hydrateV2Tab = (
   tabEntry: SessionTabEntry,
   draft: DraftRecordV2 | null,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  hasCorruptDraft = false
 ): BufferStoreTab => {
   const normalizedPathname = tabEntry.pathname
     ? canonicalizePath(tabEntry.pathname, platform).path
@@ -217,7 +218,15 @@ const hydrateV2Tab = (
     id: tabEntry.id,
     pathname: normalizedPathname,
     markdown: hasDraft ? draft!.markdown : '',
-    isSaved: hasDraft ? (draft!.isSaved ?? false) : Boolean(normalizedPathname)
+    // A blank untitled tab with no draft file on disk is clean/unmodified
+    // (the renderer only writes draft files when content becomes dirty).
+    // Only mark a missing-draft untitled tab dirty when a corrupt draft file
+    // actually exists on disk.
+    isSaved: hasDraft
+      ? (draft!.isSaved ?? false)
+      : normalizedPathname
+        ? true
+        : !hasCorruptDraft
   }
   if (hasDraft) {
     hydrated.encoding = draft!.encoding
@@ -275,22 +284,23 @@ const buildSingleV2WindowState = async(
       )
     }
 
+    let hasCorruptDraft = false
     if (!draft) {
+      hasCorruptDraft = await hasCorruptDraftFile(draftPath)
       if (!tabEntry.pathname) {
-        console.warn(
-          `Recovery draft unavailable or corrupted: ${path.basename(draftPath)}`
-        )
-      } else {
-        const existsAndCorrupt = await hasCorruptDraftFile(draftPath)
-        if (existsAndCorrupt) {
+        if (hasCorruptDraft) {
           console.warn(
-            `Recovery draft corrupted for ${tabEntry.pathname}; falling back to disk file.`
+            `Recovery draft unavailable or corrupted: ${path.basename(draftPath)}`
           )
         }
+      } else if (hasCorruptDraft) {
+        console.warn(
+          `Recovery draft corrupted for ${tabEntry.pathname}; falling back to disk file.`
+        )
       }
     }
 
-    tabs.push(hydrateV2Tab(tabEntry, draft, platform))
+    tabs.push(hydrateV2Tab(tabEntry, draft, platform, hasCorruptDraft))
   }
 
   const retainedRecoveryTabs: BufferStoreTab[] = []
@@ -411,12 +421,10 @@ export const buildV2RestorePlan = async(
       ? windowState.retainedRecoveryTabs.length
       : 0
     if (windowState.tabs.length === 0 && retainedCount === 0) {
-      skippedSources.push({
-        id: windowId,
-        filePath,
-        reason: 'invalid-state',
-        message: 'Session manifest does not contain any open tabs or retained drafts.'
-      })
+      // A schema-valid manifest with no open tabs or retained drafts (e.g. an
+      // empty Welcome window or a window whose tabs were closed) is not a
+      // damaged recovery source. Ignore it silently so Recovery Center does not
+      // raise a false-positive recovery banner.
       continue
     }
 
@@ -530,6 +538,73 @@ export const scopeV2RestorePlanToWindow = (
   }
 }
 
+const toManifestTabEntry = (tab: BufferStoreTab): SessionTabEntry | null => {
+  if (typeof tab.id !== 'string' || tab.id.length === 0) return null
+  return {
+    id: tab.id,
+    pathname: typeof tab.pathname === 'string' ? tab.pathname : '',
+    ...(typeof tab.pinned === 'boolean' ? { pinned: tab.pinned } : {}),
+    ...(typeof tab.filename === 'string' && tab.filename.length > 0 ? { filename: tab.filename } : {}),
+    ...(typeof tab.sourceCodeMode === 'boolean' ? { sourceCodeMode: tab.sourceCodeMode } : {}),
+    ...(typeof tab.isReadOnly === 'boolean' ? { isReadOnly: tab.isReadOnly } : {}),
+    ...(tab.readOnlySource === 'none' ||
+    tab.readOnlySource === 'user' ||
+    tab.readOnlySource === 'os-readonly'
+      ? { readOnlySource: tab.readOnlySource }
+      : {}),
+    ...(typeof tab.scrollTop === 'number' && Number.isFinite(tab.scrollTop)
+      ? { scrollTop: tab.scrollTop }
+      : {}),
+    ...(tab.cursor !== undefined ? { cursor: tab.cursor } : {}),
+    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {})
+  }
+}
+
+/**
+ * Consolidate multiple saved-only V2 window manifests into `plan.primarySource`
+ * when restoring into a single editor window (Hot Exit OFF).
+ *
+ * Ordering invariant: commit the merged primary manifest FIRST, then remove
+ * secondary manifests only if they hold no `retainedDraftIds`.
+ */
+export const consolidateV2Manifests = async(
+  plan: RestorePlan,
+  mergedState: BufferStoreState,
+  manifestStore: SessionManifestStore
+): Promise<void> => {
+  if (!plan.isV2 || !plan.primarySource || plan.sources.length <= 1) return
+
+  const primaryId = plan.primarySource.id
+  const primaryExisting = await manifestStore.read(primaryId)
+  const retainedFromMerged = Array.isArray(mergedState.retainedRecoveryTabs)
+    ? mergedState.retainedRecoveryTabs.flatMap((tab) =>
+      typeof tab?.id === 'string' && tab.id.length > 0 ? [tab.id] : []
+    )
+    : []
+  const mergedTabs = mergedState.tabs.flatMap((tab) => {
+    const entry = toManifestTabEntry(tab)
+    return entry ? [entry] : []
+  })
+
+  await manifestStore.commit(primaryId, {
+    activeId:
+      typeof mergedState.currentFileId === 'string' ? mergedState.currentFileId : null,
+    tabs: mergedTabs,
+    retainedDraftIds: [
+      ...new Set([...(primaryExisting?.retainedDraftIds ?? []), ...retainedFromMerged])
+    ],
+    project: isRecord(mergedState.project) ? mergedState.project : null,
+    layout: isRecord(mergedState.layout) ? mergedState.layout : null
+  })
+
+  for (const secondarySource of plan.sources.slice(1)) {
+    if (!secondarySource.id || secondarySource.id === primaryId) continue
+    const secondaryManifest = await manifestStore.read(secondarySource.id)
+    if (secondaryManifest && secondaryManifest.retainedDraftIds.length > 0) continue
+    await manifestStore.remove(secondarySource.id)
+  }
+}
+
 /**
  * Hand off already-saved tabs from a previous-session V2 source manifest to a
  * newly created window when Hot Exit is disabled and dirty drafts remain in
@@ -562,22 +637,10 @@ export const handoffV2SavedTabsToWindow = async(
   await manifestStore.commit(newWindowId, {
     activeId:
       typeof automaticState.currentFileId === 'string' ? automaticState.currentFileId : null,
-    tabs: handedOffTabs.map((tab) => ({
-      id: tab.id,
-      pathname: typeof tab.pathname === 'string' ? tab.pathname : '',
-      ...(typeof tab.pinned === 'boolean' ? { pinned: tab.pinned } : {}),
-      ...(typeof tab.filename === 'string' ? { filename: tab.filename } : {}),
-      ...(typeof tab.sourceCodeMode === 'boolean' ? { sourceCodeMode: tab.sourceCodeMode } : {}),
-      ...(typeof tab.isReadOnly === 'boolean' ? { isReadOnly: tab.isReadOnly } : {}),
-      ...(tab.readOnlySource === 'none' ||
-      tab.readOnlySource === 'user' ||
-      tab.readOnlySource === 'os-readonly'
-        ? { readOnlySource: tab.readOnlySource }
-        : {}),
-      ...(typeof tab.scrollTop === 'number' ? { scrollTop: tab.scrollTop } : {}),
-      ...(tab.cursor !== undefined ? { cursor: tab.cursor } : {}),
-      ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {})
-    })),
+    tabs: handedOffTabs.flatMap((tab) => {
+      const entry = toManifestTabEntry(tab)
+      return entry ? [entry] : []
+    }),
     retainedDraftIds: [],
     project: isRecord(automaticState.project) ? automaticState.project : null,
     layout: isRecord(automaticState.layout) ? automaticState.layout : null
