@@ -1,6 +1,6 @@
 import './globalSetting'
 import path from 'path'
-import { app, dialog, crashReporter, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, crashReporter, protocol } from 'electron'
 import log from 'electron-log'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 
@@ -260,6 +260,27 @@ const bootstrap = async(): Promise<void> => {
     onError: (message, error) => log.error(message, error)
   })
   app.on('before-quit', onBeforeQuit)
+  const resumeQuitIfPending = (): void => {
+    if (!onBeforeQuit.isQuitting()) return
+    setImmediate(() => {
+      if (onBeforeQuit.isQuitting()) {
+        app.quit()
+      }
+    })
+  }
+  accessor.windowManager.on('windowClosed', resumeQuitIfPending)
+  ipcMain.on('app-quit-cancelled', () => {
+    onBeforeQuit.cancelQuit()
+  })
+  ipcMain.on('mt::close-window-aborted', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && !win.isDestroyed?.()) {
+      onBeforeQuit.cancelQuit()
+    }
+  })
+  app.on('activate', () => {
+    onBeforeQuit.cancelQuit()
+  })
   app.on('will-quit', (event) => {
     mainProcessPerformanceMonitor.dispose()
     const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive

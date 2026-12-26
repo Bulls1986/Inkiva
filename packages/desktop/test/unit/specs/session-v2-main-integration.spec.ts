@@ -1049,4 +1049,70 @@ describe('Stage 2 round-1 review regressions (C1-C6)', () => {
     expect(plan.state?.tabs.find((t) => t.id === 'x/y')).toBeUndefined()
     expect(plan.state?.restoreWarnings ?? []).toEqual([])
   })
+
+  it('QA-B3: quit coordinator exposes isQuitting/cancelQuit, clears drainingAll on cancel, and prevents stale requestQuit mid-drain', async() => {
+    const { createQuitBeforeQuitHandler } = await import('main_renderer/session/quitDrainCoordinator')
+    let releaseDrain!: () => void
+    let drainCalls = 0
+    const resetDrain = vi.fn()
+    const requestQuit = vi.fn()
+
+    const onBeforeQuit = createQuitBeforeQuitHandler({
+      budgetMs: 1500,
+      hasActiveCriticalTasks: () => false,
+      drainCriticalTasks: async() => undefined,
+      shouldFlushDimensions: () => false,
+      flushDimensions: async() => undefined,
+      shouldFlushPerformance: () => false,
+      flushPerformance: async() => undefined,
+      drainSessionV2: async() => {
+        drainCalls += 1
+        if (drainCalls === 1) {
+          await new Promise<void>((resolve) => { releaseDrain = resolve })
+        }
+        return {
+          manifestCommitted: true,
+          completed: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: [],
+          pendingIds: []
+        }
+      },
+      resetSessionV2Drain: resetDrain,
+      requestQuit
+    })
+
+    expect(onBeforeQuit.isQuitting()).toBe(false)
+
+    // First quit enters drain -> quitting=true; cancel mid-drain prevents auto requestQuit
+    onBeforeQuit({ preventDefault: vi.fn() })
+    expect(onBeforeQuit.isQuitting()).toBe(true)
+
+    onBeforeQuit.cancelQuit()
+    expect(onBeforeQuit.isQuitting()).toBe(false)
+    expect(resetDrain).toHaveBeenCalledTimes(1)
+
+    releaseDrain()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(requestQuit).not.toHaveBeenCalled()
+
+    // Second quit re-drains cleanly and stays quitting=true after passing through the 2nd before-quit
+    onBeforeQuit({ preventDefault: vi.fn() })
+    expect(onBeforeQuit.isQuitting()).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(drainCalls).toBe(2)
+    expect(requestQuit).toHaveBeenCalledTimes(1)
+
+    const passThroughEv = { preventDefault: vi.fn() }
+    onBeforeQuit(passThroughEv)
+    expect(passThroughEv.preventDefault).not.toHaveBeenCalled()
+    expect(onBeforeQuit.isQuitting()).toBe(true)
+
+    // User cancels after drain (e.g. Cancel button in close dialog) -> unlocks drainingAll and clears quitting
+    onBeforeQuit.cancelQuit()
+    expect(onBeforeQuit.isQuitting()).toBe(false)
+    expect(resetDrain).toHaveBeenCalledTimes(2)
+  })
 })

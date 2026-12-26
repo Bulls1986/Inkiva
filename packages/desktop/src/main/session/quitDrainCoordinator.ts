@@ -41,14 +41,23 @@ export const isRetryableSessionV2DrainFailure = (result: DraftDrainResult): bool
  *      because encrypted documents are intentionally excluded from plaintext
  *      recovery storage.
  */
+export interface QuitBeforeQuitHandler {
+  (event: BeforeQuitEventLike): void
+  isQuitting: () => boolean
+  cancelQuit: () => void
+}
+
 export const createQuitBeforeQuitHandler = (
   deps: QuitDrainHandlerDeps
-): ((event: BeforeQuitEventLike) => void) => {
+): QuitBeforeQuitHandler => {
   let shutdownFlushInProgress = false
   let staticShutdownFlushed = false
   let sessionV2Drained = false
+  let quitting = false
+  let drainAttempt = 0
 
-  return (event: BeforeQuitEventLike): void => {
+  const handler = ((event: BeforeQuitEventLike): void => {
+    quitting = true
     if (shutdownFlushInProgress) {
       event.preventDefault()
       return
@@ -70,6 +79,7 @@ export const createQuitBeforeQuitHandler = (
 
     event.preventDefault()
     shutdownFlushInProgress = true
+    const attempt = ++drainAttempt
     let v2FailedRetryable = false
     const tasks: Array<() => Promise<unknown>> = []
 
@@ -82,9 +92,11 @@ export const createQuitBeforeQuitHandler = (
         deps
           .drainSessionV2(deps.budgetMs)
           .then((result) => {
+            if (attempt !== drainAttempt) return
             const hasRetryableFailure = isRetryableSessionV2DrainFailure(result)
             if (hasRetryableFailure) {
               v2FailedRetryable = true
+              quitting = false
               sessionV2Drained = false
               deps.resetSessionV2Drain()
               deps.onWarn?.('Session V2 quit drain finished with retryable pending items:', {
@@ -106,7 +118,9 @@ export const createQuitBeforeQuitHandler = (
             }
           })
           .catch((error: unknown) => {
+            if (attempt !== drainAttempt) return
             v2FailedRetryable = true
+            quitting = false
             sessionV2Drained = false
             deps.resetSessionV2Drain()
             deps.onError?.('Unable to drain session V2 stores on quit:', error)
@@ -127,10 +141,24 @@ export const createQuitBeforeQuitHandler = (
     }
 
     void flushShutdownWithBudget(tasks, deps.budgetMs).finally(() => {
+      if (attempt !== drainAttempt) return
       shutdownFlushInProgress = false
-      if (!v2FailedRetryable) {
+      if (v2FailedRetryable) {
+        quitting = false
+      } else if (quitting) {
         deps.requestQuit()
       }
     })
+  }) as QuitBeforeQuitHandler
+
+  handler.isQuitting = () => quitting
+  handler.cancelQuit = () => {
+    drainAttempt += 1
+    quitting = false
+    sessionV2Drained = false
+    shutdownFlushInProgress = false
+    deps.resetSessionV2Drain()
   }
+
+  return handler
 }

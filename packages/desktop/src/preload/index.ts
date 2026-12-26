@@ -640,6 +640,7 @@ const ALLOWED_SEND_CHANNELS = new Set<string>([
   'mt::ask-for-user-preference',
   'mt::clipboard::write-text',
   'mt::close-window',
+  'mt::close-window-aborted',
   'mt::close-window-confirm',
   'mt::cmd-close-window',
   'mt::cmd-import-file',

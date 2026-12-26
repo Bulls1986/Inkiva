@@ -1254,6 +1254,7 @@ export interface IpcSendChannels {
   'mt::ask-for-user-preference': []
   'mt::clipboard::write-text': [text: string]
   'mt::close-window': [options?: { hotExitPreserve?: boolean; windowGeneration?: number }]
+  'mt::close-window-aborted': []
   'mt::close-window-confirm': [unsavedFiles: UnsavedFile[], closeRequestId?: string]
   'mt::cmd-close-window': []
   'mt::cmd-import-file': []

@@ -228,6 +228,7 @@ export interface BootstrapEditorConfig {
   tabBarVisibility: boolean
   statusBarVisibility?: boolean
   sourceCodeModeEnabled: boolean
+  hotExitEnabled?: boolean
   preferences?: unknown
   userKeybindings?: unknown
   recentlyUsedFiles?: string[]

@@ -63,6 +63,7 @@ interface RestoredBufferState extends Omit<BufferStoreState, 'tabs'> {
   tabs: RestoredTab[]
   restoreWarnings?: unknown[]
   project?: { rootDirectory?: string }
+  hotExitAutoRestore?: boolean
 }
 
 class EditorWindow extends BaseWindow {
@@ -98,6 +99,7 @@ class EditorWindow extends BaseWindow {
     sourceCodeModeEnabled: boolean
     pinOutlineRight: boolean
     openFilesReadOnlyByDefault: boolean
+    hotExitEnabled: boolean
   } | null = null
 
   public bufferStoreInfo: BufferStoreInfo | null
@@ -156,7 +158,8 @@ class EditorWindow extends BaseWindow {
       spellcheckerLanguage,
       spellcheckerLanguages,
       pinOutlineRight,
-      openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault,
+      hotExitEnabled
     } = preferences.getAll()
     const mainWindowState = windowStateKeeper({ defaultWidth: 1200, defaultHeight: 800 })
     const restoredWindowState = restoreLayoutState
@@ -208,7 +211,8 @@ class EditorWindow extends BaseWindow {
       statusBarVisibility: resolvedStatusBarVisibility,
       sourceCodeModeEnabled: resolvedSourceCodeModeEnabled,
       pinOutlineRight: resolvedPinOutlineRight,
-      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault,
+      hotExitEnabled: !!hotExitEnabled
     }
 
     // The bootstrap handshake only means the renderer can receive state. The
@@ -734,6 +738,7 @@ class EditorWindow extends BaseWindow {
         statusBarVisibility: initial?.statusBarVisibility ?? true,
         sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false,
         openFilesReadOnlyByDefault: initial?.openFilesReadOnlyByDefault ?? false,
+        hotExitEnabled: initial?.hotExitEnabled ?? false,
         ...(this._writeGeneration !== null
           ? {
             writeGeneration: this._writeGeneration,
@@ -762,7 +767,8 @@ class EditorWindow extends BaseWindow {
       tabBarVisibility,
       statusBarVisibility,
       sourceCodeModeEnabled,
-      openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault,
+      hotExitEnabled
     } = preferences.getAll()
     win.webContents.send('mt::bootstrap-editor', {
       addBlankTab: true,
@@ -775,6 +781,7 @@ class EditorWindow extends BaseWindow {
       statusBarVisibility: statusBarVisibility !== false,
       sourceCodeModeEnabled: !!sourceCodeModeEnabled,
       openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault,
+      hotExitEnabled: !!hotExitEnabled,
       ...(this._writeGeneration !== null
         ? {
           writeGeneration: this._writeGeneration,
@@ -1095,11 +1102,23 @@ class EditorWindow extends BaseWindow {
       const { autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings } =
         preferences.getAll()
 
+      const hotExitAutoRestore = preferences.getItem<boolean>('hotExitEnabled') === true
+      bufferState.hotExitAutoRestore = hotExitAutoRestore
+
       const activeTabId =
         typeof bufferState.currentFileId === 'string' ? bufferState.currentFileId : null
-      const activeTab = activeTabId
+      let activeTab = activeTabId
         ? bufferState.tabs.find((tab) => tab.id === activeTabId)
         : undefined
+      if (!activeTab && bufferState.tabs.length > 0) {
+        activeTab =
+          (!hotExitAutoRestore
+            ? bufferState.tabs.find((tab) => Boolean(tab.pathname || tab.isSaved))
+            : undefined) ?? bufferState.tabs[0]
+        if (activeTab && typeof activeTab.id === 'string' && activeTab.id.length > 0) {
+          bufferState.currentFileId = activeTab.id
+        }
+      }
 
       const restoreTabFromDisk = async(tab: RestoredTab, publishIncrementally: boolean): Promise<void> => {
         if (!tab.pathname) return

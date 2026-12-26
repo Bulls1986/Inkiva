@@ -1173,6 +1173,7 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
     if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
       win.webContents.send('mt::close-window-cancelled', closeMeta)
     }
+    ipcMain.emit('app-quit-cancelled')
     return
   }
 
@@ -1200,8 +1201,11 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
         const savedTabs = results.filter((saved): saved is SavedCloseTabInfo => saved != null)
         if (savedTabs.length === results.length) {
           win.webContents.send('mt::flush-saved-and-close-window', savedTabs, closeMeta)
-        } else if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-          win.webContents.send('mt::close-window-cancelled', closeMeta)
+        } else {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send('mt::close-window-cancelled', closeMeta)
+          }
+          ipcMain.emit('app-quit-cancelled')
         }
       })
       .catch((err: unknown) => {
@@ -1210,6 +1214,7 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
         if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
           win.webContents.send('mt::close-window-cancelled', closeMeta)
         }
+        ipcMain.emit('app-quit-cancelled')
         const msg = err instanceof Error ? err.message : String(err)
         // A failed latest-revision write is never a license to close the
         // window. Keep every failed document open and explain why.

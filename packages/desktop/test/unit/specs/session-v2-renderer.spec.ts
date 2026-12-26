@@ -841,4 +841,74 @@ describe('Session & Draft V2 renderer decoupling (Stage 3)', () => {
     })
     expect(editor.tabs[0]?.notifications ?? []).toHaveLength(0)
   })
+
+  it('QA-B1: hotExitAutoRestore keeps untitled dirty pinned tab in tabs/pinnedTabIds even before preferences IPC hydrates', () => {
+    const prefs = usePreferencesStore()
+    prefs.SET_USER_PREFERENCE({ hotExitEnabled: false })
+    const editor = useEditorStore()
+
+    editor.RESTORE_BUFFERED_STATE({
+      hotExitAutoRestore: true,
+      tabs: [
+        makeTab('mt-1', '/docs/saved-a.md', '# A', { isSaved: false, pinned: true }),
+        makeTab('mt-3', '', 'UNTITLED_BODY', {
+          filename: 'Untitled-1',
+          isSaved: false,
+          pinned: true,
+          draftGeneration: 1,
+          draftRevision: 2
+        })
+      ],
+      retainedRecoveryTabs: [
+        makeTab('mt-9', '', 'RETAINED_ONLY', { filename: 'Untitled-9', isSaved: false })
+      ],
+      currentFileId: 'mt-3',
+      restoreWarnings: []
+    })
+
+    expect(editor.tabs.map((tab) => tab.id)).toEqual(['mt-1', 'mt-3'])
+    expect(editor.pinnedTabIds).toEqual(expect.arrayContaining(['mt-1', 'mt-3']))
+    expect(editor.currentFile?.id).toBe('mt-3')
+    expect(editor.pendingUntitledRecoveries.map((item) => item.id)).toEqual(['mt-9'])
+
+    const manifest = createSessionManifestPayload()
+    expect(manifest?.tabs.map((tab) => tab.id)).toEqual(['mt-1', 'mt-3'])
+    expect(manifest?.retainedDraftIds).toEqual(['mt-9'])
+  })
+
+  it('QA-B1: hotExitAutoRestore=false still routes untitled dirty tabs to pendingUntitledRecoveries', () => {
+    const prefs = usePreferencesStore()
+    prefs.SET_USER_PREFERENCE({ hotExitEnabled: true })
+    const editor = useEditorStore()
+
+    editor.RESTORE_BUFFERED_STATE({
+      hotExitAutoRestore: false,
+      tabs: [
+        makeTab('mt-1', '/docs/saved-a.md', '# A', { isSaved: true, pinned: true }),
+        makeTab('mt-3', '', 'UNTITLED_BODY', { filename: 'Untitled-1', isSaved: false, pinned: true })
+      ],
+      currentFileId: 'mt-3',
+      restoreWarnings: []
+    })
+
+    expect(editor.tabs.map((tab) => tab.id)).toEqual(['mt-1'])
+    expect(editor.pendingUntitledRecoveries.map((item) => item.id)).toEqual(['mt-3'])
+  })
+
+  it('QA-B2: RESTORE_BUFFERED_STATE falls back to tabs[0] when currentFileId is null or unavailable', () => {
+    const editor = useEditorStore()
+    editor.RESTORE_BUFFERED_STATE({
+      tabs: [
+        makeTab('mt-1', '/docs/saved-a.md', '# Saved A', { isSaved: true, pinned: true })
+      ],
+      retainedRecoveryTabs: [
+        makeTab('mt-3', '', 'UNTITLED', { filename: 'Untitled-1', isSaved: false })
+      ],
+      currentFileId: null,
+      restoreWarnings: []
+    })
+
+    expect(editor.currentFile?.id).toBe('mt-1')
+    expect(editor.tabs.map((tab) => tab.id)).toEqual(['mt-1'])
+  })
 })

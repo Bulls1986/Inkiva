@@ -370,6 +370,10 @@ const sendCloseWindow = (hotExitPreserve = false): void => {
   }
 }
 
+const sendCloseWindowAborted = (): void => {
+  window.electron?.ipcRenderer?.send?.('mt::close-window-aborted')
+}
+
 const captureCloseGuardSnapshot = (tabs: readonly IFileState[]): CloseGuardSnapshot => ({
   windowGeneration: activeWindowGeneration,
   revisions: new Map(tabs.map((tab) => [tab.id, getDocumentRevision(tab.id)]))
@@ -460,8 +464,11 @@ const flushBufferedStateBeforeClose = async(
       if (activeWindowGeneration === snapshot.windowGeneration) {
         void commitSessionManifest()
       }
+      sendCloseWindowAborted()
     } else if (committed) {
       sendCloseWindow()
+    } else {
+      sendCloseWindowAborted()
     }
   }
 }
@@ -1144,11 +1151,17 @@ export const useEditorStore = defineStore('editor', {
       }
 
       const preferencesStore = usePreferencesStore()
+      const rawHotExit =
+        (editorInput as { hotExitAutoRestore?: unknown } | null)?.hotExitAutoRestore ??
+        (rawState as { hotExitAutoRestore?: unknown } | null)?.hotExitAutoRestore
+      const hotExitAutoRestore =
+        typeof rawHotExit === 'boolean' ? rawHotExit : preferencesStore.hotExitEnabled === true
 
       // US-02 owns how recovery candidates are surfaced. Feed US-01 retained
       // drafts into the same classification path instead of restoring them
       // through a parallel tab path. A snapshot taken just before retain-close
       // may contain the same document in both collections, so de-duplicate by id.
+      const openTabIds = new Set(bufferedEditorState.tabs.map((tab) => tab.id))
       const restoredById = new Map(bufferedEditorState.tabs.map((tab) => [tab.id, tab]))
       for (const retained of bufferedEditorState.retainedRecoveryTabs) {
         if (!restoredById.has(retained.id)) restoredById.set(retained.id, retained)
@@ -1167,7 +1180,8 @@ export const useEditorStore = defineStore('editor', {
           })
           return
         }
-        if (!tab.pathname && !tab.isSaved) {
+        const isRetainedOnly = !openTabIds.has(tab.id)
+        if (!tab.pathname && !tab.isSaved && (isRetainedOnly || !hotExitAutoRestore)) {
           pendingUntitledRecoveries.push({ ...tab, originalIndex })
         } else {
           visibleBufferedTabs.push(tab)
@@ -1213,7 +1227,8 @@ export const useEditorStore = defineStore('editor', {
       const currentFileId = bufferedEditorState.currentFileId
         ? oldIdToNewId[bufferedEditorState.currentFileId]
         : undefined
-      const currentFile: IFileState | null = tabs.find((tab) => tab.id === currentFileId) ?? null
+      const currentFile: IFileState | null =
+        (currentFileId ? tabs.find((tab) => tab.id === currentFileId) : undefined) ?? tabs[0] ?? null
 
       const projectStore = useProjectStore()
       const layoutStore = useLayoutStore()
@@ -2748,6 +2763,7 @@ export const useEditorStore = defineStore('editor', {
         const conflictedTab = this.tabs.find((tab) => this.IS_TAB_IN_SAVE_CONFLICT(tab.id))
         if (conflictedTab) {
           this.activeCloseGuardTabId = conflictedTab.id
+          sendCloseWindowAborted()
           return
         }
         const preferencesStore = usePreferencesStore()
@@ -2808,13 +2824,19 @@ export const useEditorStore = defineStore('editor', {
                 }),
                 'session v2 drain'
               )
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               if (persisted !== true) {
                 const remainingUnsaved = this.GET_UNSAVED_FILES()
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
-                } else if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
-                  void commitSessionManifest()
+                } else {
+                  if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                    void commitSessionManifest()
+                  }
+                  sendCloseWindowAborted()
                 }
                 return
               }
@@ -2824,6 +2846,7 @@ export const useEditorStore = defineStore('editor', {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
                   void commitSessionManifest()
+                  sendCloseWindowAborted()
                 }
                 return
               }
@@ -2912,7 +2935,10 @@ export const useEditorStore = defineStore('editor', {
                 }
               }
 
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               if (didFlushDrafts) {
                 const postDraftSnapshot = captureCloseGuardSnapshot(this.tabs)
                 const remainingDirtyIds = this.GET_UNSAVED_FILES()
@@ -2929,7 +2955,10 @@ export const useEditorStore = defineStore('editor', {
                   }),
                   'updated session v2 drain'
                 )
-                if (activeWindowGeneration !== postDraftSnapshot.windowGeneration) return
+                if (activeWindowGeneration !== postDraftSnapshot.windowGeneration) {
+                  sendCloseWindowAborted()
+                  return
+                }
                 if (
                   updatedPersisted !== true ||
                   hasCloseGuardChanged(this.tabs, postDraftSnapshot, { allowUnsaved: true }) ||
@@ -2951,6 +2980,7 @@ export const useEditorStore = defineStore('editor', {
                 }
                 if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
                   void commitSessionManifest()
+                  sendCloseWindowAborted()
                   return
                 }
               }
@@ -2962,12 +2992,18 @@ export const useEditorStore = defineStore('editor', {
               }
             } catch (err) {
               console.error('Failed to persist Hot Exit recovery state', err)
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               const remainingUnsaved = this.GET_UNSAVED_FILES()
               if (remainingUnsaved.length > 0) {
                 sendCloseWindowConfirm(remainingUnsaved)
-              } else if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
-                void commitSessionManifest()
+              } else {
+                if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                  void commitSessionManifest()
+                }
+                sendCloseWindowAborted()
               }
             } finally {
               closingWithoutConfirm = false
@@ -4158,6 +4194,7 @@ export const useEditorStore = defineStore('editor', {
           statusBarVisibility,
           sourceCodeModeEnabled,
           openFilesReadOnlyByDefault,
+          hotExitEnabled,
           writeGeneration,
           writeWindowInstanceId
         } = config
@@ -4173,6 +4210,9 @@ export const useEditorStore = defineStore('editor', {
           restoreLayoutState,
           ...(typeof openFilesReadOnlyByDefault === 'boolean'
             ? { openFilesReadOnlyByDefault }
+            : {}),
+          ...(typeof hotExitEnabled === 'boolean'
+            ? { hotExitEnabled }
             : {})
         })
         if (!restoreLayoutState) {

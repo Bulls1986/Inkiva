@@ -909,7 +909,7 @@ describe('PR #656 architect 21-failure matrix & watcher/rollback guards', () => 
     // V05: restoreTabFromDisk always attaches baseFileVersion onto restored tab
     expect(winEditorSrc).toContain('tab.baseFileVersion = baseFileVersion')
     // V06: incremental restore sends reconcile IPC with baseFileVersion even when markdown matches
-    expect(winEditorSrc).toContain('if (publishIncrementally && (diskChanged || tab.isSaved))')
+    expect(winEditorSrc).toContain('if (publishIncrementally && (isDiskEncrypted || diskChanged || tab.isSaved))')
     // Renderer RESTORE_BUFFERED_STATE reads baseFileVersion and observes it
     expect(rendererEditorSrc).toContain('rawBaseVersionByOldId.get(oldId)')
     // Watcher captures baseFileVersion before loadMarkdownFile on both add and change

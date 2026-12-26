@@ -661,4 +661,108 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     releaseDeferred()
     await applyPromise
   })
+
+  it('QA-B2: EditorWindow._restoreAllState falls back to first openable tab and forwards hotExitAutoRestore when currentFileId is null', async() => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-qab2-'))
+    const savedPath = path.join(tmpDir, 'saved-a.md')
+    fs.writeFileSync(savedPath, '# Saved From Disk', 'utf8')
+    try {
+      vi.doMock('ced', () => ({ default: () => null }))
+      vi.doMock('electron', () => ({
+        app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+        BrowserWindow: class {},
+        dialog: { showMessageBox: vi.fn() },
+        Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
+        screen: { getAllDisplays: () => [] },
+        nativeTheme: { shouldUseDarkColors: false },
+        ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+      }))
+      vi.doMock('electron-log', () => ({
+        default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+        debug: vi.fn()
+      }))
+      vi.doMock('electron-window-state', () => ({
+        default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
+      }))
+      const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+      const { WindowLifecycle } = await import('../../../src/main/windows/base')
+      const sent: Array<[string, unknown]> = []
+      const stub = Object.create(EditorWindow.prototype) as {
+        lifecycle: number
+        browserWindow: { webContents: { send: (ch: string, payload: unknown) => void } }
+        bufferStoreInfo: { id: string; filePath: string | null; restoredState: unknown }
+        _initialFilePaths: Set<string>
+        _accessor: {
+          menu: { addRecentlyUsedDocument: ReturnType<typeof vi.fn> }
+          preferences: {
+            getPreferredEol: () => string
+            getAll: () => Record<string, unknown>
+            getItem: (k: string) => unknown
+          }
+          editorBufferStore: Record<string, unknown>
+          draftStore?: unknown
+        }
+        hasPath: (p: string) => boolean
+        addToOpenedFiles: ReturnType<typeof vi.fn>
+        _getOpeningPathKey: (p: string) => string
+        _openInitialFolder: ReturnType<typeof vi.fn>
+      }
+      stub.lifecycle = WindowLifecycle.READY
+      stub.browserWindow = {
+        webContents: {
+          send: (ch: string, payload: unknown) => {
+            sent.push([ch, payload])
+          }
+        }
+      }
+      stub.bufferStoreInfo = {
+        id: 'win-qab2',
+        filePath: null,
+        restoredState: {
+          version: 2,
+          currentFileId: null,
+          tabs: [
+            { id: 'mt-1', pathname: savedPath, filename: 'saved-a.md', markdown: '', isSaved: true, pinned: true }
+          ]
+        }
+      }
+      stub._initialFilePaths = new Set([savedPath])
+      stub._accessor = {
+        menu: { addRecentlyUsedDocument: vi.fn() },
+        preferences: {
+          getPreferredEol: () => 'lf',
+          getAll: () => ({
+            autoGuessEncoding: false,
+            trimTrailingNewline: 0,
+            autoNormalizeLineEndings: false,
+            hotExitEnabled: true
+          }),
+          getItem: (k: string) => (k === 'hotExitEnabled' ? true : undefined)
+        },
+        editorBufferStore: {}
+      }
+      stub.hasPath = () => false
+      stub.addToOpenedFiles = vi.fn()
+      stub._getOpeningPathKey = (p: string) => p
+      stub._openInitialFolder = vi.fn()
+
+      await (stub as unknown as { _restoreAllState: () => Promise<void> })._restoreAllState()
+
+      const loadStateCall = sent.find(([ch]) => ch === 'mt::load-state')
+      expect(loadStateCall).toBeTruthy()
+      const payload = loadStateCall![1] as {
+        currentFileId: string | null
+        hotExitAutoRestore?: boolean
+        tabs: Array<{ id: string; markdown: string }>
+      }
+      expect(payload.hotExitAutoRestore).toBe(true)
+      expect(payload.currentFileId).toBe('mt-1')
+      expect(payload.tabs[0]?.markdown).toBe('# Saved From Disk')
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
 })
