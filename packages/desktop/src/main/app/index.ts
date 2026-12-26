@@ -602,6 +602,18 @@ class App {
               )
             }
             const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            if (
+              !hotExitEnabled &&
+              !useSafeRestore &&
+              restorePlan.kind === 'restore' &&
+              restorePlan.pendingTabs.length > 0 &&
+              restoreEditor.bufferStoreInfo?.id
+            ) {
+              restorePlan = await editorBufferStore.decouplePendingRecoveryState(
+                restorePlan,
+                restoreEditor.bufferStoreInfo.id
+              )
+            }
             recoveryCenterSession.setRestorePlan(
               resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
               {

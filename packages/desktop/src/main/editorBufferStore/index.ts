@@ -11,7 +11,11 @@ import {
   normalizeBufferStoreState,
   type BufferStoreState
 } from './restore'
-import buildRestorePlan, { type RecoverySource, type RestorePlan } from '../session/restorePlan'
+import buildRestorePlan, {
+  createPendingOnlyRecoveryState,
+  type RecoverySource,
+  type RestorePlan
+} from '../session/restorePlan'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
@@ -138,6 +142,7 @@ interface MergedBufferStoreFiles {
 interface PendingWrite {
   running: RecoveryWriteTask | null
   next: RecoveryWriteTask | null
+  drainPromise: Promise<void> | null
 }
 
 interface RecoveryWriteTask {
@@ -493,6 +498,47 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     this.bufferStores = await this.findEditorBufferStoresAsync(this.editorBufferStorePath)
   }
 
+  /**
+   * Decouple unresolved dirty recovery drafts from automatic (saved) tabs when
+   * Recovery Center owns pending drafts separately from the live window.
+   * Writes automaticState to the new live window buffer first so no open tab
+   * can be lost if the app crashes mid-startup, then trims the old recovery
+   * source to pendingTabs so closing a saved tab never resurrects it on the
+   * next launch.
+   */
+  async decouplePendingRecoveryState(
+    plan: RestorePlan,
+    activeBufferId: string
+  ): Promise<RestorePlan> {
+    if (
+      plan.kind !== 'restore' ||
+      !plan.primarySource ||
+      !plan.state ||
+      !plan.automaticState ||
+      plan.pendingTabs.length === 0 ||
+      plan.automaticState.tabs.length === 0 ||
+      !activeBufferId ||
+      activeBufferId === plan.primarySource.id
+    ) {
+      return plan
+    }
+
+    const { retainedRecoveryTabs: _ignoredRetained, ...liveAutomaticState } =
+      plan.automaticState as BufferStoreState & { retainedRecoveryTabs?: unknown }
+    const activeBufferStore = this.getBufferStoreInfo(activeBufferId)
+    await this.writeBufferStoreFile(activeBufferStore.filePath, liveAutomaticState)
+
+    const pendingOnlyState = createPendingOnlyRecoveryState(plan.state, plan.pendingTabs)
+    this._getLastWrittenStateFingerprints().delete(plan.primarySource.filePath)
+    await this.writeBufferStoreFile(plan.primarySource.filePath, pendingOnlyState)
+    this.bufferStores = await this.findEditorBufferStoresAsync(this.editorBufferStorePath)
+
+    return {
+      ...plan,
+      state: pendingOnlyState
+    }
+  }
+
   async writeBufferStoreFile(
     filePath: string,
     newState: unknown,
@@ -534,7 +580,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     const pendingWrites = this._getPendingWrites()
     let pending = pendingWrites.get(filePath)
     if (!pending) {
-      pending = { running: null, next: null }
+      pending = { running: null, next: null, drainPromise: null }
       pendingWrites.set(filePath, pending)
     }
     const pendingEntry = pending
@@ -575,10 +621,48 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       }
     })
 
-    if (!pendingEntry.running) {
-      void this._drainBufferWrites(filePath, pendingEntry)
+    if (!pendingEntry.running && !pendingEntry.drainPromise) {
+      pendingEntry.drainPromise = this._drainBufferWrites(filePath, pendingEntry).finally(() => {
+        pendingEntry.drainPromise = null
+      })
     }
     return result
+  }
+
+  hasPendingWrites(): boolean {
+    const pendingWrites = this._getPendingWrites()
+    for (const pending of pendingWrites.values()) {
+      if (pending.running || pending.next || pending.drainPromise) {
+        return true
+      }
+    }
+    return false
+  }
+
+  async drainPendingWrites(timeoutMs = 1500): Promise<boolean> {
+    const pendingWrites = this._getPendingWrites()
+    const drains: Promise<void>[] = []
+    for (const pending of pendingWrites.values()) {
+      if (pending.drainPromise) {
+        drains.push(pending.drainPromise.catch(() => undefined))
+      }
+    }
+    if (drains.length === 0) return true
+
+    let timedOut = false
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const timeoutPromise = new Promise<void>((resolve) => {
+      timeoutId = setTimeout(() => {
+        timedOut = true
+        resolve()
+      }, timeoutMs)
+    })
+    try {
+      await Promise.race([Promise.all(drains), timeoutPromise])
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+    }
+    return !timedOut && !this.hasPendingWrites()
   }
 
   private async _drainBufferWrites(filePath: string, pending: PendingWrite): Promise<void> {

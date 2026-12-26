@@ -223,6 +223,7 @@ const bootstrap = async(): Promise<void> => {
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
   let shutdownFlushInProgress = false
   let staticShutdownFlushed = false
+  let bufferWritesDrainTimedOut = false
   let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
   app.on('before-quit', (event) => {
@@ -230,9 +231,14 @@ const bootstrap = async(): Promise<void> => {
       !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
     const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
     const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
+    const shouldDrainBufferWrites =
+      !bufferWritesDrainTimedOut && accessor.editorBufferStore.hasPendingWrites()
     if (
       shutdownFlushInProgress ||
-      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
+      (!shouldFlushPerformance &&
+        !shouldFlushDimensions &&
+        !shouldDrainCriticalTasks &&
+        !shouldDrainBufferWrites)
     ) {
       return
     }
@@ -240,6 +246,16 @@ const bootstrap = async(): Promise<void> => {
     event.preventDefault()
     shutdownFlushInProgress = true
     const tasks: Array<() => Promise<unknown>> = []
+    if (shouldDrainBufferWrites) {
+      tasks.push(() =>
+        accessor.editorBufferStore.drainPendingWrites(SHUTDOWN_FLUSH_BUDGET_MS).then((drained) => {
+          if (!drained) {
+            bufferWritesDrainTimedOut = true
+            log.warn('Timed out draining pending editor buffer writes during quit')
+          }
+        })
+      )
+    }
     if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
       const coordinator = accessor.shutdownCoordinator
       tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))

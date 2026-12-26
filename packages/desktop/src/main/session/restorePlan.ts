@@ -174,6 +174,29 @@ export const createBlankRestorePlan = (
 })
 
 /**
+ * Build a Recovery Center-only state containing unresolved dirty drafts (and
+ * any retained recovery drafts) without keeping already-saved automatic tabs.
+ * This prevents an old recovery file from resurrecting tabs the user later
+ * closes in the active session window.
+ */
+export const createPendingOnlyRecoveryState = (
+  state: BufferStoreState,
+  pendingTabs: readonly BufferStoreTab[]
+): BufferStoreState => {
+  const nextCurrentFileId =
+    pendingTabs.find((tab) => typeof tab.id === 'string' && tab.id)?.id ?? null
+  const next: BufferStoreState = {
+    ...state,
+    tabs: [...pendingTabs],
+    currentFileId: nextCurrentFileId
+  }
+  if ('currentFile' in next) {
+    next.currentFile = nextCurrentFileId ? { id: nextCurrentFileId } : null
+  }
+  return next
+}
+
+/**
  * Build the complete restore plan before any restore tabs or additional editor
  * windows are created. The startup shell may already be visible while this
  * plan is being assembled.
