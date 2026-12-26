@@ -1009,7 +1009,8 @@ class EditorWindow extends BaseWindow {
             browserWindow!.webContents.send('mt::reconcile-restored-tab', {
               pathname: tab.pathname,
               markdown: diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown),
-              baseFileVersion
+              baseFileVersion,
+              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {})
             })
           }
 

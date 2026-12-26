@@ -156,6 +156,7 @@
           <button
             type="button"
             class="rec-btn"
+            :autofocus="!state.primaryRevealPath ? true : undefined"
             data-testid="rec-copy-btn"
             @click="onCopyLocations"
           >
@@ -165,6 +166,7 @@
             type="button"
             class="rec-btn is-p"
             :disabled="!state.primaryRevealPath"
+            :autofocus="state.primaryRevealPath ? true : undefined"
             data-testid="rec-show-folder-btn"
             @click="revealPath(state.primaryRevealPath)"
           >

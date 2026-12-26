@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fsPromises from 'fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import path from 'path'
@@ -38,6 +39,8 @@ export interface MarkdownDocumentRaw {
   isLocked?: boolean
   /** Main-process file commit version captured before reading this document from disk. */
   baseFileVersion?: number
+  /** Main-process SHA-256 hex digest of raw disk bytes read at load time. */
+  diskDigest?: string
 }
 
 const getLineEnding = (lineEnding: LineEnding): string => {
@@ -197,6 +200,7 @@ export const loadMarkdownFile = async(
     fsPromises.readFile(resolvedPath),
     probeFileReadOnlyState(resolvedPath)
   ])
+  const diskDigest = createHash('sha256').update(buffer).digest('hex')
 
   const encoding = guessEncoding(buffer, autoGuessEncoding)
   const supported = iconv.encodingExists(encoding.encoding)
@@ -224,7 +228,8 @@ export const loadMarkdownFile = async(
         ? { readOnlyReason: readOnlyProbe.readOnlyReason }
         : {}),
       isEncrypted: true,
-      isLocked: true
+      isLocked: true,
+      diskDigest
     }
   }
 
@@ -278,6 +283,7 @@ export const loadMarkdownFile = async(
     readOnlySource: readOnlyProbe.readOnlySource,
     ...(readOnlyProbe.readOnlyReason
       ? { readOnlyReason: readOnlyProbe.readOnlyReason }
-      : {})
+      : {}),
+    diskDigest
   }
 }

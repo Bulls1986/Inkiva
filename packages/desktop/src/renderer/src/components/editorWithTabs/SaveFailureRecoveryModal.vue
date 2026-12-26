@@ -96,6 +96,7 @@
             {{ t('saveFailure.retry') }}
           </button>
           <button
+            ref="saveAsBtnRef"
             type="button"
             class="sf-btn is-p"
             autofocus
@@ -111,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import { getSaveFailureDescriptionKey, isSaveConflictCode } from '@/util/saveRecovery'
@@ -119,6 +120,16 @@ import InkModal from '@/components/common/InkModal.vue'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
+const saveAsBtnRef = ref<HTMLButtonElement | null>(null)
+
+watch(
+  () => editorStore.saveFailureModalFocusTick,
+  async () => {
+    if (!editorStore.activeSaveFailureModalTabId) return
+    await nextTick()
+    saveAsBtnRef.value?.focus()
+  }
+)
 
 const failure = computed(() =>
   editorStore.activeSaveFailureModalTabId

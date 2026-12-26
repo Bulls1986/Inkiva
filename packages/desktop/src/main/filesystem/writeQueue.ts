@@ -38,6 +38,18 @@ export class WriteFileConflictError extends Error {
   }
 }
 
+export class WriteFileExternalConflictError extends Error {
+  readonly pathname: string
+  readonly revisionScope: string
+
+  constructor(pathname: string, revisionScope: string) {
+    super(`Document write blocked by an external modification on disk: ${revisionScope} (${pathname})`)
+    this.name = 'WriteFileExternalConflictError'
+    this.pathname = pathname
+    this.revisionScope = revisionScope
+  }
+}
+
 export class WriteScopeRetiredError extends Error {
   readonly pathname: string
   readonly revisionScope: string
@@ -605,6 +617,7 @@ export class DocumentWriteQueue {
   // rate < 0.1% even after 65,536 unpinned path evictions (vs ~90% at 8 KiB).
   private readonly _evictedPathBloom = new Uint32Array(32768)
   private readonly _observedVersionsByScope = new Map<string, Map<string, number>>()
+  private readonly _observedDiskDigestByScope = new Map<string, Map<string, string>>()
   private readonly _conflictedPathsByScope = new Map<string, Set<string>>()
   private readonly _liveFloorsByScope = new Map<string, Map<string, number>>()
   private _evictedFloorCount = 0
@@ -815,6 +828,58 @@ export class DocumentWriteQueue {
   recordFileCommit(pathname: string, revisionScope: string | undefined): number {
     const key = getPathKey(pathname)
     return this._bumpFileCommitVersion(key, revisionScope)
+  }
+
+  observeDiskDigest(
+    pathname: string,
+    revisionScope: string,
+    diskDigest: string,
+    options?: { reset?: boolean }
+  ): void {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return
+    if (typeof diskDigest !== 'string' || !/^[0-9a-f]{64}$/i.test(diskDigest)) return
+    const key = getPathKey(pathname)
+    let byPath = this._observedDiskDigestByScope.get(revisionScope)
+    if (!byPath) {
+      byPath = new Map()
+      this._observedDiskDigestByScope.set(revisionScope, byPath)
+    }
+    if (options?.reset || !byPath.has(key)) {
+      byPath.set(key, diskDigest.toLowerCase())
+    }
+  }
+
+  setWrittenDiskDigest(
+    pathname: string,
+    revisionScope: string | undefined,
+    diskDigest: string
+  ): void {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return
+    if (typeof diskDigest !== 'string' || !/^[0-9a-f]{64}$/i.test(diskDigest)) return
+    const key = getPathKey(pathname)
+    let byPath = this._observedDiskDigestByScope.get(revisionScope)
+    if (!byPath) {
+      byPath = new Map()
+      this._observedDiskDigestByScope.set(revisionScope, byPath)
+    }
+    byPath.set(key, diskDigest.toLowerCase())
+  }
+
+  getObservedDiskDigest(pathname: string, revisionScope: string | undefined): string | undefined {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return undefined
+    const key = getPathKey(pathname)
+    return this._observedDiskDigestByScope.get(revisionScope)?.get(key)
+  }
+
+  clearObservedDiskDigest(pathname: string, revisionScope: string | undefined): void {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return
+    const key = getPathKey(pathname)
+    const byPath = this._observedDiskDigestByScope.get(revisionScope)
+    if (!byPath) return
+    byPath.delete(key)
+    if (byPath.size === 0) {
+      this._observedDiskDigestByScope.delete(revisionScope)
+    }
   }
 
   isFileVersionConflict(
@@ -1059,6 +1124,13 @@ export class DocumentWriteQueue {
         this._observedVersionsByScope.delete(revisionScope)
       }
     }
+    const observedDigestsForScope = this._observedDiskDigestByScope.get(revisionScope)
+    if (observedDigestsForScope) {
+      observedDigestsForScope.delete(key)
+      if (observedDigestsForScope.size === 0) {
+        this._observedDiskDigestByScope.delete(revisionScope)
+      }
+    }
     this._unpinPathForScope(key, revisionScope)
     this._deleteConflictForScope(revisionScope, key)
     this._deleteEvictedFloor(key, revisionScope)
@@ -1079,6 +1151,7 @@ export class DocumentWriteQueue {
     }
     this._unpinScopeAllPaths(revisionScope)
     this._observedVersionsByScope.delete(revisionScope)
+    this._observedDiskDigestByScope.delete(revisionScope)
     this._conflictedPathsByScope.delete(revisionScope)
     const floors = this._liveFloorsByScope.get(revisionScope)
     if (floors) {
@@ -1102,6 +1175,11 @@ export class DocumentWriteQueue {
       if (matchesWindow(scope)) {
         this._unpinScopeAllPaths(scope)
         this._observedVersionsByScope.delete(scope)
+      }
+    }
+    for (const scope of [...this._observedDiskDigestByScope.keys()]) {
+      if (matchesWindow(scope)) {
+        this._observedDiskDigestByScope.delete(scope)
       }
     }
     for (const [key, observers] of [...this._observersByPath.entries()]) {
@@ -1142,6 +1220,7 @@ export class DocumentWriteQueue {
     this._evictedCommitHighWater = 0
     this._evictedPathBloom.fill(0)
     this._observedVersionsByScope.clear()
+    this._observedDiskDigestByScope.clear()
     this._conflictedPathsByScope.clear()
     this._liveFloorsByScope.clear()
     this._evictedFloorCount = 0

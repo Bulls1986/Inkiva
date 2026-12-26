@@ -1313,6 +1313,7 @@ export interface IpcSendChannels {
       pathname: string
       version?: number
       reset?: boolean
+      diskDigest?: string
       writeMeta?: WriteScopeMeta
     }
   ]

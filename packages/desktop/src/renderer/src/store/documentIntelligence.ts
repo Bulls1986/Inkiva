@@ -527,8 +527,9 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
         lineEnding: nextLineEnding,
         adjustLineEndingOnSave: nextAdjustLineEndingOnSave,
         isMixedLineEndings,
-        trimTrailingNewline: latest.trimTrailingNewline
-      }
+        trimTrailingNewline: latest.trimTrailingNewline,
+        clearDiskBaseline: true
+      } as never
     })
     return true
   }

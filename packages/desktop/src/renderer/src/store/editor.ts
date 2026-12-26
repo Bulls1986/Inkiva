@@ -289,6 +289,7 @@ export interface EditorState {
   saveFailureByTabId: Record<string, SaveFailureRecord>
   autosavePausedByTabId: Record<string, boolean>
   activeSaveFailureModalTabId: string | null
+  saveFailureModalFocusTick: number
   activeCloseGuardTabId: string | null
   saveFailureModalQueue: string[]
   temporarilyAllowedRemoteImageTabs: Record<string, boolean>
@@ -431,18 +432,19 @@ const recordObservedBaseFileVersion = (
   tabId: string,
   pathname: string | undefined,
   version: number | undefined,
-  reset: boolean
+  reset: boolean,
+  diskDigest?: string
 ): void => {
-  if (
-    !tabId ||
-    !pathname ||
-    typeof version !== 'number' ||
-    !Number.isSafeInteger(version) ||
-    version < 0
-  ) {
+  if (!tabId || !pathname) {
     return
   }
-  if (reset || !tabBaseFileVersionById.has(tabId)) {
+  const hasValidVersion =
+    typeof version === 'number' && Number.isSafeInteger(version) && version >= 0
+  const hasValidDigest = typeof diskDigest === 'string' && /^[0-9a-f]{64}$/i.test(diskDigest)
+  if (!hasValidVersion && !hasValidDigest && !reset) {
+    return
+  }
+  if (hasValidVersion && (reset || !tabBaseFileVersionById.has(tabId))) {
     tabBaseFileVersionById.set(tabId, version)
   }
   const identity = ensureTabWriteIdentity(tabId)
@@ -450,8 +452,9 @@ const recordObservedBaseFileVersion = (
     window.electron.ipcRenderer.send('mt::observe-document-version', {
       id: tabId,
       pathname,
-      version,
+      ...(hasValidVersion ? { version } : {}),
       reset,
+      ...(hasValidDigest ? { diskDigest } : {}),
       writeMeta: {
         windowGeneration: identity.windowGeneration,
         tabInstanceId: identity.tabInstanceId
@@ -896,6 +899,7 @@ export const useEditorStore = defineStore('editor', {
     saveFailureByTabId: {},
     autosavePausedByTabId: {},
     activeSaveFailureModalTabId: null,
+    saveFailureModalFocusTick: 0,
     activeCloseGuardTabId: null,
     saveFailureModalQueue: [],
     temporarilyAllowedRemoteImageTabs: {},
@@ -1430,8 +1434,10 @@ export const useEditorStore = defineStore('editor', {
         })
       }
       const changeBaseFileVersion = (data as { baseFileVersion?: number }).baseFileVersion
-      if (typeof changeBaseFileVersion === 'number') {
-        recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true)
+      const changeDiskDigest = (data as { diskDigest?: string }).diskDigest
+      const clearDiskBaseline = Boolean((data as { clearDiskBaseline?: boolean }).clearDiskBaseline)
+      if (typeof changeBaseFileVersion === 'number' || typeof changeDiskDigest === 'string' || clearDiskBaseline) {
+        recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true, changeDiskDigest)
       }
       if (oldHistory) {
         tab.history = oldHistory
@@ -1892,6 +1898,13 @@ export const useEditorStore = defineStore('editor', {
       }
       const { id, filename, pathname } = target
       if (!id) return
+      if (channel === 'mt::response-file-save' && this.IS_TAB_IN_SAVE_CONFLICT(id)) {
+        autosaveQueue.cancel(id)
+        target.isSaved = false
+        this.autosavePausedByTabId[id] = true
+        this.OPEN_SAVE_FAILURE_MODAL(id)
+        return
+      }
       const options = deepClone(getOptionsFromState(target))
       const defaultPath = getRootFolderFromState(useProjectStore())
       const revision = getDocumentRevision(id)
@@ -1977,6 +1990,7 @@ export const useEditorStore = defineStore('editor', {
       if (!this.saveFailureByTabId[tabId]) return
       this.saveFailureModalQueue = this.saveFailureModalQueue.filter((id) => id !== tabId)
       this.activeSaveFailureModalTabId = tabId
+      this.saveFailureModalFocusTick += 1
     },
 
     CLEAR_SAVE_FAILURE_STATE(tabId: string): void {
@@ -2301,6 +2315,11 @@ export const useEditorStore = defineStore('editor', {
               )
               delete tab.recoverySourcePath
               this._clearOsReadOnlyIfActive(tab)
+              if (Array.isArray(tab.notifications)) {
+                tab.notifications = tab.notifications.filter(
+                  (n) => n.exclusiveType !== 'file_changed'
+                )
+              }
               this.CLEAR_SAVE_FAILURE_STATE(id)
             }
             if (pathname) useRecentDocumentsStore().RECORD_FILE(pathname)
@@ -2502,6 +2521,11 @@ export const useEditorStore = defineStore('editor', {
         // BL-058 zero-data-loss invariant: never clear dirty flag or drop buffer.
         tab.isSaved = false
         const detail = normalizeSaveFailureDetail(failure, msg)
+        const existingFailure = this.saveFailureByTabId[tabId]
+        const preserveOtherWindow =
+          existingFailure?.code === 'CONFLICT_OTHER_WINDOW' &&
+          detail.code === 'CONFLICT_EXTERNAL'
+        const effectiveDetail = preserveOtherWindow ? existingFailure : detail
         const failureReqSeq = parseWriteRequestSeq(writeMeta?.requestId)
         const prevFailure = lastSaveFailureByTab.get(tabId)
         const hasOrderingInfo =
@@ -2525,12 +2549,13 @@ export const useEditorStore = defineStore('editor', {
             tabId,
             pathname: tab.pathname,
             filename: tab.filename,
-            ...detail,
+            code: effectiveDetail.code,
+            summary: effectiveDetail.summary,
             trigger,
             revision: failedRevision
           }
 
-          const isConflict = isSaveConflictCode(detail.code)
+          const isConflict = isSaveConflictCode(effectiveDetail.code)
           if (isConflict) {
             autosaveQueue.cancelPendingAutosave(tabId)
             this.autosavePausedByTabId[tabId] = true
@@ -2540,6 +2565,7 @@ export const useEditorStore = defineStore('editor', {
           } else {
             if (!this.activeSaveFailureModalTabId || this.activeSaveFailureModalTabId === tabId) {
               this.activeSaveFailureModalTabId = tabId
+              this.saveFailureModalFocusTick += 1
             } else if (!this.saveFailureModalQueue.includes(tabId)) {
               this.saveFailureModalQueue.push(tabId)
             }
@@ -4608,8 +4634,9 @@ export const useEditorStore = defineStore('editor', {
       Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
       const openedBaseFileVersion = (markdownDocument as { baseFileVersion?: number }).baseFileVersion
-      if (pathname && typeof openedBaseFileVersion === 'number') {
-        recordObservedBaseFileVersion(id, pathname, openedBaseFileVersion, false)
+      const openedDiskDigest = (markdownDocument as { diskDigest?: string }).diskDigest
+      if (pathname && (typeof openedBaseFileVersion === 'number' || typeof openedDiskDigest === 'string')) {
+        recordObservedBaseFileVersion(id, pathname, openedBaseFileVersion, false, openedDiskDigest)
       }
 
       if (selected) {
@@ -5354,14 +5381,17 @@ export const useEditorStore = defineStore('editor', {
             conflictTab.isSaved = false
             autosaveQueue.cancelPendingAutosave(conflictTab.id)
             this.autosavePausedByTabId[conflictTab.id] = true
-            this.saveFailureByTabId[conflictTab.id] = {
-              tabId: conflictTab.id,
-              pathname: conflictTab.pathname,
-              filename: conflictTab.filename,
-              code: 'CONFLICT_EXTERNAL',
-              summary: 'This file was updated externally on disk.',
-              trigger: 'autosave',
-              revision: getDocumentRevision(conflictTab.id)
+            const existingFailure = this.saveFailureByTabId[conflictTab.id]
+            if (existingFailure?.code !== 'CONFLICT_OTHER_WINDOW') {
+              this.saveFailureByTabId[conflictTab.id] = {
+                tabId: conflictTab.id,
+                pathname: conflictTab.pathname,
+                filename: conflictTab.filename,
+                code: 'CONFLICT_EXTERNAL',
+                summary: 'This file was updated externally on disk.',
+                trigger: 'autosave',
+                revision: getDocumentRevision(conflictTab.id)
+              }
             }
             const dismissConflictNotification = () => {
               const idx = conflictTab.notifications.findIndex(
@@ -5715,7 +5745,12 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    RECONCILE_RESTORED_TAB(payload: { pathname?: unknown; markdown?: unknown; baseFileVersion?: unknown }): void {
+    RECONCILE_RESTORED_TAB(payload: {
+      pathname?: unknown
+      markdown?: unknown
+      baseFileVersion?: unknown
+      diskDigest?: unknown
+    }): void {
       if (typeof payload.pathname !== 'string' || typeof payload.markdown !== 'string') return
       const tab = this.tabs.find((candidate) =>
         window.fileUtils.isSamePathSync(candidate.pathname, payload.pathname as string)
@@ -5724,8 +5759,15 @@ export const useEditorStore = defineStore('editor', {
       // became interactive.
       if (!tab || !tab.isSaved) return
 
-      if (typeof payload.baseFileVersion === 'number') {
-        recordObservedBaseFileVersion(tab.id, tab.pathname, payload.baseFileVersion, true)
+      const reconciledDigest = typeof payload.diskDigest === 'string' ? payload.diskDigest : undefined
+      if (typeof payload.baseFileVersion === 'number' || reconciledDigest) {
+        recordObservedBaseFileVersion(
+          tab.id,
+          tab.pathname,
+          typeof payload.baseFileVersion === 'number' ? payload.baseFileVersion : undefined,
+          true,
+          reconciledDigest
+        )
       }
       if (tab.markdown === payload.markdown) return
       const nextRevision = nextDocumentRevision(tab.id)

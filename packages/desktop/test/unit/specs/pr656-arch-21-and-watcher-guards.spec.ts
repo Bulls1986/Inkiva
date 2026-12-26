@@ -918,7 +918,7 @@ describe('PR #656 architect 21-failure matrix & watcher/rollback guards', () => 
     expect(watcherSrc).toContain('file.data.baseFileVersion = baseFileVersion')
     expect(watcherSrc).toContain('data.baseFileVersion = baseFileVersion')
     // loadChange advances baseline when external change is accepted
-    expect(rendererEditorSrc).toContain('recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true)')
+    expect(rendererEditorSrc).toContain('recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true, changeDiskDigest)')
   })
 
   it('mt::observe-document-version enforces sender liveness, payload types, and active bound scope', async() => {

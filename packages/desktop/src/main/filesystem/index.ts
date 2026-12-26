@@ -1,5 +1,6 @@
 import { readlinkSync, ensureDir } from 'fs-extra'
-import { constants as fsConstants } from 'node:fs'
+import fs, { constants as fsConstants } from 'node:fs'
+import { createHash } from 'node:crypto'
 import fsPromises from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import path from 'path'
@@ -9,6 +10,7 @@ import {
   DocumentWriteQueue,
   DocumentWriteScopeRegistry,
   WriteFileConflictError,
+  WriteFileExternalConflictError,
   WritePathOpSupersededError,
   WriteScopeRetiredError,
   type DocumentWriteResult,
@@ -17,7 +19,12 @@ import {
 } from './writeQueue'
 import { canonicalizeFsPath } from './pathCaseSensitivity'
 
-export { WriteFileConflictError, WritePathOpSupersededError, WriteScopeRetiredError }
+export {
+  WriteFileConflictError,
+  WriteFileExternalConflictError,
+  WritePathOpSupersededError,
+  WriteScopeRetiredError
+}
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { createSaveFailureError } from './saveError'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
@@ -147,6 +154,43 @@ export const observeDocumentFileVersion = (
   options?: { version?: number; reset?: boolean }
 ): number => {
   return documentWriteQueue.observeFileVersion(pathname, revisionScope, options)
+}
+
+export const observeDocumentDiskDigest = (
+  pathname: string,
+  revisionScope: string,
+  diskDigest: string,
+  options?: { reset?: boolean }
+): void => {
+  documentWriteQueue.observeDiskDigest(pathname, revisionScope, diskDigest, options)
+}
+
+export const clearDocumentDiskDigest = (
+  pathname: string,
+  revisionScope: string | undefined
+): void => {
+  documentWriteQueue.clearObservedDiskDigest(pathname, revisionScope)
+}
+
+export const isDocumentDiskDigestConflictSync = (
+  pathname: string,
+  revisionScope: string | undefined
+): boolean => {
+  const expected = documentWriteQueue.getObservedDiskDigest(pathname, revisionScope)
+  if (!expected) return false
+  let currentBytes: Buffer
+  try {
+    currentBytes = fs.readFileSync(pathname)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code
+    if (code === 'ENOENT') {
+      // Missing/deleted target falls through to existing recreate behavior (#3509).
+      return false
+    }
+    return false
+  }
+  const actual = createHash('sha256').update(currentBytes).digest('hex')
+  return actual !== expected
 }
 
 export const recordDocumentFileCommit = (
@@ -549,6 +593,9 @@ export const writeFile = async(
         ) {
           throw new WriteFileConflictError(pathname, revisionScope)
         }
+        if (revisionScope && isDocumentDiskDigestConflictSync(pathname, revisionScope)) {
+          throw new WriteFileExternalConflictError(pathname, revisionScope)
+        }
         beforeCommit?.()
       }
 
@@ -595,6 +642,13 @@ export const writeFile = async(
           }
         }
       })
+
+      if (revisionScope) {
+        const writtenBuf =
+          typeof content === 'string' ? Buffer.from(content, options ?? 'utf-8') : content
+        const writtenDigest = createHash('sha256').update(writtenBuf).digest('hex')
+        documentWriteQueue.setWrittenDiskDigest(pathname, revisionScope, writtenDigest)
+      }
 
       if (mainPerformance.enabled) {
         const { preInspectMs, atomicWriteFsyncMs, postInspectMs, rekeyMs } =

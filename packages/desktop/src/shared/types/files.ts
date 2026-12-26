@@ -51,6 +51,8 @@ export interface MarkdownDocument {
   /** BL-075: Single-document local encryption state. */
   isEncrypted?: boolean
   isLocked?: boolean
+  /** Main-process SHA-256 hex digest of raw disk bytes observed at load time. */
+  diskDigest?: string
 }
 
 export interface FileHistory {

@@ -25,8 +25,10 @@ import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import {
   WriteFileConflictError,
+  WriteFileExternalConflictError,
   WritePathOpSupersededError,
   applyCommittedAssetRelocations,
+  clearDocumentDiskDigest,
   getAssetRelocationVersion,
   getCommittedDocumentPath,
   getDocumentFileCommitVersion,
@@ -37,6 +39,7 @@ import {
   isDocumentWriteGenerationActive,
   isDocumentWriteScopeRetired,
   normalizeAndResolvePath,
+  observeDocumentDiskDigest,
   observeDocumentFileVersion,
   recordDocumentFileCommit,
   resolveBoundDocumentWriteScope,
@@ -485,6 +488,19 @@ const saveFileForResponse = async(
           }
           return undefined
         }
+        if (err instanceof WriteFileExternalConflictError) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save blocked because the file was updated externally on disk.',
+              revision,
+              { code: 'CONFLICT_EXTERNAL', summary: 'This file was updated externally on disk.' },
+              writeMeta
+            )
+          }
+          return undefined
+        }
         if (
           err instanceof WritePathOpSupersededError ||
           (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta))
@@ -689,6 +705,19 @@ export const saveUnsavedFilesForUpdate = async(
             'Save blocked because the file was modified in another window.',
             file.revision,
             { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
+            file.writeMeta
+          )
+        }
+        return false
+      }
+      if (error instanceof WriteFileExternalConflictError) {
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send(
+            'mt::tab-save-failure',
+            file.id,
+            'Save blocked because the file was updated externally on disk.',
+            file.revision,
+            { code: 'CONFLICT_EXTERNAL', summary: 'This file was updated externally on disk.' },
             file.writeMeta
           )
         }
@@ -1091,6 +1120,19 @@ ipcMain.on(
           }
           return
         }
+        if (err instanceof WriteFileExternalConflictError) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save As blocked because the target file was updated externally on disk.',
+              revision,
+              { code: 'CONFLICT_EXTERNAL', summary: 'This file was updated externally on disk.' },
+              writeMeta
+            )
+          }
+          return
+        }
         if (
           err instanceof WritePathOpSupersededError ||
           isDocumentPathOpStale(win.id, id, writeMeta)
@@ -1200,6 +1242,7 @@ ipcMain.on(
       pathname?: string
       version?: number
       reset?: boolean
+      diskDigest?: string
       writeMeta?: WriteScopeMeta
     }
   ) => {
@@ -1215,10 +1258,18 @@ ipcMain.on(
     }
     const scope = resolveBoundDocumentWriteScope(win.id, payload.id, payload.writeMeta)
     if (!scope || isDocumentWriteScopeRetired(payload.pathname, scope)) return
-    observeDocumentFileVersion(payload.pathname, scope, {
-      version: payload.version,
-      reset: Boolean(payload.reset)
-    })
+    const reset = Boolean(payload.reset)
+    if (payload.version !== undefined || reset) {
+      observeDocumentFileVersion(payload.pathname, scope, {
+        version: payload.version,
+        reset
+      })
+    }
+    if (typeof payload.diskDigest === 'string' && /^[0-9a-f]{64}$/i.test(payload.diskDigest)) {
+      observeDocumentDiskDigest(payload.pathname, scope, payload.diskDigest, { reset })
+    } else if (reset && payload.diskDigest === undefined) {
+      clearDocumentDiskDigest(payload.pathname, scope)
+    }
   }
 )
 
