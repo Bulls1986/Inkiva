@@ -597,9 +597,13 @@ export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
   private readonly _fileCommitVersions = new Map<string, FileCommitVersionState>()
+  private readonly _pinnedCommitVersions = new Map<string, FileCommitVersionState>()
+  private readonly _observersByPath = new Map<string, Set<string>>()
   private _nextCommitVersion = 0
   private _evictedCommitHighWater = 0
-  private readonly _evictedPathBloom = new Uint32Array(2048)
+  // 128 KiB (1,048,576 bits) Bloom filter with 7 hashes keeps false-positive
+  // rate < 0.1% even after 65,536 unpinned path evictions (vs ~90% at 8 KiB).
+  private readonly _evictedPathBloom = new Uint32Array(32768)
   private readonly _observedVersionsByScope = new Map<string, Map<string, number>>()
   private readonly _conflictedPathsByScope = new Map<string, Set<string>>()
   private readonly _liveFloorsByScope = new Map<string, Map<string, number>>()
@@ -626,7 +630,7 @@ export class DocumentWriteQueue {
     return this._isScopeRetiredByKey(key, revisionScope)
   }
 
-  private _bloomIndices(key: string): [number, number, number, number] {
+  private _bloomIndices(key: string): number[] {
     let h1 = 2166136261 >>> 0
     let h2 = 0x9e3779b9 >>> 0
     for (let i = 0; i < key.length; i += 1) {
@@ -634,13 +638,62 @@ export class DocumentWriteQueue {
       h1 = Math.imul(h1 ^ c, 16777619) >>> 0
       h2 = Math.imul(h2 ^ (c + i), 2246822507) >>> 0
     }
+    h2 = (h2 | 1) >>> 0
     const mask = (this._evictedPathBloom.length * 32) - 1
-    return [
-      h1 & mask,
-      h2 & mask,
-      (h1 + h2) & mask,
-      (h1 + (h2 << 1)) & mask
-    ]
+    const indices: number[] = []
+    for (let k = 0; k < 7; k += 1) {
+      indices.push((h1 + Math.imul(k, h2)) & mask)
+    }
+    return indices
+  }
+
+  private _getCommitVersionState(key: string): FileCommitVersionState | undefined {
+    return this._pinnedCommitVersions.get(key) ?? this._fileCommitVersions.get(key)
+  }
+
+  private _pinPathForScope(
+    key: string,
+    revisionScope: string,
+    initialState?: FileCommitVersionState
+  ): void {
+    let observers = this._observersByPath.get(key)
+    if (!observers) {
+      observers = new Set()
+      this._observersByPath.set(key, observers)
+    }
+    observers.add(revisionScope)
+    if (!this._pinnedCommitVersions.has(key)) {
+      const lruState = this._fileCommitVersions.get(key)
+      if (lruState) {
+        this._fileCommitVersions.delete(key)
+        this._pinnedCommitVersions.set(key, lruState)
+      } else if (initialState) {
+        this._pinnedCommitVersions.set(key, initialState)
+      }
+    }
+  }
+
+  private _unpinPathForScope(key: string, revisionScope: string): void {
+    const observers = this._observersByPath.get(key)
+    if (!observers) return
+    observers.delete(revisionScope)
+    if (observers.size > 0) return
+    this._observersByPath.delete(key)
+    const pinned = this._pinnedCommitVersions.get(key)
+    if (!pinned) return
+    this._pinnedCommitVersions.delete(key)
+    if (pinned.version > 0) {
+      this._setFileCommitVersionLru(key, pinned)
+    }
+  }
+
+  private _unpinScopeAllPaths(revisionScope: string): void {
+    const observed = this._observedVersionsByScope.get(revisionScope)
+    if (observed) {
+      for (const key of observed.keys()) {
+        this._unpinPathForScope(key, revisionScope)
+      }
+    }
   }
 
   private _addEvictedCommitPath(key: string): void {
@@ -661,14 +714,14 @@ export class DocumentWriteQueue {
 
   getFileCommitVersion(pathname: string): number {
     const key = getPathKey(pathname)
-    const state = this._fileCommitVersions.get(key)
+    const state = this._getCommitVersionState(key)
     if (state) return state.version
     if (this._hasEvictedCommitPath(key)) return this._evictedCommitHighWater
     return 0
   }
 
   getFileLastWriterScope(pathname: string): string | undefined {
-    return this._fileCommitVersions.get(getPathKey(pathname))?.lastScope
+    return this._getCommitVersionState(getPathKey(pathname))?.lastScope
   }
 
   /**
@@ -707,7 +760,7 @@ export class DocumentWriteQueue {
     options?: { version?: number; reset?: boolean }
   ): number {
     const key = getPathKey(pathname)
-    const state = this._fileCommitVersions.get(key)
+    const state = this._getCommitVersionState(key)
     const evicted = !state && this._hasEvictedCommitPath(key)
     const currentVersion = state?.version ?? (evicted ? this._evictedCommitHighWater : 0)
     const version =
@@ -717,6 +770,13 @@ export class DocumentWriteQueue {
         ? options.version
         : currentVersion
     if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
+      // Pin the path's exact version while any live scope observes it so
+      // unrelated commits and LRU evictions never cause false conflicts or ABA.
+      this._pinPathForScope(
+        key,
+        revisionScope,
+        state ?? { version: evicted ? this._evictedCommitHighWater : 0, lastScope: undefined }
+      )
       let byPath = this._observedVersionsByScope.get(revisionScope)
       if (!byPath) {
         byPath = new Map()
@@ -736,12 +796,17 @@ export class DocumentWriteQueue {
           byPath.set(key, version)
         }
       } else {
-        if (!byPath.has(key)) {
+        const existing = byPath.get(key)
+        if (existing === undefined) {
+          byPath.set(key, version)
+          if (isStale) {
+            this._markConflictForScope(revisionScope, key)
+          }
+        } else if (version > existing && !isStale) {
           byPath.set(key, version)
         }
-        if (isStale) {
-          this._markConflictForScope(revisionScope, key)
-        }
+        // Ignore stale non-reset observations when a newer baseline is already
+        // established (e.g. delayed IPC arriving after an accepted reload).
       }
     }
     return version
@@ -794,15 +859,15 @@ export class DocumentWriteQueue {
       baseFileVersion !== undefined && observed !== undefined
         ? Math.min(baseFileVersion, observed)
         : (baseFileVersion ?? observed)
-    const state = this._fileCommitVersions.get(key)
+    const state = this._getCommitVersionState(key)
     if (state) {
       if (state.version <= 0) return false
       if (state.lastScope === revisionScope) return false
-      if (effectiveBase === undefined) return false
+      if (effectiveBase === undefined) return true
       return state.version > effectiveBase
     }
     if (this._hasEvictedCommitPath(key)) {
-      if (effectiveBase === undefined) return false
+      if (effectiveBase === undefined) return true
       return this._evictedCommitHighWater > effectiveBase
     }
     return false
@@ -836,14 +901,21 @@ export class DocumentWriteQueue {
   private _bumpFileCommitVersion(key: string, revisionScope: string | undefined): number {
     // Strictly monotonic global version guarantees LRU eviction can never cause ABA reuse.
     const nextVersion = ++this._nextCommitVersion
-    this._setFileCommitVersionLru(key, { version: nextVersion, lastScope: revisionScope })
+    const nextState: FileCommitVersionState = { version: nextVersion, lastScope: revisionScope }
     if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
+      this._fileCommitVersions.delete(key)
+      this._pinnedCommitVersions.set(key, nextState)
+      this._pinPathForScope(key, revisionScope, nextState)
       let byPath = this._observedVersionsByScope.get(revisionScope)
       if (!byPath) {
         byPath = new Map()
         this._observedVersionsByScope.set(revisionScope, byPath)
       }
       byPath.set(key, nextVersion)
+    } else if (this._pinnedCommitVersions.has(key)) {
+      this._pinnedCommitVersions.set(key, nextState)
+    } else {
+      this._setFileCommitVersionLru(key, nextState)
     }
     return nextVersion
   }
@@ -862,21 +934,23 @@ export class DocumentWriteQueue {
     const isRegistryScope = revisionScope !== undefined && REGISTRY_SCOPE_RE.test(revisionScope)
     let effectiveBaseFileVersion = request.baseFileVersion
     if (isRegistryScope && revisionScope !== undefined) {
-      const currentVersion = this._fileCommitVersions.get(key)?.version ?? 0
       let byPath = this._observedVersionsByScope.get(revisionScope)
       const observed = byPath?.get(key)
       if (effectiveBaseFileVersion === undefined) {
-        effectiveBaseFileVersion = observed ?? currentVersion
+        effectiveBaseFileVersion = observed
       }
       if (this._isFileVersionConflictByKey(key, revisionScope, effectiveBaseFileVersion)) {
         return Promise.resolve(skippedResult(revision, true, false, true))
       }
-      if (!byPath) {
-        byPath = new Map()
-        this._observedVersionsByScope.set(revisionScope, byPath)
-      }
-      if (!byPath.has(key)) {
-        byPath.set(key, effectiveBaseFileVersion)
+      if (effectiveBaseFileVersion !== undefined) {
+        if (!byPath) {
+          byPath = new Map()
+          this._observedVersionsByScope.set(revisionScope, byPath)
+        }
+        if (!byPath.has(key)) {
+          byPath.set(key, effectiveBaseFileVersion)
+        }
+        this._pinPathForScope(key, revisionScope, { version: effectiveBaseFileVersion, lastScope: undefined })
       }
     }
 
@@ -985,6 +1059,7 @@ export class DocumentWriteQueue {
         this._observedVersionsByScope.delete(revisionScope)
       }
     }
+    this._unpinPathForScope(key, revisionScope)
     this._deleteConflictForScope(revisionScope, key)
     this._deleteEvictedFloor(key, revisionScope)
     if (!this._externalIsScopeRetired?.(key, revisionScope)) {
@@ -1002,6 +1077,7 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
     }
+    this._unpinScopeAllPaths(revisionScope)
     this._observedVersionsByScope.delete(revisionScope)
     this._conflictedPathsByScope.delete(revisionScope)
     const floors = this._liveFloorsByScope.get(revisionScope)
@@ -1024,7 +1100,15 @@ export class DocumentWriteQueue {
     }
     for (const scope of [...this._observedVersionsByScope.keys()]) {
       if (matchesWindow(scope)) {
+        this._unpinScopeAllPaths(scope)
         this._observedVersionsByScope.delete(scope)
+      }
+    }
+    for (const [key, observers] of [...this._observersByPath.entries()]) {
+      for (const scope of [...observers]) {
+        if (matchesWindow(scope)) {
+          this._unpinPathForScope(key, scope)
+        }
       }
     }
     for (const scope of [...this._conflictedPathsByScope.keys()]) {
@@ -1052,6 +1136,8 @@ export class DocumentWriteQueue {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
     this._fileCommitVersions.clear()
+    this._pinnedCommitVersions.clear()
+    this._observersByPath.clear()
     this._nextCommitVersion = 0
     this._evictedCommitHighWater = 0
     this._evictedPathBloom.fill(0)

@@ -180,7 +180,7 @@ import { DocumentWriteQueue } from '../../../src/main/filesystem/writeQueue'
 import { AssetsRenameService } from '../../../src/main/assetsRename/assetsRenameService'
 import { registerEncryptionHandlers } from '../../../src/main/ipc/encryption'
 import { registerAssetsRenameHandlers } from '../../../src/main/ipc/assetsRename'
-import '../../../src/main/menu/actions/file'
+import { saveUnsavedFilesForUpdate } from '../../../src/main/menu/actions/file'
 
 const saveOpts = {
   encoding: { encoding: 'utf8', isBom: false },
@@ -984,5 +984,174 @@ describe('PR #656 architect 21-failure matrix & watcher/rollback guards', () => 
     const msgA = await waitForChannel(a.sent, ['mt::tab-saved', 'mt::tab-save-failure', 'mt::tab-save-skipped'])
     expect(readFileSync(p, 'utf8')).toBe('NEW')
     expect(msgA[0]).toBe('mt::tab-save-failure')
+  })
+
+  it('P0-1: missing baseline on existing file fails closed for save, close-confirm, and encrypt', async() => {
+    const dir = makeDir()
+    // Plain save without baseFileVersion or prior observation
+    {
+      const p = path.join(dir, 'nobase-save.md')
+      writeFileSync(p, 'INIT', 'utf8')
+      const a = makeWindow(761)
+      const b = makeWindow(762)
+      mocks.mainHandlers.get('mt::response-file-save')?.(
+        b.event, 'mt-0', 'nobase-save.md', p, 'NEW', saveOpts, dir, 1, b.meta('mt-0', 'b1', 'bs1')
+      )
+      await waitForChannel(b.sent, ['mt::tab-saved'])
+      expect(readFileSync(p, 'utf8')).toBe('NEW')
+
+      mocks.mainHandlers.get('mt::response-file-save')?.(
+        a.event, 'mt-0', 'nobase-save.md', p, 'OLD', saveOpts, dir, 2, a.meta('mt-0', 'a1', 'as1')
+      )
+      const msg = await waitForChannel(a.sent, ['mt::tab-saved', 'mt::tab-save-failure', 'mt::tab-save-skipped'])
+      expect(readFileSync(p, 'utf8')).toBe('NEW')
+      expect(msg[0]).toBe('mt::tab-save-failure')
+    }
+
+    // Close-window-confirm without baseline must cancel close and keep NEW
+    {
+      const p = path.join(dir, 'nobase-close.md')
+      writeFileSync(p, 'INIT', 'utf8')
+      const a = makeWindow(763)
+      const b = makeWindow(764)
+      mocks.mainHandlers.get('mt::response-file-save')?.(
+        b.event, 'mt-0', 'nobase-close.md', p, 'NEW', saveOpts, dir, 1, b.meta('mt-0', 'b2', 'bs2')
+      )
+      await waitForChannel(b.sent, ['mt::tab-saved'])
+      mocks.showMessageBoxSpy.mockResolvedValueOnce({ response: 0 })
+      mocks.mainHandlers.get('mt::close-window-confirm')?.(
+        a.event,
+        [{ id: 'mt-0', filename: 'nobase-close.md', pathname: p, markdown: 'OLD', options: saveOpts, defaultPath: dir, revision: 2, writeMeta: a.meta('mt-0', 'a2', 'ac1') }],
+        'close-nobase'
+      )
+      const closeMsg = await waitForChannel(a.sent, ['mt::close-window-cancelled', 'mt::flush-saved-and-close-window'])
+      expect(readFileSync(p, 'utf8')).toBe('NEW')
+      expect(closeMsg[0]).toBe('mt::close-window-cancelled')
+    }
+
+    // Encrypt without baseline must return conflict and keep NEW plaintext
+    {
+      const p = path.join(dir, 'nobase-enc.md')
+      writeFileSync(p, 'INIT', 'utf8')
+      const a = makeWindow(765)
+      const b = makeWindow(766)
+      mocks.mainHandlers.get('mt::response-file-save')?.(
+        b.event, 'mt-0', 'nobase-enc.md', p, 'NEW', saveOpts, dir, 1, b.meta('mt-0', 'b3', 'bs3')
+      )
+      await waitForChannel(b.sent, ['mt::tab-saved'])
+      const encryptHandler = mocks.mainInvokeHandlers.get(ENCRYPTION_CHANNELS.encrypt)!
+      const res = await encryptHandler(a.event, {
+        tabId: 'mt-0',
+        pathname: p,
+        password: 'pw-nobase',
+        markdown: 'OLD',
+        options: saveOpts,
+        writeMeta: a.meta('mt-0', 'a3', 'ae1')
+      }) as { ok: boolean; reason?: string }
+      expect(res.ok).toBe(false)
+      expect(res.reason).toBe('conflict')
+      expect(readFileSync(p, 'utf8')).toBe('NEW')
+    }
+  })
+
+  it('P0-2: saveUnsavedFilesForUpdate fails fast during active rename/rollback without deadlock or overwrite', async() => {
+    const dir = makeDir()
+    fsHooks.trustedRoot = dir
+    const p = path.join(dir, 'upd-orig.md')
+    const to = path.join(dir, 'upd-two.md')
+    const pa = path.join(dir, 'upd-orig.assets')
+    writeFileSync(p, '<img src="upd-orig.assets/a.svg">', 'utf8')
+    mkdirSync(pa)
+    writeFileSync(path.join(pa, 'a.svg'), '<svg/>', 'utf8')
+
+    const a = makeWindow(771)
+    const b = makeWindow(772)
+    const entered = makeDeferred()
+    const release = makeDeferred()
+    fsHooks.beforeRename = async(_src, dest) => {
+      if (dest === to) {
+        entered.resolve()
+        await release.promise
+      }
+    }
+    const renameJob = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)!(a.event, {
+      tabId: 'mt-0',
+      fromPath: p,
+      toPath: to,
+      writeMeta: a.meta('mt-0', 'a-upd', 'op-upd', { opSeq: 1 }),
+      renameAssetsDir: true
+    })
+    await entered.promise
+
+    const ok = await saveUnsavedFilesForUpdate(b.win as never, [{
+      id: 'mt-0',
+      filename: 'upd-two.md',
+      pathname: to,
+      markdown: 'NEW',
+      options: saveOpts,
+      defaultPath: dir,
+      revision: 2,
+      writeMeta: b.meta('mt-0', 'b-upd', 'bu1', { opSeq: 1, baseFileVersion: 0 })
+    }])
+    expect(ok).toBe(false)
+    expect(b.sent.some(([ch]) => ch === 'mt::tab-save-failure')).toBe(true)
+    expect(b.sent.some(([ch]) => ch === 'mt::tab-saved')).toBe(false)
+
+    release.resolve()
+    await renameJob
+    expect(readFileSync(to, 'utf8')).toBe('<img src="upd-two.assets/a.svg">')
+  })
+
+  it('P2: pinned versions prevent unrelated eviction false conflicts, ignore stale non-reset observations, and keep Bloom FP low', () => {
+    const q = new DocumentWriteQueue({ maxTrackedPaths: 1024 })
+    const p = '/docs/pinned.md'
+    const sA = 'win:801:g:1:inst:a1:tab:mt-0'
+    const sB = 'win:802:g:2:inst:b1:tab:mt-0'
+
+    // delayedObservation: stale non-reset observe(0, false) after reset(1, true) is ignored
+    q.observeFileVersion(p, sA, { version: 0 })
+    const v1 = q.recordFileCommit(p, sB)
+    q.observeFileVersion(p, sA, { version: v1, reset: true })
+    q.observeFileVersion(p, sA, { version: 0, reset: false })
+    expect(q.isFileVersionConflict(p, sA, v1)).toBe(false)
+
+    // sameWriter & freshAfterEviction: 1025 unrelated commits do not bump pinned path
+    for (let i = 0; i < 1025; i += 1) {
+      q.recordFileCommit(`/docs/other-${i}.md`, undefined)
+    }
+    expect(q.getFileCommitVersion(p)).toBe(v1)
+    expect(q.isFileVersionConflict(p, sB, v1)).toBe(false)
+    expect(q.isFileVersionConflict(p, sA, v1)).toBe(false)
+
+    // bloom: observed path at v0 survives 65,536 unrelated commits
+    const q2 = new DocumentWriteQueue({ maxTrackedPaths: 1024 })
+    const pZero = '/docs/zero.md'
+    q2.observeFileVersion(pZero, sA, { version: 0 })
+    for (let i = 1; i <= 65536; i += 1) {
+      q2.recordFileCommit(`/docs/set/file-${i}.md`, undefined)
+    }
+    expect(q2.getFileCommitVersion(pZero)).toBe(0)
+    expect(q2.isFileVersionConflict(pZero, sA, 0)).toBe(false)
+
+    // bloomRate: < 1% false positives across 10,000 never-committed paths after 65,536 commits
+    let positives = 0
+    for (let k = 0; k < 10000; k += 1) {
+      if (q2.getFileCommitVersion(`/docs/control/doc-${k}.md`) > 0) positives += 1
+    }
+    expect(positives).toBeLessThan(100)
+  })
+
+  it('P3: renderer loadChange sends recordObservedBaseFileVersion only once per external change', () => {
+    const rendererEditorSrc = readFileSync(
+      path.resolve(__dirname, '../../../src/renderer/src/store/editor.ts'),
+      'utf8'
+    )
+    const start = rendererEditorSrc.indexOf('loadChange(change: FileChangePayload): void {')
+    const end = rendererEditorSrc.indexOf('FORMAT_LINK_CLICK(', start)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    const body = rendererEditorSrc.slice(start, end)
+    const matches = body.match(/recordObservedBaseFileVersion\(/g) ?? []
+    expect(matches).toHaveLength(1)
   })
 })

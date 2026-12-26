@@ -65,7 +65,12 @@ const isEncryptionCallerAlive = (
   filePath: string
 ): boolean => {
   const win = BrowserWindow.fromWebContents(event.sender)
-  if (!win || win.isDestroyed?.() || event.sender.isDestroyed?.()) {
+  if (event.sender.isDestroyed?.()) {
+    return false
+  }
+  if (win) {
+    if (win.isDestroyed?.()) return false
+  } else if (windowId >= 0 || startGen !== undefined) {
     return false
   }
   if (startGen !== undefined && !isDocumentWriteGenerationActive(windowId, startGen)) {

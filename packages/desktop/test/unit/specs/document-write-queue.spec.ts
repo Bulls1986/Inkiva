@@ -497,7 +497,7 @@ describe('DocumentWriteQueue', () => {
     queue.retireScope('/tmp/shared-mt0.md', win1Scope)
 
     await expect(
-      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: win2Scope, write: async() => { writes.push('win2:r1') } })
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: win2Scope, baseFileVersion: queue.getFileCommitVersion('/tmp/shared-mt0.md'), write: async() => { writes.push('win2:r1') } })
     ).resolves.toMatchObject({ written: true, skipped: false, revision: 1 })
     await expect(
       queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 4, revisionScope: win2Scope, write: async() => { writes.push('win2:r4') } })
@@ -514,7 +514,7 @@ describe('DocumentWriteQueue', () => {
     const reopenedWin1Scope = registry.getScope(1, 'mt-0')
     expect(reopenedWin1Scope).not.toBe(win1Scope)
     await expect(
-      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: reopenedWin1Scope, write: async() => { writes.push('win1-reopen:r1') } })
+      queue.enqueue({ pathname: '/tmp/shared-mt0.md', revision: 1, revisionScope: reopenedWin1Scope, baseFileVersion: queue.getFileCommitVersion('/tmp/shared-mt0.md'), write: async() => { writes.push('win1-reopen:r1') } })
     ).resolves.toMatchObject({ written: true, skipped: false, revision: 1 })
 
     expect(writes).toEqual(['win1:r3', 'win2:r1', 'win2:r4', 'win1-reopen:r1'])
@@ -634,7 +634,7 @@ describe('DocumentWriteQueue', () => {
     await queue.enqueue({ pathname: pActive, revision: 5, revisionScope: active0, write: async() => { writes.push('active0:r5') } })
     for (let i = 1; i <= 65; i += 1) {
       const s = registry.getScope(3, `mt-${i}`)
-      const res = await queue.enqueue({ pathname: pActive, revision: 1, revisionScope: s, write: async() => {} })
+      const res = await queue.enqueue({ pathname: pActive, revision: 1, revisionScope: s, baseFileVersion: queue.getFileCommitVersion(pActive), write: async() => {} })
       expect(res).toMatchObject({ written: true, revision: 1 })
     }
     await expect(
@@ -942,6 +942,7 @@ describe('DocumentWriteQueue', () => {
           pathname: target,
           revision: 1,
           revisionScope: newScope,
+          baseFileVersion: queue.getFileCommitVersion(target),
           write: async() => { writeFileSync(target, 'NEW-TAB', 'utf8') }
         })
         expect(newWrite).toEqual({ written: true, skipped: false, revision: 1 })
@@ -1132,6 +1133,7 @@ describe('DocumentWriteQueue', () => {
           pathname: path0,
           revision: 1,
           revisionScope: 'win:2:g:1:inst:w2-g1-t0:tab:mt-0',
+          baseFileVersion: queue.getFileCommitVersion(path0),
           write: async() => { writeFileSync(path0, 'WIN2-NEW-DRAFT', 'utf8') }
         })
 
@@ -1273,6 +1275,7 @@ describe('DocumentWriteQueue', () => {
         pathname: target,
         revision: 1,
         revisionScope: newScope,
+        baseFileVersion: queue.getFileCommitVersion(target),
         write: async() => { writeFileSync(target, 'NEW-SPARSE', 'utf8') }
       })
       expect(newRes).toMatchObject({ written: true, skipped: false, revision: 1 })

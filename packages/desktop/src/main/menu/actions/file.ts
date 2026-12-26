@@ -220,15 +220,18 @@ const getEffectiveBaseFileVersion = (
   targetPath: string,
   writeMeta?: WriteScopeMeta,
   sourcePath?: string
-): number => {
-  if (
-    sourcePath &&
-    path.resolve(targetPath) === path.resolve(sourcePath) &&
-    typeof writeMeta?.baseFileVersion === 'number' &&
-    Number.isSafeInteger(writeMeta.baseFileVersion) &&
-    writeMeta.baseFileVersion >= 0
-  ) {
-    return writeMeta.baseFileVersion
+): number | undefined => {
+  if (sourcePath && path.resolve(targetPath) === path.resolve(sourcePath)) {
+    if (
+      typeof writeMeta?.baseFileVersion === 'number' &&
+      Number.isSafeInteger(writeMeta.baseFileVersion) &&
+      writeMeta.baseFileVersion >= 0
+    ) {
+      return writeMeta.baseFileVersion
+    }
+    // Never substitute the latest commit version from another window for an
+    // in-place write whose caller has no observed baseline.
+    return undefined
   }
   return getDocumentFileCommitVersion(targetPath)
 }
@@ -575,31 +578,92 @@ export const saveUnsavedFilesForUpdate = async(
         sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
         return false
       }
-      const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
-        tabId: file.id,
-        windowId: win.id,
-        revisionScope,
-        filePath,
-        markdown: file.markdown,
-        options: file.options as MarkdownDocumentOptions,
-        revision: file.revision,
-        baseFileVersion: getEffectiveBaseFileVersion(filePath, file.writeMeta, file.pathname)
-      })
+      const enforcesPathOpOrder = !alreadyExistOnDisk || file.writeMeta !== undefined
+      if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
+        sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
+        return false
+      }
+      // Fail fast without blocking if an exclusive rename/assetsRename/rollback
+      // currently holds source or target, matching preflight abort semantics.
+      if (
+        isDocumentPathMutationActive(filePath) ||
+        (file.pathname ? isDocumentPathMutationActive(file.pathname) : false)
+      ) {
+        throw new WriteFileConflictError(filePath, revisionScope)
+      }
+      const baseFileVersion = getEffectiveBaseFileVersion(filePath, file.writeMeta, file.pathname)
+      const saveOutcome = await runExclusiveDocumentPathMutation(
+        win.id,
+        file.id,
+        file.writeMeta,
+        async() => {
+          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+            return { ok: false as const }
+          }
+          if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+            sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
+            return { ok: false as const }
+          }
+          if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
+            sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
+            return { ok: false as const }
+          }
+          if (isDocumentFileVersionConflict(filePath, revisionScope, baseFileVersion)) {
+            throw new WriteFileConflictError(filePath, revisionScope)
+          }
+          let pathOpCommitResult: boolean | undefined
+          const assertPathOpCurrent = (): void => {
+            if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
+              throw new WritePathOpSupersededError(filePath, file.id)
+            }
+          }
+          const commitPathOpOnce = (): boolean => {
+            if (!enforcesPathOpOrder) return true
+            if (pathOpCommitResult === undefined) {
+              pathOpCommitResult = tryCommitDocumentPathOp(win.id, file.id, file.writeMeta, filePath)
+            }
+            return pathOpCommitResult
+          }
+          const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
+            tabId: file.id,
+            windowId: win.id,
+            revisionScope,
+            filePath,
+            markdown: file.markdown,
+            options: file.options as MarkdownDocumentOptions,
+            revision: file.revision,
+            baseFileVersion,
+            beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
+            onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
+          })
 
-      if (writeResult && !writeResult.written) {
-        const reason = writeResult.retired
-          ? 'retired'
-          : (writeResult.superseded ? 'superseded' : 'duplicate')
-        sendTabSaveSkipped(win, file.id, file.revision, reason, file.writeMeta)
-        return false
-      }
+          if (writeResult && !writeResult.written) {
+            if (writeResult.conflict) {
+              throw new WriteFileConflictError(filePath, revisionScope)
+            }
+            const reason = writeResult.retired
+              ? 'retired'
+              : (writeResult.superseded ? 'superseded' : 'duplicate')
+            sendTabSaveSkipped(win, file.id, file.revision, reason, file.writeMeta)
+            return { ok: false as const }
+          }
 
-      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
-        return false
-      }
-      if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
-        return false
-      }
+          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+            return { ok: false as const }
+          }
+          if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+            return { ok: false as const }
+          }
+          if (!commitPathOpOnce()) {
+            sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
+            return { ok: false as const }
+          }
+          return { ok: true as const, expectedWatcherContent }
+        },
+        [file.pathname, filePath]
+      )
+      if (!saveOutcome.ok) return false
+      const { expectedWatcherContent } = saveOutcome
 
       if (!alreadyExistOnDisk) {
         ipcMain.emit('window-add-file-path', win.id, filePath)
@@ -617,6 +681,23 @@ export const saveUnsavedFilesForUpdate = async(
         win.webContents.send('mt::tab-saved', file.id, file.revision, file.writeMeta)
       }
     } catch (error) {
+      if (error instanceof WriteFileConflictError) {
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send(
+            'mt::tab-save-failure',
+            file.id,
+            'Save blocked because the file was modified in another window.',
+            file.revision,
+            { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
+            file.writeMeta
+          )
+        }
+        return false
+      }
+      if (error instanceof WritePathOpSupersededError) {
+        sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
+        return false
+      }
       log.error('Error while saving before update install:', error)
       if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
         const message = error instanceof Error ? error.message : String(error)

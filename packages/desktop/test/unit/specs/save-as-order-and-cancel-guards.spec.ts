@@ -2436,7 +2436,8 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
         expect(readFileSync(renOrig, 'utf8')).toBe('# NEW W2\n')
         expect(existsSync(renDest)).toBe(false)
 
-        // Subcase C: cross-window late save (W1 previously saved v1, W2 saves v2 NEW, W1 sends late OLD)
+        // Subcase C: cross-window late save (W1 previously saved v1, W2 reloads v1 and saves v2 NEW, W1 sends late OLD)
+        const { getDocumentFileCommitVersion } = await import('main_renderer/filesystem')
         const latePath = path.join(dir, 'r901-late-save.md')
         writeFileSync(latePath, '# V0\n', 'utf8')
         await mocks.mainListeners.get('mt::response-file-save')?.(
@@ -2459,7 +2460,12 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
           opts,
           dir,
           1,
-          { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-v2' }
+          {
+            windowGeneration: g2.windowGeneration,
+            tabInstanceId: 'w102-inst1',
+            requestId: 'r901-w2-v2',
+            baseFileVersion: getDocumentFileCommitVersion(latePath)
+          }
         )
         expect(readFileSync(latePath, 'utf8')).toBe('# W2-NEW\n')
 

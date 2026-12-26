@@ -1450,10 +1450,6 @@ export const useEditorStore = defineStore('editor', {
         })
       }
 
-      const reloadBaseFileVersion = (data as { baseFileVersion?: number }).baseFileVersion
-      if (typeof reloadBaseFileVersion === 'number') {
-        recordObservedBaseFileVersion(oldId, pathname, reloadBaseFileVersion, true)
-      }
       // Reload the editor if the tab is currently opened.
       if (currentFile && window.fileUtils.isSamePathSync(pathname, currentFile.pathname)) {
         // save current state first
