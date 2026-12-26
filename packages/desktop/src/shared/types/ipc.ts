@@ -404,6 +404,7 @@ export const SESSION_V2_CHANNELS = {
   discardDraft: 'mt::session-v2::discard-draft',
   reopenDraft: 'mt::session-v2::reopen-draft',
   invalidateSavedDraft: 'mt::session-v2::invalidate-saved-draft',
+  clearEncryptedDraft: 'mt::session-v2::clear-encrypted-draft',
   drain: 'mt::session-v2::drain'
 } as const
 
@@ -1479,7 +1480,14 @@ export interface IpcMainEventChannels {
   'mt::invalidate-image-cache': []
   'mt::keybindings-response': [bindings: unknown]
   'mt::load-state': [state: BufferedStateType]
-  'mt::reconcile-restored-tab': [payload: { pathname: string; markdown: string; baseFileVersion?: number }]
+  'mt::reconcile-restored-tab': [payload: {
+    pathname: string
+    markdown: string
+    baseFileVersion?: number
+    diskDigest?: string
+    isEncrypted?: boolean
+    isLocked?: boolean
+  }]
   'mt::restore-tab-warning': [warning: {
     tabId: string | null
     pathname: string

@@ -297,9 +297,8 @@ describe('V2 restore plan isolation and multi-window drafts', () => {
     expect(plan.kind).toBe('restore')
     expect(plan.state?.tabs.find((t) => t.id === 'doc-good')?.markdown).toBe('# Healthy draft')
     expect(plan.state?.tabs.find((t) => t.id === 'doc-corrupt')).toBeDefined()
-    expect(plan.state?.restoreWarnings).toEqual(
-      expect.arrayContaining([expect.objectContaining({ tabId: 'doc-corrupt' })])
-    )
+    // C6: No new English user-facing warning strings in restoreWarnings
+    expect(plan.state?.restoreWarnings ?? []).toEqual([])
   })
 })
 
@@ -349,7 +348,12 @@ describe('RecoveryCenterSession V2 per-document operations and V2 read-only lega
       draftStore
     })
 
-    await expect(session.discard('doc-b')).resolves.toBe(true)
+    const initialState = await session.getState()
+    const itemA = initialState.items.find((i) => i.recoveryMarkdown === '# Draft A')!
+    const itemB = initialState.items.find((i) => i.recoveryMarkdown === '# Draft B')!
+    expect(itemA.id).not.toBe(itemB.id)
+
+    await expect(session.discard(itemB.id)).resolves.toBe(true)
     expect(writeLegacy).not.toHaveBeenCalled()
     expect(await draftStore.read('win-1', 'doc-b')).toBeNull()
     expect((await draftStore.read('win-1', 'doc-a'))?.markdown).toBe('# Draft A')
@@ -357,7 +361,7 @@ describe('RecoveryCenterSession V2 per-document operations and V2 read-only lega
     expect(updatedManifest?.tabs.map((t) => t.id)).toEqual(['doc-a'])
 
     // Discard last item -> manifest removed, no V1 write
-    await expect(session.discard('doc-a')).resolves.toBe(true)
+    await expect(session.discard(itemA.id)).resolves.toBe(true)
     expect(writeLegacy).not.toHaveBeenCalled()
     expect(await manifestStore.read('win-1')).toBeNull()
   })
@@ -428,7 +432,9 @@ describe('RecoveryCenterSession V2 per-document operations and V2 read-only lega
 
     const retried = await session.retryDamagedSource('source:win-2')
     expect(writeLegacy).not.toHaveBeenCalled()
-    expect(retried.items.map((item) => item.id)).toEqual(['doc-valid'])
+    expect(retried.items).toHaveLength(1)
+    expect(path.basename(retried.items[0]?.pathname ?? '')).toBe('plain.md')
+    expect(retried.items[0]?.recoveryMarkdown).toBe('# Recovered draft')
 
     // If the target file becomes encrypted on disk before replacement, replaceFile must refuse.
     await writeFile(plainPath, envelope, 'utf8')
@@ -545,5 +551,404 @@ describe('V2 IPC channel contract and sender-bound windowId isolation', () => {
     expect(await getHandler(SESSION_V2_CHANNELS.discardDraft)({ sender: senderA }, 'doc-1')).toBe(2)
     expect(await getHandler(SESSION_V2_CHANNELS.readDraft)({ sender: senderA }, 'doc-1')).toBeNull()
     expect(await getHandler(SESSION_V2_CHANNELS.reopenDraft)({ sender: senderA }, 'doc-1')).toBe(3)
+  })
+
+  it('B1: forwards expectedGeneration on cancel/invalidate/clearEncryptedDraft and full DraftDrainResult', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const fakeIpcMain: IpcMainHandleLike = {
+      handle: (channel, handler) => {
+        handlers.set(channel, handler as (...args: unknown[]) => unknown)
+      }
+    }
+    const sender = {}
+    const senderWindowMap = new WeakMap<object, string>([[sender, 'win-b1']])
+    registerSessionV2IpcHandlers(fakeIpcMain, {
+      manifestStore,
+      draftStore,
+      resolveWindowId: (event) => senderWindowMap.get(event.sender) ?? null
+    })
+
+    const getHandler = (channel: string) => {
+      const fn = handlers.get(channel)
+      if (!fn) throw new Error(`Missing handler for ${channel}`)
+      return fn
+    }
+
+    // Write generation 1 plaintext draft, then reopen to generation 2 with new draft
+    await getHandler(SESSION_V2_CHANNELS.saveDraft)({ sender }, {
+      documentId: 'doc-enc',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/secret.md',
+      markdown: '# Gen 1 plaintext'
+    })
+    await getHandler(SESSION_V2_CHANNELS.reopenDraft)({ sender }, 'doc-enc')
+    await getHandler(SESSION_V2_CHANNELS.saveDraft)({ sender }, {
+      documentId: 'doc-enc',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/secret.md',
+      markdown: '# Gen 1 plaintext'
+    })
+    await getHandler(SESSION_V2_CHANNELS.saveDraft)({ sender }, {
+      documentId: 'doc-enc',
+      generation: 2,
+      revision: 2,
+      pathname: '/docs/secret.md',
+      markdown: '# Gen 2 plaintext'
+    })
+
+    // Stale expectedGeneration=1 must NOT delete gen 2 draft
+    expect(
+      await getHandler(SESSION_V2_CHANNELS.clearEncryptedDraft)({ sender }, 'doc-enc', 1)
+    ).toBe(false)
+    expect((await draftStore.read('win-b1', 'doc-enc'))?.markdown).toBe('# Gen 2 plaintext')
+
+    // Stale invalidateSavedDraft with expectedGeneration=1 must NOT delete gen 2 draft
+    await getHandler(SESSION_V2_CHANNELS.invalidateSavedDraft)({ sender }, 'doc-enc', 99, 1)
+    expect((await draftStore.read('win-b1', 'doc-enc'))?.markdown).toBe('# Gen 2 plaintext')
+
+    // Current expectedGeneration=2 clears plaintext draft
+    expect(
+      await getHandler(SESSION_V2_CHANNELS.clearEncryptedDraft)({ sender }, 'doc-enc', 2)
+    ).toBe(true)
+    expect(await draftStore.read('win-b1', 'doc-enc')).toBeNull()
+
+    // mustPersist encrypted save marks skippedEncryptedIds & drain reports completed=false
+    const encRes = await getHandler(SESSION_V2_CHANNELS.saveDraft)(
+      { sender },
+      {
+        documentId: 'doc-enc-2',
+        generation: 1,
+        revision: 1,
+        pathname: '/docs/secret2.md',
+        markdown: '# Secret',
+        isEncrypted: true
+      },
+      { mustPersist: true }
+    )
+    expect(encRes).toMatchObject({ status: 'skipped-encrypted' })
+
+    const drainRes = (await getHandler(SESSION_V2_CHANNELS.drain)({ sender }, { budgetMs: 500 })) as {
+      manifestCommitted: boolean
+      completed?: boolean
+      skippedEncryptedIds?: string[]
+      pendingIds?: string[]
+    }
+    expect(drainRes.manifestCommitted).toBe(true)
+    expect(drainRes.completed).toBe(false)
+    expect(drainRes.skippedEncryptedIds).toContain('doc-enc-2')
+    expect(Array.isArray(drainRes.pendingIds)).toBe(true)
+  })
+})
+
+describe('Stage 2 round-1 review regressions (C1-C6)', () => {
+  it('C1: isolates two windows with same path AND same documentId in RecoveryCenterSession', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const sharedPath = path.join(dir, 'same.md')
+    await writeFile(sharedPath, '# Disk', 'utf8')
+
+    await manifestStore.commit('win-1', {
+      activeId: 'doc-1',
+      tabs: [{ id: 'doc-1', pathname: sharedPath }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-1', {
+      documentId: 'doc-1',
+      generation: 1,
+      revision: 1,
+      pathname: sharedPath,
+      markdown: '# Window 1 body'
+    })
+
+    await manifestStore.commit('win-2', {
+      activeId: 'doc-1',
+      tabs: [{ id: 'doc-1', pathname: sharedPath }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-2', {
+      documentId: 'doc-1',
+      generation: 1,
+      revision: 1,
+      pathname: sharedPath,
+      markdown: '# Window 2 body'
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    const session = new RecoveryCenterSession()
+    session.setRestorePlan(plan, {
+      safeMode: false,
+      bufferStore: { writeBufferStoreFile: vi.fn(async() => undefined) } as never,
+      userDataPath: dir,
+      manifestStore,
+      draftStore
+    })
+
+    const state = await session.getState()
+    expect(state.items).toHaveLength(2)
+    expect(state.items[0]?.id).not.toBe(state.items[1]?.id)
+    const win1Item = state.items.find((i) => i.recoveryMarkdown === '# Window 1 body')!
+    const win2Item = state.items.find((i) => i.recoveryMarkdown === '# Window 2 body')!
+    expect(win1Item).toBeDefined()
+    expect(win2Item).toBeDefined()
+
+    // Discard window 1's item -> MUST NOT delete window 2's draft!
+    await expect(session.discard(win1Item.id)).resolves.toBe(true)
+    expect(await draftStore.read('win-1', 'doc-1')).toBeNull()
+    expect((await draftStore.read('win-2', 'doc-1'))?.markdown).toBe('# Window 2 body')
+    const afterState = await session.getState()
+    expect(afterState.items).toHaveLength(1)
+    expect(afterState.items[0]?.id).toBe(win2Item.id)
+  })
+
+  it('C2: preserves unrestored secondary window drafts on hotExit ON and hands off saved tabs on hotExit OFF', async() => {
+    const { resolveRecoveryCenterRestorePlan } = await import('main_renderer/session/hotExitScratch')
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const fileA = path.join(dir, 'a.md')
+    const fileB = path.join(dir, 'b.md')
+    await writeFile(fileA, '# A', 'utf8')
+    await writeFile(fileB, '# B', 'utf8')
+
+    // Case 2a: Hot Exit ON with 2 windows -> if only win-1 is restored, win-2's dirty tab stays in Recovery Center
+    await manifestStore.commit('win-1', {
+      activeId: 'a',
+      tabs: [{ id: 'a', pathname: fileA }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-1', {
+      documentId: 'a',
+      generation: 1,
+      revision: 1,
+      pathname: fileA,
+      markdown: '# Dirty A in win-1',
+      isSaved: false
+    })
+    await manifestStore.commit('win-2', {
+      activeId: 'b',
+      tabs: [{ id: 'b', pathname: fileB }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-2', {
+      documentId: 'b',
+      generation: 1,
+      revision: 1,
+      pathname: fileB,
+      markdown: '# Dirty B in win-2',
+      isSaved: false
+    })
+
+    const multiPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    const rcHotPlan = resolveRecoveryCenterRestorePlan(multiPlan, {
+      hotExitEnabled: true,
+      useSafeRestore: false
+    })
+    expect(rcHotPlan.pendingTabs.map((t) => t.markdown)).toEqual(['# Dirty B in win-2'])
+
+    // Case 2b: Hot Exit OFF handoff -> old source has dirty A + saved B;
+    // handing off saved B to win-new removes B from old source while keeping dirty A.
+    const handoffDir = await createTempDir()
+    const hManifest = new SessionManifestStore(handoffDir)
+    const hDraft = new DraftStore(handoffDir)
+    await hManifest.commit('win-old', {
+      activeId: 'tab-b',
+      tabs: [
+        { id: 'tab-a', pathname: fileA },
+        { id: 'tab-b', pathname: fileB }
+      ],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await hDraft.save('win-old', {
+      documentId: 'tab-a',
+      generation: 1,
+      revision: 1,
+      pathname: fileA,
+      markdown: '# Dirty A',
+      isSaved: false
+    })
+    const offPlan = await buildV2RestorePlan({ manifestStore: hManifest, draftStore: hDraft })
+    const { handoffV2SavedTabsToWindow } = await import('main_renderer/session/restorePlan')
+    await handoffV2SavedTabsToWindow(offPlan, 'win-new', offPlan.automaticState!, hManifest)
+
+    // User closes B in win-new
+    await hManifest.commit('win-new', {
+      activeId: null,
+      tabs: [],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    // Restart: B must NOT resurrect, dirty A must still be in pendingTabs
+    const restartPlan = await buildV2RestorePlan({ manifestStore: hManifest, draftStore: hDraft })
+    expect(restartPlan.automaticState?.tabs ?? []).toEqual([])
+    expect(restartPlan.pendingTabs.map((t) => t.id)).toEqual(['tab-a'])
+  })
+
+  it('C3: isolates Windows per-directory case sensitivity cache by bigint physical directory identity', async() => {
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const {
+        isPathCaseInsensitive,
+        clearVolumeCaseSensitivityCache
+      } = await import('main_renderer/filesystem/pathCaseSensitivity')
+      clearVolumeCaseSensitivityCache()
+
+      // Simulate C:\Parent (case-sensitive) containing:
+      //   C:\Parent\Docs (ino=100n, case-insensitive) with a.md (ino=101n)
+      //   C:\Parent\docs (ino=200n, case-sensitive) with b.md (ino=201n) and B.md (ino=202n)
+      const statTable = new Map<string, { dev: bigint; ino: bigint; birthtimeNs: bigint; isDir: boolean }>([
+        ['C:\\Parent', { dev: 1n, ino: 10n, birthtimeNs: 100n, isDir: true }],
+        ['C:\\Parent\\Docs', { dev: 1n, ino: 100n, birthtimeNs: 1000n, isDir: true }],
+        ['C:\\Parent\\Docs\\a.md', { dev: 1n, ino: 101n, birthtimeNs: 1001n, isDir: false }],
+        ['C:\\Parent\\Docs\\A.MD', { dev: 1n, ino: 101n, birthtimeNs: 1001n, isDir: false }],
+        ['C:\\Parent\\docs', { dev: 1n, ino: 200n, birthtimeNs: 2000n, isDir: true }],
+        ['C:\\Parent\\docs\\b.md', { dev: 1n, ino: 201n, birthtimeNs: 2001n, isDir: false }],
+        ['C:\\Parent\\docs\\B.md', { dev: 1n, ino: 202n, birthtimeNs: 2002n, isDir: false }]
+      ])
+      const lookup = (target: unknown) => {
+        const key = String(target)
+        const entry = statTable.get(key)
+        if (!entry) {
+          const err = new Error(`ENOENT: ${key}`) as NodeJS.ErrnoException
+          err.code = 'ENOENT'
+          throw err
+        }
+        return {
+          dev: entry.dev,
+          ino: entry.ino,
+          birthtimeNs: entry.birthtimeNs,
+          isDirectory: () => entry.isDir,
+          isFile: () => !entry.isDir
+        } as unknown as fs.BigIntStats
+      }
+      vi.spyOn(fs, 'statSync').mockImplementation((p) => lookup(p) as unknown as fs.Stats)
+      vi.spyOn(fs, 'lstatSync').mockImplementation((p) => lookup(p) as unknown as fs.Stats)
+      vi.spyOn(fs.realpathSync, 'native').mockImplementation((p) => String(p))
+
+      // Warm cache with case-insensitive Docs\a.md
+      expect(isPathCaseInsensitive('C:\\Parent\\Docs\\a.md')).toBe(true)
+      // Separate case-sensitive docs\ directory must NOT hit Docs cache
+      expect(isPathCaseInsensitive('C:\\Parent\\docs\\b.md')).toBe(false)
+      expect(canonicalPathKey('C:\\Parent\\docs\\b.md', 'win32')).not.toBe(
+        canonicalPathKey('C:\\Parent\\docs\\B.md', 'win32')
+      )
+      clearVolumeCaseSensitivityCache()
+    } finally {
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform)
+    }
+  })
+
+  it('C4: prevents re-entrant before-quit exits and resets drain state on failure for safe retry', async() => {
+    const { createQuitBeforeQuitHandler } = await import('main_renderer/session/quitDrainCoordinator')
+    let releaseDrain!: () => void
+    let drainCall = 0
+    const resetDrain = vi.fn()
+    const quit = vi.fn()
+
+    const onBeforeQuit = createQuitBeforeQuitHandler({
+      budgetMs: 1500,
+      hasActiveCriticalTasks: () => false,
+      drainCriticalTasks: async() => undefined,
+      shouldFlushDimensions: () => false,
+      flushDimensions: async() => undefined,
+      shouldFlushPerformance: () => false,
+      flushPerformance: async() => undefined,
+      drainSessionV2: async() => {
+        drainCall += 1
+        if (drainCall === 1) {
+          await new Promise<void>((resolve) => { releaseDrain = resolve })
+          return {
+            manifestCommitted: false,
+            completed: false,
+            committedIds: [],
+            failedIds: ['doc-a'],
+            timedOutIds: [],
+            canceledIds: [],
+            pendingIds: []
+          }
+        }
+        return {
+          manifestCommitted: true,
+          completed: true,
+          committedIds: ['doc-a'],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: [],
+          pendingIds: []
+        }
+      },
+      resetSessionV2Drain: resetDrain,
+      requestQuit: quit
+    })
+
+    const ev1 = { preventDefault: vi.fn() }
+    const ev2 = { preventDefault: vi.fn() }
+    onBeforeQuit(ev1)
+    onBeforeQuit(ev2)
+
+    expect(ev1.preventDefault).toHaveBeenCalledOnce()
+    expect(ev2.preventDefault).toHaveBeenCalledOnce()
+
+    // First drain fails -> must reset drain state and NOT auto-call quit()
+    releaseDrain()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(resetDrain).toHaveBeenCalledOnce()
+    expect(quit).not.toHaveBeenCalled()
+
+    // Subsequent quit retries cleanly and proceeds
+    const ev3 = { preventDefault: vi.fn() }
+    onBeforeQuit(ev3)
+    expect(ev3.preventDefault).toHaveBeenCalledOnce()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(drainCall).toBe(2)
+    expect(quit).toHaveBeenCalledOnce()
+  })
+
+  it('C5 & C6: isolates invalid document ID x/y without blanking restore plan and emits zero user-facing draft warnings', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+
+    await manifestStore.commit('win-bad-id', {
+      activeId: 'doc-good',
+      tabs: [
+        { id: 'doc-good', pathname: '/docs/good.md' },
+        { id: 'x/y', pathname: '/docs/evil.md' }
+      ],
+      retainedDraftIds: ['../escape'],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-bad-id', {
+      documentId: 'doc-good',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/good.md',
+      markdown: '# Healthy survivor'
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(plan.kind).toBe('restore')
+    expect(plan.state?.tabs.find((t) => t.id === 'doc-good')?.markdown).toBe('# Healthy survivor')
+    expect(plan.state?.tabs.find((t) => t.id === 'x/y')).toBeUndefined()
+    expect(plan.state?.restoreWarnings ?? []).toEqual([])
   })
 })

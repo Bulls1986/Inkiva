@@ -548,6 +548,7 @@ const ALLOWED_INVOKE_CHANNELS = new Set<string>([
   SESSION_V2_CHANNELS.discardDraft,
   SESSION_V2_CHANNELS.reopenDraft,
   SESSION_V2_CHANNELS.invalidateSavedDraft,
+  SESSION_V2_CHANNELS.clearEncryptedDraft,
   SESSION_V2_CHANNELS.drain,
   'update-buffer-state',
   'mt::hot-exit-flush-untitled-drafts',

@@ -47,10 +47,20 @@ const safeRead = async(filePath: string): Promise<string | null> => {
 const tabId = (tab: BufferStoreTab, index: number): string =>
   typeof tab.id === 'string' && tab.id ? tab.id : `recovery-tab-${index}`
 
+const makeV2RecoveryItemId = (windowId: string, documentId: string): string =>
+  `v2:${encodeURIComponent(windowId)}:${encodeURIComponent(documentId)}`
+
+interface PendingRecoveryEntry {
+  itemId: string
+  windowId: string | null
+  documentId: string
+  tab: BufferStoreTab
+}
+
 export class RecoveryCenterSession {
   private _safeMode = false
   private _state: BufferStoreState | null = null
-  private _pendingTabs: BufferStoreTab[] = []
+  private _pendingEntries: PendingRecoveryEntry[] = []
   private _skippedSources: SkippedRecoverySource[] = []
   private _primarySource: RecoverySource | null = null
   private _bufferStore: EditorBufferStore | null = null
@@ -59,7 +69,6 @@ export class RecoveryCenterSession {
   private _userDataPath = ''
   private _planLoaded = false
   private _isV2 = false
-  private _itemWindowIds = new Map<string, string>()
 
   constructor(
     private readonly _createHistoryPersistence: RecoveryHistoryPersistenceFactory =
@@ -118,7 +127,6 @@ export class RecoveryCenterSession {
   ): void {
     this._safeMode = options.safeMode
     this._state = plan.state
-    this._pendingTabs = [...plan.pendingTabs]
     this._skippedSources = [...plan.skippedSources]
     this._primarySource = plan.primarySource
     this._bufferStore = options.bufferStore
@@ -126,22 +134,58 @@ export class RecoveryCenterSession {
     this._manifestStore = options.manifestStore ?? this._manifestStore
     this._draftStore = options.draftStore ?? this._draftStore
     this._isV2 = Boolean(plan.isV2 && this._manifestStore && this._draftStore)
-    this._itemWindowIds.clear()
-    if (this._isV2 && plan.windowStates) {
-      for (const [windowId, winState] of Object.entries(plan.windowStates)) {
-        for (const tab of winState.tabs) {
-          if (typeof tab.id === 'string' && tab.id) {
-            this._itemWindowIds.set(tab.id, windowId)
+    if (this._isV2) {
+      if (Array.isArray(plan.pendingEntries)) {
+        this._pendingEntries = plan.pendingEntries.map((entry, index) => {
+          const documentId = tabId(entry.tab, index)
+          return {
+            itemId: makeV2RecoveryItemId(entry.windowId, documentId),
+            windowId: entry.windowId,
+            documentId,
+            tab: entry.tab
+          }
+        })
+      } else {
+        const fallbackWindowId = this._primarySource?.id ?? ''
+        const mapped: PendingRecoveryEntry[] = []
+        if (plan.windowStates) {
+          for (const [winId, winState] of Object.entries(plan.windowStates)) {
+            winState.tabs
+              .filter((tab) => tab.isSaved === false)
+              .forEach((tab, index) => {
+                const documentId = tabId(tab, index)
+                mapped.push({
+                  itemId: makeV2RecoveryItemId(winId, documentId),
+                  windowId: winId,
+                  documentId,
+                  tab
+                })
+              })
           }
         }
-        if (Array.isArray(winState.retainedRecoveryTabs)) {
-          for (const tab of winState.retainedRecoveryTabs as BufferStoreTab[]) {
-            if (typeof tab.id === 'string' && tab.id) {
-              this._itemWindowIds.set(tab.id, windowId)
-            }
-          }
-        }
+        this._pendingEntries =
+          mapped.length > 0
+            ? mapped
+            : plan.pendingTabs.map((tab, index) => {
+              const documentId = tabId(tab, index)
+              return {
+                itemId: makeV2RecoveryItemId(fallbackWindowId, documentId),
+                windowId: fallbackWindowId || null,
+                documentId,
+                tab
+              }
+            })
       }
+    } else {
+      this._pendingEntries = plan.pendingTabs.map((tab, index) => {
+        const documentId = tabId(tab, index)
+        return {
+          itemId: documentId,
+          windowId: null,
+          documentId,
+          tab
+        }
+      })
     }
     this._planLoaded = true
   }
@@ -154,16 +198,13 @@ export class RecoveryCenterSession {
     }
   }
 
-  private async _revisionItem(tab: BufferStoreTab, index: number): Promise<RecoveryCenterItem> {
-    const id = tabId(tab, index)
+  private async _revisionItem(entry: PendingRecoveryEntry): Promise<RecoveryCenterItem> {
+    const { itemId, windowId, documentId, tab } = entry
     const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
     const recoveryMarkdown = typeof tab.markdown === 'string' ? tab.markdown : null
-    const windowId = this._isV2
-      ? (this._itemWindowIds.get(id) ?? this._primarySource?.id ?? null)
-      : null
     const sourcePath =
       this._isV2 && windowId && this._draftStore
-        ? this._draftStore.getDraftPath(windowId, id)
+        ? this._draftStore.getDraftPath(windowId, documentId)
         : (this._primarySource?.filePath ?? '')
     let diskMarkdown: string | null = null
     let diskError: string | null = null
@@ -184,7 +225,7 @@ export class RecoveryCenterSession {
           : '未命名文档'
 
     return {
-      id,
+      id: itemId,
       kind: 'revision',
       title,
       pathname,
@@ -201,7 +242,7 @@ export class RecoveryCenterSession {
   async getState(): Promise<RecoveryCenterState> {
     await this._ensurePlanLoaded()
     const revisions = await Promise.all(
-      this._pendingTabs.map((tab, index) => this._revisionItem(tab, index))
+      this._pendingEntries.map((entry) => this._revisionItem(entry))
     )
     const damaged: RecoveryCenterItem[] = await Promise.all(
       this._skippedSources.map(async(source) => ({
@@ -307,7 +348,7 @@ export class RecoveryCenterSession {
       return true
     }
 
-    if (!this._pendingTabs.some((tab, index) => tabId(tab, index) === itemId)) return false
+    if (!this._pendingEntries.some((entry) => entry.itemId === itemId)) return false
     await this._resolveRevision(itemId)
     return true
   }
@@ -316,18 +357,15 @@ export class RecoveryCenterSession {
     await this._ensurePlanLoaded()
     if (this._isV2 && this._manifestStore && this._draftStore) {
       const windowIds = new Set<string>()
-      for (const winId of this._itemWindowIds.values()) windowIds.add(winId)
+      for (const entry of this._pendingEntries) {
+        if (entry.windowId) {
+          windowIds.add(entry.windowId)
+          await this._draftStore.discard(entry.windowId, entry.documentId)
+        }
+      }
       if (this._primarySource?.id) windowIds.add(this._primarySource.id)
       for (const source of this._skippedSources) windowIds.add(source.id)
 
-      for (const tab of this._pendingTabs) {
-        const id = typeof tab.id === 'string' ? tab.id : ''
-        if (!id) continue
-        const winId = this._itemWindowIds.get(id) ?? this._primarySource?.id
-        if (winId) {
-          await this._draftStore.discard(winId, id)
-        }
-      }
       for (const winId of windowIds) {
         await this._manifestStore.remove(winId).catch(() => {})
       }
@@ -340,9 +378,8 @@ export class RecoveryCenterSession {
           }
         }
       }
-      this._itemWindowIds.clear()
       this._state = null
-      this._pendingTabs = []
+      this._pendingEntries = []
       this._skippedSources = []
       this._primarySource = null
       return true
@@ -361,7 +398,7 @@ export class RecoveryCenterSession {
     }
 
     this._state = null
-    this._pendingTabs = []
+    this._pendingEntries = []
     this._skippedSources = []
     this._primarySource = null
     return true
@@ -382,12 +419,22 @@ export class RecoveryCenterSession {
       })
       if (retryPlan.kind !== 'restore' || !retryPlan.state) return this.getState()
 
-      for (const tab of retryPlan.pendingTabs) {
-        if (typeof tab.id === 'string' && tab.id) {
-          this._itemWindowIds.set(tab.id, sourceId)
-          if (!this._pendingTabs.some((existing) => existing.id === tab.id)) {
-            this._pendingTabs.push(tab)
-          }
+      const entriesToAdd =
+        retryPlan.pendingEntries && retryPlan.pendingEntries.length > 0
+          ? retryPlan.pendingEntries
+          : retryPlan.pendingTabs.map((tab) => ({ windowId: sourceId, tab }))
+
+      for (const { windowId, tab } of entriesToAdd) {
+        const documentId = typeof tab.id === 'string' && tab.id ? tab.id : ''
+        if (!documentId) continue
+        const compositeId = makeV2RecoveryItemId(windowId, documentId)
+        if (!this._pendingEntries.some((existing) => existing.itemId === compositeId)) {
+          this._pendingEntries.push({
+            itemId: compositeId,
+            windowId,
+            documentId,
+            tab
+          })
         }
       }
       this._state = this._state
@@ -409,7 +456,12 @@ export class RecoveryCenterSession {
       ? mergeBufferStoreContents([this._state, retryPlan.state])
       : retryPlan.state
     this._primarySource = this._primarySource ?? retryPlan.primarySource
-    this._pendingTabs = this._state.tabs.filter((tab) => tab.isSaved === false)
+    this._pendingEntries = this._state.tabs
+      .filter((tab) => tab.isSaved === false)
+      .map((tab, index) => {
+        const documentId = tabId(tab, index)
+        return { itemId: documentId, windowId: null, documentId, tab }
+      })
     this._skippedSources = this._skippedSources.filter(({ id }) => id !== sourceId)
     await this._persistState()
     if (
@@ -427,37 +479,35 @@ export class RecoveryCenterSession {
   }
 
   private async _getRevisionItem(itemId: string): Promise<RecoveryCenterItem | null> {
-    const index = this._pendingTabs.findIndex((tab, tabIndex) => tabId(tab, tabIndex) === itemId)
-    return index < 0 ? null : this._revisionItem(this._pendingTabs[index]!, index)
+    const entry = this._pendingEntries.find((candidate) => candidate.itemId === itemId)
+    return entry ? this._revisionItem(entry) : null
   }
 
   private async _resolveRevision(itemId: string): Promise<void> {
-    const pendingIndex = this._pendingTabs.findIndex(
-      (tab, index) => tabId(tab, index) === itemId
-    )
+    const pendingIndex = this._pendingEntries.findIndex((entry) => entry.itemId === itemId)
     if (pendingIndex < 0) return
-    const resolved = this._pendingTabs[pendingIndex]!
-    this._pendingTabs.splice(pendingIndex, 1)
+    const resolvedEntry = this._pendingEntries[pendingIndex]!
+    this._pendingEntries.splice(pendingIndex, 1)
     if (this._state) {
       this._state = {
         ...this._state,
-        tabs: this._state.tabs.filter((tab) => tab !== resolved)
+        tabs: this._state.tabs.filter((tab) => tab !== resolvedEntry.tab)
       }
     }
     if (this._isV2 && this._manifestStore && this._draftStore) {
-      const windowId = this._itemWindowIds.get(itemId) ?? this._primarySource?.id
-      this._itemWindowIds.delete(itemId)
+      const windowId = resolvedEntry.windowId ?? this._primarySource?.id
+      const documentId = resolvedEntry.documentId
       if (windowId) {
-        await this._draftStore.discard(windowId, itemId)
+        await this._draftStore.discard(windowId, documentId)
         const manifest = await this._manifestStore.read(windowId)
         if (manifest) {
-          const nextTabs = manifest.tabs.filter((tab) => tab.id !== itemId)
-          const nextRetained = manifest.retainedDraftIds.filter((id) => id !== itemId)
+          const nextTabs = manifest.tabs.filter((tab) => tab.id !== documentId)
+          const nextRetained = manifest.retainedDraftIds.filter((id) => id !== documentId)
           if (nextTabs.length === 0 && nextRetained.length === 0) {
             await this._manifestStore.remove(windowId)
           } else {
             const nextActiveId =
-              manifest.activeId === itemId ? (nextTabs[0]?.id ?? null) : manifest.activeId
+              manifest.activeId === documentId ? (nextTabs[0]?.id ?? null) : manifest.activeId
             await this._manifestStore.commit(windowId, {
               activeId: nextActiveId,
               tabs: nextTabs,

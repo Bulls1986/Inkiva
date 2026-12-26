@@ -19,7 +19,11 @@ import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../sp
 import type { BufferStoreState } from '../editorBufferStore/restore'
 import { mainPerformance, mainProcessPerformanceMonitor } from '../performance/runtime'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
+import {
+  createBlankRestorePlan,
+  handoffV2SavedTabsToWindow,
+  type RestorePlan
+} from '../session/restorePlan'
 import { LinkNavigationIntents } from './linkNavigationIntents'
 import { WINDOW_PRELOAD_READY_CHANNEL } from '@shared/types/ipc'
 
@@ -907,11 +911,27 @@ class EditorWindow extends BaseWindow {
         // Pending recovery revisions must stay owned by the recovery center.
         // Keep the fresh buffer identity created with this window so normal
         // renderer persistence cannot overwrite the previous-session source.
+        const freshWindowId = this.bufferStoreInfo!.id
         this.bufferStoreInfo = {
           ...this.bufferStoreInfo!,
           filePath: null,
           restoreBufferStores: undefined,
           restoredState: stateToApply
+        }
+        if (plan.isV2 && this._accessor.sessionManifestStore && freshWindowId) {
+          const handoffTask = handoffV2SavedTabsToWindow(
+            plan,
+            freshWindowId,
+            stateToApply,
+            this._accessor.sessionManifestStore
+          ).catch((error: unknown) => {
+            log.warn('Failed to hand off V2 saved tabs to restored window:', error)
+          })
+          this._applyDeferredRestorePlan()
+          return Promise.all([
+            handoffTask,
+            this._deferredContentReady ?? Promise.resolve()
+          ]).then(() => undefined)
         }
       } else if (plan.primarySource) {
         this.bufferStoreInfo = {
@@ -1094,16 +1114,34 @@ class EditorWindow extends BaseWindow {
             trimTrailingNewline,
             autoNormalizeLineEndings
           )
-          const diskChanged = rawDocument.markdown !== tab.markdown && tab.isSaved
+          const isDiskEncrypted = Boolean(rawDocument.isEncrypted || rawDocument.isLocked)
+          if (isDiskEncrypted) {
+            tab.markdown = ''
+            tab.isSaved = true
+            tab.isEncrypted = true
+            tab.isLocked = true
+            const winBufferId = bufferStoreInfo?.id
+            if (winBufferId && typeof tab.id === 'string' && tab.id) {
+              try {
+                this._accessor.draftStore?.clearEncryptedDraft(winBufferId, tab.id)
+              } catch (clearErr) {
+                log.warn('Failed to clear plaintext draft for encrypted file:', clearErr)
+              }
+            }
+          }
+          const diskChanged = !isDiskEncrypted && rawDocument.markdown !== tab.markdown && tab.isSaved
           if (diskChanged) {
             tab.markdown = rawDocument.markdown
           }
-          if (publishIncrementally && (diskChanged || tab.isSaved)) {
+          if (publishIncrementally && (isDiskEncrypted || diskChanged || tab.isSaved)) {
             browserWindow!.webContents.send('mt::reconcile-restored-tab', {
               pathname: tab.pathname,
-              markdown: diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown),
+              markdown: isDiskEncrypted
+                ? ''
+                : (diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown)),
               baseFileVersion,
-              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {})
+              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {}),
+              ...(isDiskEncrypted ? { isEncrypted: true, isLocked: true } : {})
             })
           }
 

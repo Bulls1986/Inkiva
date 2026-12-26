@@ -31,6 +31,7 @@ import {
   flushImageDimensionsOnQuit,
   hasPdfImageDimensionStore
 } from './pdfPreview/imageDimensionService'
+import { createQuitBeforeQuitHandler } from './session/quitDrainCoordinator'
 
 // Register custom read-only local media protocol synchronously before app.whenReady().
 protocol.registerSchemesAsPrivileged([
@@ -221,88 +222,44 @@ const bootstrap = async(): Promise<void> => {
   // (persistent PDF image dimensions + optional performance report) so quitting
   // never blocks serially or stalls on slow disks (C-10).
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
-  let shutdownFlushInProgress = false
-  let staticShutdownFlushed = false
-  let sessionV2Drained = false
   let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
-  app.on('before-quit', (event) => {
-    const shouldFlushPerformance =
-      !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
-    const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
-    const shouldDrainSessionV2 = !sessionV2Drained
-    const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
-    if (
-      shutdownFlushInProgress ||
-      (!shouldFlushPerformance &&
-        !shouldFlushDimensions &&
-        !shouldDrainSessionV2 &&
-        !shouldDrainCriticalTasks)
-    ) {
-      return
-    }
-
-    event.preventDefault()
-    shutdownFlushInProgress = true
-    const tasks: Array<() => Promise<unknown>> = []
-    if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
-      const coordinator = accessor.shutdownCoordinator
-      tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
-    }
-    if (shouldDrainSessionV2) {
-      sessionV2Drained = true
-      tasks.push(() =>
-        accessor.draftStore
-          .drain(SHUTDOWN_FLUSH_BUDGET_MS, {
-            commitManifest: async() => {
-              const res = await accessor.sessionManifestStore.drain(
-                undefined,
-                SHUTDOWN_FLUSH_BUDGET_MS
-              )
-              return res.committed
-            }
-          })
-          .then((result) => {
-            if (
-              !result.manifestCommitted ||
-              result.timedOutIds.length > 0 ||
-              result.failedIds.length > 0
-            ) {
-              log.warn('Session V2 quit drain finished with pending items:', {
-                manifestCommitted: result.manifestCommitted,
-                timedOutIds: result.timedOutIds,
-                failedIds: result.failedIds
-              })
-            }
-          })
-          .catch((error: unknown) => {
-            log.error('Unable to drain session V2 stores on quit:', error)
-          })
-      )
-    }
-    if (shouldFlushDimensions) {
-      tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
-    }
-    if (shouldFlushPerformance) {
-      tasks.push(() =>
-        mainPerformance
-          .flush()
-          .then((result) => {
-            if (!result.ok) log.error('Unable to write performance report:', result.error)
-          })
-          .catch((error: unknown) => {
-            log.error('Unable to flush performance report:', error)
-          })
-      )
-    }
-    if (shouldFlushDimensions || shouldFlushPerformance) {
-      staticShutdownFlushed = true
-    }
-    void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => {
-      shutdownFlushInProgress = false
+  const onBeforeQuit = createQuitBeforeQuitHandler({
+    budgetMs: SHUTDOWN_FLUSH_BUDGET_MS,
+    hasActiveCriticalTasks: () => Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks()),
+    drainCriticalTasks: (budgetMs) =>
+      accessor.shutdownCoordinator
+        ? accessor.shutdownCoordinator.drainActiveCriticalTasks(budgetMs)
+        : Promise.resolve(),
+    shouldFlushDimensions: () => hasPdfImageDimensionStore(),
+    flushDimensions: (budgetMs) => flushImageDimensionsOnQuit(budgetMs),
+    shouldFlushPerformance: () => mainPerformance.enabled && !!captureConfig.reportDirectory,
+    flushPerformance: () =>
+      mainPerformance
+        .flush()
+        .then((result) => {
+          if (!result.ok) log.error('Unable to write performance report:', result.error)
+        })
+        .catch((error: unknown) => {
+          log.error('Unable to flush performance report:', error)
+        }),
+    drainSessionV2: (budgetMs) =>
+      accessor.draftStore.drain(budgetMs, {
+        commitManifest: async() => {
+          const res = await accessor.sessionManifestStore.drain(undefined, budgetMs)
+          return res.committed
+        }
+      }),
+    resetSessionV2Drain: () => {
+      accessor.draftStore.resetDrain()
+    },
+    requestQuit: () => {
       app.quit()
-    })
+    },
+    onWarn: (message, detail) => log.warn(message, detail),
+    onError: (message, error) => log.error(message, error)
   })
+  app.on('before-quit', onBeforeQuit)
   app.on('will-quit', (event) => {
     mainProcessPerformanceMonitor.dispose()
     const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive

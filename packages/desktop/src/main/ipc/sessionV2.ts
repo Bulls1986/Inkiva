@@ -20,6 +20,21 @@ export interface SessionV2IpcDeps {
   resolveWindowId: (event: IpcMainInvokeEvent) => string | null
 }
 
+let activeDraftStore: DraftStore | null = null
+
+export const getSessionV2DraftStore = (): DraftStore | null => activeDraftStore
+
+export const setSessionV2DraftStore = (draftStore: DraftStore | null): void => {
+  activeDraftStore = draftStore
+}
+
+const parseOptionalGeneration = (raw: unknown): number | undefined => {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) {
+    return raw
+  }
+  return undefined
+}
+
 /**
  * Registers the V2 decoupled session manifest & per-document draft IPC handlers.
  *
@@ -32,6 +47,7 @@ export const registerSessionV2IpcHandlers = (
   deps: SessionV2IpcDeps
 ): void => {
   const { manifestStore, draftStore, resolveWindowId } = deps
+  activeDraftStore = draftStore
 
   ipcMain.handle(SESSION_V2_CHANNELS.commitManifest, async(event, rawInput) => {
     const windowId = resolveWindowId(event)
@@ -63,12 +79,15 @@ export const registerSessionV2IpcHandlers = (
     return draftStore.read(windowId, rawDocumentId)
   })
 
-  ipcMain.handle(SESSION_V2_CHANNELS.cancelDraft, (event, rawDocumentId) => {
-    const windowId = resolveWindowId(event)
-    if (!windowId || typeof rawDocumentId !== 'string' || !rawDocumentId) return false
-    draftStore.cancel(windowId, rawDocumentId)
-    return true
-  })
+  ipcMain.handle(
+    SESSION_V2_CHANNELS.cancelDraft,
+    (event, rawDocumentId, rawExpectedGeneration) => {
+      const windowId = resolveWindowId(event)
+      if (!windowId || typeof rawDocumentId !== 'string' || !rawDocumentId) return false
+      draftStore.cancel(windowId, rawDocumentId, parseOptionalGeneration(rawExpectedGeneration))
+      return true
+    }
+  )
 
   ipcMain.handle(SESSION_V2_CHANNELS.discardDraft, async(event, rawDocumentId) => {
     const windowId = resolveWindowId(event)
@@ -84,7 +103,7 @@ export const registerSessionV2IpcHandlers = (
 
   ipcMain.handle(
     SESSION_V2_CHANNELS.invalidateSavedDraft,
-    async(event, rawDocumentId, rawSavedRevision) => {
+    async(event, rawDocumentId, rawSavedRevision, rawExpectedGeneration) => {
       const windowId = resolveWindowId(event)
       if (
         !windowId ||
@@ -95,8 +114,26 @@ export const registerSessionV2IpcHandlers = (
       ) {
         return false
       }
-      await draftStore.invalidateSaved(windowId, rawDocumentId, rawSavedRevision)
+      await draftStore.invalidateSaved(
+        windowId,
+        rawDocumentId,
+        rawSavedRevision,
+        parseOptionalGeneration(rawExpectedGeneration)
+      )
       return true
+    }
+  )
+
+  ipcMain.handle(
+    SESSION_V2_CHANNELS.clearEncryptedDraft,
+    (event, rawDocumentId, rawExpectedGeneration) => {
+      const windowId = resolveWindowId(event)
+      if (!windowId || typeof rawDocumentId !== 'string' || !rawDocumentId) return false
+      return draftStore.clearEncryptedDraft(
+        windowId,
+        rawDocumentId,
+        parseOptionalGeneration(rawExpectedGeneration)
+      )
     }
   )
 

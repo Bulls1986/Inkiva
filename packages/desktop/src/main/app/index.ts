@@ -60,6 +60,7 @@ import { canonicalPathKey } from '../session/pathCanonicalizer'
 import {
   buildV2RestorePlan,
   createBlankRestorePlan,
+  scopeV2RestorePlanToWindow,
   type RestorePlan
 } from '../session/restorePlan'
 import { migrateLegacyRecoveryStores } from '../session/recoveryMigration'
@@ -624,8 +625,44 @@ class App {
               )
             }
             const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            const restoredWindowIds: string[] = []
+            if (restorePlan.primarySource) {
+              restoredWindowIds.push(restorePlan.primarySource.id)
+            }
+
+            // Keep argv/open-file requests queued until this plan has finished
+            // loading its files into the shell. This prevents a queued request
+            // from being overwritten by the eventual `load-state` message.
+            await restoreEditor.applyRestorePlan(useSafeRestore ? createBlankRestorePlan() : restorePlan)
+
+            // C2a: With Hot Exit enabled and multiple V2 windows, restore each
+            // secondary window independently. Any secondary window that fails to
+            // restore stays excluded from `restoredWindowIds` so its dirty drafts
+            // remain visible in Recovery Center instead of being silently dropped.
+            if (!useSafeRestore && hotExitEnabled && restorePlan.isV2 && restorePlan.sources.length > 1) {
+              for (const secondarySource of restorePlan.sources.slice(1)) {
+                const scopedPlan = scopeV2RestorePlanToWindow(restorePlan, secondarySource.id)
+                if (!scopedPlan) continue
+                try {
+                  const secondaryEditor = this._createEditorWindow(null, [], [], {}, null, true)
+                  await secondaryEditor.waitUntilReady()
+                  await secondaryEditor.applyRestorePlan(scopedPlan)
+                  restoredWindowIds.push(secondarySource.id)
+                } catch (error) {
+                  log.error(
+                    `Failed to restore secondary V2 window ${secondarySource.id}; keeping drafts in recovery center:`,
+                    error
+                  )
+                }
+              }
+            }
+
             recoveryCenterSession.setRestorePlan(
-              resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
+              resolveRecoveryCenterRestorePlan(restorePlan, {
+                hotExitEnabled,
+                useSafeRestore,
+                restoredWindowIds
+              }),
               {
                 safeMode: useSafeRestore,
                 bufferStore: editorBufferStore,
@@ -639,12 +676,8 @@ class App {
             // error must leave the already-visible shell usable.
             log.error('Failed to build startup restore plan:', error)
             restorePlan = createBlankRestorePlan()
+            await restoreEditor.applyRestorePlan(createBlankRestorePlan())
           }
-
-          // Keep argv/open-file requests queued until this plan has finished
-          // loading its files into the shell. This prevents a queued request
-          // from being overwritten by the eventual `load-state` message.
-          await restoreEditor.applyRestorePlan(useSafeRestore ? createBlankRestorePlan() : restorePlan)
         } else if (this._openRequestCoordinator.hasPendingPaths() || hasInitialDraft || initialFromClipboard) {
           if (initialFromClipboard) {
             const clipRes = await this._readValidatedClipboardText()
