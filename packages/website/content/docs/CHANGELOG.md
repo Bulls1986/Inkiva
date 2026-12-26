@@ -1,3 +1,67 @@
+## [0.17.2] - 2026-12-26
+
+Stability and data-safety release bundling decoupled Session V2 persistence, write-order and Local History restore hardening, open/drop recovery and empty anchor hiding, EPUB parser termination fixes, and macOS update rollback safety (`PR #654`, `#655`, `#656`, `#659`, `#660`; based on `develop@633e3fd6`).
+
+### English
+
+**Breaking Changes**
+
+- **None**: Existing Markdown files, `preferences.json`, and V1 session recovery state require no manual migration (Session V2 migrates automatically from V1).
+
+**Added & Changed**
+
+- **Decoupled Session V2 manifest & per-document draft persistence (PR #660)**:
+  - Separated per-window session metadata (`editorStates/v2/sessions/<windowId>.json`) from per-document dirty draft persistence (`editorStates/v2/drafts/<windowId>/<docId>.json`) via `SessionManifestStore`, `DraftStore`, `quitDrainCoordinator.ts`, and `src/main/ipc/sessionV2.ts`, eliminating full-window draft rewrite stalls and reducing stale-write conflicts.
+  - Added smooth V1-to-V2 migration (`recoveryMigration.ts`, `restorePlan.ts`) with per-entry corruption isolation, cross-window composite recovery keys, and Windows NTFS per-directory case-sensitivity caching (`pathCaseSensitivity.ts`).
+  - Hardened draft persistence with monotonic generation locks, `unscopedCancelEpoch` async cancel guards, per-window drain isolation, non-sticky `skippedEncryptedIds`, zero plaintext persistence for encrypted files, hot-exit restore semantics, and primary `retainedDraftIds` isolation during multi-window merge.
+- **Save-conflict & asset-rename recovery UI (PR #656)**:
+  - Added `SaveConflictCloseGuardModal.vue`, `SaveFailureRecoveryModal.vue`, `AssetsRenameConcurrentToast.vue`, `AssetsRenameRecoveryModal.vue`, and updated `HistoryDiffDialog.vue` with `mt::observe-document-version` IPC allowlisting and 10-locale copy.
+
+**Fixed**
+
+- **Write-order preservation & Local History restore protection (PR #656)**:
+  - Hardened `writeQueue.ts`, `atomicSaveReceipt.ts`, `saveError.ts`, `watcher.ts`, `assetsRenameService.ts`, and `encryptedSaveHelper.ts` with lifecycle-owned write generations/floors, `opSeq` ordering across Save As/rename/move, cross-window commit and encryption session isolation, and serialized asset relocation rewrites.
+  - Protected lossless Local History restores (`localHistoryService.ts`) with EOL/BOM preservation and lazy fail-closed `ced` encoding detection.
+- **Silent tab open/drop swallows & pure empty anchor hiding (PR #659)**:
+  - Prevented silent file open/drop drops across dual entries (`windowManager.ts`, `windows/editor.ts`, `store/editor.ts`, `editor.vue`) by adding stale opened-file recovery (`mt::reopen-missing-tab`), case-variant path matching, multi-window target selection, and pending queue selection intent.
+  - Hid pure empty HTML anchor tags (such as `<a id="..."></a>`) in WYSIWYG mode (`blockSyntax.css`, `InkivayaHostAdapter.ts`) while hardening anchor offset mapping and reveal guards.
+- **EPUB parser infinite loops & ATX heading consistency (PR #654)**:
+  - Fixed termination bugs in `bookEpubService.ts` on unpaired backticks and empty ATX headings, and unified `parseAtxHeading` parsing across `bookMergeService.ts` and built-in EPUB nav, title, and body anchor generation.
+- **macOS in-app update rollback preservation (PR #655)**:
+  - Updated `MacInAppUpdater.ts` to await the detached apply helper's `spawn` event before `unref`, verify the target path is unoccupied before restoring the backup bundle, and keep rollback backups intact until `open -n` relaunch succeeds.
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更**
+
+- **无**：现有 Markdown 文件、`preferences.json` 与 V1 会话恢复状态均无需手工迁移（Session V2 自动从 V1 迁移）。
+
+**新增与变更**
+
+- **解耦 Session V2 会话清单与单文档草稿持久化（PR #660）**：
+  - 通过 `SessionManifestStore`、`DraftStore`、`quitDrainCoordinator.ts` 与 `src/main/ipc/sessionV2.ts`，将窗口会话元数据（`editorStates/v2/sessions/<windowId>.json`）与单文档未保存草稿（`editorStates/v2/drafts/<windowId>/<docId>.json`）拆分解耦，消除整窗草稿重写卡顿并降低旧写入冲突。
+  - 提供平滑 V1→V2 迁移（`recoveryMigration.ts`、`restorePlan.ts`），支持单条损坏隔离、跨窗口复合恢复键及 Windows NTFS 目录级大小写敏感缓存（`pathCaseSensitivity.ts`）。
+  - 加固单调世代锁、`unscopedCancelEpoch` 异步取消防护、按窗 drain 隔离、非粘性 `skippedEncryptedIds`、加密文档零明文落盘、热退出恢复语义及多窗合并时主窗口 `retainedDraftIds` 隔离。
+- **保存冲突与资源重命名恢复界面（PR #656）**：
+  - 新增 `SaveConflictCloseGuardModal.vue`、`SaveFailureRecoveryModal.vue`、`AssetsRenameConcurrentToast.vue`、`AssetsRenameRecoveryModal.vue` 并完善 `HistoryDiffDialog.vue`，补齐 `mt::observe-document-version` IPC 白名单与 10 种语言文案。
+
+**修复**
+
+- **写入顺序保护与本地历史无损恢复（PR #656）**：
+  - 加固 `writeQueue.ts`、`atomicSaveReceipt.ts`、`saveError.ts`、`watcher.ts`、`assetsRenameService.ts` 与 `encryptedSaveHelper.ts`，落实生命周期写入世代/底线、另存为/重命名/移动的 `opSeq` 顺序校验、跨窗口提交与加密会话隔离以及资源引用串行重写。
+  - 保护 `localHistoryService.ts` 无损恢复（EOL/BOM 保持，并将 `ced` 编码检测改为懒加载且失败安全）。
+- **防止打开/拖放静默丢弃并隐藏纯空锚点标签（PR #659）**：
+  - 修复双入口（`windowManager.ts`、`windows/editor.ts`、`store/editor.ts`、`editor.vue`）静默吞掉打开/拖放请求的问题，补齐过期 `_openedFiles` 恢复（`mt::reopen-missing-tab`）、大小写变体路径匹配、多窗目标选择及待处理队列选中意图。
+  - 在所见即所得模式下隐藏纯空 HTML 锚点标签（如 `<a id="..."></a>`，`blockSyntax.css`、`InkivayaHostAdapter.ts`），并加固锚点偏移映射与显露保护。
+- **修复 EPUB 解析死循环并统一 ATX 标题解析（PR #654）**：
+  - 修复 `bookEpubService.ts` 在未配对反引号与空 ATX 标题下的死循环问题，并在 `bookMergeService.ts` 与内置 EPUB 目录/标题/正文锚点生成间统一 `parseAtxHeading`。
+- **保留 macOS 应用内更新回退备份直至重启成功（PR #655）**：
+  - 更新 `MacInAppUpdater.ts`，在 `unref` 前等待分离辅助进程的 `spawn` 事件，回滚前校验目标路径未被占用，并仅在 `open -n` 重启成功后清理暂存目录，失败时保留回退备份。
+
+---
+
 ## [0.17.1] - 2026-12-25
 
 Hotfix release fixing macOS in-app delta updates when Electron's ASAR-patched `node:fs` treats `app.asar` as a virtual directory (`PR #652`).
