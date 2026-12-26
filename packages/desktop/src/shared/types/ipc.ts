@@ -488,7 +488,7 @@ export interface IpcInvokeChannels {
     ret: DraftRecordV2 | null
   }
   [SESSION_V2_CHANNELS.cancelDraft]: {
-    args: [documentId: string]
+    args: [documentId: string, expectedGeneration?: number]
     ret: boolean
   }
   [SESSION_V2_CHANNELS.discardDraft]: {
@@ -500,7 +500,11 @@ export interface IpcInvokeChannels {
     ret: number | null
   }
   [SESSION_V2_CHANNELS.invalidateSavedDraft]: {
-    args: [documentId: string, savedRevision: number]
+    args: [documentId: string, savedRevision: number, expectedGeneration?: number]
+    ret: boolean
+  }
+  [SESSION_V2_CHANNELS.clearEncryptedDraft]: {
+    args: [documentId: string, expectedGeneration?: number]
     ret: boolean
   }
   [SESSION_V2_CHANNELS.drain]: {

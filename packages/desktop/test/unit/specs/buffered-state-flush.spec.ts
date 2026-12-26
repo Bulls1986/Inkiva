@@ -117,7 +117,7 @@ describe('bufferedState V2 flush cancellation', () => {
 
     await vi.runAllTimersAsync()
 
-    expect(mocks.invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.cancelDraft, 'doc-1')
+    expect(mocks.invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.cancelDraft, 'doc-1', 0)
     expect(
       mocks.invoke.mock.calls.filter(([ch]) => ch === SESSION_V2_CHANNELS.commitManifest)
     ).toHaveLength(0)

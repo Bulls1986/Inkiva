@@ -171,7 +171,7 @@ describe('editor store — unsaved close confirmation', () => {
     })
   })
 
-  it('still sends mt::close-window when sendBufferedState rejects on a clean close', async() => {
+  it('does not send mt::close-window when manifest drain rejects on a clean close (B4)', async() => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.sendBufferedState.mockRejectedValue(new Error('disk full'))
 
@@ -186,8 +186,9 @@ describe('editor store — unsaved close confirmation', () => {
     closeListener?.()
 
     await vi.waitFor(() => {
-      expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+      expect(errorSpy).toHaveBeenCalled()
     })
+    expect(mocks.send).not.toHaveBeenCalledWith('mt::close-window')
     errorSpy.mockRestore()
   })
 
@@ -220,7 +221,7 @@ describe('editor store — unsaved close confirmation', () => {
     })
   })
 
-  it('sends mt::close-window after timeout when sendBufferedState hangs on a clean close', async() => {
+  it('does not send mt::close-window after timeout when manifest drain hangs on a clean close (B4)', async() => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.sendBufferedState.mockReturnValue(new Promise<boolean>(() => {}))
 
@@ -239,8 +240,7 @@ describe('editor store — unsaved close confirmation', () => {
 
     await vi.advanceTimersByTimeAsync(2000)
 
-    expect(mocks.send).toHaveBeenCalledTimes(1)
-    expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+    expect(mocks.send).not.toHaveBeenCalledWith('mt::close-window')
     expect(errorSpy).toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
     errorSpy.mockRestore()
@@ -320,7 +320,7 @@ describe('editor store — unsaved close confirmation', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('sends mt::close-window after 2s timeout when sendBufferedState hangs on discard', async() => {
+  it('does not send mt::close-window after 2s timeout when manifest drain hangs on discard (B4)', async() => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.sendBufferedState.mockReturnValue(new Promise<boolean>(() => {}))
 
@@ -339,7 +339,7 @@ describe('editor store — unsaved close confirmation', () => {
     await vi.advanceTimersByTimeAsync(2000)
     await promise
 
-    expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+    expect(mocks.send).not.toHaveBeenCalledWith('mt::close-window')
     expect(errorSpy).toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
     errorSpy.mockRestore()

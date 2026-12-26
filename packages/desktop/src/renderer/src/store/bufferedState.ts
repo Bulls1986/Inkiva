@@ -66,6 +66,9 @@ export const resetSessionV2StateForTests = (): void => {
   inFlightDraftSavesByTabId.clear()
 }
 
+export const getDraftGenerationForTab = (documentId: string): number =>
+  draftGenerationByTabId.get(documentId) ?? 0
+
 export const seedRestoredDraftMetadata = (
   tabs: ReadonlyArray<{ id: string; draftGeneration?: number; draftRevision?: number }>
 ): void => {
@@ -303,16 +306,108 @@ export const scheduleDraftSave = (documentId: string): void => {
 }
 
 /**
+ * Persist a draft payload directly without requiring the document to already
+ * exist in `editorStore.tabs` (used when restoring an untitled recovery draft
+ * before switching the manifest reference).
+ */
+export const saveDraftSnapshot = async(
+  draft: {
+    id: string
+    pathname?: string
+    filename?: string
+    markdown: string
+    encoding?: unknown
+    lineEnding?: string
+    adjustLineEndingOnSave?: boolean
+    trimTrailingNewline?: number
+    isSaved?: boolean
+    isEncrypted?: boolean
+    isLocked?: boolean
+  },
+  options?: { mustPersist?: boolean }
+): Promise<DraftCommitResult | null> => {
+  const invoke = getIpcInvoke()
+  if (typeof invoke !== 'function' || !draft.id) return null
+
+  const generation = draftGenerationByTabId.get(draft.id) ?? 0
+  const revision = documentRevisionSnapshots.currentRevision(draft.id)
+  if (draft.isEncrypted || draft.isLocked || isEncryptedDocumentContent(draft.markdown)) {
+    return {
+      status: 'skipped-encrypted',
+      generation,
+      revision
+    }
+  }
+
+  const input: DraftCommitInput = {
+    documentId: draft.id,
+    generation,
+    revision,
+    pathname: draft.pathname ?? '',
+    markdown: draft.markdown,
+    encoding: toPlainValue((draft.encoding ?? 'utf8') as DraftCommitInput['encoding']),
+    lineEnding: draft.lineEnding ?? 'lf',
+    updatedAt: Date.now(),
+    ...(typeof draft.filename === 'string' && draft.filename.length > 0
+      ? { filename: draft.filename }
+      : {}),
+    ...(typeof draft.adjustLineEndingOnSave === 'boolean'
+      ? { adjustLineEndingOnSave: draft.adjustLineEndingOnSave }
+      : {}),
+    ...(typeof draft.trimTrailingNewline === 'number'
+      ? { trimTrailingNewline: draft.trimTrailingNewline }
+      : {}),
+    isSaved: Boolean(draft.isSaved)
+  }
+
+  return Promise.resolve(
+    invoke(SESSION_V2_CHANNELS.saveDraft, input, options) as Promise<DraftCommitResult | null>
+  )
+}
+
+/**
  * Cancel pending/in-flight draft writes for a document (used when closing a saved tab).
  */
-export const cancelDraftForTab = (documentId: string): void => {
+export const cancelDraftForTab = (
+  documentId: string,
+  expectedGeneration?: number
+): void => {
   if (!documentId) return
   clearDraftTimer(documentId)
   const invoke = getIpcInvoke()
   if (typeof invoke !== 'function') return
-  void Promise.resolve(invoke(SESSION_V2_CHANNELS.cancelDraft, documentId)).catch((err) => {
+  const generation = expectedGeneration ?? draftGenerationByTabId.get(documentId) ?? 0
+  void Promise.resolve(
+    invoke(SESSION_V2_CHANNELS.cancelDraft, documentId, generation)
+  ).catch((err) => {
     console.error(`Failed to cancel V2 draft for ${documentId}`, err)
   })
+}
+
+/**
+ * Purge any pre-existing plaintext draft once a document is encrypted or locked
+ * as encrypted, checking generation under the main-process commit lock.
+ */
+export const clearEncryptedDraftForTab = async(
+  documentId: string,
+  expectedGeneration?: number
+): Promise<boolean> => {
+  if (!documentId) return false
+  clearDraftTimer(documentId)
+  restoredUnmodifiedDraftIds.delete(documentId)
+  const invoke = getIpcInvoke()
+  if (typeof invoke !== 'function') return false
+  const generation = expectedGeneration ?? draftGenerationByTabId.get(documentId) ?? 0
+  try {
+    return Boolean(
+      await Promise.resolve(
+        invoke(SESSION_V2_CHANNELS.clearEncryptedDraft, documentId, generation)
+      )
+    )
+  } catch (err) {
+    console.error(`Failed to clear encrypted V2 draft for ${documentId}`, err)
+    return false
+  }
 }
 
 /**
@@ -356,7 +451,8 @@ export const reopenDraftForTab = async(documentId: string): Promise<number | nul
  */
 export const invalidateSavedDraftForTab = async(
   documentId: string,
-  savedRevision: number
+  savedRevision: number,
+  expectedGeneration?: number
 ): Promise<boolean> => {
   if (!documentId) return false
   const currentRevision = documentRevisionSnapshots.currentRevision(documentId)
@@ -373,7 +469,12 @@ export const invalidateSavedDraftForTab = async(
     await reopenDraftForTab(documentId).catch(() => null)
   }
 
-  return Boolean(await invoke(SESSION_V2_CHANNELS.invalidateSavedDraft, documentId, savedRevision))
+  const generation = expectedGeneration ?? draftGenerationByTabId.get(documentId) ?? 0
+  return Boolean(
+    await Promise.resolve(
+      invoke(SESSION_V2_CHANNELS.invalidateSavedDraft, documentId, savedRevision, generation)
+    )
+  )
 }
 
 const raceWithDeadline = async<T>(
@@ -443,7 +544,7 @@ export const drainSessionV2 = async(options?: {
       draftsOk = false
     } else {
       draftsOk = draftsOutcome.value.every(
-        (res) => res !== null && (res.status === 'committed' || res.status === 'skipped-encrypted')
+        (res) => res !== null && res.status === 'committed'
       )
     }
   }
@@ -463,10 +564,16 @@ export const drainSessionV2 = async(options?: {
   const drainResult = drainOutcome.value
   if (!drainResult) return draftsOk
 
+  const hasUnresolvedItems =
+    (drainResult.timedOutIds?.length ?? 0) > 0 ||
+    (drainResult.failedIds?.length ?? 0) > 0 ||
+    (drainResult.pendingIds?.length ?? 0) > 0 ||
+    (drainResult.skippedEncryptedIds?.length ?? 0) > 0
+
   return (
     draftsOk &&
     drainResult.manifestCommitted === true &&
-    (drainResult.timedOutIds?.length ?? 0) === 0 &&
-    (drainResult.failedIds?.length ?? 0) === 0
+    drainResult.completed !== false &&
+    !hasUnresolvedItems
   )
 }

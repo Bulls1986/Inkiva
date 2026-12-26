@@ -478,9 +478,21 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     vi.doMock('electron', () => ({
       app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
       BrowserWindow: class {},
+      dialog: { showMessageBox: vi.fn() },
+      Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
       screen: { getAllDisplays: () => [] },
       nativeTheme: { shouldUseDarkColors: false },
       ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    vi.doMock('electron-log', () => ({
+      default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn()
+    }))
+    vi.doMock('electron-window-state', () => ({
+      default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
     }))
     const { default: EditorWindow } = await import('../../../src/main/windows/editor')
     const plan: RestorePlan = {
