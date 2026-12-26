@@ -378,6 +378,15 @@ const hasCloseGuardChanged = (
   return false
 }
 
+const staleReopenAttemptedPaths = new Set<string>()
+
+const getSwitchPathKey = (filePath: string): string => {
+  if (typeof window !== 'undefined' && typeof (window as { fileUtils?: { isSamePathSync?: unknown } }).fileUtils?.isSamePathSync === 'function') {
+    return filePath.toLowerCase()
+  }
+  return filePath
+}
+
 const flushBufferedStateBeforeClose = async(
   getTabs: () => readonly IFileState[]
 ): Promise<void> => {
@@ -1497,8 +1506,18 @@ export const useEditorStore = defineStore('editor', {
         }
 
         // Fall back to a non-heading target: a custom `<a id="...">` (or any
-        // element with a matching id) rendered in the document.
-        const anchorElement = document.getElementById(anchorSlug)
+        // element with a matching id / validated data-anchor-id) rendered in the document.
+        let anchorElement: HTMLElement | null = document.getElementById(anchorSlug)
+        if (!anchorElement) {
+          const candidates = document.querySelectorAll('[data-anchor-id]')
+          for (let i = 0; i < candidates.length; i++) {
+            const candidate = candidates[i]
+            if (candidate instanceof HTMLElement && candidate.getAttribute('data-anchor-id') === anchorSlug) {
+              anchorElement = candidate
+              break
+            }
+          }
+        }
         if (anchorElement) {
           bus.emit('scroll-to-anchor-element', anchorElement)
         }
@@ -4444,11 +4463,28 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      const nextTabIndex = tabs.findIndex((t) => t.pathname === filePath)
+      const isSamePath = (a?: string, b?: string): boolean => {
+        if (!a || !b) return false
+        if (typeof window !== 'undefined' && typeof window.fileUtils?.isSamePathSync === 'function') {
+          return window.fileUtils.isSamePathSync(a, b)
+        }
+        return a === b
+      }
+      const nextTabIndex = tabs.findIndex((t) => isSamePath(t.pathname, filePath))
       if (nextTabIndex === -1) {
-        console.error('Cannot find tab with pathname:', filePath)
+        const key = getSwitchPathKey(filePath)
+        if (!staleReopenAttemptedPaths.has(key)) {
+          staleReopenAttemptedPaths.add(key)
+          window.electron.ipcRenderer.send('mt::reopen-missing-tab', {
+            pathname: filePath,
+            ...(navigationFragment ? { navigationFragment } : {})
+          })
+        } else {
+          console.error('Cannot find tab with pathname:', filePath)
+        }
         return
       }
+      staleReopenAttemptedPaths.delete(getSwitchPathKey(filePath))
       const next = tabs[nextTabIndex]
       if (next) {
         this.UPDATE_CURRENT_FILE(next)
@@ -4634,6 +4670,9 @@ export const useEditorStore = defineStore('editor', {
       Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
       const openedBaseFileVersion = (markdownDocument as { baseFileVersion?: number }).baseFileVersion
+      if (pathname) {
+        staleReopenAttemptedPaths.delete(getSwitchPathKey(pathname))
+      }
       const openedDiskDigest = (markdownDocument as { diskDigest?: string }).diskDigest
       if (pathname && (typeof openedBaseFileVersion === 'number' || typeof openedDiskDigest === 'string')) {
         recordObservedBaseFileVersion(id, pathname, openedBaseFileVersion, false, openedDiskDigest)

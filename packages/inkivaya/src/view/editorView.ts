@@ -27,6 +27,7 @@ import {
   updateActiveRevealFlags
 } from '../core/parser/flatTokens'
 import { scanInlineTokens, type InlineScanOptions } from '../core/parser/inlineScanner'
+import { parsePureEmptyAnchorAt, parsePureEmptyAnchorBlock } from '../core/parser/emptyAnchor'
 import {
   DEFAULT_AUTO_REPLACE_PRESETS,
   compileAutoReplaceConfig,
@@ -551,6 +552,31 @@ function tryRenderSafeInlineHtml(
   while (pos < len) {
     const lt = text.indexOf('<', pos)
     if (lt < 0) break
+    const pureAnchor = parsePureEmptyAnchorAt(text, lt)
+    if (pureAnchor) {
+      const beforeStart = matchedAny ? pos : 0
+      if (!matchedAny) {
+        if (lt > 0) {
+          const prefix = text.slice(0, lt)
+          if (!appendTextWithSafeLinks(target, slot, prefix, factory, baseOffset)) {
+            appendText(target, slot, prefix, factory)
+          }
+        }
+        matchedAny = true
+      } else if (lt > beforeStart) {
+        const before = text.slice(beforeStart, lt)
+        if (!appendTextWithSafeLinks(target, slot, before, factory, baseOffset + beforeStart)) {
+          appendText(target, slot, before, factory)
+        }
+      }
+      const anchorEl = factory.createElement('span')
+      anchorEl.setAttribute('class', 'mu-empty-anchor-inline')
+      anchorEl.setAttribute('data-anchor-id', pureAnchor.anchorId)
+      anchorEl.setAttribute('aria-hidden', 'true')
+      target.appendChild(anchorEl)
+      pos = pureAnchor.end
+      continue
+    }
     const gt = text.indexOf('>', lt + 1)
     if (gt < 0) break
     const rawTag = text.slice(lt + 1, gt)
@@ -4212,12 +4238,42 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
         const sel = tab.selection
         const idx = tab.scanner.index
+        const delta = ev.key === 'ArrowDown' ? 1 : -1
+        if (sel && sel.focus.blockIndex < idx.count) {
+          // Skip smoothly over pure empty <a id/name> HTML anchor blocks (zero ghost stop).
+          let probe = sel.focus.blockIndex + delta
+          let skippedAnchor = false
+          while (probe >= 0 && probe < idx.count) {
+            const probeKind = idx.getBlockKind(probe)
+            if (probeKind === BlockKind.HtmlBlock) {
+              const startIdx = this.findOwningHtmlGroupStart(tab, probe)
+              const htmlStart = startIdx >= 0 ? startIdx : probe
+              const span = this.resolveHtmlGroupSpan(tab, htmlStart)
+              if (span && parsePureEmptyAnchorBlock(span.rawText)) {
+                skippedAnchor = true
+                probe = delta > 0 ? span.endIndex + 1 : span.startIndex - 1
+                continue
+              }
+            }
+            if (probeKind === BlockKind.Blank) {
+              probe += delta
+              continue
+            }
+            break
+          }
+          if (skippedAnchor && probe >= 0 && probe < idx.count) {
+            const targetBlk = idx.getBlock(probe)
+            const targetText = this.readBlockDisplayText(tab, targetBlk.byteStart, targetBlk.byteEnd)
+            const nextOffset = Math.min(sel.focus.utf16Offset, targetText.length)
+            this.applyCaretTarget(tab, { blockIndex: probe, utf16Offset: nextOffset }, 'trailing', Boolean(ev.shiftKey))
+            return true
+          }
+        }
         if (sel && sel.focus.blockIndex < idx.count && idx.getBlockKind(sel.focus.blockIndex) === BlockKind.MathBlock) {
           const ownStart = this.findOwningMathGroupStart(tab, sel.focus.blockIndex)
           const mathStart = ownStart >= 0 ? ownStart : sel.focus.blockIndex
           const span = this.resolveMathGroupSpan(tab, mathStart)
           if (span && span.endIndex > span.startIndex) {
-            const delta = ev.key === 'ArrowDown' ? 1 : -1
             const targetIdx = sel.focus.blockIndex + delta
             if (targetIdx >= span.startIndex && targetIdx <= span.endIndex) {
               const targetBlk = idx.getBlock(targetIdx)
@@ -5829,11 +5885,32 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     factory: DomFactoryLike
   ): DomElementLike {
     const figure = factory.createElement('figure')
-    figure.setAttribute('class', 'mu-html-block')
+    const anchorIds = parsePureEmptyAnchorBlock(span.rawText)
+    figure.setAttribute(
+      'class',
+      anchorIds ? 'mu-html-block mu-empty-anchor-block' : 'mu-html-block'
+    )
     figure.setAttribute('data-block-id', String(span.blockId))
     figure.setAttribute('data-block-index', String(span.startIndex))
     figure.setAttribute('data-block-kind', 'html-block')
     figure.setAttribute('data-html-group-end', String(span.endIndex))
+    if (anchorIds) {
+      figure.setAttribute('data-empty-anchor-only', 'true')
+      figure.setAttribute('data-anchor-id', anchorIds[0])
+      figure.setAttribute('aria-hidden', 'true')
+      for (let k = 1; k < anchorIds.length; k++) {
+        const targetEl = factory.createElement('span')
+        targetEl.setAttribute('class', 'mu-empty-anchor-target')
+        targetEl.setAttribute('data-anchor-id', anchorIds[k])
+        targetEl.setAttribute('aria-hidden', 'true')
+        figure.appendChild(targetEl)
+      }
+      const preview = factory.createElement('div')
+      preview.setAttribute('class', 'mu-html-preview')
+      figure.appendChild(preview)
+      void slot
+      return figure
+    }
     const preview = factory.createElement('div')
     preview.setAttribute('class', 'mu-html-preview')
     const pre = factory.createElement('pre')
@@ -9060,6 +9137,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               continue
             }
           }
+        }
+      }
+
+      // Hide pure empty inline anchors (e.g. `<a id="x"></a>`, `<A NAME="y" />`) without
+      // mutating the raw Markdown buffer, preserving safe `data-anchor-id` jump targets.
+      if (kind === TokenKind.HtmlInline) {
+        const pureAnchor = parsePureEmptyAnchorAt(text, buf.data[off + 1])
+        if (pureAnchor) {
+          const anchorEl = factory.createElement('span')
+          anchorEl.setAttribute('class', 'mu-empty-anchor-inline')
+          anchorEl.setAttribute('data-anchor-id', pureAnchor.anchorId)
+          anchorEl.setAttribute('aria-hidden', 'true')
+          target.appendChild(anchorEl)
+          while (i + 1 < buf.count && buf.data[(i + 1) * TOKEN_STRIDE + 2] <= pureAnchor.end) {
+            i++
+          }
+          continue
         }
       }
 

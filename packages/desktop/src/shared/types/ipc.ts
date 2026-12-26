@@ -1306,6 +1306,7 @@ export interface IpcSendChannels {
   [WINDOW_PRELOAD_READY_CHANNEL]: []
   'mt::document-editable': []
   'mt::window-tab-closed': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
+  'mt::reopen-missing-tab': [payload: { pathname: string; navigationFragment?: string }]
   'mt::window-tab-write-retired': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
   'mt::observe-document-version': [
     payload: {

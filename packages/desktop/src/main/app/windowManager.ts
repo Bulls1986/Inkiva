@@ -343,8 +343,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       let { id: windowId, score } = filePathScores[i]
 
       if (score === -1) {
-        // Skip files that already opened.
-        continue
+        // Route already-opened files back to their owning window so it focuses
+        // and switches to the tab instead of silently dropping the open request.
       } else if (score === 0) {
         // There is no best window to open the file(s) in.
         windowId = lastActiveEditorId
@@ -459,6 +459,25 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       }
       ;(editor as EditorWindow).openTab(filePath, options, true)
     })
+
+    ipcMain.on(
+      'mt::reopen-missing-tab',
+      (e, payload: { pathname?: unknown; navigationFragment?: unknown }) => {
+        const win = BrowserWindow.fromWebContents(e.sender)
+        if (!win) return
+        const pathname = typeof payload?.pathname === 'string' ? payload.pathname : ''
+        if (!pathname) return
+        const editor = this.get(win.id) as EditorWindow | undefined
+        if (!editor || editor.type !== WindowType.EDITOR) return
+        if (!editor.hasPath(pathname)) return
+        editor.removeFromOpenedFiles(pathname)
+        const options: TabOptions =
+          typeof payload?.navigationFragment === 'string' && payload.navigationFragment
+            ? { navigationFragment: payload.navigationFragment }
+            : {}
+        editor.openTab(pathname, options, true)
+      }
+    )
 
     ipcMain.on('mt::window-tab-closed', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
       const win = BrowserWindow.fromWebContents(e.sender)
