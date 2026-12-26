@@ -42,6 +42,7 @@ vi.mock('main_renderer/filesystem/markdown', () => ({
 
 import WindowManager from 'main_renderer/app/windowManager'
 import { WindowType } from 'main_renderer/windows/base'
+import bus from '@/bus'
 import { useEditorStore } from '@/store/editor'
 
 function makeEditorWindow(id: number, openedPaths: string[] = []) {
@@ -278,5 +279,28 @@ describe('Problem 2A: open & drop dual-entry silent swallow recovery', () => {
       },
       true
     )
+  })
+
+  it('Round 2 P1-2: FORMAT_LINK_CLICK emits navigate-document-fragment even for unsaved untitled docs without pathname', () => {
+    const emitSpy = vi.spyOn(bus, 'emit')
+    const editorStore = useEditorStore()
+    const untitled = {
+      id: 'untitled-doc-1',
+      filename: 'Untitled-1',
+      pathname: '',
+      markdown: '# Top\n\n<a id="far"></a>\n',
+      isSaved: false
+    }
+    editorStore.tabs = [untitled as never]
+    editorStore.currentFile = untitled as never
+    editorStore.listToc = []
+
+    editorStore.FORMAT_LINK_CLICK({ data: { href: '#far' }, dirname: '/tmp' })
+
+    expect(emitSpy).toHaveBeenCalledWith('navigate-document-fragment', {
+      pathname: '',
+      documentId: 'untitled-doc-1',
+      fragment: 'far'
+    })
   })
 })

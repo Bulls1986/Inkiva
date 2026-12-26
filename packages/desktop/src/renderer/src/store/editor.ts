@@ -1550,9 +1550,9 @@ export const useEditorStore = defineStore('editor', {
         }
         if (anchorElement) {
           bus.emit('scroll-to-anchor-element', anchorElement)
-        } else if (this.currentFile?.pathname && this.currentFile?.id) {
+        } else if (this.currentFile?.id) {
           bus.emit('navigate-document-fragment', {
-            pathname: this.currentFile.pathname,
+            pathname: this.currentFile.pathname ?? '',
             documentId: this.currentFile.id,
             fragment: anchorSlug
           })

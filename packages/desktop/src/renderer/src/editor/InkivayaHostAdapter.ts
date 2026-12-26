@@ -434,6 +434,51 @@ function findDomPositionInContainer(
   const rawBase = blockEl.getAttribute('data-content-offset')
   const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
   const localOffset = Number.isInteger(baseOff) && baseOff > 0 ? utf16Offset - baseOff : utf16Offset
+  let remaining = Math.max(0, localOffset)
+  let lastText: Text | null = null
+  if (blockEl.querySelector('.mu-empty-anchor-inline')) {
+    let snappedAfterAnchor = false
+    const walk = (el: Element): { node: Node; offset: number } | null => {
+      for (let i = 0; i < el.childNodes.length; i++) {
+        const child = el.childNodes[i]
+        if (child.nodeType === 3) {
+          const textNode = child as Text
+          lastText = textNode
+          if (snappedAfterAnchor) {
+            return { node: textNode, offset: 0 }
+          }
+          if (remaining <= textNode.data.length) {
+            return { node: textNode, offset: remaining }
+          }
+          remaining -= textNode.data.length
+        } else if (child.nodeType === 1) {
+          const childEl = child as Element
+          if (childEl.getAttribute('contenteditable') === 'false') continue
+          if (childEl.classList?.contains('mu-empty-anchor-inline')) {
+            const rawLen = getEmptyAnchorRawLengthAttr(childEl)
+            if (remaining <= rawLen) {
+              if (remaining === 0 && lastText) {
+                return { node: lastText, offset: lastText.data.length }
+              }
+              snappedAfterAnchor = true
+              remaining = 0
+              continue
+            }
+            remaining -= rawLen
+            continue
+          }
+          const hit = walk(childEl)
+          if (hit) return hit
+        }
+      }
+      return null
+    }
+    const hit = walk(blockEl)
+    if (hit) return hit
+    const endText = lastText as Text | null
+    if (endText) return { node: endText, offset: endText.data.length }
+    return { node: blockEl, offset: 0 }
+  }
   const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       let cur = node.parentElement
@@ -446,8 +491,6 @@ function findDomPositionInContainer(
       return NodeFilter.FILTER_ACCEPT
     }
   })
-  let remaining = Math.max(0, localOffset)
-  let lastText: Text | null = null
   let current = walker.nextNode()
   while (current) {
     const textNode = current as Text
@@ -465,33 +508,109 @@ function findDomPositionInContainer(
   return { node: blockEl, offset: 0 }
 }
 
+function getEmptyAnchorRawLengthAttr(el: Element): number {
+  const raw = el.getAttribute('data-raw-length')
+  if (!raw) return 0
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0
+}
+
+function measureDomNodeRawLength(node: Node): number {
+  if (node.nodeType === 3) return (node as Text).length
+  if (node.nodeType !== 1) return 0
+  const el = node as Element
+  if (el.classList?.contains('mu-empty-anchor-inline')) return getEmptyAnchorRawLengthAttr(el)
+  if (el.getAttribute('contenteditable') === 'false') return 0
+  let total = 0
+  for (let i = 0; i < el.childNodes.length; i++) {
+    total += measureDomNodeRawLength(el.childNodes[i])
+  }
+  return total
+}
+
+function resolveRawOffsetWithEmptyAnchors(
+  rootEl: Element,
+  targetNode: Node,
+  targetOffset: number
+): number | null {
+  let offset = 0
+  let found = false
+  const walk = (el: Element): void => {
+    if (found) return
+    if (el === targetNode) {
+      const count = Math.max(0, Math.min(targetOffset, el.childNodes.length))
+      for (let i = 0; i < count; i++) {
+        offset += measureDomNodeRawLength(el.childNodes[i])
+      }
+      found = true
+      return
+    }
+    const children = el.childNodes
+    for (let i = 0; i < children.length; i++) {
+      if (found) return
+      const child = children[i]
+      if (child === targetNode) {
+        if (child.nodeType === 3) {
+          offset += Math.max(0, Math.min(targetOffset, (child as Text).length))
+          found = true
+        } else if (child.nodeType === 1 && (child as Element).classList?.contains('mu-empty-anchor-inline')) {
+          offset += targetOffset > 0 ? getEmptyAnchorRawLengthAttr(child as Element) : 0
+          found = true
+        } else if (child.nodeType === 1) {
+          walk(child as Element)
+        }
+        return
+      }
+      if (child.nodeType === 3) {
+        offset += (child as Text).length
+      } else if (child.nodeType === 1) {
+        const childEl = child as Element
+        if (childEl.classList?.contains('mu-empty-anchor-inline')) {
+          offset += getEmptyAnchorRawLengthAttr(childEl)
+        } else if (childEl.getAttribute('contenteditable') !== 'false') {
+          walk(childEl)
+        }
+      }
+    }
+  }
+  walk(rootEl)
+  return found ? offset : null
+}
+
 function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffset: number): number | null {
   const doc = blockEl.ownerDocument
   if (!doc || !blockEl.contains(targetNode)) return null
+  const rawBase = blockEl.getAttribute('data-content-offset')
+  const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
+  const contentBase = Number.isInteger(baseOff) && baseOff > 0 ? baseOff : 0
   const targetEl = targetNode.nodeType === 1 ? (targetNode as Element) : targetNode.parentElement
   const linkEl = targetEl?.closest?.('a.mu-link[data-logical-start]') ?? null
   if (linkEl && blockEl.contains(linkEl)) {
     const logicalStart = Number.parseInt(linkEl.getAttribute('data-logical-start') ?? '', 10)
     if (Number.isFinite(logicalStart)) {
+      if (linkEl.querySelector('.mu-empty-anchor-inline')) {
+        const rel = resolveRawOffsetWithEmptyAnchors(linkEl, targetNode, targetOffset)
+        return rel === null ? null : contentBase + logicalStart + rel
+      }
       try {
         const range = doc.createRange()
         range.setStart(linkEl, 0)
         range.setEnd(targetNode, targetOffset)
-        const rawBase = blockEl.getAttribute('data-content-offset')
-        const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
-        return (Number.isInteger(baseOff) && baseOff > 0 ? baseOff : 0) + logicalStart + range.toString().length
+        return contentBase + logicalStart + range.toString().length
       } catch {
         return null
       }
     }
   }
+  if (blockEl.querySelector('.mu-empty-anchor-inline')) {
+    const rel = resolveRawOffsetWithEmptyAnchors(blockEl, targetNode, targetOffset)
+    return rel === null ? null : contentBase + rel
+  }
   try {
     const range = doc.createRange()
     range.setStart(blockEl, 0)
     range.setEnd(targetNode, targetOffset)
-    const rawBase = blockEl.getAttribute('data-content-offset')
-    const baseOff = rawBase !== null ? Number.parseInt(rawBase, 10) : 0
-    return range.toString().length + (Number.isInteger(baseOff) && baseOff > 0 ? baseOff : 0)
+    return range.toString().length + contentBase
   } catch {
     return null
   }

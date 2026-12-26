@@ -6157,10 +6157,10 @@ const navigateDocumentFragment = ({
   fragment: string
 }): void => {
   const serial = ++linkNavigationSerial
-  if (currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+  if (currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) return
   if (!editor.value && editorHostPort.value) {
     const attempt = (retriesLeft: number): void => {
-      if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) {
+      if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) {
         return
       }
       refreshEditorToc(false)
@@ -6176,6 +6176,9 @@ const navigateDocumentFragment = ({
       }
       if (editorHostPort.value?.revealAnchorById?.(fragment, { viewportOffset: 8 })) {
         nextTick(() => {
+          if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) {
+            return
+          }
           const revealedAnchor = findAnchorElementInRoot(editorRef.value, fragment)
           if (revealedAnchor) {
             scrollToAnchorElement(revealedAnchor)
@@ -6197,7 +6200,7 @@ const navigateDocumentFragment = ({
     return
   }
   runWhenEditorRenderCompleteUnlessUserMoved(documentId, (instance) => {
-    if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+    if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) return
     editorStore.UPDATE_TOC(instance.getTOC())
     const heading = editorStore.listToc.find((item) => item.githubSlug === fragment)
     const customAnchor = findAnchorElementInRoot(instance.domNode, fragment)

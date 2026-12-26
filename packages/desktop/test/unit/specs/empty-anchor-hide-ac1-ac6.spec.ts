@@ -359,4 +359,110 @@ describe('Problem 2B: pure empty <a id/name> anchors hidden (AC-1 to AC-6)', () 
     expect(readMarkdown(adapter)).toContain('<a id="m1"></a>\n<a name="m2"></a>')
     expect(readMarkdown(adapter)).toContain('<a id="b1">\n\n</a>')
   })
+
+  it('Round 2 P1-1: DOM caret after y in x<a id="q"></a>y maps to raw offset end for Z, (, CJK, emoji, and code stays visible', async() => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+    })
+
+    const placeDomCaretAfterY = () => {
+      const p = container.querySelector('[data-block-index="0"]') as HTMLElement | null
+      expect(p).not.toBeNull()
+      const walker = document.createTreeWalker(p!, NodeFilter.SHOW_TEXT)
+      let lastText: Text | null = null
+      let node = walker.nextNode()
+      while (node) {
+        lastText = node as Text
+        node = walker.nextNode()
+      }
+      expect(lastText?.data).toBe('y')
+      const range = document.createRange()
+      range.setStart(lastText!, lastText!.length)
+      range.collapse(true)
+      const sel = window.getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+    }
+
+    // 1. Typing 'Z', '(', '测试', '😀' after visible 'y' via DOM selection
+    for (const [typed, expected] of [
+      ['Z', 'x<a id="q"></a>yZ\n'],
+      ['(', 'x<a id="q"></a>y()\n'],
+      ['测试', 'x<a id="q"></a>y测试\n'],
+      ['😀', 'x<a id="q"></a>y😀\n']
+    ] as const) {
+      await adapter.mount(container, 'x<a id="q"></a>y\n', {})
+      placeDomCaretAfterY()
+      container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: typed, bubbles: true, cancelable: true }))
+      expect(readMarkdown(adapter)).toBe(expected)
+    }
+
+    // 2. Forced caret strictly inside hidden anchor: auto-pair & multi-char never corrupt anchor
+    for (const typed of ['(', '测试', '😀']) {
+      await adapter.mount(container, 'x<a id="q"></a>y\n', {})
+      adapter.setCursorByOffset({ anchor: { line: 0, ch: 2 }, focus: { line: 0, ch: 2 } })
+      container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: typed, bubbles: true, cancelable: true }))
+      const md = readMarkdown(adapter)
+      expect(md).toContain('<a id="q"></a>')
+    }
+
+    // 3. Inline code containing anchor syntax is visible and ArrowRight does NOT skip it
+    await adapter.mount(container, '`<a id="q"></a>`\n', {})
+    adapter.setCursorByOffset({ anchor: { line: 0, ch: 1 }, focus: { line: 0, ch: 1 } })
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    expect(adapter.getCursorOffset()?.focus.ch).toBe(2)
+
+    // 4. Fenced code block containing anchor syntax is visible and ArrowRight/ArrowLeft do NOT skip it
+    await adapter.mount(container, '```html\n<a id="q"></a>\n```\n', {})
+    adapter.setCursorByOffset({ anchor: { line: 1, ch: 0 }, focus: { line: 1, ch: 0 } })
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Z', bubbles: true, cancelable: true }))
+    expect(readMarkdown(adapter)).toBe('```html\n<Za id="q"></a>\n```\n')
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: '!', bubbles: true, cancelable: true }))
+    expect(readMarkdown(adapter)).toBe('```html\n!<Za id="q"></a>\n```\n')
+  })
+
+  it('Round 2 P1-2: revealAnchorById skips inline code examples in 1800-paragraph virtualized doc and hits real anchor', async() => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+    })
+
+    const topFiller = Array.from({ length: 1800 }, (_, i) => `Top paragraph ${i} filler line.`).join('\n\n')
+    const midFiller = Array.from({ length: 1800 }, (_, i) => `Mid paragraph ${i} filler line.`).join('\n\n')
+    const longMd = [
+      '# Start',
+      '',
+      topFiller,
+      '',
+      'Example syntax: `<a id="dup-target"></a>` should never match.',
+      '',
+      midFiller,
+      '',
+      '<a id="dup-target"></a>',
+      '',
+      '## Real Target',
+      ''
+    ].join('\n')
+    await adapter.mount(container, longMd, {})
+
+    expect(adapter.revealAnchorById!('dup-target')).toBe(true)
+    const realAnchorEl = container.querySelector('[data-anchor-id="dup-target"]')
+    expect(realAnchorEl).not.toBeNull()
+    expect(container.textContent).toContain('Real Target')
+  })
 })

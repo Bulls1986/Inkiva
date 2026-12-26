@@ -207,31 +207,127 @@ export function parsePureEmptyAnchorBlock(rawText: string): string[] | null {
 }
 
 /**
- * Check whether a pure empty anchor tag exists anywhere inside an inline text segment.
+ * Collect inline CommonMark backtick code spans and inline HTML comment spans
+ * in `text` so pure empty anchor scanning never matches literal examples inside
+ * code spans or HTML comments.
+ */
+function findIgnoredInlineRanges(text: string): Array<{ start: number; end: number }> {
+  const hasBacktick = text.includes('`')
+  const hasComment = text.includes('<!--')
+  if (!hasBacktick && !hasComment) return []
+  const ranges: Array<{ start: number; end: number }> = []
+  const len = text.length
+  let i = 0
+  while (i < len) {
+    const ch = text.charCodeAt(i)
+    if (ch === 0x5c && i + 1 < len) {
+      i += 2
+      continue
+    }
+    if (hasBacktick && ch === 0x60) {
+      let run = 1
+      while (i + run < len && text.charCodeAt(i + run) === 0x60) run++
+      let k = i + run
+      let close = -1
+      while (k < len) {
+        if (text.charCodeAt(k) === 0x60) {
+          let closeRun = 1
+          while (k + closeRun < len && text.charCodeAt(k + closeRun) === 0x60) closeRun++
+          if (closeRun === run) {
+            close = k
+            break
+          }
+          k += closeRun
+          continue
+        }
+        k++
+      }
+      if (close !== -1) {
+        ranges.push({ start: i, end: close + run })
+        i = close + run
+        continue
+      }
+      i += run
+      continue
+    }
+    if (
+      hasComment &&
+      ch === 0x3c &&
+      i + 3 < len &&
+      text.charCodeAt(i + 1) === 0x21 &&
+      text.charCodeAt(i + 2) === 0x2d &&
+      text.charCodeAt(i + 3) === 0x2d
+    ) {
+      const close = text.indexOf('-->', i + 4)
+      if (close !== -1) {
+        ranges.push({ start: i, end: close + 3 })
+        i = close + 3
+        continue
+      }
+    }
+    i++
+  }
+  return ranges
+}
+
+function isEscapedByBackslash(text: string, index: number): boolean {
+  let count = 0
+  for (let i = index - 1; i >= 0 && text.charCodeAt(i) === 0x5c; i--) {
+    count++
+  }
+  return (count & 1) === 1
+}
+
+/**
+ * Check whether a pure empty anchor tag exists anywhere inside an inline text segment,
+ * skipping inline code spans, HTML comments, and backslash-escaped `<`.
  */
 export function findNextPureEmptyAnchor(text: string, fromIndex = 0): ParsedEmptyAnchor | null {
-  let pos = fromIndex
-  while (pos < text.length) {
-    const lt = text.indexOf('<', pos)
-    if (lt < 0) return null
-    const parsed = parsePureEmptyAnchorAt(text, lt)
-    if (parsed) return parsed
-    pos = lt + 1
+  const anchors = findPureEmptyAnchorsInLine(text)
+  for (let i = 0; i < anchors.length; i++) {
+    if (anchors[i].start >= fromIndex) return anchors[i]
   }
   return null
 }
 
 /**
- * Return all non-overlapping pure empty anchor spans inside a single line of text.
+ * Return all non-overlapping pure empty anchor spans inside a single line of text,
+ * strictly excluding inline code spans, HTML comments, and backslash-escaped `<`.
  */
 export function findPureEmptyAnchorsInLine(text: string): ParsedEmptyAnchor[] {
+  if (!text.includes('<')) return []
+  const ignored = findIgnoredInlineRanges(text)
   const result: ParsedEmptyAnchor[] = []
   let pos = 0
+  let ignoredIdx = 0
   while (pos < text.length) {
-    const found = findNextPureEmptyAnchor(text, pos)
-    if (!found) break
-    result.push(found)
-    pos = found.end
+    while (ignoredIdx < ignored.length && ignored[ignoredIdx].end <= pos) {
+      ignoredIdx++
+    }
+    if (ignoredIdx < ignored.length && pos >= ignored[ignoredIdx].start && pos < ignored[ignoredIdx].end) {
+      pos = ignored[ignoredIdx].end
+      continue
+    }
+    const lt = text.indexOf('<', pos)
+    if (lt < 0) break
+    while (ignoredIdx < ignored.length && ignored[ignoredIdx].end <= lt) {
+      ignoredIdx++
+    }
+    if (ignoredIdx < ignored.length && lt >= ignored[ignoredIdx].start && lt < ignored[ignoredIdx].end) {
+      pos = ignored[ignoredIdx].end
+      continue
+    }
+    if (isEscapedByBackslash(text, lt)) {
+      pos = lt + 1
+      continue
+    }
+    const parsed = parsePureEmptyAnchorAt(text, lt)
+    if (parsed) {
+      result.push(parsed)
+      pos = parsed.end
+      continue
+    }
+    pos = lt + 1
   }
   return result
 }

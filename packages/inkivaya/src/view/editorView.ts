@@ -579,6 +579,7 @@ function tryRenderSafeInlineHtml(
       const anchorEl = factory.createElement('span')
       anchorEl.setAttribute('class', 'mu-empty-anchor-inline')
       anchorEl.setAttribute('data-anchor-id', pureAnchor.anchorId)
+      anchorEl.setAttribute('data-raw-length', String(pureAnchor.end - pureAnchor.start))
       anchorEl.setAttribute('aria-hidden', 'true')
       target.appendChild(anchorEl)
       pos = pureAnchor.end
@@ -1473,6 +1474,31 @@ function updateClassToken(el: DomElementLike, token: string, present: boolean): 
   else el.setAttribute('class', parts.join(' '))
 }
 
+function isEmptyAnchorInlineElement(el: Partial<DomElementLike>): boolean {
+  const cls = el.getAttribute?.('class')
+  if (!cls) return false
+  return cls.split(/\s+/).includes('mu-empty-anchor-inline')
+}
+
+function getEmptyAnchorRawLength(el: Partial<DomElementLike>): number {
+  const raw = el.getAttribute?.('data-raw-length')
+  if (!raw) return 0
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0
+}
+
+function measureDomNodeRawLength(node: DomElementLike | DomTextLike): number {
+  if ('replaceData' in node) return node.length
+  if (isEmptyAnchorInlineElement(node)) return getEmptyAnchorRawLength(node)
+  if (node.getAttribute('contenteditable') === 'false') return 0
+  let total = 0
+  const children = node.childNodes
+  for (let i = 0; i < children.length; i++) {
+    total += measureDomNodeRawLength(children[i])
+  }
+  return total
+}
+
 function resolveDomPointToDocPosition(
   container: DomElementLike,
   node: unknown,
@@ -1527,9 +1553,7 @@ function resolveDomPointToDocPosition(
     if (el === node) {
       const count = Math.max(0, Math.min(offset, el.childNodes.length))
       for (let i = 0; i < count; i++) {
-        const ch = el.childNodes[i]
-        if ('replaceData' in ch) utf16Offset += ch.length
-        else utf16Offset += ch.textContent?.length ?? 0
+        utf16Offset += measureDomNodeRawLength(el.childNodes[i])
       }
       found = true
       return
@@ -1542,6 +1566,9 @@ function resolveDomPointToDocPosition(
         if ('replaceData' in child) {
           utf16Offset += Math.max(0, Math.min(offset, child.length))
           found = true
+        } else if (isEmptyAnchorInlineElement(child)) {
+          utf16Offset += offset > 0 ? getEmptyAnchorRawLength(child) : 0
+          found = true
         } else {
           walk(child)
         }
@@ -1549,6 +1576,8 @@ function resolveDomPointToDocPosition(
       }
       if ('replaceData' in child) {
         utf16Offset += child.length
+      } else if (isEmptyAnchorInlineElement(child)) {
+        utf16Offset += getEmptyAnchorRawLength(child)
       } else {
         if (child.getAttribute('contenteditable') === 'false') continue
         walk(child)
@@ -1637,6 +1666,18 @@ function findDomBoundaryInElement(
           return { node: child, offset: remaining }
         }
         remaining -= child.length
+      } else if (isEmptyAnchorInlineElement(child)) {
+        const rawLen = getEmptyAnchorRawLength(child)
+        if (remaining <= rawLen) {
+          if (remaining === 0 && lastVisibleText) {
+            return { node: lastVisibleText, offset: lastVisibleText.length }
+          }
+          snappedAfterCollapsedMarker = true
+          remaining = 0
+          continue
+        }
+        remaining -= rawLen
+        continue
       } else {
         const lsAttr = child.getAttribute?.('data-logical-start')
         const leAttr = child.getAttribute?.('data-logical-end')
@@ -3402,13 +3443,29 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (anchor.blockIndex >= idx.count || focus.blockIndex >= idx.count) return
     const anchorBlk = idx.getBlock(anchor.blockIndex)
     const focusBlk = idx.getBlock(focus.blockIndex)
+    let anchorOff = Math.max(0, Math.min(anchor.utf16Offset, anchorBlk.utf16End - anchorBlk.utf16Start))
+    let focusOff = Math.max(0, Math.min(focus.utf16Offset, focusBlk.utf16End - focusBlk.utf16Start))
+    if (anchorBlk.kind !== BlockKind.HtmlBlock && anchorBlk.kind !== BlockKind.Code) {
+      anchorOff = clampOffsetOutsideEmptyAnchors(
+        this.readBlockDisplayText(tab, anchorBlk.byteStart, anchorBlk.byteEnd),
+        anchorOff,
+        'right'
+      )
+    }
+    if (focusBlk.kind !== BlockKind.HtmlBlock && focusBlk.kind !== BlockKind.Code) {
+      focusOff = clampOffsetOutsideEmptyAnchors(
+        this.readBlockDisplayText(tab, focusBlk.byteStart, focusBlk.byteEnd),
+        focusOff,
+        'right'
+      )
+    }
     const clampedAnchor: DocPosition = {
       blockIndex: anchor.blockIndex,
-      utf16Offset: Math.max(0, Math.min(anchor.utf16Offset, anchorBlk.utf16End - anchorBlk.utf16Start))
+      utf16Offset: anchorOff
     }
     const clampedFocus: DocPosition = {
       blockIndex: focus.blockIndex,
-      utf16Offset: Math.max(0, Math.min(focus.utf16Offset, focusBlk.utf16End - focusBlk.utf16Start))
+      utf16Offset: focusOff
     }
     const prev = tab.selection
     if (
@@ -3523,6 +3580,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return changed
   }
 
+  private clampGlobalOffsetOutsideEmptyAnchors(
+    tab: InternalTabState,
+    globalUtf16: number,
+    bias: 'left' | 'right' = 'right'
+  ): number {
+    const guardPos = tab.selectionMapper.globalToDocPosition(globalUtf16)
+    const gIdx = tab.scanner.index
+    if (guardPos.blockIndex >= 0 && guardPos.blockIndex < gIdx.count) {
+      const gBlk = gIdx.getBlock(guardPos.blockIndex)
+      if (gBlk.kind !== BlockKind.HtmlBlock && gBlk.kind !== BlockKind.Code) {
+        const gText = this.readBlockDisplayText(tab, gBlk.byteStart, gBlk.byteEnd)
+        const localOff = Math.max(0, Math.min(globalUtf16 - gBlk.utf16Start, gText.length))
+        const safeLocal = clampOffsetOutsideEmptyAnchors(gText, localOff, bias)
+        if (safeLocal !== localOff) {
+          return gBlk.utf16Start + safeLocal
+        }
+      }
+    }
+    return globalUtf16
+  }
+
   insertTextAtSelection(text: string, options?: EditorTextEditOptions): void {
     const tab = this._activeTab
     if (!tab || this._readOnly) return
@@ -3530,8 +3608,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
     const startPos = forward ? sel.anchor : sel.focus
     const endPos = forward ? sel.focus : sel.anchor
-    const startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
-    const endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+    let startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
+    let endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+    if (startGlobal === endGlobal) {
+      startGlobal = this.clampGlobalOffsetOutsideEmptyAnchors(tab, startGlobal, 'right')
+      endGlobal = startGlobal
+    }
     this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, text, {
       timestampMs: options?.timestampMs,
       isolate: options?.isolate,
@@ -3972,7 +4054,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (next > 0 && isLowSurrogate(text.charCodeAt(next)) && isHighSurrogate(text.charCodeAt(next - 1))) {
           next -= 1
         }
-        next = clampOffsetOutsideEmptyAnchors(text, next, 'left')
+        if (canSkipInlineAnchors) {
+          next = clampOffsetOutsideEmptyAnchors(text, next, 'left')
+        }
         this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: next }, 'leading', extend)
       } else if (blkIdx > 0) {
         const prevBlk = idx.getBlock(blkIdx - 1)
@@ -3986,7 +4070,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (next < text.length && isHighSurrogate(text.charCodeAt(startOff)) && isLowSurrogate(text.charCodeAt(next))) {
           next += 1
         }
-        next = clampOffsetOutsideEmptyAnchors(text, next, 'right')
+        if (canSkipInlineAnchors) {
+          next = clampOffsetOutsideEmptyAnchors(text, next, 'right')
+        }
         this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: next }, 'trailing', extend)
       } else if (blkIdx + 1 < idx.count) {
         this.applyCaretTarget(tab, { blockIndex: blkIdx + 1, utf16Offset: 0 }, 'leading', extend)
@@ -4313,7 +4399,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (skippedAnchor && probe >= 0 && probe < idx.count) {
             const curBlk = idx.getBlock(sel.focus.blockIndex)
             const curText = this.readBlockDisplayText(tab, curBlk.byteStart, curBlk.byteEnd)
-            const visibleCol = rawOffsetToVisibleColumn(curText, sel.focus.utf16Offset)
+            const visibleCol =
+              curBlk.kind !== BlockKind.HtmlBlock && curBlk.kind !== BlockKind.Code
+                ? rawOffsetToVisibleColumn(curText, sel.focus.utf16Offset)
+                : sel.focus.utf16Offset
             const targetBlk = idx.getBlock(probe)
             const targetText = this.readBlockDisplayText(tab, targetBlk.byteStart, targetBlk.byteEnd)
             const nextOffset =
@@ -6858,7 +6947,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   private applyUserTypedText(
     tab: InternalTabState,
-    anchorUtf16: number,
+    rawAnchorUtf16: number,
     deleteUtf16Length: number,
     text: string,
     opts: {
@@ -6869,6 +6958,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   ): void {
     if (this._readOnly) return
+    // Guard BEFORE auto-replace / auto-pair / multi-char insertion so typing
+    // never lands inside a hidden pure empty anchor tag.
+    const anchorUtf16 =
+      deleteUtf16Length === 0
+        ? this.clampGlobalOffsetOutsideEmptyAnchors(tab, rawAnchorUtf16, 'right')
+        : rawAnchorUtf16
     if (
       this._autoReplaceEnabled &&
       text === ' ' &&
@@ -6975,25 +7070,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
 
-    // Defense-in-depth: never let collapsed typing insert inside a hidden pure empty anchor.
-    let resolvedAnchorUtf16 = anchorUtf16
-    if (deleteUtf16Length === 0) {
-      const guardPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
-      const gIdx = tab.scanner.index
-      if (guardPos.blockIndex >= 0 && guardPos.blockIndex < gIdx.count) {
-        const gBlk = gIdx.getBlock(guardPos.blockIndex)
-        if (gBlk.kind !== BlockKind.HtmlBlock && gBlk.kind !== BlockKind.Code) {
-          const gText = this.readBlockDisplayText(tab, gBlk.byteStart, gBlk.byteEnd)
-          const localOff = Math.max(0, Math.min(anchorUtf16 - gBlk.utf16Start, gText.length))
-          const safeLocal = clampOffsetOutsideEmptyAnchors(gText, localOff, 'right')
-          if (safeLocal !== localOff) {
-            resolvedAnchorUtf16 = gBlk.utf16Start + safeLocal
-          }
-        }
-      }
-    }
-
-    this.applyGlobalTextEdit(tab, resolvedAnchorUtf16, deleteUtf16Length, text, opts)
+    this.applyGlobalTextEdit(tab, anchorUtf16, deleteUtf16Length, text, opts)
   }
 
   private handleBeforeInput(inputType: string, data: string | null): boolean {
@@ -7507,12 +7584,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
    */
   private applyComposingPreviewEdit(
     tab: InternalTabState,
-    anchorUtf16: number,
+    rawAnchorUtf16: number,
     deleteUtf16Length: number,
     text: string,
     nextCaretGlobalUtf16?: number
   ): void {
     if (this._readOnly) return
+    const anchorUtf16 =
+      deleteUtf16Length === 0 && !tab.activeComposition
+        ? this.clampGlobalOffsetOutsideEmptyAnchors(tab, rawAnchorUtf16, 'right')
+        : rawAnchorUtf16
     const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
     const delByteEnd = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
     const insertBytes = sharedTextEncoder.encode(text)
@@ -8701,16 +8782,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
       const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
       if (text.includes(anchorId)) {
-        const lineAnchors = findPureEmptyAnchorsInLine(text)
-        if (lineAnchors.some((a) => a.anchorId === anchorId)) {
-          return this.revealBlock(i, options)
-        }
         if (blk.kind === BlockKind.HtmlBlock) {
           const span = this.resolveHtmlGroupSpan(tab, i)
           const blockIds = span ? parsePureEmptyAnchorBlock(span.rawText) : null
           if (blockIds && blockIds.includes(anchorId)) {
             return this.revealBlock(span!.startIndex, options)
           }
+          continue
+        }
+        const lineAnchors = findPureEmptyAnchorsInLine(text)
+        if (lineAnchors.some((a) => a.anchorId === anchorId)) {
+          return this.revealBlock(i, options)
         }
       }
     }
@@ -9254,6 +9336,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           const anchorEl = factory.createElement('span')
           anchorEl.setAttribute('class', 'mu-empty-anchor-inline')
           anchorEl.setAttribute('data-anchor-id', pureAnchor.anchorId)
+          anchorEl.setAttribute('data-raw-length', String(pureAnchor.end - pureAnchor.start))
           anchorEl.setAttribute('aria-hidden', 'true')
           target.appendChild(anchorEl)
           while (i + 1 < buf.count && buf.data[(i + 1) * TOKEN_STRIDE + 2] <= pureAnchor.end) {
