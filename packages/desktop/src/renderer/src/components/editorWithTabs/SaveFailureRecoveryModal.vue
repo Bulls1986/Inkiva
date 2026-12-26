@@ -4,12 +4,14 @@
     size="sm"
     :close-aria-label="t('dialog.close')"
     data-testid="save-failure-recovery-modal"
+    :data-save-conflict="isConflict ? 'true' : 'false'"
     @close="close"
   >
     <template #header="{ titleId }">
       <div class="sf-header">
         <span
           class="sf-ico"
+          :class="{ 'is-warning': isConflict }"
           aria-hidden="true"
         >
           !
@@ -19,14 +21,14 @@
             :id="titleId"
             class="sf-title"
           >
-            {{ t('saveFailure.modalTitle') }}
+            {{ modalTitle }}
           </h2>
           <p
             v-if="failure"
             class="sf-desc"
             data-testid="save-failure-reason-desc"
           >
-            {{ t(getSaveFailureDescriptionKey(failure.code)) }}
+            {{ modalDesc }}
           </p>
         </div>
       </div>
@@ -35,11 +37,15 @@
     <div
       v-if="failure"
       class="sf-body"
+      :data-testid="isConflict ? 'save-conflict-modal' : undefined"
     >
       <div class="sf-path">
         <span>{{ failure.pathname || failure.filename }}</span>
       </div>
-      <div class="sf-note">
+      <div
+        class="sf-note"
+        :class="{ 'is-conflict': isConflict }"
+      >
         <svg
           width="14"
           height="14"
@@ -53,7 +59,7 @@
         >
           <path d="M3.5 8.5l3 3 6-6.5" />
         </svg>
-        <span>{{ t('saveFailure.safetyNote') }}</span>
+        <span>{{ isConflict ? t('saveFailure.conflict.safetyNote') : t('saveFailure.safetyNote') }}</span>
       </div>
     </div>
 
@@ -68,10 +74,20 @@
           data-testid="save-failure-cancel-btn"
           @click="close"
         >
-          {{ t('saveFailure.cancelKeepDirty') }}
+          {{ isConflict ? t('saveFailure.conflict.laterKeepUnsaved') : t('saveFailure.cancelKeepDirty') }}
         </button>
         <div class="sf-footer-actions">
           <button
+            v-if="isConflict"
+            type="button"
+            class="sf-btn"
+            data-testid="save-conflict-compare-btn"
+            @click="editorStore.OPEN_SAVE_CONFLICT_DIFF(failure.tabId)"
+          >
+            {{ t('saveFailure.conflict.compareWithDisk') }}
+          </button>
+          <button
+            v-if="!isConflict"
             type="button"
             class="sf-btn"
             data-testid="save-failure-retry-btn"
@@ -86,7 +102,7 @@
             data-testid="save-failure-save-as-btn"
             @click="editorStore.FILE_SAVE_AS(failure.tabId)"
           >
-            {{ t('saveFailure.saveAs') }}
+            {{ isConflict ? t('saveFailure.conflict.saveAsCopy') : t('saveFailure.saveAs') }}
           </button>
         </div>
       </div>
@@ -98,7 +114,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
-import { getSaveFailureDescriptionKey } from '@/util/saveRecovery'
+import { getSaveFailureDescriptionKey, isSaveConflictCode } from '@/util/saveRecovery'
 import InkModal from '@/components/common/InkModal.vue'
 
 const { t } = useI18n()
@@ -109,6 +125,30 @@ const failure = computed(() =>
     ? editorStore.saveFailureByTabId[editorStore.activeSaveFailureModalTabId] ?? null
     : null
 )
+
+const isConflict = computed(() => Boolean(failure.value && isSaveConflictCode(failure.value.code)))
+
+const modalTitle = computed(() => {
+  if (!failure.value) return ''
+  if (failure.value.code === 'CONFLICT_EXTERNAL') {
+    return t('saveFailure.conflict.titleExternal')
+  }
+  if (failure.value.code === 'CONFLICT_OTHER_WINDOW') {
+    return t('saveFailure.conflict.titleOther')
+  }
+  return t('saveFailure.modalTitle')
+})
+
+const modalDesc = computed(() => {
+  if (!failure.value) return ''
+  if (failure.value.code === 'CONFLICT_EXTERNAL') {
+    return t('saveFailure.conflict.descExternal')
+  }
+  if (failure.value.code === 'CONFLICT_OTHER_WINDOW') {
+    return t('saveFailure.conflict.descOther')
+  }
+  return t(getSaveFailureDescriptionKey(failure.value.code))
+})
 
 const close = (): void => {
   if (failure.value) editorStore.DISMISS_SAVE_FAILURE_MODAL(failure.value.tabId)
@@ -139,6 +179,11 @@ const close = (): void => {
   justify-content: center;
 }
 
+.sf-ico.is-warning {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
 .sf-title {
   margin: 0;
   font-size: 15px;
@@ -159,7 +204,7 @@ const close = (): void => {
   padding: 8px 10px;
   font-size: 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 
@@ -173,9 +218,8 @@ const close = (): void => {
 }
 
 .sf-path span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   min-width: 0;
 }
 
@@ -185,8 +229,14 @@ const close = (): void => {
   color: var(--color-success-text);
 }
 
+.sf-note.is-conflict {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
 .sf-note svg {
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .sf-footer {
@@ -200,7 +250,9 @@ const close = (): void => {
 
 .sf-footer-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .sf-btn {
@@ -244,5 +296,17 @@ const close = (): void => {
 .sf-btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 600px) {
+  .sf-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .sf-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 </style>

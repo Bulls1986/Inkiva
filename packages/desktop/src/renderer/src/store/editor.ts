@@ -81,12 +81,18 @@ import type {
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
 import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
+import {
+  openAssetsRenameRecoveryModal,
+  shouldShowAssetsRenameRecoveryModal,
+  showAssetsRenameConcurrentToast
+} from '@/services/assetsRenameRecovery'
 import type {
   EncryptionActionResult,
   EncryptDocumentResult,
   UnlockDocumentResult
 } from '@shared/types/encryption'
 import {
+  isSaveConflictCode,
   normalizeSaveFailureDetail,
   resolveOpenedReadOnlyState,
   resolveReloadedReadOnlyState,
@@ -283,6 +289,7 @@ export interface EditorState {
   saveFailureByTabId: Record<string, SaveFailureRecord>
   autosavePausedByTabId: Record<string, boolean>
   activeSaveFailureModalTabId: string | null
+  activeCloseGuardTabId: string | null
   saveFailureModalQueue: string[]
   temporarilyAllowedRemoteImageTabs: Record<string, boolean>
   blockedRemoteImagesByTab: Record<string, Array<{ src: string; alt?: string; host: string }>>
@@ -889,6 +896,7 @@ export const useEditorStore = defineStore('editor', {
     saveFailureByTabId: {},
     autosavePausedByTabId: {},
     activeSaveFailureModalTabId: null,
+    activeCloseGuardTabId: null,
     saveFailureModalQueue: [],
     temporarilyAllowedRemoteImageTabs: {},
     blockedRemoteImagesByTab: {},
@@ -1953,7 +1961,133 @@ export const useEditorStore = defineStore('editor', {
       delete this.saveFailureByTabId[tabId]
       delete this.autosavePausedByTabId[tabId]
       lastSaveFailureByTab.delete(tabId)
+      if (this.activeCloseGuardTabId === tabId) {
+        this.activeCloseGuardTabId = null
+      }
       this.DISMISS_SAVE_FAILURE_MODAL(tabId)
+    },
+
+    IS_TAB_IN_SAVE_CONFLICT(tabId: string): boolean {
+      const failure = this.saveFailureByTabId[tabId]
+      const tab = this.tabs.find((t) => t.id === tabId)
+      return Boolean(tab && !tab.isSaved && failure && isSaveConflictCode(failure.code))
+    },
+
+    DISMISS_CLOSE_GUARD_MODAL(): void {
+      this.activeCloseGuardTabId = null
+    },
+
+    async OPEN_SAVE_CONFLICT_DIFF(tabId: string): Promise<void> {
+      const tab = this.tabs.find((t) => t.id === tabId)
+      if (!tab || !tab.pathname) return
+      if (tab.isEncrypted) {
+        notice.notify({
+          title: tab.filename,
+          message: t('saveFailure.conflict.encryptedDiffBlocked'),
+          type: 'warning',
+          time: 6000,
+          showConfirm: false
+        })
+        return
+      }
+      let compareResult: { ok?: boolean; content?: string; message?: string } | null
+      try {
+        compareResult = await window.electron.ipcRenderer.invoke(
+          'mt::fs::read-compare-file',
+          tab.pathname
+        )
+      } catch (err) {
+        notice.notify({
+          title: tab.filename,
+          message: err instanceof Error ? err.message : t('saveFailure.conflict.diffReadFailed'),
+          type: 'error',
+          time: 6000,
+          showConfirm: false
+        })
+        return
+      }
+      if (!compareResult?.ok || typeof compareResult.content !== 'string') {
+        notice.notify({
+          title: tab.filename,
+          message: compareResult?.message || t('saveFailure.conflict.diffReadFailed'),
+          type: 'error',
+          time: 6000,
+          showConfirm: false
+        })
+        return
+      }
+      const adoptDiskVersion = async(): Promise<void> => {
+        const snapshotApi = window.documentIntelligence
+        if (!snapshotApi?.createSnapshot) {
+          notice.notify({
+            title: tab.filename,
+            message: 'Local History snapshot API unavailable for dirty reload protection',
+            type: 'error',
+            time: 5000,
+            showConfirm: false
+          })
+          return
+        }
+        try {
+          await snapshotApi.createSnapshot({
+            filePath: tab.pathname,
+            content: tab.markdown,
+            reason: 'before-external-change',
+            encoding: tab.encoding?.encoding,
+            isBom: tab.encoding?.isBom,
+            lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+            durableFsync: true
+          })
+          const reloaded = await window.electron.ipcRenderer.invoke(
+            'mt::reload-file-from-disk',
+            tab.pathname
+          ) as FileChangePayload | null
+          if (!reloaded || typeof reloaded.data?.markdown !== 'string') {
+            notice.notify({
+              title: tab.filename,
+              message: t('saveFailure.conflict.diffReadFailed'),
+              type: 'error',
+              time: 5000,
+              showConfirm: false
+            })
+            return
+          }
+          this.loadChange(reloaded)
+          this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+          notice.notify({
+            title: tab.filename,
+            message: t('saveFailure.conflict.loadedDiskToast'),
+            type: 'info',
+            time: 4000,
+            showConfirm: false
+          })
+        } catch (err) {
+          notice.notify({
+            title: tab.filename,
+            message: err instanceof Error ? err.message : String(err),
+            type: 'error',
+            time: 5000,
+            showConfirm: false
+          })
+        }
+      }
+      const keepLocalVersion = (): void => {
+        tab.isSaved = false
+        this.autosavePausedByTabId[tab.id] = true
+        debouncedSendBufferedState()
+      }
+      this.DISMISS_SAVE_FAILURE_MODAL(tab.id)
+      this.DISMISS_CLOSE_GUARD_MODAL()
+      useDocumentIntelligenceStore().OPEN_DIRTY_CONFLICT_DIFF({
+        tabId: tab.id,
+        filePath: tab.pathname,
+        documentTitle: tab.filename,
+        localMarkdown: tab.markdown,
+        diskMarkdown: compareResult.content,
+        requireDiscardConfirm: true,
+        onAdoptDisk: adoptDiskVersion,
+        onKeepLocal: keepLocalVersion
+      })
     },
 
     _applyReloadedReadOnly(
@@ -2374,7 +2508,12 @@ export const useEditorStore = defineStore('editor', {
             revision: failedRevision
           }
 
-          if (trigger === 'autosave') {
+          const isConflict = isSaveConflictCode(detail.code)
+          if (isConflict) {
+            autosaveQueue.cancelPendingAutosave(tabId)
+            this.autosavePausedByTabId[tabId] = true
+          }
+          if (trigger === 'autosave' && !isConflict) {
             this.autosavePausedByTabId[tabId] = true
           } else {
             if (!this.activeSaveFailureModalTabId || this.activeSaveFailureModalTabId === tabId) {
@@ -2395,6 +2534,11 @@ export const useEditorStore = defineStore('editor', {
         // once so the prompt/save-all path never falls back to stale tab text.
         this.flushActiveEditorForSave()
         const unsavedFiles = this.GET_UNSAVED_FILES()
+        const conflictedTab = this.tabs.find((tab) => this.IS_TAB_IN_SAVE_CONFLICT(tab.id))
+        if (conflictedTab) {
+          this.activeCloseGuardTabId = conflictedTab.id
+          return
+        }
         const preferencesStore = usePreferencesStore()
 
         if (preferencesStore.hotExitEnabled === true) {
@@ -2942,6 +3086,7 @@ export const useEditorStore = defineStore('editor', {
       const openTabs = this.GET_OPEN_TABS_FOR_ASSETS_CHECK()
       const rootPath = projectStore.projectTree?.pathname ?? null
       const moveMeta = buildTabWriteMeta(id, 'move', { includeOpSeq: true })
+      let expectedRevisionBeforeExecute: number | undefined
       const moveOutcome = await runAssetsGuardedRename({
         tabId: id,
         writeMeta: moveMeta,
@@ -2949,6 +3094,9 @@ export const useEditorStore = defineStore('editor', {
         toPath: targetPath,
         rootPath,
         openTabs,
+        onBeforeExecute: () => {
+          expectedRevisionBeforeExecute = getDocumentRevision(id)
+        },
         fallbackRename: async() => {
           const res = await window.assetsRename.execute({
             tabId: id,
@@ -2961,21 +3109,34 @@ export const useEditorStore = defineStore('editor', {
           })
           if (!res.ok) {
             consumeIssuedWriteRequestId(id, moveMeta?.requestId)
+            if (shouldShowAssetsRenameRecoveryModal(res)) {
+              openAssetsRenameRecoveryModal(res)
+              return
+            }
             notice.notify({
-              title: 'Move failed',
+              title: t('editor.assetsRename.abortedTitle'),
               type: 'error',
-              message: res.error || 'Could not move file'
+              message: res.error || t('editor.assetsRename.fallbackFailed')
             })
           }
         },
         onExecuted: (result) => {
-          this.APPLY_ASSETS_RENAME_RESULT(result)
+          this.APPLY_ASSETS_RENAME_RESULT(result, {
+            expectedRevision: expectedRevisionBeforeExecute,
+            tabId: id
+          })
         },
-        onAborted: (message) => {
+        onAborted: (message, result) => {
+          if (result && shouldShowAssetsRenameRecoveryModal(result)) {
+            openAssetsRenameRecoveryModal(result)
+            return
+          }
           notice.notify({
             title: t('editor.assetsRename.abortedTitle'),
             type: 'error',
-            message
+            message: result?.rewriteFailed
+              ? t('editor.assetsRename.rollbackCompleteBody')
+              : message
           })
         }
       })
@@ -3017,22 +3178,46 @@ export const useEditorStore = defineStore('editor', {
         }))
     },
 
-    APPLY_ASSETS_RENAME_RESULT(result: AssetsRenameExecuteResult): void {
+    APPLY_ASSETS_RENAME_RESULT(
+      result: AssetsRenameExecuteResult,
+      options?: { expectedRevision?: number; tabId?: string }
+    ): void {
       if (result.rewrittenMarkdown === undefined || result.rewrittenCount <= 0) {
         return
       }
-      const tab = this.tabs.find(
-        (candidate) =>
-          window.fileUtils.isSamePathSync(candidate.pathname, result.toPath) ||
-          window.fileUtils.isSamePathSync(candidate.pathname, result.fromPath)
-      )
+      const tab =
+        (options?.tabId ? this.tabs.find((candidate) => candidate.id === options.tabId) : undefined) ??
+        this.tabs.find(
+          (candidate) =>
+            window.fileUtils.isSamePathSync(candidate.pathname, result.toPath) ||
+            window.fileUtils.isSamePathSync(candidate.pathname, result.fromPath)
+        )
       if (!tab) return
+      const currentRevision = getDocumentRevision(tab.id)
+      const skippedDueToNewInput =
+        typeof options?.expectedRevision === 'number' &&
+        currentRevision > options.expectedRevision
+      const assetsPathChanged = Boolean(
+        result.assetsRenamed &&
+          result.oldAssetsDir &&
+          result.newAssetsDir &&
+          !window.fileUtils.isSamePathSync(result.oldAssetsDir, result.newAssetsDir)
+      )
+      if (skippedDueToNewInput) {
+        tab.isSaved = false
+        if (assetsPathChanged) {
+          showAssetsRenameConcurrentToast()
+        }
+        return
+      }
       const nextMarkdown = result.rewrittenMarkdown
       if (tab.markdown === nextMarkdown) return
+      const wasSaved = tab.isSaved
       const nextRevision = nextDocumentRevision(tab.id)
       preservedMixedEolByTabId.delete(tab.id)
       documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, nextMarkdown)
       tab.markdown = nextMarkdown
+      tab.isSaved = wasSaved
       if (this.currentFile?.id === tab.id) {
         bus.emit('file-changed', {
           id: tab.id,
@@ -3130,6 +3315,7 @@ export const useEditorStore = defineStore('editor', {
         const projectStore = useProjectStore()
         const rootPath = projectStore.projectTree?.pathname ?? null
         const renameMeta = buildTabWriteMeta(id, 'rename', { includeOpSeq: true })
+        let expectedRevisionBeforeExecute: number | undefined
         const renameOutcome = await runAssetsGuardedRename({
           tabId: id,
           writeMeta: renameMeta,
@@ -3137,6 +3323,9 @@ export const useEditorStore = defineStore('editor', {
           toPath: newPathname,
           rootPath,
           openTabs: this.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
+          onBeforeExecute: () => {
+            expectedRevisionBeforeExecute = getDocumentRevision(id)
+          },
           fallbackRename: () => {
             window.electron.ipcRenderer.send('mt::rename', {
               id,
@@ -3146,13 +3335,22 @@ export const useEditorStore = defineStore('editor', {
             })
           },
           onExecuted: (result) => {
-            this.APPLY_ASSETS_RENAME_RESULT(result)
+            this.APPLY_ASSETS_RENAME_RESULT(result, {
+              expectedRevision: expectedRevisionBeforeExecute,
+              tabId: id
+            })
           },
-          onAborted: (message) => {
+          onAborted: (message, result) => {
+            if (result && shouldShowAssetsRenameRecoveryModal(result)) {
+              openAssetsRenameRecoveryModal(result)
+              return
+            }
             notice.notify({
               title: t('editor.assetsRename.abortedTitle'),
               type: 'error',
-              message
+              message: result?.rewriteFailed
+                ? t('editor.assetsRename.rollbackCompleteBody')
+                : message
             })
           }
         })
@@ -3887,6 +4085,10 @@ export const useEditorStore = defineStore('editor', {
     },
 
     CLOSE_UNSAVED_TAB(file: IFileState): void {
+      if (this.IS_TAB_IN_SAVE_CONFLICT(file.id)) {
+        this.activeCloseGuardTabId = file.id
+        return
+      }
       const { id, pathname, filename } = file
       const options = getOptionsFromState(file)
       sendSaveAndCloseTabs([
@@ -5128,6 +5330,17 @@ export const useEditorStore = defineStore('editor', {
           }
           const pushDirtyConflictPrompt = (conflictTab: IFileState) => {
             conflictTab.isSaved = false
+            autosaveQueue.cancelPendingAutosave(conflictTab.id)
+            this.autosavePausedByTabId[conflictTab.id] = true
+            this.saveFailureByTabId[conflictTab.id] = {
+              tabId: conflictTab.id,
+              pathname: conflictTab.pathname,
+              filename: conflictTab.filename,
+              code: 'CONFLICT_EXTERNAL',
+              summary: 'This file was updated externally on disk.',
+              trigger: 'autosave',
+              revision: getDocumentRevision(conflictTab.id)
+            }
             const dismissConflictNotification = () => {
               const idx = conflictTab.notifications.findIndex(
                 (n) => n.exclusiveType === 'file_changed'
@@ -5138,6 +5351,7 @@ export const useEditorStore = defineStore('editor', {
               if (conflictTab.isEncrypted) {
                 dismissConflictNotification()
                 this.loadChange(change)
+                this.CLEAR_SAVE_FAILURE_STATE(conflictTab.id)
                 return
               }
               const snapshotApi = window.documentIntelligence
@@ -5173,6 +5387,7 @@ export const useEditorStore = defineStore('editor', {
               }
               dismissConflictNotification()
               this.loadChange(change)
+              this.CLEAR_SAVE_FAILURE_STATE(conflictTab.id)
             }
             const keepLocalVersion = () => {
               dismissConflictNotification()

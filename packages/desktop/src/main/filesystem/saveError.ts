@@ -11,6 +11,8 @@ const SUMMARIES: Record<SaveFailureCode, string> = {
   EROFS: 'Read-only volume: the disk holding this file is mounted read-only.',
   EBUSY: 'File busy: another program or the system is locking this file.',
   ENOSPC: 'Out of space: the destination disk is full.',
+  CONFLICT_OTHER_WINDOW: 'Another window saved a newer version of this file.',
+  CONFLICT_EXTERNAL: 'This file was updated externally on disk.',
   UNKNOWN: 'The write failed for an unexpected reason.'
 }
 
@@ -19,7 +21,9 @@ const isSaveFailureCode = (value: unknown): value is SaveFailureCode =>
   value === 'EPERM' ||
   value === 'EROFS' ||
   value === 'EBUSY' ||
-  value === 'ENOSPC'
+  value === 'ENOSPC' ||
+  value === 'CONFLICT_OTHER_WINDOW' ||
+  value === 'CONFLICT_EXTERNAL'
 
 /**
  * Classify a filesystem/save error into a structured code plus a sanitized

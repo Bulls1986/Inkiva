@@ -40,6 +40,7 @@ export interface DiffDialogState {
   rightMarkdown: string
   entry?: LocalHistoryEntry
   snapshot?: LocalHistorySnapshot
+  requireDiscardConfirm?: boolean
   onAdoptDisk?: () => Promise<void> | void
   onKeepLocal?: () => void
 }
@@ -325,6 +326,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     documentTitle: string
     localMarkdown: string
     diskMarkdown: string
+    requireDiscardConfirm?: boolean
     onAdoptDisk: () => Promise<void> | void
     onKeepLocal: () => void
   }): void {
@@ -351,6 +353,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       rightMarkdown: payload.diskMarkdown,
       entry: syntheticEntry,
       snapshot: syntheticSnapshot,
+      requireDiscardConfirm: Boolean(payload.requireDiscardConfirm),
       onAdoptDisk: payload.onAdoptDisk,
       onKeepLocal: payload.onKeepLocal
     }

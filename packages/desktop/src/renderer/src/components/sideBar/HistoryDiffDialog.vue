@@ -261,9 +261,13 @@
             type="button"
             class="history-diff-dialog__btn history-diff-dialog__btn--primary"
             data-testid="history-diff-adopt-disk"
-            @click="$emit('adopt-disk')"
+            @click="onAdoptDiskClick"
           >
-            {{ t('sideBar.documentIntelligence.adoptDiskVersion') }}
+            {{
+              requireDiscardConfirm
+                ? t('saveFailure.discardConfirm.trigger')
+                : t('sideBar.documentIntelligence.adoptDiskVersion')
+            }}
           </button>
         </div>
         <div
@@ -315,12 +319,65 @@
         </div>
       </footer>
     </section>
+
+    <InkModal
+      :open="confirmDiscardOpen"
+      size="sm"
+      :close-aria-label="t('dialog.close')"
+      data-testid="discard-confirm-modal"
+      @close="confirmDiscardOpen = false"
+    >
+      <template #header="{ titleId }">
+        <div class="history-diff-discard-head">
+          <span
+            class="history-diff-discard-ico"
+            aria-hidden="true"
+          >
+            !
+          </span>
+          <div>
+            <h2
+              :id="titleId"
+              class="history-diff-discard-title"
+            >
+              {{ t('saveFailure.discardConfirm.title') }}
+            </h2>
+            <p class="history-diff-discard-desc">
+              {{ t('saveFailure.discardConfirm.body') }}
+            </p>
+          </div>
+        </div>
+      </template>
+
+      <template #footer>
+        <div class="history-diff-dialog__actions">
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            autofocus
+            data-testid="discard-confirm-back-btn"
+            @click="confirmDiscardOpen = false"
+          >
+            {{ t('saveFailure.discardConfirm.back') }}
+          </button>
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--danger"
+            data-testid="discard-confirm-proceed-btn"
+            @click="confirmAdoptDisk"
+          >
+            {{ t('saveFailure.discardConfirm.confirm') }}
+          </button>
+        </div>
+      </template>
+    </InkModal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import InkModal from '@/components/common/InkModal.vue'
 import type { LocalHistoryEntry, LocalHistorySnapshot } from '@shared/types/documentIntelligence'
 import {
   buildDiffDisplayEntries,
@@ -343,9 +400,10 @@ const props = defineProps<{
   snapshot: LocalHistorySnapshot
   canRestore: boolean
   restoring: boolean
+  requireDiscardConfirm?: boolean
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   close: []
   'open-copy': []
   restore: []
@@ -357,6 +415,20 @@ const { t } = useI18n()
 const viewMode = ref<'diff' | 'raw'>('diff')
 const onlyChanged = ref(false)
 const confirmRestore = ref(false)
+const confirmDiscardOpen = ref(false)
+
+const onAdoptDiskClick = (): void => {
+  if (props.requireDiscardConfirm) {
+    confirmDiscardOpen.value = true
+    return
+  }
+  emit('adopt-disk')
+}
+
+const confirmAdoptDisk = (): void => {
+  confirmDiscardOpen.value = false
+  emit('adopt-disk')
+}
 const computing = ref(true)
 const diffResult = ref<DiffResult | null>(null)
 const expandedCollapsedIds = ref(new Set<string>())
@@ -891,6 +963,49 @@ onBeforeUnmount(() => {
 .history-diff-dialog__btn--primary:hover:not(:disabled) {
   background: var(--color-accent-solid-hover);
   border-color: var(--color-accent-solid-hover);
+}
+
+.history-diff-dialog__btn--danger {
+  background: var(--color-danger-solid);
+  border-color: transparent;
+  color: var(--text-on-accent);
+}
+
+.history-diff-dialog__btn--danger:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.history-diff-discard-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.history-diff-discard-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-lg);
+  flex-shrink: 0;
+  font: 700 16px/1 var(--font-ui);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-diff-discard-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-emphasis);
+  color: var(--text-primary);
+}
+
+.history-diff-discard-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
 .history-diff-dialog__btn:disabled {

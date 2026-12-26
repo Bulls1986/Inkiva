@@ -9,6 +9,11 @@ import { PATH_SEPARATOR } from '../config'
 import notice from '../services/notification'
 import { t } from '../i18n'
 import { runAssetsGuardedRename } from '../services/assetsRenameDialog'
+import {
+  openAssetsRenameRecoveryModal,
+  shouldShowAssetsRenameRecoveryModal
+} from '../services/assetsRenameRecovery'
+import { documentRevisionSnapshots } from '../services/documentRevisionSnapshot'
 import { getFileStateFromData } from './help'
 import { useLayoutStore } from './layout'
 import { useEditorStore } from './editor'
@@ -456,11 +461,14 @@ export const useProjectStore = defineStore('project', () => {
       return
     }
 
-    const finalizePostRename = (rewritten?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[0]): void => {
+    const finalizePostRename = (
+      rewritten?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[0],
+      options?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[1]
+    ): void => {
       editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
       window.electron.ipcRenderer.send('mt::window-change-file-path', { src, dest, pathKind })
       if (rewritten) {
-        editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten)
+        editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten, options)
       }
       recentStore.MOVE_PATH({ src, dest, pathKind })
       useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
@@ -500,21 +508,41 @@ export const useProjectStore = defineStore('project', () => {
 
     if (pathKind === 'file' && window.fileUtils.hasMarkdownExtension(src)) {
       editorStore.flushActiveEditor?.()
+      const matchingTab = editorStore.tabs?.find((tab) =>
+        window.fileUtils.isSamePathSync(tab.pathname, src)
+      )
+      let expectedRevisionBeforeExecute: number | undefined
       const outcome = await runAssetsGuardedRename({
         fromPath: src,
         toPath: dest,
         rootPath: projectTree.value?.pathname ?? null,
         openTabs: editorStore.GET_OPEN_TABS_FOR_ASSETS_CHECK?.() ?? [],
+        onBeforeExecute: () => {
+          if (matchingTab) {
+            expectedRevisionBeforeExecute = documentRevisionSnapshots.currentRevision(matchingTab.id)
+          }
+        },
         fallbackRename: performStandardRename,
         onExecuted: (result) => {
-          finalizePostRename(result)
+          finalizePostRename(
+            result,
+            matchingTab
+              ? { expectedRevision: expectedRevisionBeforeExecute, tabId: matchingTab.id }
+              : undefined
+          )
         },
-        onAborted: (message) => {
+        onAborted: (message, result) => {
           renameCache.value = null
+          if (result && shouldShowAssetsRenameRecoveryModal(result)) {
+            openAssetsRenameRecoveryModal(result)
+            return
+          }
           notice.notify({
             title: t('editor.assetsRename.abortedTitle'),
             type: 'error',
-            message
+            message: result?.rewriteFailed
+              ? t('editor.assetsRename.rollbackCompleteBody')
+              : message
           })
         }
       })

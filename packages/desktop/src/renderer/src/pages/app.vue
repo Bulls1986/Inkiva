@@ -80,12 +80,15 @@
     <orphan-images-dialog />
     <web-clipper-dialog />
     <assets-rename-dialog />
+    <assets-rename-recovery-modal />
+    <assets-rename-concurrent-toast />
     <link-refactor-dialog v-if="linkRefactorStore.dialogVisible" />
     <image-rename-prompt-dialog />
     <import-modal />
     <full-window-drop-overlay :visible="fullWindowDropOverlayVisible" />
     <batch-replace-confirm-modal />
     <save-failure-recovery-modal />
+    <save-conflict-close-guard-modal />
     <document-encryption-modal
       v-if="encryptionModalOpen"
       ref="encryptionModalRef"
@@ -111,6 +114,7 @@
       :snapshot="diffDialogState.snapshot"
       :can-restore="canRestore"
       :restoring="restoringSnapshotId === diffDialogState.entry.id"
+      :require-discard-confirm="Boolean(diffDialogState.requireDiscardConfirm)"
       @close="documentIntelligenceStore.CLOSE_DIFF_DIALOG()"
       @open-copy="handleDiffOpenCopy"
       @restore="handleDiffRestore"
@@ -179,6 +183,9 @@ import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import SaveFailureRecoveryModal from '@/components/editorWithTabs/SaveFailureRecoveryModal.vue'
+import SaveConflictCloseGuardModal from '@/components/editorWithTabs/SaveConflictCloseGuardModal.vue'
+import AssetsRenameRecoveryModal from '@/components/rename/AssetsRenameRecoveryModal.vue'
+import AssetsRenameConcurrentToast from '@/components/rename/AssetsRenameConcurrentToast.vue'
 import FullWindowDropOverlay from '@/components/import/FullWindowDropOverlay.vue'
 import { createWindowFileDropController, type WindowFileDropController } from '@/util/fileDrop'
 import bus from '@/bus'

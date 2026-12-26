@@ -1948,7 +1948,27 @@
       "confirmShared": "Yalnızca Belgeyi Yeniden Adlandır",
       "cancel": "İptal",
       "abortedTitle": "Yeniden adlandırma iptal edildi",
-      "failedFallback": "İlişkili kaynak dizini yeniden adlandırılamadı; belge ve bağlantılar dokunulmadan bırakıldı."
+      "failedFallback": "İlişkili kaynak dizini yeniden adlandırılamadı; belge ve bağlantılar dokunulmadan bırakıldı.",
+      "crossWindowBlocked": "Unable to rename: this file changed in another window. Review the latest version or save a copy first.",
+      "fallbackFailed": "Unable to move file. Verify the destination path and try again.",
+      "rollbackCompleteBody": "Renaming or updating image links could not finish. Both the document and its assets folder were restored to their original locations.",
+      "recoveryTitle": "Rename Incomplete — Check File Locations",
+      "recoveryBodyVerified": "The operation stopped before full rollback completed, but your document and images remain intact. Review their current locations below and adjust the folder name if needed.",
+      "recoveryBodyUnverified": "The operation stopped before full rollback completed, and some path statuses could not be confirmed. Do not overwrite or delete existing files—check their actual locations in your file manager first.",
+      "recoveryDocLabel": "Current Document Location",
+      "recoveryAssetsLabel": "Current Assets Folder Location",
+      "recoveryStatusOriginal": "Original Location",
+      "recoveryStatusMoved": "Moved to New Location",
+      "recoveryStatusUnknown": "Status Unconfirmed",
+      "recoveryUnknownPath": "Actual path could not be confirmed",
+      "recoveryRevealDoc": "Show Document in Folder",
+      "recoveryRevealAssets": "Show Assets Folder in Folder",
+      "recoveryShowInFolder": "Show in Folder",
+      "recoveryCopyLocations": "Copy Locations",
+      "recoveryCopied": "Copied",
+      "recoveryGotIt": "Got It",
+      "concurrentToastTitle": "Assets Folder Renamed",
+      "concurrentToastBody": "Document and assets folder renamed. Your latest edits were kept—save to sync image links."
     },
     "edgeWidth": {
       "fullWidth": "Tam genişlik",
@@ -2494,15 +2514,45 @@
       "EROFS": "Hedef birim salt okunur bağlanmış. Yazılabilir bir yerel klasöre kaydetmek için «Farklı Kaydet…»i seçin.",
       "EBUSY": "Dosya başka bir uygulama tarafından kilitli. Uygulamayı kapatıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
       "ENOSPC": "Hedef diskte yer kalmadı. Alan açıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
-      "UNKNOWN": "Dosyaya yazma beklenmedik şekilde başarısız oldu. Değişiklikleri güvenle kaydetmek için «Farklı Kaydet…»i seçin."
+      "UNKNOWN": "Dosyaya yazma beklenmedik şekilde başarısız oldu. Değişiklikleri güvenle kaydetmek için «Farklı Kaydet…»i seçin.",
+      "CONFLICT_OTHER_WINDOW": "A newer version of this file was saved in another window. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "CONFLICT_EXTERNAL": "This file was updated on disk by another app. To prevent overwriting it, saving here was paused and your edits remain safely in this tab."
     },
     "autosaveBanner": {
-      "EACCES": "Otomatik kaydetme başarısız: Yazma izni yok (EACCES)",
-      "EPERM": "Otomatik kaydetme başarısız: İşleme izin verilmedi (EPERM)",
-      "EROFS": "Otomatik kaydetme başarısız: Salt okunur dosya sistemi (EROFS)",
-      "EBUSY": "Otomatik kaydetme başarısız: Dosya başka bir uygulama tarafından kilitli (EBUSY)",
-      "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
-      "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
+      "EACCES": "Otomatik kaydetme başarısız: Yazma izni yok",
+      "EPERM": "Otomatik kaydetme başarısız: İşleme izin verilmedi",
+      "EROFS": "Otomatik kaydetme başarısız: Salt okunur dosya sistemi",
+      "EBUSY": "Otomatik kaydetme başarısız: Dosya başka bir uygulama tarafından kilitli",
+      "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu",
+      "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı",
+      "CONFLICT_OTHER_WINDOW": "Auto-save paused: newer version saved in another window",
+      "CONFLICT_EXTERNAL": "Auto-save paused: file updated externally"
+    },
+    "conflict": {
+      "titleOther": "File Updated in Another Window",
+      "descOther": "A newer version of this file was saved in another window. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "titleExternal": "File Updated Externally",
+      "descExternal": "This file was updated on disk by another app. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "safetyNote": "Use \"Save As Copy…\" to keep your edits safely, or \"Compare with Disk\" to review both versions.",
+      "saveAsCopy": "Save As Copy…",
+      "compareWithDisk": "Compare with Disk",
+      "laterKeepUnsaved": "Later (Keep Unsaved)",
+      "bannerSub": "Your edits remain safely in memory. Choose \"Save As Copy…\" or \"Compare with Disk\".",
+      "encryptedDiffBlocked": "Direct disk comparison is unavailable for encrypted documents. Use \"Save As Copy…\" to keep your edits safely.",
+      "diffReadFailed": "Unable to read the latest disk version. Your edits and conflict state remain preserved.",
+      "loadedDiskToast": "Unsaved edits discarded and latest disk version loaded."
+    },
+    "discardConfirm": {
+      "trigger": "Discard Edits & Load Disk Version",
+      "title": "Discard Your Edits and Load Disk Version?",
+      "body": "Unsaved edits in this tab will be permanently discarded and cannot be undone.",
+      "back": "Back to Compare",
+      "confirm": "Discard and Load"
+    },
+    "closeGuard": {
+      "title": "Unsaved Edits with Auto-Save Paused",
+      "body": "To avoid losing edits or overwriting the newer version on disk, direct overwrite save is blocked. Choose \"Save As Copy…\" or \"Compare with Disk\".",
+      "cancel": "Keep Open"
     }
   },
   "math": {

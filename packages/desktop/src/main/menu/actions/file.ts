@@ -342,7 +342,7 @@ const saveFileForResponse = async(
         id,
         'Save blocked because the file was modified in another window.',
         revision,
-        { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+        { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
         writeMeta
       )
       return undefined
@@ -399,7 +399,7 @@ const saveFileForResponse = async(
               id,
               'Save blocked because the file was modified in another window.',
               revision,
-              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
               writeMeta
             )
             return undefined
@@ -471,7 +471,7 @@ const saveFileForResponse = async(
               id,
               'Save blocked because the file was modified in another window.',
               revision,
-              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
               writeMeta
             )
           }
@@ -876,7 +876,7 @@ ipcMain.on(
           id,
           'Save As blocked because the target file was modified in another window.',
           revision,
-          { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+          { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
           writeMeta
         )
         return
@@ -928,7 +928,7 @@ ipcMain.on(
               id,
               'Save As blocked because the target file was modified in another window.',
               revision,
-              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
               writeMeta
             )
             return
@@ -998,7 +998,7 @@ ipcMain.on(
               id,
               'Save As blocked because the target file was modified in another window.',
               revision,
-              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
               writeMeta
             )
           }
@@ -1356,9 +1356,9 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     ) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       e.sender.send('mt::show-notification', {
-        title: 'Rename failed',
+        title: t('editor.assetsRename.abortedTitle'),
         type: 'error',
-        message: 'Rename blocked because the file was modified in another window.'
+        message: t('editor.assetsRename.crossWindowBlocked')
       })
       return false
     }
@@ -1495,9 +1495,9 @@ ipcMain.on(
       ) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
         e.sender.send('mt::show-notification', {
-          title: 'Move failed',
+          title: t('editor.assetsRename.abortedTitle'),
           type: 'error',
-          message: 'Move blocked because the file was modified in another window.'
+          message: t('editor.assetsRename.crossWindowBlocked')
         })
         resolve()
         return

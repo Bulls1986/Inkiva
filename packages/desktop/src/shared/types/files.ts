@@ -11,7 +11,15 @@ export type LineEnding = 'lf' | 'crlf'
  * layers can react to specific write failures (read-only targets, full disks,
  * locked files) without parsing raw error messages.
  */
-export type SaveFailureCode = 'EACCES' | 'EPERM' | 'EROFS' | 'EBUSY' | 'ENOSPC' | 'UNKNOWN'
+export type SaveFailureCode =
+  | 'EACCES'
+  | 'EPERM'
+  | 'EROFS'
+  | 'EBUSY'
+  | 'ENOSPC'
+  | 'CONFLICT_OTHER_WINDOW'
+  | 'CONFLICT_EXTERNAL'
+  | 'UNKNOWN'
 
 export interface SaveFailureDetail {
   code: SaveFailureCode
