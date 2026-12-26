@@ -1130,4 +1130,131 @@ describe('Round 1 review regression fixes (A1, A2, A4, A5, A6, B1)', () => {
     expect(drainRes.skippedEncryptedIds).toContain('doc-enc-must')
     expect(drainRes.completed).toBe(false)
   })
+
+  it('R2-1: clearEncryptedDraft and invalidateSaved advance uninitialized slot generation after restart while still rejecting older generations', async() => {
+    const baseDir = await makeTempDir()
+    const seedStore = new DraftStore(baseDir)
+    await seedStore.save('win-restart', {
+      documentId: 'doc-t1',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/t1.md',
+      markdown: 'OLD-PLAINTEXT'
+    })
+    await seedStore.save('win-restart', {
+      documentId: 'doc-t2',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/t2.md',
+      markdown: 'OLD-SAVED'
+    })
+
+    // Fresh DraftStore simulates app restart (memory slots start at generation 0)
+    const restartedStore = new DraftStore(baseDir)
+    expect(restartedStore.getDocumentState('win-restart', 'doc-t1').generation).toBe(0)
+
+    const cleared = restartedStore.clearEncryptedDraft('win-restart', 'doc-t1', 2)
+    expect(cleared).toBe(true)
+    expect(await restartedStore.read('win-restart', 'doc-t1')).toBeNull()
+    expect(restartedStore.getDocumentState('win-restart', 'doc-t1').generation).toBe(2)
+
+    // Write a newer gen 2 draft and confirm stale expectedGeneration=1 is still rejected
+    await restartedStore.save('win-restart', {
+      documentId: 'doc-t1',
+      generation: 2,
+      revision: 1,
+      pathname: '/docs/t1.md',
+      markdown: 'NEW-GEN2-DRAFT'
+    })
+    expect(restartedStore.clearEncryptedDraft('win-restart', 'doc-t1', 1)).toBe(false)
+    expect((await restartedStore.read('win-restart', 'doc-t1'))?.markdown).toBe('NEW-GEN2-DRAFT')
+
+    // invalidateSaved after restart with expectedGeneration=2 clears old gen 1 draft
+    await restartedStore.invalidateSaved('win-restart', 'doc-t2', 1, 2)
+    expect(await restartedStore.read('win-restart', 'doc-t2')).toBeNull()
+  })
+
+  it('R2-2b: skippedEncryptedIds does not stickily poison subsequent drains and releaseDrainOnFinish restores window writability', async() => {
+    const baseDir = await makeTempDir()
+    const draftStore = new DraftStore(baseDir)
+
+    const skipRes = await draftStore.save('win-skip', {
+      documentId: 'e1',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/e1.md',
+      markdown: 'SECRET',
+      isEncrypted: true
+    }, { mustPersist: true })
+    expect(skipRes.status).toBe('skipped-encrypted')
+
+    // Drain with empty requiredDocumentIds must NOT fail due to non-required e1
+    const unrelatedDrain = await draftStore.drain(150, {
+      windowId: 'win-skip',
+      isRequired: () => false,
+      releaseDrainOnFinish: true
+    })
+    expect(unrelatedDrain.skippedEncryptedIds).toEqual([])
+    expect(unrelatedDrain.completed).toBe(true)
+
+    // releaseDrainOnFinish leaves window writable for subsequent ordinary edits
+    const followUpWrite = await draftStore.save('win-skip', {
+      documentId: 'normal-doc',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/normal.md',
+      markdown: 'still writable'
+    })
+    expect(followUpWrite.status).toBe('committed')
+
+    // Drain requiring e1 reports it once, then clears it so follow-up drain does not stick
+    const requiredDrain = await draftStore.drain(150, {
+      windowId: 'win-skip',
+      isRequired: (_winId, docId) => docId === 'e1',
+      releaseDrainOnFinish: true
+    })
+    expect(requiredDrain.skippedEncryptedIds).toEqual(['e1'])
+    expect(requiredDrain.completed).toBe(false)
+
+    await draftStore.discard('win-skip', 'e1')
+    const afterDiscardDrain = await draftStore.drain(150, {
+      windowId: 'win-skip',
+      releaseDrainOnFinish: true
+    })
+    expect(afterDiscardDrain.skippedEncryptedIds).toEqual([])
+    expect(afterDiscardDrain.completed).toBe(true)
+  })
+
+  it('R2-3: cancel during async encryption check blocks first write when input.generation > slot.generation', async() => {
+    const baseDir = await makeTempDir()
+    const encGate = createDeferred<boolean>()
+    const encStarted = createDeferred<void>()
+
+    const draftStore = new DraftStore(baseDir, {
+      isEncryptedPathOnDisk: async(pathname) => {
+        if (pathname === '/docs/g1.md') {
+          encStarted.resolve()
+          return encGate.promise
+        }
+        return false
+      }
+    })
+
+    // First write on fresh slot: input.generation = 1 while slot.generation = 0
+    expect(draftStore.getDocumentState('win-1', 'g1').generation).toBe(0)
+    const savePromise = draftStore.save('win-1', {
+      documentId: 'g1',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/g1.md',
+      markdown: 'must be canceled'
+    })
+    await encStarted.promise
+    draftStore.cancel('win-1', 'g1')
+    encGate.resolve(false)
+
+    const res = await savePromise
+    expect(res.status).toBe('canceled')
+    expect(await draftStore.read('win-1', 'g1')).toBeNull()
+  })
 })
