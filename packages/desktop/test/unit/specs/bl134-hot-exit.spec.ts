@@ -18,6 +18,7 @@ import {
   resolveRecoveryCenterRestorePlan
 } from '../../../src/main/session/hotExitScratch'
 import { formatEncryptedEnvelope } from '@shared/encryption/documentEncryptionFormat'
+import { SESSION_V2_CHANNELS } from '@shared/types/ipc'
 import type { RestorePlan } from '../../../src/main/session/restorePlan'
 
 const defaultEntries = preferenceSchema as Record<string, { default?: unknown }>
@@ -239,8 +240,32 @@ describe('BL-134: editor store Hot Exit close flow', () => {
   })
 
   it('closes silently and persists recovery buffer when hotExitEnabled is true (default cache-only)', async() => {
-    invoke.mockImplementation((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+    invoke.mockImplementation((channel: string, arg?: unknown) => {
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        return Promise.resolve({
+          version: 2,
+          windowId: 'win-1',
+          revision: 1,
+          ...(arg as Record<string, unknown>)
+        })
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        const input = arg as { generation: number; revision: number }
+        return Promise.resolve({
+          status: 'committed',
+          generation: input.generation,
+          revision: input.revision
+        })
+      }
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return Promise.resolve({
+          manifestCommitted: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: []
+        })
+      }
       return Promise.resolve(undefined)
     })
     const prefs = usePreferencesStore()
@@ -270,7 +295,9 @@ describe('BL-134: editor store Hot Exit close flow', () => {
 
     expect(send).not.toHaveBeenCalledWith('mt::close-window-confirm', expect.anything())
     expect(invoke).not.toHaveBeenCalledWith('mt::hot-exit-flush-untitled-drafts', expect.anything())
-    expect(invoke).toHaveBeenCalledWith('update-buffer-state', expect.any(Object))
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.commitManifest, expect.any(Object))
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.drain, expect.any(Object))
+    expect(invoke).not.toHaveBeenCalledWith('update-buffer-state', expect.anything())
     expect(send).toHaveBeenCalledWith('mt::close-window')
   })
 
@@ -290,7 +317,21 @@ describe('BL-134: editor store Hot Exit close flow', () => {
           errors: []
         })
       }
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        return Promise.resolve({ version: 2, windowId: 'win-1', revision: 1 })
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        return Promise.resolve({ status: 'committed', generation: 0, revision: 0 })
+      }
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return Promise.resolve({
+          manifestCommitted: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: []
+        })
+      }
       return Promise.resolve(undefined)
     })
 
@@ -336,7 +377,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
 
   it('falls back to close-window-confirm if recovery cache persistence fails during Hot Exit', async() => {
     invoke.mockImplementation((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(false)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) return Promise.resolve(null)
       return Promise.resolve(undefined)
     })
     const prefs = usePreferencesStore()
@@ -383,7 +424,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
           errors: []
         })
       }
-      if (channel === 'update-buffer-state') return Promise.resolve(false)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) return Promise.resolve(null)
       return Promise.resolve(undefined)
     })
 

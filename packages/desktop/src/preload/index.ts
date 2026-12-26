@@ -23,6 +23,7 @@ import {
 } from './startupChannels'
 
 import {
+  SESSION_V2_CHANNELS,
   WINDOW_INITIAL_SHELL_READY_CHANNEL,
   WINDOW_PRELOAD_READY_CHANNEL,
   type IpcInvokeChannels,
@@ -539,6 +540,15 @@ const ALLOWED_INVOKE_CHANNELS = new Set<string>([
   CITATION_CHANNELS.openDoi,
   'mt::win::is-fullscreen',
   'mt::win::is-maximized',
+  SESSION_V2_CHANNELS.commitManifest,
+  SESSION_V2_CHANNELS.readManifest,
+  SESSION_V2_CHANNELS.saveDraft,
+  SESSION_V2_CHANNELS.readDraft,
+  SESSION_V2_CHANNELS.cancelDraft,
+  SESSION_V2_CHANNELS.discardDraft,
+  SESSION_V2_CHANNELS.reopenDraft,
+  SESSION_V2_CHANNELS.invalidateSavedDraft,
+  SESSION_V2_CHANNELS.drain,
   'update-buffer-state',
   'mt::hot-exit-flush-untitled-drafts',
   'mt::select-hot-exit-scratch-directory',

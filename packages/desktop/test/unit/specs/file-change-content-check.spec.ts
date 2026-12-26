@@ -18,7 +18,20 @@ vi.hoisted(() => {
 vi.mock('@/services/notification', () => ({
   default: { notify: vi.fn(), name: 'notify' }
 }))
-vi.mock('@/store/bufferedState', () => ({ debouncedSendBufferedState: vi.fn() }))
+vi.mock('@/store/bufferedState', () => ({
+  commitSessionManifest: vi.fn(async() => ({ version: 2, windowId: 'win-1', revision: 1 })),
+  scheduleSessionManifestCommit: vi.fn(),
+  cancelPendingManifestCommit: vi.fn(),
+  scheduleDraftSave: vi.fn(),
+  saveDraftForTab: vi.fn(async() => ({ status: 'committed', generation: 0, revision: 0 })),
+  cancelDraftForTab: vi.fn(),
+  discardDraftForTab: vi.fn(async() => 1),
+  reopenDraftForTab: vi.fn(async() => 1),
+  invalidateSavedDraftForTab: vi.fn(async() => true),
+  seedRestoredDraftMetadata: vi.fn(),
+  drainSessionV2: vi.fn(async() => true),
+  createSessionManifestPayload: vi.fn(() => null)
+}))
 
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'

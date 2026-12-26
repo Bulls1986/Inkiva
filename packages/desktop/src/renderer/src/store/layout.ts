@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import bus from '../bus'
 import { usePreferencesStore } from './preferences'
-import { debouncedSendBufferedState } from './bufferedState'
+import { commitSessionManifest, scheduleSessionManifestCommit } from './bufferedState'
 import { SPLIT_RATIO_DEFAULT, clampSplitRatio, type SplitMode } from '../util/splitSync'
 
 interface LayoutPartial {
@@ -281,7 +281,7 @@ export const useLayoutStore = defineStore('layout', () => {
     if (layout.splitRatio !== undefined) splitRatio.value = clampSplitRatio(layout.splitRatio)
     if (layout.splitEditor === false) splitTabId.value = null
     if (scheduleBufferUpdate) {
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     }
   }
 
@@ -363,7 +363,7 @@ export const useLayoutStore = defineStore('layout', () => {
         rightColumn.value = 'files'
       }
     }
-    debouncedSendBufferedState()
+    void commitSessionManifest()
   }
 
   function SET_SIDE_BAR_WIDTH(
@@ -374,7 +374,7 @@ export const useLayoutStore = defineStore('layout', () => {
     localStorage.setItem('side-bar-width', String(normalizedWidth))
     sideBarWidth.value = normalizedWidth
     if (scheduleBufferUpdate) {
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     }
   }
 
@@ -438,19 +438,19 @@ export const useLayoutStore = defineStore('layout', () => {
   function SET_SPLIT_TAB(tabId: string | null): void {
     splitTabId.value = tabId
     if (tabId !== null) splitEditor.value = true
-    debouncedSendBufferedState()
+    void commitSessionManifest()
   }
 
   function SET_SPLIT_EDITOR(enabled: boolean, tabId?: string | null): void {
     splitEditor.value = enabled
     splitTabId.value = enabled ? (tabId ?? splitTabId.value) : null
-    debouncedSendBufferedState()
+    void commitSessionManifest()
   }
 
   function SET_SPLIT_MODE(mode: SplitMode): void {
     splitMode.value = mode
     if (!splitEditor.value) splitEditor.value = true
-    debouncedSendBufferedState()
+    void commitSessionManifest()
   }
 
   function SET_SPLIT_SYNC_SCROLL(enabled: boolean): void {

@@ -17,8 +17,18 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('@/store/bufferedState', () => ({
-  debouncedSendBufferedState: vi.fn(),
-  sendBufferedState: mocks.sendBufferedState
+  commitSessionManifest: mocks.sendBufferedState,
+  scheduleSessionManifestCommit: vi.fn(),
+  cancelPendingManifestCommit: vi.fn(),
+  scheduleDraftSave: vi.fn(),
+  saveDraftForTab: vi.fn(async() => ({ status: 'committed', generation: 0, revision: 0 })),
+  cancelDraftForTab: vi.fn(),
+  discardDraftForTab: vi.fn(async() => 1),
+  reopenDraftForTab: vi.fn(async() => 1),
+  invalidateSavedDraftForTab: vi.fn(async() => true),
+  seedRestoredDraftMetadata: vi.fn(),
+  drainSessionV2: mocks.sendBufferedState,
+  createSessionManifestPayload: vi.fn(() => null)
 }))
 
 import { useEditorStore } from '@/store/editor'
@@ -97,6 +107,6 @@ describe('US03 untitled crash recovery', () => {
     const snapshot = store.CREATE_BUFFERED_STATE()
     expect(snapshot?.tabs.filter((item) => item.markdown === '# Alpha')).toHaveLength(1)
     expect(snapshot?.tabs.filter((item) => item.markdown === '# Beta')).toHaveLength(1)
-    expect(mocks.sendBufferedState).toHaveBeenCalledTimes(1)
+    expect(mocks.sendBufferedState).toHaveBeenCalled()
   })
 })

@@ -21,7 +21,7 @@ import { useRecentDocumentsStore } from './recentDocuments'
 import { useSidebarStateStore } from './sidebarState'
 import { useLinkRefactorStore } from './linkRefactor'
 import { useViewMorphStore } from './viewMorph'
-import { debouncedSendBufferedState } from './bufferedState'
+import { commitSessionManifest } from './bufferedState'
 import { ProjectTreeEventBatcher } from '../util/projectTreeEventBatch'
 import { isInlineFileData } from '../util/projectTreeEvents'
 import type { TreeNode } from '../components/sideBar/types'
@@ -181,7 +181,7 @@ export const useProjectStore = defineStore('project', () => {
     for (const event of pendingEvents) projectTreeEventBatcher.enqueue(event)
 
     if (scheduleBufferUpdate) {
-      debouncedSendBufferedState()
+      void commitSessionManifest()
     }
   }
 

@@ -1,0 +1,484 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { SESSION_V2_CHANNELS, type DraftCommitInput, type SessionManifestInput } from '@shared/types/ipc'
+import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
+import {
+  cancelDraftForTab,
+  commitSessionManifest,
+  createSessionManifestPayload,
+  discardDraftForTab,
+  drainSessionV2,
+  invalidateSavedDraftForTab,
+  reopenDraftForTab,
+  saveDraftForTab,
+  scheduleDraftSave,
+  scheduleSessionManifestCommit,
+  seedRestoredDraftMetadata,
+  resetSessionV2StateForTests
+} from '@/store/bufferedState'
+import { useEditorStore } from '@/store/editor'
+import { useLayoutStore } from '@/store/layout'
+import { usePreferencesStore } from '@/store/preferences'
+import { useProjectStore } from '@/store/project'
+
+type InvokeFn = (channel: string, ...args: unknown[]) => Promise<unknown>
+
+const makeTab = (
+  id: string,
+  pathname: string,
+  markdown: string,
+  overrides: Record<string, unknown> = {}
+) => ({
+  id,
+  filename: pathname ? path.basename(pathname) : `Untitled-${id}`,
+  pathname,
+  markdown,
+  isSaved: overrides.isSaved ?? true,
+  encoding: { encoding: 'utf8', isBom: false },
+  lineEnding: 'lf',
+  trimTrailingNewline: 3,
+  adjustLineEndingOnSave: false,
+  history: { stack: [], index: -1, lastEditIndex: -1, lastInitIndex: -1 },
+  lastSavedHistoryId: 0,
+  cursor: null,
+  wordCount: { paragraph: 1, word: 1, character: markdown.length, all: markdown.length },
+  searchMatches: { index: -1, matches: [], value: '' },
+  scrollTop: 0,
+  muyaIndexCursor: null,
+  isReadOnly: false,
+  readOnlySource: 'none' as const,
+  isEncrypted: false,
+  isLocked: false,
+  viewportAnchorSlug: null,
+  tocCollapsedKeys: [],
+  notifications: [],
+  ...overrides
+})
+
+describe('Session & Draft V2 renderer decoupling (Stage 3)', () => {
+  const listeners = new Map<string, (...args: unknown[]) => unknown>()
+  const send = vi.fn()
+  const invoke = vi.fn<InvokeFn>()
+  const drafts = new Map<string, DraftCommitInput>()
+  let committedManifests: SessionManifestInput[] = []
+  let draftGenCounter = 0
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setActivePinia(createPinia())
+    resetSessionV2StateForTests()
+    listeners.clear()
+    send.mockReset()
+    invoke.mockReset()
+    drafts.clear()
+    committedManifests = []
+    draftGenCounter = 0
+
+    invoke.mockImplementation(async(channel, ...args) => {
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        const input = args[0] as SessionManifestInput
+        committedManifests.push(input)
+        return {
+          version: 2,
+          windowId: 'win-1',
+          revision: committedManifests.length,
+          ...input
+        }
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        const input = args[0] as DraftCommitInput
+        drafts.set(input.documentId, input)
+        return {
+          status: input.isEncrypted || input.isLocked ? 'skipped-encrypted' : 'committed',
+          generation: input.generation,
+          revision: input.revision
+        }
+      }
+      if (channel === SESSION_V2_CHANNELS.cancelDraft) {
+        return true
+      }
+      if (channel === SESSION_V2_CHANNELS.discardDraft) {
+        const docId = args[0] as string
+        drafts.delete(docId)
+        draftGenCounter += 1
+        return draftGenCounter
+      }
+      if (channel === SESSION_V2_CHANNELS.reopenDraft) {
+        draftGenCounter += 1
+        return draftGenCounter
+      }
+      if (channel === SESSION_V2_CHANNELS.invalidateSavedDraft) {
+        const [docId, savedRev] = args as [string, number]
+        const existing = drafts.get(docId)
+        if (existing && existing.revision <= savedRev) {
+          drafts.delete(docId)
+        }
+        return true
+      }
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return {
+          manifestCommitted: true,
+          committedIds: [...drafts.keys()],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: []
+        }
+      }
+      return undefined
+    })
+
+    ;(globalThis as unknown as { window: Record<string, unknown> }).window = {
+      path: {
+        sep: '/',
+        dirname: (p: string) => path.dirname(p),
+        basename: (p: string) => path.basename(p),
+        join: (...parts: string[]) => path.join(...parts),
+        normalize: (p: string) => path.normalize(p),
+        relative: (from: string, to: string) => path.relative(from, to)
+      },
+      fileUtils: {
+        isSamePathSync: (a: string, b: string) => a === b,
+        isChildOfDirectory: (dir: string, file: string) => file.startsWith(`${dir}/`),
+        isFile: vi.fn(async() => true)
+      },
+      electron: {
+        clipboard: { writeText: vi.fn() },
+        ipcRenderer: {
+          on: vi.fn((channel: string, cb: (...args: unknown[]) => unknown) => {
+            listeners.set(channel, cb)
+            return () => listeners.delete(channel)
+          }),
+          send,
+          invoke
+        }
+      }
+    }
+  })
+
+  afterEach(() => {
+    resetSessionV2StateForTests()
+    documentRevisionSnapshots.release('doc-a')
+    documentRevisionSnapshots.release('doc-b')
+    vi.useRealTimers()
+  })
+
+  it('preload whitelist includes all 9 SESSION_V2_CHANNELS', () => {
+    const preloadPath = path.resolve(__dirname, '../../../src/preload/index.ts')
+    const preloadSource = fs.readFileSync(preloadPath, 'utf8')
+    expect(preloadSource).toContain('SESSION_V2_CHANNELS')
+    for (const key of Object.keys(SESSION_V2_CHANNELS)) {
+      expect(preloadSource).toContain(`SESSION_V2_CHANNELS.${key}`)
+    }
+  })
+
+  it('P1: high-frequency edits on large doc A make 0 manifest commits and 0 draft writes for doc B', async() => {
+    const editor = useEditorStore()
+    const docA = makeTab('doc-a', '/docs/A.md', 'initial A')
+    const docB = makeTab('doc-b', '/docs/B.md', 'initial B')
+    editor.tabs = [docA, docB] as never
+    editor.currentFile = docA as never
+    editor.updateTabIdToIndex()
+
+    const bigChunk = 'x'.repeat(25_000)
+    for (let i = 1; i <= 25; i += 1) {
+      editor.LISTEN_FOR_CONTENT_CHANGE({
+        id: 'doc-a',
+        markdown: `${bigChunk}-${i}`
+      })
+    }
+
+    await vi.advanceTimersByTimeAsync(1100)
+
+    const manifestCalls = invoke.mock.calls.filter(([ch]) => ch === SESSION_V2_CHANNELS.commitManifest)
+    const draftCalls = invoke.mock.calls.filter(([ch]) => ch === SESSION_V2_CHANNELS.saveDraft)
+    const legacyCalls = invoke.mock.calls.filter(([ch]) => ch === 'update-buffer-state')
+
+    expect(manifestCalls).toHaveLength(0)
+    expect(legacyCalls).toHaveLength(0)
+    expect(draftCalls).toHaveLength(1)
+    expect((draftCalls[0]?.[1] as DraftCommitInput).documentId).toBe('doc-a')
+    expect((draftCalls[0]?.[1] as DraftCommitInput).markdown).toBe(`${bigChunk}-25`)
+  })
+
+  it('AC-1 (P0): closing B after editing A and exiting at 0ms commits manifest without B (hotExit on & off)', async() => {
+    // Hot Exit ON
+    const prefs = usePreferencesStore()
+    prefs.hotExitEnabled = true
+    const editor = useEditorStore()
+    const docA = makeTab('doc-a', '/docs/A.md', '# A')
+    const docB = makeTab('doc-b', '/docs/B.md', '# B')
+    editor.tabs = [docA, docB] as never
+    editor.currentFile = docA as never
+    editor.updateTabIdToIndex()
+    editor.LISTEN_FOR_CLOSE()
+
+    editor.LISTEN_FOR_CONTENT_CHANGE({ id: 'doc-a', markdown: '# A edited' })
+    editor.FORCE_CLOSE_TAB(docB as never)
+
+    listeners.get('mt::ask-for-close')?.()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(invoke.mock.calls.some(([ch]) => ch === 'update-buffer-state')).toBe(false)
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.cancelDraft, 'doc-b')
+    const lastManifest = committedManifests[committedManifests.length - 1]
+    expect(lastManifest?.tabs.map((t) => t.id)).toEqual(['doc-a'])
+    expect(JSON.stringify(lastManifest)).not.toContain('# A edited')
+    expect(send).toHaveBeenCalledWith('mt::close-window')
+
+    // Reopen B via menu/shortcut then quit immediately at 0ms -> both A and B kept
+    send.mockReset()
+    await editor.REOPEN_CLOSED_TAB()
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.reopenDraft, 'doc-b')
+    listeners.get('mt::ask-for-close')?.()
+    await vi.advanceTimersByTimeAsync(0)
+    const reopenedManifest = committedManifests[committedManifests.length - 1]
+    expect(reopenedManifest?.tabs.map((t) => t.pathname)).toEqual(['/docs/A.md', '/docs/B.md'])
+
+    // Hot Exit OFF clean close
+    send.mockReset()
+    prefs.hotExitEnabled = false
+    const cleanA = editor.tabs.find((t) => t.pathname === '/docs/A.md')!
+    const cleanB = editor.tabs.find((t) => t.pathname === '/docs/B.md')!
+    cleanA.isSaved = true
+    cleanB.isSaved = true
+    editor.FORCE_CLOSE_TAB(cleanB)
+    listeners.get('mt::ask-for-close')?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(committedManifests[committedManifests.length - 1]?.tabs.map((t) => t.pathname)).toEqual([
+      '/docs/A.md'
+    ])
+    expect(send).toHaveBeenCalledWith('mt::close-window')
+  })
+
+  it('AC-2 (P0): slow A draft write (>3.5s) resolve/reject/timeout never resurrects closed B or falls back to V1', async() => {
+    const prefs = usePreferencesStore()
+    prefs.hotExitEnabled = true
+    const editor = useEditorStore()
+    const docA = makeTab('doc-a', '/docs/A.md', '# A', { isSaved: false })
+    const docB = makeTab('doc-b', '/docs/B.md', '# B', { isSaved: true })
+    editor.tabs = [docA, docB] as never
+    editor.currentFile = docA as never
+    editor.updateTabIdToIndex()
+    editor.LISTEN_FOR_CLOSE()
+
+    let resolveSlowA!: (val: unknown) => void
+    invoke.mockImplementation(async(channel, ...args) => {
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        const input = args[0] as SessionManifestInput
+        committedManifests.push(input)
+        return { version: 2, windowId: 'win-1', revision: committedManifests.length, ...input }
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        return new Promise((resolve) => {
+          resolveSlowA = resolve
+        })
+      }
+      if (channel === SESSION_V2_CHANNELS.cancelDraft) return true
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return {
+          manifestCommitted: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: ['doc-a'],
+          canceledIds: []
+        }
+      }
+      return undefined
+    })
+
+    editor.FORCE_CLOSE_TAB(docB as never)
+    listeners.get('mt::ask-for-close')?.()
+
+    // Exceed Hot Exit 2000ms timeout while A's draft write is still pending (simulating >3.5s write)
+    await vi.advanceTimersByTimeAsync(2100)
+
+    expect(send).toHaveBeenCalledWith('mt::close-window-confirm', expect.any(Array))
+    expect(send).not.toHaveBeenCalledWith('mt::close-window')
+    expect(invoke.mock.calls.some(([ch]) => ch === 'update-buffer-state')).toBe(false)
+
+    // Slow A resolves after 3.5s -> manifest still excludes B
+    await vi.advanceTimersByTimeAsync(1500)
+    resolveSlowA({ status: 'committed', generation: 0, revision: 1 })
+    await Promise.resolve()
+
+    expect(committedManifests[committedManifests.length - 1]?.tabs.map((t) => t.id)).toEqual(['doc-a'])
+  })
+
+  it('P0: discard B advances generation and late write from old cycle cannot overwrite reopened B', async() => {
+    const editor = useEditorStore()
+    const docB = makeTab('doc-b', '/docs/B.md', '# B v1', { isSaved: false })
+    editor.tabs = [docB] as never
+    editor.currentFile = docB as never
+    editor.updateTabIdToIndex()
+
+    await saveDraftForTab('doc-b')
+    expect(drafts.get('doc-b')?.generation).toBe(0)
+
+    const discardedGen = await discardDraftForTab('doc-b')
+    expect(discardedGen).toBe(1)
+    expect(drafts.has('doc-b')).toBe(false)
+
+    const reopenedGen = await reopenDraftForTab('doc-b')
+    expect(reopenedGen).toBe(2)
+
+    await saveDraftForTab('doc-b')
+    expect(drafts.get('doc-b')?.generation).toBe(2)
+  })
+
+  it('P1: retain-and-close persists draft (mustPersist) BEFORE committing retainedDraftIds to manifest', async() => {
+    const callOrder: string[] = []
+    invoke.mockImplementation(async(channel, ...args) => {
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        const [input, opts] = args as [DraftCommitInput, { mustPersist?: boolean }]
+        callOrder.push(`saveDraft:${input.documentId}:must=${Boolean(opts?.mustPersist)}`)
+        return { status: 'committed', generation: input.generation, revision: input.revision }
+      }
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        const input = args[0] as SessionManifestInput
+        committedManifests.push(input)
+        callOrder.push(`commitManifest:retained=${input.retainedDraftIds.join(',')}`)
+        return { version: 2, windowId: 'win-1', revision: committedManifests.length, ...input }
+      }
+      return true
+    })
+
+    const editor = useEditorStore()
+    const docB = makeTab('doc-b', '/docs/B.md', '# Keep me', { isSaved: false })
+    editor.tabs = [docB] as never
+    editor.currentFile = docB as never
+    editor.updateTabIdToIndex()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    const retainListener = listeners.get('mt::retain-and-close-tabs-by-id')
+    expect(retainListener).toBeTypeOf('function')
+    await retainListener?.(null, ['doc-b'])
+
+    expect(callOrder[0]).toBe('saveDraft:doc-b:must=true')
+    expect(callOrder[1]).toBe('commitManifest:retained=doc-b')
+    expect(editor.tabs).toHaveLength(0)
+    expect(committedManifests[committedManifests.length - 1]?.retainedDraftIds).toEqual(['doc-b'])
+    expect(invoke.mock.calls.some(([ch]) => ch === SESSION_V2_CHANNELS.cancelDraft)).toBe(false)
+  })
+
+  it('P1: retain-and-close aborts cleanly when mustPersist draft fails', async() => {
+    invoke.mockImplementation(async(channel) => {
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        throw new Error('ENOSPC')
+      }
+      return true
+    })
+
+    const editor = useEditorStore()
+    const docB = makeTab('doc-b', '/docs/B.md', '# Keep me', { isSaved: false })
+    editor.tabs = [docB] as never
+    editor.currentFile = docB as never
+    editor.updateTabIdToIndex()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    await listeners.get('mt::retain-and-close-tabs-by-id')?.(null, ['doc-b'])
+
+    expect(editor.tabs.map((t) => t.id)).toEqual(['doc-b'])
+    expect(editor.retainedRecoveryTabs).toHaveLength(0)
+    expect(committedManifests).toHaveLength(0)
+  })
+
+  it('P1: closing last tab commits empty manifest; layout/project changes only commit manifest', async() => {
+    const editor = useEditorStore()
+    const layout = useLayoutStore()
+    const project = useProjectStore()
+    const only = makeTab('doc-only', '/docs/only.md', '# Only', { isSaved: true })
+    editor.tabs = [only] as never
+    editor.currentFile = only as never
+    editor.updateTabIdToIndex()
+
+    editor.FORCE_CLOSE_TAB(only as never)
+    expect(committedManifests[committedManifests.length - 1]?.tabs).toEqual([])
+    expect(committedManifests[committedManifests.length - 1]?.activeId).toBeNull()
+
+    invoke.mockClear()
+    layout.SET_LAYOUT({ showSideBar: true, rightColumn: 'files' })
+    project.OPEN_PROJECT('/workspace')
+    await vi.advanceTimersByTimeAsync(300)
+
+    expect(invoke.mock.calls.some(([ch]) => ch === SESSION_V2_CHANNELS.commitManifest)).toBe(true)
+    expect(invoke.mock.calls.some(([ch]) => ch === SESSION_V2_CHANNELS.saveDraft)).toBe(false)
+    expect(invoke.mock.calls.some(([ch]) => ch === 'update-buffer-state')).toBe(false)
+  })
+
+  it('P1: saving disk file invalidates draft without rewriting manifest when path is unchanged', async() => {
+    const editor = useEditorStore()
+    const docA = makeTab('doc-a', '/docs/A.md', '# A dirty', { isSaved: false })
+    editor.tabs = [docA] as never
+    editor.currentFile = docA as never
+    editor.updateTabIdToIndex()
+    editor.LISTEN_FOR_SET_PATHNAME()
+
+    const rev = documentRevisionSnapshots.advanceContentRevision('doc-a')
+    await saveDraftForTab('doc-a')
+    invoke.mockClear()
+    committedManifests = []
+
+    listeners.get('mt::tab-saved')?.(null, 'doc-a', rev)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.invalidateSavedDraft, 'doc-a', rev)
+    expect(committedManifests).toHaveLength(0)
+  })
+
+  it('P1: manifest payload strictly excludes markdown, history, and blocks; restores stable IDs', () => {
+    const editor = useEditorStore()
+    editor.RESTORE_BUFFERED_STATE({
+      tabs: [
+        {
+          id: 'stable-uuid-a',
+          pathname: '/docs/A.md',
+          filename: 'A.md',
+          markdown: '# Restored A',
+          isSaved: false,
+          draftGeneration: 3,
+          draftRevision: 7
+        }
+      ],
+      currentFileId: 'stable-uuid-a',
+      pinnedPathnames: [],
+      restoreWarnings: []
+    })
+
+    expect(editor.tabs[0]?.id).toBe('stable-uuid-a')
+    const payload = createSessionManifestPayload()
+    expect(payload).not.toBeNull()
+    expect(JSON.stringify(payload)).not.toContain('# Restored A')
+    expect((payload?.tabs[0] as unknown as Record<string, unknown>)?.markdown).toBeUndefined()
+    expect((payload?.tabs[0] as unknown as Record<string, unknown>)?.history).toBeUndefined()
+    expect((payload?.tabs[0] as unknown as Record<string, unknown>)?.blocks).toBeUndefined()
+  })
+
+  it('P1: saving an unmodified restored draft bumps generation before invalidating stale on-disk revision', async() => {
+    const editor = useEditorStore()
+    const docA = makeTab('stable-uuid-a', '/docs/A.md', '# Restored', { isSaved: false })
+    editor.tabs = [docA] as never
+    editor.updateTabIdToIndex()
+
+    seedRestoredDraftMetadata([{ id: 'stable-uuid-a', draftGeneration: 0, draftRevision: 5 }])
+    await invalidateSavedDraftForTab('stable-uuid-a', 0)
+
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.reopenDraft, 'stable-uuid-a')
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.invalidateSavedDraft, 'stable-uuid-a', 0)
+  })
+
+  it('exposes decoupled helper functions for drain, cancel, and schedule', async() => {
+    const editor = useEditorStore()
+    const docA = makeTab('doc-a', '/docs/A.md', '# A', { isSaved: false })
+    editor.tabs = [docA] as never
+    editor.updateTabIdToIndex()
+
+    scheduleSessionManifestCommit()
+    scheduleDraftSave('doc-a')
+    cancelDraftForTab('doc-a')
+    const ok = await drainSessionV2({ budgetMs: 1500, persistDirtyDrafts: false, requiredDocumentIds: [] })
+    expect(ok).toBe(true)
+    expect(await commitSessionManifest()).not.toBeNull()
+  })
+})
