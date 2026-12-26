@@ -29,6 +29,10 @@ interface PendingFile {
   doc: RawMarkdownDocument
   options: Record<string, unknown>
   selected: boolean
+  openingKey?: string
+  selectionSeq?: number
+  rawHadFragment?: boolean
+  intentConsumed?: boolean
 }
 
 interface BufferStoreInfo {
@@ -513,7 +517,6 @@ class EditorWindow extends BaseWindow {
           rawDocument.baseFileVersion = baseFileVersion
           const intent = this._linkNavigationIntents.consumeRequest(openingKey)
           const selectionIntent = this._openingSelectionIntents.get(openingKey)
-          this._openingSelectionIntents.delete(openingKey)
           const isSupersededLink =
             !!options.navigationFragment &&
             !intent &&
@@ -526,16 +529,27 @@ class EditorWindow extends BaseWindow {
             navigationSourceInteractionRevision: intent?.sourceInteractionRevision
           }
           const requestedSelected = selectionIntent?.selected ?? selected
-          const isLatestSelection =
-            selectionIntent !== undefined
-              ? selectionIntent.seq === this._latestSelectionIntentSeq
-              : intentSeq === this._latestSelectionIntentSeq
+          const effectiveSeq = selectionIntent?.seq ?? intentSeq
+          const isLatestSelection = effectiveSeq === this._latestSelectionIntentSeq
           const shouldSelect = requestedSelected && isLatestSelection && !isSupersededLink
           if (this.lifecycle === WindowLifecycle.READY) {
+            this._openingSelectionIntents.delete(openingKey)
             this._doOpenTab(rawDocument, nextOptions, shouldSelect)
           } else if (this._filesToOpen) {
-            this._filesToOpen.push({ doc: rawDocument, options: nextOptions, selected: shouldSelect })
+            // Keep the selection intent record alive until _doOpenFilesToOpen
+            // flushes so a later re-open while the window is still loading can
+            // dynamically supersede the queued item's activation state.
+            this._filesToOpen.push({
+              doc: rawDocument,
+              options: nextOptions,
+              selected: requestedSelected,
+              openingKey,
+              selectionSeq: effectiveSeq,
+              rawHadFragment: !!options.navigationFragment,
+              intentConsumed: Boolean(intent)
+            })
           } else {
+            this._openingSelectionIntents.delete(openingKey)
             this._openingFiles.delete(openingKey)
           }
         })
@@ -996,10 +1010,24 @@ class EditorWindow extends BaseWindow {
     if (this._directoryToOpen) this.openFolder(this._directoryToOpen)
     this._directoryToOpen = null
 
-    for (const { doc, options, selected } of this._filesToOpen!) {
-      this._doOpenTab(doc, options, selected)
+    for (const entry of this._filesToOpen!) {
+      const openingKey = entry.openingKey ?? this._getOpeningPathKey(entry.doc.pathname)
+      const latestIntent = this._openingSelectionIntents.get(openingKey)
+      this._openingSelectionIntents.delete(openingKey)
+      const requestedSelected = latestIntent?.selected ?? entry.selected
+      const effectiveSeq = latestIntent?.seq ?? entry.selectionSeq ?? 0
+      const isSupersededLink =
+        Boolean(entry.rawHadFragment) &&
+        !entry.intentConsumed &&
+        !latestIntent?.isPlainSelection
+      const shouldSelect =
+        requestedSelected &&
+        effectiveSeq === this._latestSelectionIntentSeq &&
+        !isSupersededLink
+      this._doOpenTab(entry.doc, entry.options, shouldSelect)
     }
     this._filesToOpen!.length = 0
+    this._openingSelectionIntents.clear()
   }
 
   private async _restoreAllState(): Promise<void> {

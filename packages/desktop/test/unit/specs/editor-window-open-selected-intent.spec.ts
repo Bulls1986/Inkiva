@@ -226,4 +226,47 @@ describe('Problem 2A P2-3: in-flight openTabs merges latest activation intent', 
     const activeMapDestroy = intentsAfterDestroy._openingSelectionIntents ?? intentsAfterDestroy._openingSelectedIntents
     expect(activeMapDestroy?.size).toBe(0)
   })
+
+  it.each([
+    ['A-then-B', ['/repo/a.md', '/repo/b.md']],
+    ['B-then-A', ['/repo/b.md', '/repo/a.md']]
+  ])('Round-4 P2: pending queue resolves latest selected intent dynamically (%s) with zero leaked intents', async(_label, resolveOrder) => {
+    const { win, sent } = createReadyWindow()
+    const internal = win as unknown as {
+      lifecycle: number
+      _openingSelectionIntents: Map<string, unknown>
+      _doOpenFilesToOpen: () => void
+    }
+    internal.lifecycle = WindowLifecycle.LOADING
+
+    const fileA = '/repo/a.md'
+    const fileB = '/repo/b.md'
+
+    win.openTabs([
+      { filePath: fileA, selected: true, options: {} },
+      { filePath: fileB, selected: false, options: {} }
+    ])
+
+    // Both reads finish while window is still LOADING (queued into _filesToOpen)
+    for (const p of resolveOrder) {
+      mocks.loadQueue.get(p)!.resolve({ pathname: p, filename: p.split('/').pop(), markdown: `# ${p}\n` })
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    // Re-open B with selected=true while both are queued waiting for READY
+    win.openTabs([{ filePath: fileB, selected: true, options: {} }])
+
+    // Transition to READY and flush pending queue
+    internal.lifecycle = WindowLifecycle.READY
+    internal._doOpenFilesToOpen()
+
+    const opens = sent.filter((call) => call[0] === 'mt::open-new-tab')
+    expect(opens.length).toBe(2)
+    const openA = opens.find((c) => (c[1] as { pathname: string }).pathname === fileA)
+    const openB = opens.find((c) => (c[1] as { pathname: string }).pathname === fileB)
+    expect(openA?.[3]).toBe(false)
+    expect(openB?.[3]).toBe(true)
+    expect(internal._openingSelectionIntents.size).toBe(0)
+  })
 })

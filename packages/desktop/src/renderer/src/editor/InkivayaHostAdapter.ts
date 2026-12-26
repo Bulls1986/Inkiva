@@ -436,7 +436,7 @@ function findDomPositionInContainer(
   const localOffset = Number.isInteger(baseOff) && baseOff > 0 ? utf16Offset - baseOff : utf16Offset
   let remaining = Math.max(0, localOffset)
   let lastText: Text | null = null
-  if (blockEl.querySelector('.mu-empty-anchor-inline')) {
+  if (blockEl.querySelector('.mu-empty-anchor-inline, [data-collapsed-raw="true"]')) {
     let snappedAfterAnchor = false
     const walk = (el: Element): { node: Node; offset: number } | null => {
       for (let i = 0; i < el.childNodes.length; i++) {
@@ -465,6 +465,34 @@ function findDomPositionInContainer(
               continue
             }
             remaining -= rawLen
+            continue
+          }
+          const collapsedRawLen = getCollapsedRawElementLengthAttr(childEl)
+          if (collapsedRawLen !== null) {
+            const lsAttr = childEl.getAttribute('data-logical-start')
+            const leAttr = childEl.getAttribute('data-logical-end')
+            const firstChild = childEl.firstChild
+            if (lsAttr !== null && leAttr !== null && firstChild?.nodeType === 3) {
+              const ls = Number.parseInt(lsAttr, 10)
+              const le = Number.parseInt(leAttr, 10)
+              if (Number.isInteger(ls) && Number.isInteger(le) && utf16Offset >= ls && utf16Offset <= le) {
+                const t = firstChild as Text
+                return { node: t, offset: Math.max(0, Math.min(utf16Offset - ls, t.data.length)) }
+              }
+            }
+            if (remaining > collapsedRawLen) {
+              remaining -= collapsedRawLen
+              continue
+            }
+            if (remaining === 0 && lastText) {
+              return { node: lastText, offset: lastText.data.length }
+            }
+            if (firstChild?.nodeType === 3) {
+              const t = firstChild as Text
+              return { node: t, offset: Math.max(0, Math.min(remaining, t.data.length)) }
+            }
+            snappedAfterAnchor = true
+            remaining = 0
             continue
           }
           const hit = walk(childEl)
@@ -515,11 +543,19 @@ function getEmptyAnchorRawLengthAttr(el: Element): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0
 }
 
+function getCollapsedRawElementLengthAttr(el: Element): number | null {
+  if (el.getAttribute('data-collapsed-raw') !== 'true') return null
+  const raw = el.getAttribute('data-raw')
+  return raw !== null ? raw.length : null
+}
+
 function measureDomNodeRawLength(node: Node): number {
   if (node.nodeType === 3) return (node as Text).length
   if (node.nodeType !== 1) return 0
   const el = node as Element
   if (el.classList?.contains('mu-empty-anchor-inline')) return getEmptyAnchorRawLengthAttr(el)
+  const collapsedRawLen = getCollapsedRawElementLengthAttr(el)
+  if (collapsedRawLen !== null) return collapsedRawLen
   if (el.getAttribute('contenteditable') === 'false') return 0
   let total = 0
   for (let i = 0; i < el.childNodes.length; i++) {
@@ -567,8 +603,13 @@ function resolveRawOffsetWithEmptyAnchors(
         const childEl = child as Element
         if (childEl.classList?.contains('mu-empty-anchor-inline')) {
           offset += getEmptyAnchorRawLengthAttr(childEl)
-        } else if (childEl.getAttribute('contenteditable') !== 'false') {
-          walk(childEl)
+        } else {
+          const collapsedRawLen = getCollapsedRawElementLengthAttr(childEl)
+          if (collapsedRawLen !== null) {
+            offset += collapsedRawLen
+          } else if (childEl.getAttribute('contenteditable') !== 'false') {
+            walk(childEl)
+          }
         }
       }
     }
@@ -602,7 +643,7 @@ function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffse
       }
     }
   }
-  if (blockEl.querySelector('.mu-empty-anchor-inline')) {
+  if (blockEl.querySelector('.mu-empty-anchor-inline, [data-collapsed-raw="true"]')) {
     const rel = resolveRawOffsetWithEmptyAnchors(blockEl, targetNode, targetOffset)
     return rel === null ? null : contentBase + rel
   }

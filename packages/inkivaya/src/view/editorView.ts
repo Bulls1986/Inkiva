@@ -849,6 +849,7 @@ function appendTextWithSafeLinks(
       a.setAttribute('data-raw-href', customProtocolHref)
     }
     a.setAttribute('data-raw', `[${label}](${rawHref})`)
+    a.setAttribute('data-collapsed-raw', 'true')
     a.setAttribute('data-logical-start', String(baseOffset + openB + 1))
     a.setAttribute('data-logical-end', String(baseOffset + closeB))
     a.appendChild(factory.createTextNode(label))
@@ -1487,9 +1488,17 @@ function getEmptyAnchorRawLength(el: Partial<DomElementLike>): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0
 }
 
+function getCollapsedRawElementLength(el: DomElementLike): number | null {
+  if (el.getAttribute?.('data-collapsed-raw') !== 'true') return null
+  const raw = el.getAttribute('data-raw')
+  return raw !== null ? raw.length : null
+}
+
 function measureDomNodeRawLength(node: DomElementLike | DomTextLike): number {
   if ('replaceData' in node) return node.length
   if (isEmptyAnchorInlineElement(node)) return getEmptyAnchorRawLength(node)
+  const collapsedRawLen = getCollapsedRawElementLength(node)
+  if (collapsedRawLen !== null) return collapsedRawLen
   if (node.getAttribute('contenteditable') === 'false') return 0
   let total = 0
   const children = node.childNodes
@@ -1579,6 +1588,11 @@ function resolveDomPointToDocPosition(
       } else if (isEmptyAnchorInlineElement(child)) {
         utf16Offset += getEmptyAnchorRawLength(child)
       } else {
+        const collapsedRawLen = getCollapsedRawElementLength(child)
+        if (collapsedRawLen !== null) {
+          utf16Offset += collapsedRawLen
+          continue
+        }
         if (child.getAttribute('contenteditable') === 'false') continue
         walk(child)
       }
@@ -1681,6 +1695,7 @@ function findDomBoundaryInElement(
       } else {
         const lsAttr = child.getAttribute?.('data-logical-start')
         const leAttr = child.getAttribute?.('data-logical-end')
+        const collapsedRawLen = getCollapsedRawElementLength(child)
         if (lsAttr != null && leAttr != null) {
           const ls = Number.parseInt(lsAttr, 10)
           const le = Number.parseInt(leAttr, 10)
@@ -1698,6 +1713,22 @@ function findDomBoundaryInElement(
               offset: Math.max(0, Math.min(utf16Offset - ls, firstChild.length))
             }
           }
+        }
+        if (collapsedRawLen !== null) {
+          if (remaining > collapsedRawLen) {
+            remaining -= collapsedRawLen
+            continue
+          }
+          const firstChild = child.firstChild
+          if (remaining === 0 && lastVisibleText) {
+            return { node: lastVisibleText, offset: lastVisibleText.length }
+          }
+          if (firstChild && 'replaceData' in firstChild) {
+            return { node: firstChild, offset: Math.max(0, Math.min(remaining, firstChild.length)) }
+          }
+          snappedAfterCollapsedMarker = true
+          remaining = 0
+          continue
         }
         const hit = walk(child, inLinkMarker || isLinkMarkerElement(child))
         if (hit) return hit

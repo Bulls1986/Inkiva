@@ -317,6 +317,48 @@ describe('Problem 2B: pure empty <a id/name> anchors hidden (AC-1 to AC-6)', () 
     expect(readMarkdown(adapter)).toBe(markdown)
   })
 
+  it('Round-4 P1: DOM selection after y in [a](https://example.org)<a id="q"></a>y inserts Z at raw offset 39', async() => {
+    const style = mountEditorStyles()
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+      style.remove()
+    })
+
+    const markdown = '[a](https://example.org)<a id="q"></a>y\n'
+    await adapter.mount(container, markdown, {})
+
+    const p = container.querySelector('p[data-block-index="0"]') as HTMLElement | null
+    expect(p).not.toBeNull()
+    const walker = document.createTreeWalker(p!, NodeFilter.SHOW_TEXT)
+    let yNode: Text | null = null
+    let cur = walker.nextNode()
+    while (cur) {
+      if ((cur as Text).data === 'y') {
+        yNode = cur as Text
+        break
+      }
+      cur = walker.nextNode()
+    }
+    expect(yNode).not.toBeNull()
+
+    const range = document.createRange()
+    range.setStart(yNode!, 1)
+    range.collapse(true)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    document.dispatchEvent(new Event('selectionchange'))
+
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Z', bubbles: true, cancelable: true }))
+    expect(readMarkdown(adapter)).toBe('[a](https://example.org)<a id="q"></a>yZ\n')
+  })
+
   it('AC-1 & AC-4: handles consecutive and blank-line-separated pure anchors and preserves bytes after editing another paragraph', async() => {
     const style = mountEditorStyles()
     const container = document.createElement('div')
