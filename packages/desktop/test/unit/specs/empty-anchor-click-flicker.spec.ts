@@ -35,11 +35,8 @@ describe('Empty <a> HTML block click stability (no collapse/flicker)', () => {
 
   it.each([
     '<a href="https://example.com"></a>',
-    '<a name="section-1"></a>',
-    '<a id="section-1"></a>',
-    '<a></a>',
-    '<a name="self-closing" />'
-  ])('keeps .mu-html-preview visible when clicking standalone empty anchor %s', async(anchorTag) => {
+    '<a></a>'
+  ])('keeps .mu-html-preview visible when clicking standalone non-anchor empty tag %s', async(anchorTag) => {
     const style = mountEditorStyles()
     const container = document.createElement('div')
     container.className = 'editor-component'

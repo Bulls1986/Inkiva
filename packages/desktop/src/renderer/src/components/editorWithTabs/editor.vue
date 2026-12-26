@@ -5131,6 +5131,27 @@ const scrollToHeader = (slug: unknown) => {
   )
 }
 
+const scrollToAnchorElement = (anchor: Element | null | undefined) => {
+  if (!anchor) return
+  editor.value?.revealElementTarget(anchor)
+  scrollElementIntoView(anchor, 300, 8)
+}
+
+const findAnchorElementInRoot = (root: HTMLElement | Document | null | undefined, fragment: string): HTMLElement | null => {
+  if (!fragment) return null
+  const nativeEl = document.getElementById(fragment)
+  if (nativeEl && (!root || root.contains(nativeEl))) return nativeEl
+  const searchRoot = root ?? document
+  const candidates = searchRoot.querySelectorAll('[data-anchor-id]')
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i]
+    if (candidate instanceof HTMLElement && candidate.getAttribute('data-anchor-id') === fragment) {
+      return candidate
+    }
+  }
+  return null
+}
+
 const scrollToElement = (selector: string) => {
   // Scroll to search highlight word. A find result is an explicit activation,
   // so reveal every collapsed section hiding it before the scroll.
@@ -6136,10 +6157,10 @@ const navigateDocumentFragment = ({
   fragment: string
 }): void => {
   const serial = ++linkNavigationSerial
-  if (currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+  if (currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) return
   if (!editor.value && editorHostPort.value) {
     const attempt = (retriesLeft: number): void => {
-      if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) {
+      if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) {
         return
       }
       refreshEditorToc(false)
@@ -6148,9 +6169,21 @@ const navigateDocumentFragment = ({
         editorStore.FORMAT_LINK_CLICK({ data: { href: `#${heading.githubSlug ?? fragment}` }, dirname: window.DIRNAME })
         return
       }
-      const customAnchor = document.getElementById(fragment)
-      if (customAnchor && editorRef.value?.contains(customAnchor)) {
-        editorStore.FORMAT_LINK_CLICK({ data: { href: `#${fragment}` }, dirname: window.DIRNAME })
+      const customAnchor = findAnchorElementInRoot(editorRef.value, fragment)
+      if (customAnchor) {
+        scrollToAnchorElement(customAnchor)
+        return
+      }
+      if (editorHostPort.value?.revealAnchorById?.(fragment, { viewportOffset: 8 })) {
+        nextTick(() => {
+          if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) {
+            return
+          }
+          const revealedAnchor = findAnchorElementInRoot(editorRef.value, fragment)
+          if (revealedAnchor) {
+            scrollToAnchorElement(revealedAnchor)
+          }
+        })
         return
       }
       if (retriesLeft > 0) {
@@ -6167,11 +6200,11 @@ const navigateDocumentFragment = ({
     return
   }
   runWhenEditorRenderCompleteUnlessUserMoved(documentId, (instance) => {
-    if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+    if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || (currentFile.value.pathname ?? '') !== (pathname ?? '')) return
     editorStore.UPDATE_TOC(instance.getTOC())
     const heading = editorStore.listToc.find((item) => item.githubSlug === fragment)
-    const customAnchor = document.getElementById(fragment)
-    if (heading || (customAnchor && instance.domNode.contains(customAnchor))) {
+    const customAnchor = findAnchorElementInRoot(instance.domNode, fragment)
+    if (heading || customAnchor) {
       editorStore.FORMAT_LINK_CLICK({ data: { href: `#${fragment}` }, dirname: window.DIRNAME })
       return
     }
@@ -7372,6 +7405,7 @@ onMounted(() => {
       resetSyntheticHistory(id, markdown)
     })
     registerBusHandler('scroll-to-header', scrollToHeader)
+    registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
     registerBusHandler('view:toggle-section-fold', handleToggleSectionFold)
     registerBusHandler('view:fold-all', handleFoldAllSections)
     registerBusHandler('view:unfold-all', handleUnfoldAllSections)

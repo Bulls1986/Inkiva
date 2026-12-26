@@ -1569,11 +1569,45 @@ figure.mu-html-block .mu-html-preview > pre {
 }
 
 /* Only swap out .mu-html-preview when a sibling .mu-html-container editor exists;
-   Inkivaya renders HTML block source (e.g. standalone empty <a> tags) directly
-   inside .mu-html-preview, so hiding it unconditionally collapses the block to 0px. */
+   Inkivaya renders HTML block source (e.g. standalone non-anchor / href / bare <a> tags)
+   directly inside .mu-html-preview, so hiding it unconditionally collapses the block to 0px. */
 figure.mu-html-block.mu-active:has(> .mu-html-container) .mu-html-preview,
 figure.mu-html-block.mu-disable-html-render:has(> .mu-html-container) .mu-html-preview {
     display: none;
+}
+
+/* Gate 1 (AC-1..AC-6): Pure empty <a id/name> anchor blocks (no href, no text/children)
+   are completely hidden in WYSIWYG with zero space, zero gray box, and zero gap while
+   keeping their validated data-anchor-id position for in-document #anchor jumps. */
+figure.mu-html-block.mu-empty-anchor-block,
+figure.mu-html-block.mu-active.mu-empty-anchor-block {
+    display: block;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    font-size: 0;
+    line-height: 0;
+}
+
+figure.mu-html-block.mu-empty-anchor-block .mu-html-preview {
+    display: none;
+}
+
+.mu-empty-anchor-inline,
+.mu-empty-anchor-target {
+    display: inline-block;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    font-size: 0;
+    line-height: 0;
 }
 
 figure.mu-html-block .mu-html-preview-details {

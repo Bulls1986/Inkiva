@@ -378,6 +378,45 @@ const hasCloseGuardChanged = (
   return false
 }
 
+const STALE_REOPEN_RETRY_MS = 5000
+const staleReopenAttemptedAt = new Map<string, number>()
+
+const isSameEditorPath = (a?: string, b?: string): boolean => {
+  if (!a || !b) return false
+  const fileUtils =
+    typeof window !== 'undefined'
+      ? (window as { fileUtils?: { isSamePathSync?: (x?: string, y?: string) => boolean } }).fileUtils
+      : undefined
+  if (typeof fileUtils?.isSamePathSync === 'function') {
+    return fileUtils.isSamePathSync(a, b)
+  }
+  return a === b
+}
+
+const pruneExpiredStaleReopens = (now: number): void => {
+  for (const [entryPath, ts] of staleReopenAttemptedAt.entries()) {
+    if (now - ts >= STALE_REOPEN_RETRY_MS) {
+      staleReopenAttemptedAt.delete(entryPath)
+    }
+  }
+}
+
+const hasRecentStaleReopen = (filePath: string, now: number): boolean => {
+  pruneExpiredStaleReopens(now)
+  for (const entryPath of staleReopenAttemptedAt.keys()) {
+    if (isSameEditorPath(entryPath, filePath)) return true
+  }
+  return false
+}
+
+const clearStaleReopen = (filePath: string): void => {
+  for (const entryPath of staleReopenAttemptedAt.keys()) {
+    if (isSameEditorPath(entryPath, filePath)) {
+      staleReopenAttemptedAt.delete(entryPath)
+    }
+  }
+}
+
 const flushBufferedStateBeforeClose = async(
   getTabs: () => readonly IFileState[]
 ): Promise<void> => {
@@ -1497,10 +1536,26 @@ export const useEditorStore = defineStore('editor', {
         }
 
         // Fall back to a non-heading target: a custom `<a id="...">` (or any
-        // element with a matching id) rendered in the document.
-        const anchorElement = document.getElementById(anchorSlug)
+        // element with a matching id / validated data-anchor-id) rendered in the document.
+        let anchorElement: HTMLElement | null = document.getElementById(anchorSlug)
+        if (!anchorElement) {
+          const candidates = document.querySelectorAll('[data-anchor-id]')
+          for (let i = 0; i < candidates.length; i++) {
+            const candidate = candidates[i]
+            if (candidate instanceof HTMLElement && candidate.getAttribute('data-anchor-id') === anchorSlug) {
+              anchorElement = candidate
+              break
+            }
+          }
+        }
         if (anchorElement) {
           bus.emit('scroll-to-anchor-element', anchorElement)
+        } else if (this.currentFile?.id) {
+          bus.emit('navigate-document-fragment', {
+            pathname: this.currentFile.pathname ?? '',
+            documentId: this.currentFile.id,
+            fragment: anchorSlug
+          })
         }
 
         return
@@ -4444,11 +4499,26 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      const nextTabIndex = tabs.findIndex((t) => t.pathname === filePath)
+      const nextTabIndex = tabs.findIndex((t) => isSameEditorPath(t.pathname, filePath))
       if (nextTabIndex === -1) {
-        console.error('Cannot find tab with pathname:', filePath)
+        const now = Date.now()
+        if (!hasRecentStaleReopen(filePath, now)) {
+          staleReopenAttemptedAt.set(filePath, now)
+          window.electron.ipcRenderer.send('mt::reopen-missing-tab', {
+            pathname: filePath,
+            ...(navigationFragment ? { navigationFragment } : {}),
+            ...(typeof navigationSourceId === 'string' && navigationSourceId ? { navigationSourceId } : {}),
+            ...(typeof navigationSourceRevision === 'number' ? { navigationSourceRevision } : {}),
+            ...(typeof navigationSourceInteractionRevision === 'number'
+              ? { navigationSourceInteractionRevision }
+              : {})
+          })
+        } else {
+          console.error('Cannot find tab with pathname:', filePath)
+        }
         return
       }
+      clearStaleReopen(filePath)
       const next = tabs[nextTabIndex]
       if (next) {
         this.UPDATE_CURRENT_FILE(next)
@@ -4634,6 +4704,9 @@ export const useEditorStore = defineStore('editor', {
       Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
       const openedBaseFileVersion = (markdownDocument as { baseFileVersion?: number }).baseFileVersion
+      if (pathname) {
+        clearStaleReopen(pathname)
+      }
       const openedDiskDigest = (markdownDocument as { diskDigest?: string }).diskDigest
       if (pathname && (typeof openedBaseFileVersion === 'number' || typeof openedDiskDigest === 'string')) {
         recordObservedBaseFileVersion(id, pathname, openedBaseFileVersion, false, openedDiskDigest)

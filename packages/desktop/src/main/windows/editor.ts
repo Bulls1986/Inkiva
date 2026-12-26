@@ -29,6 +29,10 @@ interface PendingFile {
   doc: RawMarkdownDocument
   options: Record<string, unknown>
   selected: boolean
+  openingKey?: string
+  selectionSeq?: number
+  rawHadFragment?: boolean
+  intentConsumed?: boolean
 }
 
 interface BufferStoreInfo {
@@ -64,6 +68,10 @@ class EditorWindow extends BaseWindow {
   private _openedRootDirectory: string | null
   private _openedFiles: string[] | null
   private _openingFiles: Set<string>
+  private _openingSelectionIntents: Map<string, { selected: boolean; seq: number; isPlainSelection: boolean }>
+  private _selectionIntentSeq = 0
+  private _latestSelectionIntentSeq = 0
+  private _openingEpoch = 0
   private readonly _linkNavigationIntents = new LinkNavigationIntents()
   private _initialFilePaths: Set<string>
   private _initialRootDirectories: Set<string>
@@ -99,6 +107,10 @@ class EditorWindow extends BaseWindow {
     this._openedRootDirectory = ''
     this._openedFiles = []
     this._openingFiles = new Set()
+    this._openingSelectionIntents = new Map()
+    this._selectionIntentSeq = 0
+    this._latestSelectionIntentSeq = 0
+    this._openingEpoch = 0
     this._initialFilePaths = new Set()
     this._initialRootDirectories = new Set()
     this._contentDeferred = false
@@ -370,6 +382,7 @@ class EditorWindow extends BaseWindow {
       this._deferredRestorePlan = null
       this._initialFilePaths.clear()
       this._initialRootDirectories.clear()
+      this._clearOpeningState()
       this._resolveDeferredContent()
       this.emit('window-closed')
       win = null
@@ -445,6 +458,9 @@ class EditorWindow extends BaseWindow {
         (pathname) => this._getOpeningPathKey(pathname) === openingKey
       )
       if (openedPath) {
+        if (selected) {
+          this._recordSelectionIntent()
+        }
         const intent = this._linkNavigationIntents.consumeRequest(openingKey)
         browserWindow!.webContents.send(
           'mt::switch-tab-by-file_path',
@@ -464,9 +480,27 @@ class EditorWindow extends BaseWindow {
       // load that would produce a duplicate tab.
       if ((!allowInitialPaths && this._initialFilePaths.has(openingKey)) ||
         this._openingFiles.has(openingKey)) {
+        // Merge the latest activation intent with a monotonic sequence so
+        // out-of-order completions and plain drops after link opens never
+        // restore a stale selection.
+        if (selected && this._openingFiles.has(openingKey)) {
+          const seq = this._recordSelectionIntent()
+          this._openingSelectionIntents.set(openingKey, {
+            selected: true,
+            seq,
+            isPlainSelection: !requestedFragment
+          })
+        }
         continue
       }
       this._openingFiles.add(openingKey)
+      const intentSeq = selected ? this._recordSelectionIntent() : 0
+      this._openingSelectionIntents.set(openingKey, {
+        selected,
+        seq: intentSeq,
+        isPlainSelection: selected && !requestedFragment
+      })
+      const loadEpoch = this._openingEpoch
 
       const baseFileVersion = getDocumentFileCommitVersion(filePath)
       loadMarkdownFile(
@@ -477,9 +511,16 @@ class EditorWindow extends BaseWindow {
         autoNormalizeLineEndings
       )
         .then((rawDocument) => {
+          if (loadEpoch !== this._openingEpoch || this.lifecycle === WindowLifecycle.QUITTED) {
+            return
+          }
           rawDocument.baseFileVersion = baseFileVersion
           const intent = this._linkNavigationIntents.consumeRequest(openingKey)
-          const isSupersededLink = !!options.navigationFragment && !intent
+          const selectionIntent = this._openingSelectionIntents.get(openingKey)
+          const isSupersededLink =
+            !!options.navigationFragment &&
+            !intent &&
+            !selectionIntent?.isPlainSelection
           const nextOptions = {
             ...options,
             navigationFragment: intent?.fragment,
@@ -487,17 +528,37 @@ class EditorWindow extends BaseWindow {
             navigationSourceRevision: intent?.sourceRevision,
             navigationSourceInteractionRevision: intent?.sourceInteractionRevision
           }
-          const shouldSelect = selected && !isSupersededLink
+          const requestedSelected = selectionIntent?.selected ?? selected
+          const effectiveSeq = selectionIntent?.seq ?? intentSeq
+          const isLatestSelection = effectiveSeq === this._latestSelectionIntentSeq
+          const shouldSelect = requestedSelected && isLatestSelection && !isSupersededLink
           if (this.lifecycle === WindowLifecycle.READY) {
+            this._openingSelectionIntents.delete(openingKey)
             this._doOpenTab(rawDocument, nextOptions, shouldSelect)
           } else if (this._filesToOpen) {
-            this._filesToOpen.push({ doc: rawDocument, options: nextOptions, selected: shouldSelect })
+            // Keep the selection intent record alive until _doOpenFilesToOpen
+            // flushes so a later re-open while the window is still loading can
+            // dynamically supersede the queued item's activation state.
+            this._filesToOpen.push({
+              doc: rawDocument,
+              options: nextOptions,
+              selected: requestedSelected,
+              openingKey,
+              selectionSeq: effectiveSeq,
+              rawHadFragment: !!options.navigationFragment,
+              intentConsumed: Boolean(intent)
+            })
           } else {
+            this._openingSelectionIntents.delete(openingKey)
             this._openingFiles.delete(openingKey)
           }
         })
         .catch((err: Error) => {
+          if (loadEpoch !== this._openingEpoch) {
+            return
+          }
           this._openingFiles.delete(openingKey)
+          this._openingSelectionIntents.delete(openingKey)
           this._linkNavigationIntents.discard(openingKey)
           const { message, stack } = err
           log.error(`[ERROR] Cannot open file or directory: ${message}\n\n${stack}`)
@@ -733,8 +794,7 @@ class EditorWindow extends BaseWindow {
     this._markdownToOpen = []
     this._openedRootDirectory = ''
     this._openedFiles = []
-    this._openingFiles.clear()
-    this._linkNavigationIntents.clear()
+    this._clearOpeningState()
     this._initialFilePaths.clear()
     this._initialRootDirectories.clear()
     this._contentDeferred = false
@@ -761,13 +821,26 @@ class EditorWindow extends BaseWindow {
     this._markdownToOpen = null
     this._openedRootDirectory = null
     this._openedFiles = null
-    this._openingFiles.clear()
-    this._linkNavigationIntents.clear()
+    this._clearOpeningState()
     this._initialFilePaths.clear()
     this._initialRootDirectories.clear()
     this._contentDeferred = false
     this._deferredRestorePlan = null
     this._resolveDeferredContent()
+  }
+
+  private _recordSelectionIntent(): number {
+    this._selectionIntentSeq += 1
+    this._latestSelectionIntentSeq = this._selectionIntentSeq
+    return this._selectionIntentSeq
+  }
+
+  private _clearOpeningState(): void {
+    this._openingEpoch += 1
+    this._openingFiles.clear()
+    this._openingSelectionIntents.clear()
+    this._latestSelectionIntentSeq = this._selectionIntentSeq
+    this._linkNavigationIntents.clear()
   }
 
   get openedRootDirectory(): string | null {
@@ -937,10 +1010,24 @@ class EditorWindow extends BaseWindow {
     if (this._directoryToOpen) this.openFolder(this._directoryToOpen)
     this._directoryToOpen = null
 
-    for (const { doc, options, selected } of this._filesToOpen!) {
-      this._doOpenTab(doc, options, selected)
+    for (const entry of this._filesToOpen!) {
+      const openingKey = entry.openingKey ?? this._getOpeningPathKey(entry.doc.pathname)
+      const latestIntent = this._openingSelectionIntents.get(openingKey)
+      this._openingSelectionIntents.delete(openingKey)
+      const requestedSelected = latestIntent?.selected ?? entry.selected
+      const effectiveSeq = latestIntent?.seq ?? entry.selectionSeq ?? 0
+      const isSupersededLink =
+        Boolean(entry.rawHadFragment) &&
+        !entry.intentConsumed &&
+        !latestIntent?.isPlainSelection
+      const shouldSelect =
+        requestedSelected &&
+        effectiveSeq === this._latestSelectionIntentSeq &&
+        !isSupersededLink
+      this._doOpenTab(entry.doc, entry.options, shouldSelect)
     }
     this._filesToOpen!.length = 0
+    this._openingSelectionIntents.clear()
   }
 
   private async _restoreAllState(): Promise<void> {

@@ -24,8 +24,8 @@ describe('InkivayaHostAdapter selection mapping for grouped blocks and content o
     const markdown = [
       '# Heading',
       '',
-      '<a id="sd-01">',
-      '</a>',
+      '<div>hi',
+      '</div>',
       '',
       '$$',
       'a = 1',
