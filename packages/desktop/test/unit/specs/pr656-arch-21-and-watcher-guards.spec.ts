@@ -42,6 +42,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
+vi.mock('ced', () => ({ default: vi.fn(() => 'UTF-8') }))
+
 vi.mock('electron-log', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }))
