@@ -9,6 +9,13 @@ import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
   WATCHER_STABILITY_POLL_INTERVAL
 } from '../filesystem/watcher'
+import {
+  getActiveDocumentWriteWindowGeneration,
+  getDocumentFileCommitVersion,
+  isDocumentWriteGenerationActive,
+  retireDocumentWriteScope,
+  retireDocumentWriteWindow
+} from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { onInternalChannel } from '../utils/internalIpc'
 import type BaseWindow from '../windows/base'
@@ -17,7 +24,7 @@ import { WindowType } from '../windows/base'
 import type { WindowTypeValue } from '../windows/base'
 import type EditorWindow from '../windows/editor'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import type { TabOptions } from '@shared/types/files'
+import type { TabOptions, WriteScopeMeta } from '@shared/types/files'
 
 class WindowActivityList {
   // Oldest             Newest
@@ -183,6 +190,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     const { _windows } = this
     const window = this.get(windowId)
     if (window) {
+      retireDocumentWriteWindow(windowId)
       window.removeAllListeners('window-focus')
 
       this._windowActivity.delete(windowId)
@@ -377,7 +385,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     const { id: windowId } = browserWindow
     const { _appMenu, _windows } = this
 
-    // Free watchers used by this window
+    // Free watchers and retire write scopes owned by this window
+    retireDocumentWriteWindow(windowId)
     this._watcher.unwatchByWindowId(windowId)
 
     // Application clearup and remove listeners
@@ -414,8 +423,23 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
 
   private _listenForIpcMain(): void {
     // Force close a BrowserWindow
-    ipcMain.on('mt::close-window', (e, options?: { hotExitPreserve?: boolean }) => {
+    ipcMain.on('mt::close-window', (e, options?: { hotExitPreserve?: boolean; windowGeneration?: number }) => {
       const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win || win.isDestroyed?.()) return
+      const activeGen = getActiveDocumentWriteWindowGeneration(win.id)
+      if (activeGen !== null) {
+        if (
+          typeof options?.windowGeneration !== 'number' ||
+          !isDocumentWriteGenerationActive(win.id, options.windowGeneration)
+        ) {
+          return
+        }
+      } else if (
+        options?.windowGeneration !== undefined &&
+        !isDocumentWriteGenerationActive(win.id, options.windowGeneration)
+      ) {
+        return
+      }
       // Before closing, update the buffer store if needed
       this.editorBufferStore.handleClose(
         (win as unknown as { restoreBufferId?: string })?.restoreBufferId,
@@ -436,14 +460,28 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       ;(editor as EditorWindow).openTab(filePath, options, true)
     })
 
-    ipcMain.on('mt::window-tab-closed', (e, pathname: string) => {
+    ipcMain.on('mt::window-tab-closed', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       if (!win) return
+      if (typeof tabId !== 'string' || !tabId) return
+      // Require a sender-bound active window generation so a delayed close IPC
+      // from a pre-reload renderer can never retire or unwatch the new tab.
+      if (!writeMeta || typeof writeMeta.windowGeneration !== 'number') return
+      const retired = retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)
+      if (!retired) return
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)
         this.emit('tabClosed', win.id, pathname)
       }
+    })
+
+    ipcMain.on('mt::window-tab-write-retired', (e, pathname: string, tabId?: string, writeMeta?: WriteScopeMeta) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win) return
+      if (typeof tabId !== 'string' || !tabId) return
+      if (!writeMeta || typeof writeMeta.windowGeneration !== 'number') return
+      retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)
     })
 
     ipcMain.on(
@@ -570,6 +608,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         trimTrailingNewline = 2,
         autoNormalizeLineEndings = false
       } = this._preferences.getAll()
+      const baseFileVersion = getDocumentFileCommitVersion(pathname)
       const [data, stats] = await Promise.all([
         loadMarkdownFile(
           pathname,
@@ -580,6 +619,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         ),
         fsPromises.stat(pathname)
       ])
+      data.baseFileVersion = baseFileVersion
       await this._watcher.refreshFileBaseline(pathname, {
         lineEnding: data.lineEnding,
         encoding: data.encoding?.encoding

@@ -371,7 +371,7 @@ describe('editor store — unsaved close confirmation', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('keeps tab dirty if a newer revision exists when mt::flush-saved-and-close-window runs', async() => {
+  it('keeps tab dirty and keeps window open if a newer revision exists when mt::flush-saved-and-close-window runs', async() => {
     mocks.sendBufferedState.mockResolvedValue(true)
 
     const editorStore = useEditorStore()
@@ -392,8 +392,7 @@ describe('editor store — unsaved close confirmation', () => {
 
     expect(editorStore.tabs[0]?.pathname).toBe('/tmp/raced.md')
     expect(editorStore.tabs[0]?.isSaved).toBe(false)
-    expect(mocks.sendBufferedState).toHaveBeenCalledTimes(1)
-    expect(mocks.send).toHaveBeenCalledWith('mt::close-window')
+    expect(mocks.send).not.toHaveBeenCalledWith('mt::close-window')
   })
 
   it('evicts cached persisted view state for tabs removed by CLOSE_TABS', async() => {

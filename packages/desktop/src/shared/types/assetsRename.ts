@@ -1,3 +1,5 @@
+import type { WriteScopeMeta } from './files'
+
 export const ASSETS_RENAME_CHANNELS = {
   inspect: 'mt::assets-rename::inspect',
   execute: 'mt::assets-rename::execute'
@@ -38,12 +40,17 @@ export interface AssetsRenameExecuteRequest {
   rootPath?: string | null
   renameAssetsDir: boolean
   openTabs?: AssetsRenameOpenTabInput[]
+  writeMeta?: WriteScopeMeta
 }
 
 export interface AssetsRenameExecuteResult {
   ok: boolean
   error?: string
   assetsRenamed: boolean
+  actualAssetsDir?: string | null
+  actualDocPath?: string
+  rollbackFailed?: boolean
+  rewriteFailed?: boolean
   oldAssetsDir: string | null
   newAssetsDir: string | null
   fromPath: string

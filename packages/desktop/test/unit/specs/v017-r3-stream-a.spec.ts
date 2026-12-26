@@ -458,6 +458,17 @@ describe('v0.17.0 R3 Stream A: Electron security P1 (cmd, git, cssSnippets, imag
     expect(rawSend).toHaveBeenCalledWith('app-create-editor-window')
     expect(() => electronApi.ipcRenderer.send('menu-clear-recently-used')).not.toThrow()
     expect(rawSend).toHaveBeenCalledWith('menu-clear-recently-used')
+    const observePayload = {
+      id: 'mt-0',
+      pathname: '/workspace/note.md',
+      version: 0,
+      reset: true,
+      writeMeta: { windowGeneration: 1, tabInstanceId: 'ti-1' }
+    }
+    expect(() =>
+      electronApi.ipcRenderer.send('mt::observe-document-version', observePayload)
+    ).not.toThrow()
+    expect(rawSend).toHaveBeenCalledWith('mt::observe-document-version', observePayload)
 
     rawSendSync.mockClear()
     expect(electronApi.ipcRenderer.sendSync('mt::paths::is-same-sync', '/a', '/b')).toBe('sync-ok')

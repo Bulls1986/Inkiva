@@ -1,7 +1,8 @@
-import { realpathSync, statSync } from 'node:fs'
+import { closeSync, openSync, realpathSync, renameSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
+import crypto from 'node:crypto'
 import writeFileAtomic from 'write-file-atomic'
 
 export interface PhysicalFileIdentity {
@@ -99,6 +100,13 @@ export interface AtomicWriteReceiptInput {
   pathname: string
   content: string | Buffer
   encoding?: BufferEncoding
+  /**
+   * Synchronous commit guard invoked after the 1st identity check, after the
+   * 2nd identity check, before invoking the atomic writer, inside
+   * `tmpfileCreated`, and immediately before the synchronous `renameSync`
+   * syscall so lifecycle retirement can never interleave before replace.
+   */
+  beforeCommit?: () => void
   onVerifiedRekey?: (previousKey: string, nextKey: string) => Promise<void> | void
   deps?: AtomicWriteReceiptDeps
 }
@@ -197,17 +205,141 @@ export const roundDurationMs = (durationMs: number): number =>
  *   3. `writeFileAtomic` resolves without error (EPERM/EACCES drops the receipt);
  *   4. Post-write `realpathAfter === realpathBefore`, `after.key === tmpKey`, and `after.size === expectedBytes`.
  */
+const activeAtomicFiles = new Map<string, Array<() => void>>()
+
+const acquireAtomicFileLock = (absoluteName: string): Promise<void> => {
+  return new Promise<void>((resolve) => {
+    const queue = activeAtomicFiles.get(absoluteName)
+    if (!queue) {
+      activeAtomicFiles.set(absoluteName, [resolve])
+      resolve()
+      return
+    }
+    queue.push(resolve)
+  })
+}
+
+const releaseAtomicFileLock = (absoluteName: string): void => {
+  const queue = activeAtomicFiles.get(absoluteName)
+  if (!queue) return
+  queue.shift()
+  if (queue.length > 0) {
+    queue[0]()
+  } else {
+    activeAtomicFiles.delete(absoluteName)
+  }
+}
+
+const isChownPermError = (err: unknown): boolean => {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'ENOSYS') return true
+  const nonroot = !process.getuid || process.getuid() !== 0
+  return nonroot && (code === 'EINVAL' || code === 'EPERM')
+}
+
+let tmpSeq = 0
+
+/**
+ * Durable atomic replace mirroring `write-file-atomic` semantics (temp file in
+ * target directory, mode/chown preservation, fsync, cleanup on error) with an
+ * atomic synchronous `beforeCommit()` + `renameSync()` commit boundary so no
+ * retirement IPC can ever interleave between the final check and replace.
+ */
+const guardedAtomicWriteWithBeforeRename = async(
+  filename: string,
+  data: string | Buffer,
+  options: { encoding?: BufferEncoding; tmpfileCreated?: (tmpfile: string) => void },
+  beforeCommit: () => void
+): Promise<void> => {
+  const absoluteName = path.resolve(filename)
+  await acquireAtomicFileLock(absoluteName)
+  let fd: number | null = null
+  let tmpfile: string | null = null
+  let renamed = false
+  try {
+    const truename = await fs.realpath(filename).catch(() => filename)
+    const token = crypto.createHash('sha1')
+      .update(String(process.pid))
+      .update(':')
+      .update(String(++tmpSeq))
+      .update(':')
+      .update(truename)
+      .digest('hex')
+      .slice(0, 12)
+    tmpfile = `${truename}.inkiva-${token}.tmp`
+
+    let mode: number | undefined
+    let chown: { uid: number; gid: number } | undefined
+    const stats = await fs.stat(truename).catch(() => null)
+    if (stats) {
+      mode = stats.mode
+      if (process.getuid) {
+        chown = { uid: stats.uid, gid: stats.gid }
+      }
+    }
+
+    beforeCommit()
+    fd = openSync(tmpfile, 'w', mode)
+    options.tmpfileCreated?.(tmpfile)
+
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), options.encoding ?? 'utf8')
+    const handle = await fs.open(tmpfile, 'r+')
+    try {
+      closeSync(fd)
+      fd = null
+      await handle.writeFile(buf)
+      await handle.sync()
+    } finally {
+      await handle.close().catch(() => {})
+    }
+
+    if (chown) {
+      await fs.chown(tmpfile, chown.uid, chown.gid).catch((err) => {
+        if (!isChownPermError(err)) throw err
+      })
+    }
+    if (mode !== undefined) {
+      await fs.chmod(tmpfile, mode).catch((err) => {
+        if (!isChownPermError(err)) throw err
+      })
+    }
+
+    // Serialized synchronous commit boundary: zero `await` between check and rename.
+    beforeCommit()
+    renameSync(tmpfile, truename)
+    renamed = true
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // ignore close errors
+      }
+    }
+    if (tmpfile && !renamed) {
+      await fs.unlink(tmpfile).catch(() => {})
+    }
+    releaseAtomicFileLock(absoluteName)
+  }
+}
+
 export const atomicWriteWithIdentityReceipt = async(
   input: AtomicWriteReceiptInput
 ): Promise<AtomicWriteReceiptResult> => {
-  const { pathname, content, encoding = 'utf-8', onVerifiedRekey, deps } = input
+  const { pathname, content, encoding = 'utf-8', beforeCommit, onVerifiedRekey, deps } = input
   const inspect = deps?.inspect ?? inspectPhysicalFile
   const inspectTmpfile = deps?.inspectTmpfileSync ?? defaultInspectTmpfileSync
-  const atomicWrite = deps?.atomicWrite ?? ((
-    filename: string,
-    data: string | Buffer,
-    options: { encoding?: BufferEncoding, tmpfileCreated?: (tmpfile: string) => void }
-  ) => writeFileAtomic(filename, data, options))
+  const atomicWrite = deps?.atomicWrite ?? (beforeCommit
+    ? (
+      filename: string,
+      data: string | Buffer,
+      options: { encoding?: BufferEncoding, tmpfileCreated?: (tmpfile: string) => void }
+    ) => guardedAtomicWriteWithBeforeRename(filename, data, options, beforeCommit)
+    : (
+      filename: string,
+      data: string | Buffer,
+      options: { encoding?: BufferEncoding, tmpfileCreated?: (tmpfile: string) => void }
+    ) => writeFileAtomic(filename, data, options))
 
   const expectedBytes = Buffer.isBuffer(content)
     ? BigInt(content.byteLength)
@@ -216,15 +348,20 @@ export const atomicWriteWithIdentityReceipt = async(
   const totalStart = performance.now()
   const preInspectStart = totalStart
   const captured = await inspect(pathname)
+  beforeCommit?.()
   const atWrite = await inspect(pathname)
+  beforeCommit?.()
   const preInspectMs = roundDurationMs(performance.now() - preInspectStart)
 
   let receipt: TmpfileReceipt | null = null
   const atomicWriteStart = performance.now()
+  beforeCommit?.()
   await atomicWrite(pathname, content, {
     encoding,
     tmpfileCreated: (tmpfile: string) => {
-      // Never rekey or throw inside tmpfileCreated (F-08): rename may still fail with EPERM/EACCES.
+      // Abort before write/rename if scope retired; propagate directly (do not swallow).
+      beforeCommit?.()
+      // Never rekey or throw on inspection failure (F-08): rename may still fail with EPERM/EACCES.
       try {
         receipt = inspectTmpfile(tmpfile)
       } catch {

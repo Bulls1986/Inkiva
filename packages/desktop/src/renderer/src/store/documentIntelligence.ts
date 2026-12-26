@@ -40,9 +40,15 @@ export interface DiffDialogState {
   rightMarkdown: string
   entry?: LocalHistoryEntry
   snapshot?: LocalHistorySnapshot
+  requireDiscardConfirm?: boolean
   onAdoptDisk?: () => Promise<void> | void
   onKeepLocal?: () => void
 }
+
+const toExpectedDiskContent = (
+  markdown: string,
+  lineEnding?: 'lf' | 'crlf'
+): string => (lineEnding === 'crlf' ? markdown.replace(/\r?\n/g, '\r\n') : markdown)
 
 const toDocument = (
   tab: ReturnType<typeof useEditorStore>['tabs'][number]
@@ -320,6 +326,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     documentTitle: string
     localMarkdown: string
     diskMarkdown: string
+    requireDiscardConfirm?: boolean
     onAdoptDisk: () => Promise<void> | void
     onKeepLocal: () => void
   }): void {
@@ -346,6 +353,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       rightMarkdown: payload.diskMarkdown,
       entry: syntheticEntry,
       snapshot: syntheticSnapshot,
+      requireDiscardConfirm: Boolean(payload.requireDiscardConfirm),
       onAdoptDisk: payload.onAdoptDisk,
       onKeepLocal: payload.onKeepLocal
     }
@@ -470,12 +478,19 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       pathname: current.pathname,
       markdown: current.markdown
     }
+    const expectedCurrentContent = toExpectedDiskContent(
+      current.markdown,
+      current.lineEnding === 'lf' || current.lineEnding === 'crlf' ? current.lineEnding : undefined
+    )
+    const expectedIsBom =
+      typeof current.encoding?.isBom === 'boolean' ? current.encoding.isBom : undefined
     const snapshot: LocalHistorySnapshot | null = coordinator
       ? await coordinator.restoreSnapshot(id, { protectUnsaved: true })
       : ((await window.documentIntelligence?.restoreSnapshot?.({
         id,
         filePath: current.pathname,
-        expectedCurrentContent: current.markdown
+        expectedCurrentContent,
+        ...(expectedIsBom !== undefined ? { expectedIsBom } : {})
       })) ?? null)
     if (!snapshot) return false
 
@@ -489,16 +504,32 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       return false
     }
 
+    const nextEncoding = {
+      encoding: snapshot.encoding ?? 'utf8',
+      isBom: Boolean(snapshot.isBom)
+    }
+    const isMixedLineEndings =
+      !snapshot.lineEnding &&
+      /\r\n/.test(snapshot.content) &&
+      /(^|[^\r])\n/.test(snapshot.content)
+    const nextLineEnding: 'lf' | 'crlf' =
+      snapshot.lineEnding ?? (!isMixedLineEndings && /\r\n/.test(snapshot.content) ? 'crlf' : 'lf')
+    const nextAdjustLineEndingOnSave = nextLineEnding === 'crlf'
+
+    const normalizedMarkdown = snapshot.content.replace(/\r\n/g, '\n')
     editorStore.loadChange({
       pathname: latest.pathname,
       data: {
-        markdown: snapshot.content,
+        markdown: normalizedMarkdown,
+        ...(isMixedLineEndings ? { rawMarkdown: snapshot.content } : {}),
         filename: latest.filename,
-        encoding: latest.encoding,
-        lineEnding: snapshot.lineEnding ?? latest.lineEnding,
-        adjustLineEndingOnSave: latest.adjustLineEndingOnSave,
-        trimTrailingNewline: latest.trimTrailingNewline
-      }
+        encoding: nextEncoding,
+        lineEnding: nextLineEnding,
+        adjustLineEndingOnSave: nextAdjustLineEndingOnSave,
+        isMixedLineEndings,
+        trimTrailingNewline: latest.trimTrailingNewline,
+        clearDiskBaseline: true
+      } as never
     })
     return true
   }

@@ -33,6 +33,30 @@ vi.mock('electron-log', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  WriteFileConflictError: class WriteFileConflictError extends Error {},
+  WritePathOpSupersededError: class WritePathOpSupersededError extends Error {},
+  applyCommittedAssetRelocations: vi.fn((input: { markdown: string }) => ({ markdown: input.markdown, rewrittenCount: 0 })),
+  getAssetRelocationVersion: vi.fn(() => 0),
+  getDocumentFileCommitVersion: vi.fn(() => 0),
+  isDocumentFileVersionConflict: vi.fn(() => false),
+  isDocumentTabWriteRetired: vi.fn(() => false),
+  recordDocumentFileCommit: vi.fn(() => 1),
+  getDocumentWriteScope: vi.fn((winId: number, tabId: string) => `win:${winId}:g:1:tab:${tabId}`),
+  resolveBoundDocumentWriteScope: vi.fn((winId: number, tabId: string, meta?: { windowGeneration?: number; tabInstanceId?: string }) =>
+    meta?.windowGeneration && meta?.tabInstanceId
+      ? `win:${winId}:g:${meta.windowGeneration}:inst:${meta.tabInstanceId}:tab:${tabId}`
+      : null
+  ),
+  isDocumentWriteGenerationActive: vi.fn((_winId: number, gen?: number) => gen === 1),
+  isDocumentWriteScopeRetired: vi.fn(() => false),
+  getCommittedDocumentPath: vi.fn(() => undefined),
+  isDocumentPathMutationActive: vi.fn(() => false),
+  isDocumentPathOpStale: vi.fn(() => false),
+  tryCommitDocumentPathOp: vi.fn(() => true),
+  waitForActiveDocumentPathMutations: vi.fn(async() => undefined),
+  runExclusiveDocumentPathMutation: vi.fn(
+    async(_winId: number, _tabId: string, _meta: unknown, task: () => Promise<unknown>) => task()
+  ),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))
@@ -62,6 +86,7 @@ const makeUnsavedFile = (overrides: Record<string, unknown> = {}) => ({
   },
   defaultPath: '/tmp',
   revision: 3,
+  writeMeta: { windowGeneration: 1, tabInstanceId: 'w7-g1-t1', requestId: 'req-1' },
   ...overrides
 })
 
@@ -84,7 +109,11 @@ describe('mt::close-window-confirm main-process handshake', () => {
     ]
     await handler?.({ sender: {} }, unsaved)
 
-    expect(sendSpy).toHaveBeenCalledWith('mt::discard-and-close-window', ['dirty-1', 'dirty-2'])
+    expect(sendSpy).toHaveBeenCalledWith(
+      'mt::discard-and-close-window',
+      ['dirty-1', 'dirty-2'],
+      expect.objectContaining({ windowGeneration: 1 })
+    )
     expect(emitSpy).not.toHaveBeenCalledWith('window-close-by-id', 7)
   })
 
@@ -99,19 +128,21 @@ describe('mt::close-window-confirm main-process handshake', () => {
       makeUnsavedFile({ id: 'existing-1', pathname: '/tmp/existing.md', revision: 4 }),
       makeUnsavedFile({ id: 'untitled-1', pathname: '', filename: 'Untitled-1', revision: 2 })
     ]
-    await handler?.({ sender: {} }, unsaved)
+    await handler?.({ sender: {} }, unsaved, 'close-win-1')
     await vi.waitFor(() => {
       expect(sendSpy).toHaveBeenCalledWith(
         'mt::flush-saved-and-close-window',
         [
-          { id: 'existing-1', revision: 4 },
-          {
+          expect.objectContaining({ id: 'existing-1', revision: 4, windowGeneration: 1 }),
+          expect.objectContaining({
             id: 'untitled-1',
             pathname: '/tmp/saved-new.md',
             filename: 'saved-new.md',
-            revision: 2
-          }
-        ]
+            revision: 2,
+            windowGeneration: 1
+          })
+        ],
+        expect.objectContaining({ windowGeneration: 1, requestId: 'close-win-1' })
       )
     })
 
@@ -128,7 +159,38 @@ describe('mt::close-window-confirm main-process handshake', () => {
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(sendSpy).not.toHaveBeenCalledWith('mt::flush-saved-and-close-window', expect.anything())
+    expect(sendSpy).not.toHaveBeenCalledWith('mt::flush-saved-and-close-window', expect.anything(), expect.anything())
     expect(emitSpy).not.toHaveBeenCalledWith('window-close-by-id', 7)
+  })
+
+  it('rejects mt::close-window-confirm from a stale windowGeneration without dialog, write, or close', async() => {
+    const handler = listeners.get('mt::close-window-confirm')
+    expect(handler).toBeTypeOf('function')
+
+    await handler?.(
+      { sender: {} },
+      [makeUnsavedFile({ id: 'old-tab', writeMeta: { windowGeneration: 99, tabInstanceId: 'w7-g99-t1', requestId: 'old-1' } })],
+      'old-close'
+    )
+
+    expect(showMessageBoxSpy).not.toHaveBeenCalled()
+    expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
+  })
+
+  it('aborts mt::close-window-confirm after dialog when window reloaded mid-await', async() => {
+    const fsMock = await import('main_renderer/filesystem')
+    const isActiveMock = vi.mocked(fsMock.isDocumentWriteGenerationActive)
+    isActiveMock.mockImplementationOnce(() => true).mockImplementationOnce(() => false)
+
+    const handler = listeners.get('mt::close-window-confirm')
+    expect(handler).toBeTypeOf('function')
+    showMessageBoxSpy.mockResolvedValueOnce({ response: 0 })
+
+    await handler?.({ sender: {} }, [makeUnsavedFile({ id: 'tab-mid-reload' })], 'close-mid-reload')
+
+    expect(showMessageBoxSpy).toHaveBeenCalledTimes(1)
+    expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
   })
 })

@@ -1948,7 +1948,27 @@
       "confirmShared": "Renombrar solo documento",
       "cancel": "Cancelar",
       "abortedTitle": "Renombrado cancelado",
-      "failedFallback": "No se pudo completar el renombrado del directorio de recursos asociados; el documento y los enlaces quedaron intactos."
+      "failedFallback": "No se pudo completar el renombrado del directorio de recursos asociados; el documento y los enlaces quedaron intactos.",
+      "crossWindowBlocked": "Unable to rename: this file changed in another window. Review the latest version or save a copy first.",
+      "fallbackFailed": "Unable to move file. Verify the destination path and try again.",
+      "rollbackCompleteBody": "Renaming or updating image links could not finish. Both the document and its assets folder were restored to their original locations.",
+      "recoveryTitle": "Rename Incomplete — Check File Locations",
+      "recoveryBodyVerified": "The operation stopped before full rollback completed, but your document and images remain intact. Review their current locations below and adjust the folder name if needed.",
+      "recoveryBodyUnverified": "The operation stopped before full rollback completed, and some path statuses could not be confirmed. Do not overwrite or delete existing files—check their actual locations in your file manager first.",
+      "recoveryDocLabel": "Current Document Location",
+      "recoveryAssetsLabel": "Current Assets Folder Location",
+      "recoveryStatusOriginal": "Original Location",
+      "recoveryStatusMoved": "Moved to New Location",
+      "recoveryStatusUnknown": "Status Unconfirmed",
+      "recoveryUnknownPath": "Actual path could not be confirmed",
+      "recoveryRevealDoc": "Show Document in Folder",
+      "recoveryRevealAssets": "Show Assets Folder in Folder",
+      "recoveryShowInFolder": "Show in Folder",
+      "recoveryCopyLocations": "Copy Locations",
+      "recoveryCopied": "Copied",
+      "recoveryGotIt": "Got It",
+      "concurrentToastTitle": "Assets Folder Renamed",
+      "concurrentToastBody": "Document and assets folder renamed. Your latest edits were kept—save to sync image links."
     },
     "edgeWidth": {
       "fullWidth": "Ancho completo",
@@ -2494,15 +2514,45 @@
       "EROFS": "El volumen de destino está montado como solo lectura. Elige «Guardar como…» para guardar en una carpeta local editable.",
       "EBUSY": "Otro programa está bloqueando el archivo. Ciérralo y pulsa «Reintentar», o usa «Guardar como…».",
       "ENOSPC": "No queda espacio en el disco de destino. Libera espacio y pulsa «Reintentar», o usa «Guardar como…».",
-      "UNKNOWN": "Error inesperado al escribir el archivo. Elige «Guardar como…» para guardar tus cambios de forma segura."
+      "UNKNOWN": "Error inesperado al escribir el archivo. Elige «Guardar como…» para guardar tus cambios de forma segura.",
+      "CONFLICT_OTHER_WINDOW": "A newer version of this file was saved in another window. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "CONFLICT_EXTERNAL": "This file was updated on disk by another app. To prevent overwriting it, saving here was paused and your edits remain safely in this tab."
     },
     "autosaveBanner": {
-      "EACCES": "Error de autoguardado: Sin permiso de escritura (EACCES)",
-      "EPERM": "Error de autoguardado: Operación no permitida (EPERM)",
-      "EROFS": "Error de autoguardado: Sistema de archivos de solo lectura (EROFS)",
-      "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación (EBUSY)",
-      "ENOSPC": "Error de autoguardado: Disco de destino lleno (ENOSPC)",
-      "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
+      "EACCES": "Error de autoguardado: Sin permiso de escritura",
+      "EPERM": "Error de autoguardado: Operación no permitida",
+      "EROFS": "Error de autoguardado: Sistema de archivos de solo lectura",
+      "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación",
+      "ENOSPC": "Error de autoguardado: Disco de destino lleno",
+      "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo",
+      "CONFLICT_OTHER_WINDOW": "Auto-save paused: newer version saved in another window",
+      "CONFLICT_EXTERNAL": "Auto-save paused: file updated externally"
+    },
+    "conflict": {
+      "titleOther": "File Updated in Another Window",
+      "descOther": "A newer version of this file was saved in another window. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "titleExternal": "File Updated Externally",
+      "descExternal": "This file was updated on disk by another app. To prevent overwriting it, saving here was paused and your edits remain safely in this tab.",
+      "safetyNote": "Use \"Save As Copy…\" to keep your edits safely, or \"Compare with Disk\" to review both versions.",
+      "saveAsCopy": "Save As Copy…",
+      "compareWithDisk": "Compare with Disk",
+      "laterKeepUnsaved": "Later (Keep Unsaved)",
+      "bannerSub": "Your edits remain safely in memory. Choose \"Save As Copy…\" or \"Compare with Disk\".",
+      "encryptedDiffBlocked": "Direct disk comparison is unavailable for encrypted documents. Use \"Save As Copy…\" to keep your edits safely.",
+      "diffReadFailed": "Unable to read the latest disk version. Your edits and conflict state remain preserved.",
+      "loadedDiskToast": "Unsaved edits discarded and latest disk version loaded."
+    },
+    "discardConfirm": {
+      "trigger": "Discard Edits & Load Disk Version",
+      "title": "Discard Your Edits and Load Disk Version?",
+      "body": "Unsaved edits in this tab will be permanently discarded and cannot be undone.",
+      "back": "Back to Compare",
+      "confirm": "Discard and Load"
+    },
+    "closeGuard": {
+      "title": "Unsaved Edits with Auto-Save Paused",
+      "body": "To avoid losing edits or overwriting the newer version on disk, direct overwrite save is blocked. Choose \"Save As Copy…\" or \"Compare with Disk\".",
+      "cancel": "Keep Open"
     }
   },
   "math": {

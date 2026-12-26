@@ -305,6 +305,7 @@ const requireRestoreRequest = (
   filePath: string
   id: string
   expectedCurrentContent?: string
+  expectedIsBom?: boolean
 } => {
   if (!isRecord(value)) throw new TypeError('restore request must be an object')
   if (
@@ -313,12 +314,16 @@ const requireRestoreRequest = (
   ) {
     throw new TypeError('expectedCurrentContent must be a string')
   }
+  if (value.expectedIsBom !== undefined && typeof value.expectedIsBom !== 'boolean') {
+    throw new TypeError('expectedIsBom must be a boolean')
+  }
   return {
     filePath: requireString(value.filePath, 'filePath'),
     id: requireString(value.id, 'id'),
     ...(value.expectedCurrentContent !== undefined
       ? { expectedCurrentContent: value.expectedCurrentContent }
-      : {})
+      : {}),
+    ...(value.expectedIsBom !== undefined ? { expectedIsBom: value.expectedIsBom } : {})
   }
 }
 

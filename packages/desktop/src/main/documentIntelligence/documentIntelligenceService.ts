@@ -126,7 +126,7 @@ export class DocumentIntelligenceService {
     })
     this.localHistory = new LocalHistoryService({
       rootPath: options.historyRootPath,
-      files: this.files,
+      ...(options.files ? { files: options.files } : {}),
       ...options.history
     })
   }
@@ -568,6 +568,7 @@ export class DocumentIntelligenceService {
     filePath: string
     id: string
     expectedCurrentContent?: string
+    expectedIsBom?: boolean
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {

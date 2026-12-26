@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import type { WriteScopeMeta } from '@shared/types/files'
 import type {
   AssetsRenameExecuteResult,
   AssetsRenameInspectResult,
@@ -61,13 +62,15 @@ export const resolveAssetsRenameDialog = (decision: AssetsRenameDecision): void 
 
 export interface RunAssetsGuardedRenameOptions {
   tabId?: string
+  writeMeta?: WriteScopeMeta
   fromPath: string
   toPath: string
   rootPath?: string | null
   openTabs: AssetsRenameOpenTabInput[]
   fallbackRename: () => Promise<void> | void
+  onBeforeExecute?: () => void
   onExecuted?: (result: AssetsRenameExecuteResult) => void
-  onAborted?: (message: string) => void
+  onAborted?: (message: string, result?: AssetsRenameExecuteResult) => void
 }
 
 export const runAssetsGuardedRename = async(
@@ -103,8 +106,10 @@ export const runAssetsGuardedRename = async(
     return 'cancelled'
   }
 
+  options.onBeforeExecute?.()
   const result = await window.assetsRename.execute({
     tabId: options.tabId,
+    ...(options.writeMeta ? { writeMeta: options.writeMeta } : {}),
     fromPath: options.fromPath,
     toPath: options.toPath,
     rootPath: options.rootPath ?? null,
@@ -113,7 +118,7 @@ export const runAssetsGuardedRename = async(
   })
 
   if (!result.ok) {
-    options.onAborted?.(result.error || 'Companion asset directory rename failed')
+    options.onAborted?.(result.error || 'Companion asset directory rename failed', result)
     return 'aborted'
   }
 

@@ -32,14 +32,19 @@
         <div
           v-if="autosaveFailureBanner"
           class="remote-image-banner as-fail"
+          :class="{ 'is-conflict': isConflictBanner }"
           data-testid="autosave-failure-banner"
-          role="alert"
+          :role="isConflictBanner ? 'status' : 'alert'"
         >
           <div class="remote-image-banner__main">
             <span class="as-fail__i" aria-hidden="true">!</span>
             <div>
               <b>{{ t(getAutosaveBannerKey(autosaveFailureBanner.code)) }}</b>
-              <span class="as-fail__s">{{ t('saveFailure.autosaveBannerSub') }}</span>
+              <span class="as-fail__s">{{
+                isConflictBanner
+                  ? t('saveFailure.conflict.bannerSub')
+                  : t('saveFailure.autosaveBannerSub')
+              }}</span>
             </div>
           </div>
           <div class="remote-image-banner__actions">
@@ -49,9 +54,19 @@
               data-testid="autosave-banner-save-as-btn"
               @click="editorStore.FILE_SAVE_AS(autosaveFailureBanner.tabId)"
             >
-              {{ t('saveFailure.saveAs') }}
+              {{ isConflictBanner ? t('saveFailure.conflict.saveAsCopy') : t('saveFailure.saveAs') }}
             </button>
             <button
+              v-if="isConflictBanner"
+              type="button"
+              class="remote-image-banner__btn remote-image-banner__btn--secondary"
+              data-testid="autosave-banner-compare-btn"
+              @click="editorStore.OPEN_SAVE_CONFLICT_DIFF(autosaveFailureBanner.tabId)"
+            >
+              {{ t('saveFailure.conflict.compareWithDisk') }}
+            </button>
+            <button
+              v-else
               type="button"
               class="remote-image-banner__btn remote-image-banner__btn--secondary"
               data-testid="autosave-banner-retry-btn"
@@ -298,7 +313,7 @@ import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPer
 import Editor from './editor.vue'
 import TabNotifications from './notifications.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
-import { getAutosaveBannerKey } from '@/util/saveRecovery'
+import { getAutosaveBannerKey, isSaveConflictCode } from '@/util/saveRecovery'
 import { storeToRefs } from 'pinia'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
@@ -364,6 +379,9 @@ const autosaveFailureBanner = computed(() => {
     ? saveFailureByTabId.value[file.id] ?? null
     : null
 })
+const isConflictBanner = computed(() =>
+  Boolean(autosaveFailureBanner.value && isSaveConflictCode(autosaveFailureBanner.value.code))
+)
 
 const showOsReadOnlyInterceptBar = computed(() =>
   Boolean(
@@ -1246,12 +1264,20 @@ const activateSecondary = (): void => {
 }
 .os-ro-intercept-sec:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .as-fail { background: var(--color-danger-soft); border-left: 3px solid var(--color-danger); }
+.as-fail.is-conflict { background: var(--color-warning-soft); border-left-color: var(--color-warning); }
 .as-fail__i {
   width: 20px; height: 20px; border-radius: 50%; background: var(--color-danger-solid); color: var(--text-on-accent); font: 700 12px/1 sans-serif;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
+.as-fail.is-conflict .as-fail__i { background: var(--color-warning-solid); }
 .as-fail b { color: var(--color-danger-text); font-weight: 500; }
+.as-fail.is-conflict b { color: var(--color-warning-text); }
 .as-fail__s { color: var(--text-secondary); font-size: 11.5px; margin-left: 6px; }
 .as-fail__cta { background: var(--color-danger-solid); border: 1px solid var(--color-danger-solid); color: var(--text-on-accent); }
+.as-fail.is-conflict .as-fail__cta { background: var(--color-accent-solid); border-color: var(--color-accent-solid); }
 .as-fail__cta:hover { filter: brightness(0.95); }
+@media (max-width: 600px) {
+  .as-fail__s { display: block; margin-left: 0; margin-top: 2px; }
+  .remote-image-banner__actions { flex-wrap: wrap; }
+}
 </style>

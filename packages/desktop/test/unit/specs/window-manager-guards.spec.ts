@@ -146,4 +146,35 @@ describe('WindowManager guards and non-mutating broadcasts (A-6)', () => {
     expect(prefs.titleBarStyle).toBe('native')
     expect(mocks.send).toHaveBeenCalledWith('mt::user-preference', { fontSize: 16 })
   })
+
+  it('rejects mt::close-window from stale or missing windowGeneration when window has an active generation', async() => {
+    const fsMod = await import('main_renderer/filesystem')
+    const issued = fsMod.issueDocumentWriteWindowGeneration(1)
+    try {
+      const manager = makeManager()
+      const editor = makeWindow(1, WindowType.EDITOR)
+      manager.add(editor as never)
+      const closeHandler = mocks.ipcHandlers.get('mt::close-window')
+      expect(closeHandler).toBeTypeOf('function')
+
+      // Missing generation must NOT close active editor window
+      mocks.fromWebContents.mockReturnValueOnce(editor.browserWindow)
+      closeHandler?.({ sender: {} })
+      expect(editor.destroy).not.toHaveBeenCalled()
+      expect(editor.browserWindow.destroy).not.toHaveBeenCalled()
+
+      // Stale generation from before reload must NOT close reloaded window
+      mocks.fromWebContents.mockReturnValueOnce(editor.browserWindow)
+      closeHandler?.({ sender: {} }, { windowGeneration: issued.windowGeneration - 1 })
+      expect(editor.destroy).not.toHaveBeenCalled()
+      expect(editor.browserWindow.destroy).not.toHaveBeenCalled()
+
+      // Current generation closes cleanly via wrapper destroy()
+      mocks.fromWebContents.mockReturnValueOnce(editor.browserWindow)
+      closeHandler?.({ sender: {} }, { windowGeneration: issued.windowGeneration })
+      expect(editor.destroy).toHaveBeenCalledTimes(1)
+    } finally {
+      fsMod.retireDocumentWriteWindow(1)
+    }
+  })
 })

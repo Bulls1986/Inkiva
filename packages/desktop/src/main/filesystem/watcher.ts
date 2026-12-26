@@ -8,6 +8,7 @@ import { exists } from 'common/filesystem'
 import { hasMarkdownExtension, checkPathExcludePattern } from 'common/filesystem/paths'
 import { getUniqueId } from '../utils'
 import { loadMarkdownFile } from '../filesystem/markdown'
+import { getDocumentFileCommitVersion } from '../filesystem'
 import { isLinux, isOsx } from '../config'
 import {
   getWatcherEventCoalescingKey,
@@ -118,6 +119,7 @@ const add = async(
   // only path that needs content for external file replacement/new-file flow.
   if (shouldLoadWatcherFileContent(type)) {
     try {
+      const baseFileVersion = getDocumentFileCommitVersion(pathname)
       file.data = await loadMarkdownFile(
         pathname,
         endOfLine,
@@ -125,6 +127,7 @@ const add = async(
         trimTrailingNewline,
         autoNormalizeLineEndings
       )
+      file.data.baseFileVersion = baseFileVersion
     } catch (err) {
       if (!isActive()) return
       win.webContents.send('mt::show-notification', {
@@ -178,6 +181,7 @@ const change = async(
   if (!hasMarkdownExtension(pathname)) return
 
   try {
+    const baseFileVersion = getDocumentFileCommitVersion(pathname)
     const [data, stats] = await Promise.all([
       loadMarkdownFile(
         pathname,
@@ -188,6 +192,7 @@ const change = async(
       ),
       fsPromises.stat(pathname)
     ])
+    data.baseFileVersion = baseFileVersion
     if (!isActive()) return
     emit('mt::update-file', {
       type: 'change',

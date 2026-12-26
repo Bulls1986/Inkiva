@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   const emitSpy = vi.fn()
   const sendSpy = vi.fn()
   const showSaveDialogSpy = vi.fn()
+  const isGenerationActiveSpy = vi.fn((_winId: number, gen?: number) => gen === 2)
   const fsRenameSpy = vi.fn(
     (src: string, dest: string, cb?: (err: NodeJS.ErrnoException | null) => void) => {
       void src
@@ -19,7 +20,16 @@ const mocks = vi.hoisted(() => {
     }
   )
   const executeSpy = vi.fn()
-  return { listeners, invokeHandlers, emitSpy, sendSpy, showSaveDialogSpy, fsRenameSpy, executeSpy }
+  return {
+    listeners,
+    invokeHandlers,
+    emitSpy,
+    sendSpy,
+    showSaveDialogSpy,
+    isGenerationActiveSpy,
+    fsRenameSpy,
+    executeSpy
+  }
 })
 
 vi.mock('electron', () => ({
@@ -66,6 +76,24 @@ vi.mock('common/filesystem', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  WriteFileConflictError: class WriteFileConflictError extends Error {},
+  WritePathOpSupersededError: class WritePathOpSupersededError extends Error {},
+  applyCommittedAssetRelocations: vi.fn((input: { markdown: string }) => ({ markdown: input.markdown, rewrittenCount: 0 })),
+  getAssetRelocationVersion: vi.fn(() => 0),
+  getDocumentFileCommitVersion: vi.fn(() => 0),
+  isDocumentFileVersionConflict: vi.fn(() => false),
+  isDocumentTabWriteRetired: vi.fn(() => false),
+  recordCommittedAssetRelocation: vi.fn(() => 1),
+  recordDocumentFileCommit: vi.fn(() => 1),
+  resolveBoundDocumentWriteScope: vi.fn(() => null),
+  isDocumentWriteGenerationActive: (winId: number, gen?: number) =>
+    mocks.isGenerationActiveSpy(winId, gen),
+  getCommittedDocumentPath: vi.fn(() => undefined),
+  isDocumentPathOpStale: vi.fn(() => false),
+  tryCommitDocumentPathOp: vi.fn(() => true),
+  runExclusiveDocumentPathMutation: vi.fn(
+    async(_winId: number, _tabId: string, _meta: unknown, task: () => Promise<unknown>) => task()
+  ),
   normalizeAndResolvePath: vi.fn((p: string) => p),
   writeFile: vi.fn(async() => undefined)
 }))
@@ -81,6 +109,7 @@ vi.mock('main_renderer/utils', () => ({
 vi.mock('main_renderer/utils/pandoc', () => ({ default: {} }))
 vi.mock('main_renderer/i18n', () => ({ t: (k: string) => k }))
 vi.mock('main_renderer/assetsRename/assetsRenameService', () => ({
+  rewriteDocumentAssetLinks: vi.fn(({ markdown }: { markdown: string }) => ({ markdown, rewrittenCount: 0 })),
   AssetsRenameService: class {
     inspect = vi.fn()
     execute = (...args: unknown[]) => mocks.executeSpy(...args)
@@ -192,5 +221,165 @@ describe('encrypted document rename/move session sync (P1-6)', () => {
 
     expect(documentEncryptionSessions.movePath(plainOld, plainNew)).toBe(false)
     expect(documentEncryptionSessions.isEncryptedPath(plainNew)).toBe(false)
+  })
+
+  it('forwards valid writeMeta on mt::set-pathname and rejects stale windowGeneration in rename/move/assetsRename', async() => {
+    const oldPath = path.resolve('/tmp/meta-old.md')
+    const newPath = path.resolve('/tmp/meta-new.md')
+    const staleMeta = { windowGeneration: 1, tabInstanceId: 'w11-g1-t1', requestId: 'old-ren-1' }
+    const validMeta = { windowGeneration: 2, tabInstanceId: 'w11-g2-t1', requestId: 'ren-2' }
+
+    const renameHandler = mocks.listeners.get('mt::rename')
+    await renameHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { id: 'tab-meta', pathname: oldPath, newPathname: newPath, writeMeta: staleMeta }
+    )
+    expect(mocks.fsRenameSpy).not.toHaveBeenCalled()
+    expect(mocks.sendSpy).not.toHaveBeenCalled()
+
+    await renameHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { id: 'tab-meta', pathname: oldPath, newPathname: newPath, writeMeta: validMeta }
+    )
+    expect(mocks.fsRenameSpy).toHaveBeenCalledTimes(1)
+    expect(mocks.sendSpy).toHaveBeenCalledWith(
+      'mt::set-pathname',
+      expect.objectContaining({
+        id: 'tab-meta',
+        pathname: newPath,
+        writeMeta: validMeta,
+        identityMove: { fromPath: oldPath, pathKind: 'file' }
+      })
+    )
+
+    mocks.sendSpy.mockClear()
+    mocks.fsRenameSpy.mockClear()
+    const moveHandler = mocks.listeners.get('mt::response-file-move-to')
+    await moveHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { id: 'tab-meta', pathname: oldPath, writeMeta: staleMeta }
+    )
+    expect(mocks.showSaveDialogSpy).not.toHaveBeenCalled()
+
+    mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: newPath, canceled: false })
+    await moveHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { id: 'tab-meta', pathname: oldPath, writeMeta: validMeta }
+    )
+    expect(mocks.sendSpy).toHaveBeenCalledWith(
+      'mt::set-pathname',
+      expect.objectContaining({
+        id: 'tab-meta',
+        pathname: newPath,
+        writeMeta: validMeta,
+        identityMove: { fromPath: oldPath, pathKind: 'file' }
+      })
+    )
+
+    mocks.sendSpy.mockClear()
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
+    const assetsHandler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    const staleResult = await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { tabId: 'tab-meta', fromPath: oldPath, toPath: newPath, renameAssetsDir: false, writeMeta: staleMeta }
+    ) as { ok: boolean } | undefined
+    expect(staleResult?.ok).toBe(false)
+    expect(mocks.executeSpy).not.toHaveBeenCalled()
+
+    mocks.executeSpy.mockResolvedValueOnce({
+      ok: true,
+      fromPath: oldPath,
+      toPath: newPath
+    })
+    await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { tabId: 'tab-meta', fromPath: oldPath, toPath: newPath, renameAssetsDir: false, writeMeta: validMeta }
+    )
+    expect(mocks.sendSpy).toHaveBeenCalledWith(
+      'mt::set-pathname',
+      expect.objectContaining({
+        id: 'tab-meta',
+        pathname: newPath,
+        writeMeta: validMeta,
+        identityMove: { fromPath: oldPath, pathKind: 'file' }
+      })
+    )
+  })
+
+  it('emits mt::tab-save-skipped superseded and suppresses rewrittenMarkdown when assetsRename finishes after newer path op committed', async() => {
+    const fsMod = await import('main_renderer/filesystem')
+    vi.mocked(fsMod.tryCommitDocumentPathOp).mockReturnValueOnce(false)
+
+    const oldPath = path.resolve('/tmp/late-assets-old.md')
+    const newPath = path.resolve('/tmp/late-assets-new.md')
+    const validMeta = { windowGeneration: 2, tabInstanceId: 'w11-g2-t9', requestId: 'assets-late-1', opSeq: 1 }
+
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
+    const assetsHandler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    mocks.executeSpy.mockResolvedValueOnce({
+      ok: true,
+      fromPath: oldPath,
+      toPath: newPath,
+      rewrittenMarkdown: '# stale rewrite\n',
+      rewrittenCount: 1
+    })
+
+    mocks.sendSpy.mockClear()
+    const res = await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      { tabId: 'tab-late-assets', fromPath: oldPath, toPath: newPath, renameAssetsDir: false, writeMeta: validMeta }
+    ) as { rewrittenMarkdown?: string; rewrittenCount?: number } | undefined
+
+    expect(mocks.sendSpy).toHaveBeenCalledWith(
+      'mt::tab-save-skipped',
+      'tab-late-assets',
+      undefined,
+      'superseded',
+      validMeta
+    )
+    expect(mocks.sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
+    expect(res?.rewrittenMarkdown).toBeUndefined()
+    expect(res?.rewrittenCount).toBe(0)
+  })
+
+  it('P1-02: rejects stale-source assetsRename execute when committed path already moved to one.md', async() => {
+    const fsMod = await import('main_renderer/filesystem')
+    const origPath = path.resolve('/tmp/assets-stale-orig.md')
+    const onePath = path.resolve('/tmp/assets-stale-one.md')
+    const twoPath = path.resolve('/tmp/assets-stale-two.md')
+    vi.mocked(fsMod.getCommittedDocumentPath).mockReturnValue(onePath)
+
+    const { derivedKey, salt, scrypt } = await encryptDocumentEnvelope('# Secret', 'pw-assets-stale')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-assets-stale',
+      windowId: 11,
+      pathname: onePath,
+      derivedKey,
+      salt,
+      scrypt
+    })
+
+    const watchDirListener = mocks.listeners.get('watcher-watch-directory')
+    watchDirListener?.({ id: 11, once: vi.fn() }, path.resolve('/tmp'))
+    const assetsHandler = mocks.invokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)
+    const staleResult = await assetsHandler?.(
+      { sender: { send: mocks.sendSpy } },
+      {
+        tabId: 'tab-assets-stale',
+        fromPath: origPath,
+        toPath: twoPath,
+        renameAssetsDir: false,
+        writeMeta: { windowGeneration: 2, tabInstanceId: 'w11-g2-t1', requestId: 'assets-stale-2', opSeq: 9 }
+      }
+    ) as { ok: boolean } | undefined
+
+    expect(staleResult?.ok).toBe(false)
+    expect(mocks.executeSpy).not.toHaveBeenCalled()
+    expect(documentEncryptionSessions.getSession('tab-assets-stale')?.pathname).toBe(onePath)
+    expect(mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')).toHaveLength(0)
+    expect(mocks.sendSpy.mock.calls.filter(([ch]) => ch === 'mt::set-pathname')).toHaveLength(0)
+    vi.mocked(fsMod.getCommittedDocumentPath).mockReturnValue(undefined)
   })
 })

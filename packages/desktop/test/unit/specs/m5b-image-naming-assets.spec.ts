@@ -254,11 +254,13 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
     writeFileSync(docBefore, '![hero](./Guide.assets/hero.png)\n', 'utf8')
 
     const calls: Array<[string, string]> = []
+    const { rename } = await import('node:fs/promises')
     const service = new AssetsRenameService({
       isCaseInsensitive: () => false,
       pathExists: async() => false,
       renamePath: async(src, dest) => {
         calls.push([path.basename(src), path.basename(dest)])
+        await rename(src, dest)
       }
     })
     const okRes = await service.execute({
@@ -272,6 +274,8 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
       ['Guide.assets', 'guide.assets'],
       ['Guide.md', 'guide.md']
     ])
+    expect(existsSync(docAfter)).toBe(true)
+    expect(readFileSync(docAfter, 'utf8')).toContain('./guide.assets/hero.png')
 
     const collidingService = new AssetsRenameService({
       isCaseInsensitive: () => false,

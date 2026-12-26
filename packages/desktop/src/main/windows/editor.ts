@@ -9,6 +9,11 @@ import type Accessor from '../app/accessor'
 import { ensureWindowPosition, zoomIn, zoomOut } from './utils'
 import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx } from '../config'
 import { showEditorContextMenu } from '../contextMenu/editor'
+import {
+  getDocumentFileCommitVersion,
+  issueDocumentWriteWindowGeneration,
+  retireDocumentWriteWindow
+} from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../spellchecker'
 import type { BufferStoreState } from '../editorBufferStore/restore'
@@ -70,6 +75,8 @@ class EditorWindow extends BaseWindow {
   private _didFinishLoad = false
   private _roundBootstrapped = false
   private _bootstrapRoundKind: 'initial' | 'reload' = 'initial'
+  private _writeGeneration: number | null = null
+  private _writeWindowInstanceId = ''
   private _initialBootstrapOptions: {
     addBlankTab: boolean
     restoreLayoutState: boolean
@@ -224,6 +231,9 @@ class EditorWindow extends BaseWindow {
     if (!deferInitialContent) this._deferredContentResolver = null
     ;(win as unknown as { restoreBufferId: string }).restoreBufferId = this.bufferStoreInfo.id
     this.id = win.id
+    const issued = issueDocumentWriteWindowGeneration(this.id)
+    this._writeGeneration = issued.windowGeneration
+    this._writeWindowInstanceId = issued.windowInstanceId
     const performanceOperationId = `window-${win.id}`
     mainPerformance.mark('browser_window_created', {
       phase: 'startup',
@@ -458,6 +468,7 @@ class EditorWindow extends BaseWindow {
       }
       this._openingFiles.add(openingKey)
 
+      const baseFileVersion = getDocumentFileCommitVersion(filePath)
       loadMarkdownFile(
         filePath,
         eol,
@@ -466,6 +477,7 @@ class EditorWindow extends BaseWindow {
         autoNormalizeLineEndings
       )
         .then((rawDocument) => {
+          rawDocument.baseFileVersion = baseFileVersion
           const intent = this._linkNavigationIntents.consumeRequest(openingKey)
           const isSupersededLink = !!options.navigationFragment && !intent
           const nextOptions = {
@@ -656,7 +668,13 @@ class EditorWindow extends BaseWindow {
         tabBarVisibility: initial?.tabBarVisibility ?? true,
         statusBarVisibility: initial?.statusBarVisibility ?? true,
         sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false,
-        openFilesReadOnlyByDefault: initial?.openFilesReadOnlyByDefault ?? false
+        openFilesReadOnlyByDefault: initial?.openFilesReadOnlyByDefault ?? false,
+        ...(this._writeGeneration !== null
+          ? {
+            writeGeneration: this._writeGeneration,
+            writeWindowInstanceId: this._writeWindowInstanceId
+          }
+          : {})
       })
 
       if (this._contentDeferred) {
@@ -691,12 +709,24 @@ class EditorWindow extends BaseWindow {
       tabBarVisibility: restoreLayoutState ? !!tabBarVisibility : true,
       statusBarVisibility: statusBarVisibility !== false,
       sourceCodeModeEnabled: !!sourceCodeModeEnabled,
-      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault,
+      ...(this._writeGeneration !== null
+        ? {
+          writeGeneration: this._writeGeneration,
+          writeWindowInstanceId: this._writeWindowInstanceId
+        }
+        : {})
     })
   }
 
   override reload(): void {
     const { id } = this
+    if (id != null) {
+      retireDocumentWriteWindow(id)
+      const issued = issueDocumentWriteWindowGeneration(id)
+      this._writeGeneration = issued.windowGeneration
+      this._writeWindowInstanceId = issued.windowInstanceId
+    }
     ipcMain.emit('watcher-unwatch-all-by-id', id)
     this._directoryToOpen = ''
     this._filesToOpen = []
@@ -720,6 +750,11 @@ class EditorWindow extends BaseWindow {
   }
 
   override destroy(): void {
+    if (this.id != null) {
+      retireDocumentWriteWindow(this.id)
+    }
+    this._writeGeneration = null
+    this._writeWindowInstanceId = ''
     super.destroy()
     this._directoryToOpen = null
     this._filesToOpen = null
@@ -957,6 +992,8 @@ class EditorWindow extends BaseWindow {
         const openingKey = this._getOpeningPathKey(tab.pathname)
 
         try {
+          const baseFileVersion = getDocumentFileCommitVersion(tab.pathname)
+          tab.baseFileVersion = baseFileVersion
           const rawDocument = await loadMarkdownFile(
             tab.pathname,
             eol,
@@ -967,12 +1004,14 @@ class EditorWindow extends BaseWindow {
           const diskChanged = rawDocument.markdown !== tab.markdown && tab.isSaved
           if (diskChanged) {
             tab.markdown = rawDocument.markdown
-            if (publishIncrementally) {
-              browserWindow!.webContents.send('mt::reconcile-restored-tab', {
-                pathname: tab.pathname,
-                markdown: rawDocument.markdown
-              })
-            }
+          }
+          if (publishIncrementally && (diskChanged || tab.isSaved)) {
+            browserWindow!.webContents.send('mt::reconcile-restored-tab', {
+              pathname: tab.pathname,
+              markdown: diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown),
+              baseFileVersion,
+              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {})
+            })
           }
 
           this._initialFilePaths.delete(openingKey)

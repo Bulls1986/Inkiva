@@ -14,7 +14,16 @@ import {
   type UnlockDocumentResult
 } from '@shared/types/encryption'
 import { CRLF_LINE_ENDING_REG, LF_LINE_ENDING_REG, LINE_ENDING_REG } from '../config'
-import { writeFile } from '../filesystem'
+import {
+  WriteFileConflictError,
+  WriteScopeRetiredError,
+  getActiveDocumentWriteWindowGeneration,
+  isDocumentWriteGenerationActive,
+  isDocumentWriteScopeRetired,
+  resolveEncryptionWriteScope,
+  runExclusiveDocumentPaths,
+  writeFile
+} from '../filesystem'
 import { guessEncoding } from '../filesystem/encoding'
 import { encodeMarkdownBuffer, type MarkdownDocumentOptions } from '../filesystem/markdown'
 import { getPath, getRecommendTitleFromMarkdownString } from '../utils'
@@ -26,23 +35,14 @@ import {
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
 const registeredWindows = new Set<number>()
-const senderTabIds = new Map<number, Set<string>>()
 const senderWindowIds = new Map<number, number>()
 
-const trackSenderLifecycle = (event: IpcMainInvokeEvent, tabId?: string): number => {
+const trackSenderLifecycle = (event: IpcMainInvokeEvent): number => {
   const win = BrowserWindow.fromWebContents(event.sender)
   const windowId = win?.id ?? -1
   const senderId = event.sender.id
   if (windowId >= 0) {
     senderWindowIds.set(senderId, windowId)
-  }
-  if (tabId) {
-    let tabs = senderTabIds.get(senderId)
-    if (!tabs) {
-      tabs = new Set<string>()
-      senderTabIds.set(senderId, tabs)
-    }
-    tabs.add(tabId)
   }
   if (!registeredWindows.has(senderId)) {
     registeredWindows.add(senderId)
@@ -50,19 +50,36 @@ const trackSenderLifecycle = (event: IpcMainInvokeEvent, tabId?: string): number
       registeredWindows.delete(senderId)
       const trackedWinId = senderWindowIds.get(senderId) ?? windowId
       senderWindowIds.delete(senderId)
-      if (trackedWinId >= 0) {
-        documentEncryptionSessions.clearWindowSessions(trackedWinId)
-      }
-      const tabs = senderTabIds.get(senderId)
-      senderTabIds.delete(senderId)
-      if (tabs) {
-        for (const id of tabs) {
-          documentEncryptionSessions.lockTab(id)
-        }
-      }
+      // Strictly clear only this window's sessions; never lock identical tabIds in other windows.
+      documentEncryptionSessions.clearWindowSessions(trackedWinId)
     })
   }
   return windowId
+}
+
+const isEncryptionCallerAlive = (
+  event: IpcMainInvokeEvent,
+  windowId: number,
+  startGen: number | undefined,
+  boundScope: string | undefined,
+  filePath: string
+): boolean => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (event.sender.isDestroyed?.()) {
+    return false
+  }
+  if (win) {
+    if (win.isDestroyed?.()) return false
+  } else if (windowId >= 0 || startGen !== undefined) {
+    return false
+  }
+  if (startGen !== undefined && !isDocumentWriteGenerationActive(windowId, startGen)) {
+    return false
+  }
+  if (boundScope && filePath && isDocumentWriteScopeRetired(filePath, boundScope)) {
+    return false
+  }
+  return true
 }
 
 const toMarkdownOptions = (
@@ -136,19 +153,21 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.encrypt,
     async(event, req: EncryptDocumentRequest): Promise<EncryptDocumentResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
+      const startGen = req?.writeMeta?.windowGeneration ??
+        getActiveDocumentWriteWindowGeneration(windowId)?.windowGeneration
       if (!req?.tabId || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Tab ID and password are required.' }
+      }
+      if (!win || win.isDestroyed?.() || event.sender.isDestroyed?.()) {
+        return { ok: false, reason: 'canceled', canceled: true }
       }
 
       let filePath = typeof req.pathname === 'string' && req.pathname ? req.pathname : ''
       const alreadyExisted = Boolean(filePath)
 
       if (!filePath) {
-        if (!win) {
-          return { ok: false, reason: 'canceled', canceled: true }
-        }
         const recommended = getRecommendTitleFromMarkdownString(req.markdown) || req.filename || 'Untitled'
         const dialogResult = await dialog.showSaveDialog(win, {
           defaultPath: path.join(req.defaultPath || getPath('documents'), `${recommended}.md`)
@@ -166,14 +185,81 @@ export const registerEncryptionHandlers = (): void => {
       }
 
       try {
+        const resolved = resolveEncryptionWriteScope(windowId, req.tabId, filePath, req.writeMeta)
+        if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, filePath)) {
+          return { ok: false, canceled: true, reason: 'canceled' }
+        }
+        if (resolved.conflict) {
+          return {
+            ok: false,
+            reason: 'conflict',
+            message: 'Another window saved a newer version of this file.'
+          }
+        }
         const encoded = encodeMarkdownBuffer(req.markdown ?? '', toMarkdownOptions(req.options))
         const encrypted = await encryptDocumentEnvelope(encoded, req.password)
-        try {
-          await writeFile(filePath, Buffer.from(encrypted.envelope, 'utf8'), extension, undefined)
-        } catch (err) {
+        if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, filePath)) {
           encrypted.derivedKey.fill(0)
           encrypted.salt.fill(0)
+          return { ok: false, canceled: true, reason: 'canceled' }
+        }
+        const writeOutcome = await runExclusiveDocumentPaths([filePath], async() => {
+          const fresh = resolveEncryptionWriteScope(windowId, req.tabId, filePath, req.writeMeta)
+          if (!isEncryptionCallerAlive(event, windowId, startGen, fresh.scope, filePath)) {
+            return { kind: 'canceled' as const }
+          }
+          if (fresh.conflict) {
+            return { kind: 'conflict' as const }
+          }
+          const writeResult = await writeFile(
+            filePath,
+            Buffer.from(encrypted.envelope, 'utf8'),
+            extension,
+            undefined,
+            undefined,
+            fresh.scope,
+            undefined,
+            fresh.baseFileVersion
+          )
+          if (!writeResult.written) {
+            return writeResult.conflict
+              ? { kind: 'conflict' as const }
+              : { kind: 'canceled' as const }
+          }
+          return { kind: 'written' as const, scope: fresh.scope }
+        }).catch((err: unknown) => {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          if (err instanceof WriteFileConflictError) {
+            return { kind: 'conflict' as const }
+          }
+          if (err instanceof WriteScopeRetiredError) {
+            return { kind: 'canceled' as const }
+          }
           throw err
+        })
+
+        if (writeOutcome.kind === 'conflict') {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          return {
+            ok: false,
+            reason: 'conflict',
+            message: 'Another window saved a newer version of this file.'
+          }
+        }
+        if (writeOutcome.kind === 'canceled') {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          return { ok: false, canceled: true, reason: 'canceled' }
+        }
+        if (!isEncryptionCallerAlive(event, windowId, startGen, writeOutcome.scope, filePath)) {
+          // Ciphertext is already committed on disk; mark path encrypted but never
+          // resurrect a session for a closed or reloaded window.
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          documentEncryptionSessions.markEncryptedPath(filePath)
+          return { ok: false, canceled: true, reason: 'canceled' }
         }
 
         documentEncryptionSessions.setSession({
@@ -185,7 +271,7 @@ export const registerEncryptionHandlers = (): void => {
           scrypt: encrypted.scrypt
         })
 
-        if (win) {
+        if (win && !win.isDestroyed?.()) {
           if (!alreadyExisted) {
             ipcMain.emit('window-add-file-path', win.id, filePath)
             ipcMain.emit('menu-add-recently-used', filePath)
@@ -211,14 +297,23 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.unlock,
     async(event, req: UnlockDocumentRequest): Promise<UnlockDocumentResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
+      const startGen = req?.writeMeta?.windowGeneration ??
+        getActiveDocumentWriteWindowGeneration(windowId)?.windowGeneration
       if (!req?.tabId || !req?.pathname || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Path and password are required.' }
       }
 
       const resolvedPath = path.resolve(req.pathname)
+      const resolved = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
+      if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+        return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+      }
       try {
         const envelope = await fsPromises.readFile(resolvedPath, 'utf8')
+        if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+        }
         const decrypted = await decryptDocumentEnvelope(envelope, req.password)
         if (!decrypted.ok) {
           if (decrypted.reason === 'unsupported-params') {
@@ -229,6 +324,12 @@ export const registerEncryptionHandlers = (): void => {
             }
           }
           return { ok: false, reason: decrypted.reason }
+        }
+        if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+          decrypted.plaintextBytes.fill(0)
+          decrypted.derivedKey.fill(0)
+          decrypted.salt.fill(0)
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
         }
 
         const decoded = decodeDecryptedMarkdown(decrypted.plaintextBytes, req)
@@ -260,14 +361,27 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.changePassword,
     async(event, req: ChangePasswordRequest): Promise<EncryptionActionResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
+      const startGen = req?.writeMeta?.windowGeneration ??
+        getActiveDocumentWriteWindowGeneration(windowId)?.windowGeneration
       if (!req?.tabId || !req?.pathname || !req?.currentPassword || !req?.newPassword) {
         return { ok: false, reason: 'invalid-input', message: 'Current and new passwords are required.' }
       }
 
       const resolvedPath = path.resolve(req.pathname)
-      const session = documentEncryptionSessions.getSession(req.tabId)
+      const resolved = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
+      if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+        return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+      }
+      if (resolved.conflict) {
+        return {
+          ok: false,
+          reason: 'conflict',
+          message: 'Another window saved a newer version of this file.'
+        }
+      }
+      const session = documentEncryptionSessions.getSessionForWindow(req.tabId, windowId)
       if (!session) {
         return { ok: false, reason: 'session-missing', message: 'Unlock the document before changing its password.' }
       }
@@ -281,17 +395,69 @@ export const registerEncryptionHandlers = (): void => {
       if (!verified) {
         return { ok: false, reason: 'wrong-password' }
       }
+      if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+        return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+      }
 
       try {
         const encoded = encodeMarkdownBuffer(req.markdown ?? '', toMarkdownOptions(req.options))
         const encrypted = await encryptDocumentEnvelope(encoded, req.newPassword)
         const extension = path.extname(resolvedPath) || '.md'
-        try {
-          await writeFile(resolvedPath, Buffer.from(encrypted.envelope, 'utf8'), extension, undefined)
-        } catch (err) {
+        const writeOutcome = await runExclusiveDocumentPaths([resolvedPath], async() => {
+          const fresh = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
+          if (!isEncryptionCallerAlive(event, windowId, startGen, fresh.scope, resolvedPath)) {
+            return { kind: 'canceled' as const }
+          }
+          if (fresh.conflict) {
+            return { kind: 'conflict' as const }
+          }
+          const writeResult = await writeFile(
+            resolvedPath,
+            Buffer.from(encrypted.envelope, 'utf8'),
+            extension,
+            undefined,
+            undefined,
+            fresh.scope,
+            undefined,
+            fresh.baseFileVersion
+          )
+          if (!writeResult.written) {
+            return writeResult.conflict
+              ? { kind: 'conflict' as const }
+              : { kind: 'canceled' as const }
+          }
+          return { kind: 'written' as const, scope: fresh.scope }
+        }).catch((err: unknown) => {
           encrypted.derivedKey.fill(0)
           encrypted.salt.fill(0)
+          if (err instanceof WriteFileConflictError) {
+            return { kind: 'conflict' as const }
+          }
+          if (err instanceof WriteScopeRetiredError) {
+            return { kind: 'canceled' as const }
+          }
           throw err
+        })
+
+        if (writeOutcome.kind === 'conflict') {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          return {
+            ok: false,
+            reason: 'conflict',
+            message: 'Another window saved a newer version of this file.'
+          }
+        }
+        if (writeOutcome.kind === 'canceled') {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+        }
+        if (!isEncryptionCallerAlive(event, windowId, startGen, writeOutcome.scope, resolvedPath)) {
+          encrypted.derivedKey.fill(0)
+          encrypted.salt.fill(0)
+          documentEncryptionSessions.markEncryptedPath(resolvedPath)
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
         }
 
         documentEncryptionSessions.setSession({
@@ -303,7 +469,7 @@ export const registerEncryptionHandlers = (): void => {
           scrypt: encrypted.scrypt
         })
 
-        if (win) {
+        if (win && !win.isDestroyed?.()) {
           ipcMain.emit('window-file-saved', win.id, resolvedPath, encrypted.envelope)
         }
         return { ok: true }
@@ -320,14 +486,27 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.removeEncryption,
     async(event, req: RemoveEncryptionRequest): Promise<EncryptionActionResult> => {
-      trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
+      const startGen = req?.writeMeta?.windowGeneration ??
+        getActiveDocumentWriteWindowGeneration(windowId)?.windowGeneration
       if (!req?.tabId || !req?.pathname || !req?.currentPassword) {
         return { ok: false, reason: 'invalid-input', message: 'Current password is required.' }
       }
 
       const resolvedPath = path.resolve(req.pathname)
-      const session = documentEncryptionSessions.getSession(req.tabId)
+      const resolved = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
+      if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+        return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+      }
+      if (resolved.conflict) {
+        return {
+          ok: false,
+          reason: 'conflict',
+          message: 'Another window saved a newer version of this file.'
+        }
+      }
+      const session = documentEncryptionSessions.getSessionForWindow(req.tabId, windowId)
       if (!session) {
         return { ok: false, reason: 'session-missing', message: 'Unlock the document before removing encryption.' }
       }
@@ -341,17 +520,67 @@ export const registerEncryptionHandlers = (): void => {
       if (!verified) {
         return { ok: false, reason: 'wrong-password' }
       }
+      if (!isEncryptionCallerAlive(event, windowId, startGen, resolved.scope, resolvedPath)) {
+        return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+      }
 
       try {
         const markdown = req.markdown ?? ''
         const encoded = encodeMarkdownBuffer(markdown, toMarkdownOptions(req.options))
         const extension = path.extname(resolvedPath) || '.md'
-        await writeFile(resolvedPath, encoded, extension, undefined)
+        const writeOutcome = await runExclusiveDocumentPaths([resolvedPath], async() => {
+          const fresh = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
+          if (!isEncryptionCallerAlive(event, windowId, startGen, fresh.scope, resolvedPath)) {
+            return { kind: 'canceled' as const }
+          }
+          if (fresh.conflict) {
+            return { kind: 'conflict' as const }
+          }
+          const writeResult = await writeFile(
+            resolvedPath,
+            encoded,
+            extension,
+            undefined,
+            undefined,
+            fresh.scope,
+            undefined,
+            fresh.baseFileVersion
+          )
+          if (!writeResult.written) {
+            return writeResult.conflict
+              ? { kind: 'conflict' as const }
+              : { kind: 'canceled' as const }
+          }
+          return { kind: 'written' as const, scope: fresh.scope }
+        }).catch((err: unknown) => {
+          if (err instanceof WriteFileConflictError) {
+            return { kind: 'conflict' as const }
+          }
+          if (err instanceof WriteScopeRetiredError) {
+            return { kind: 'canceled' as const }
+          }
+          throw err
+        })
 
-        documentEncryptionSessions.lockTab(req.tabId)
+        if (writeOutcome.kind === 'conflict') {
+          return {
+            ok: false,
+            reason: 'conflict',
+            message: 'Another window saved a newer version of this file.'
+          }
+        }
+        if (writeOutcome.kind === 'canceled') {
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+        }
+        if (!isEncryptionCallerAlive(event, windowId, startGen, writeOutcome.scope, resolvedPath)) {
+          documentEncryptionSessions.unmarkEncryptedPath(resolvedPath)
+          return { ok: false, reason: 'canceled', message: 'Window closed or reloaded.' }
+        }
+
+        documentEncryptionSessions.lockTab(req.tabId, windowId)
         documentEncryptionSessions.unmarkEncryptedPath(resolvedPath)
 
-        if (win) {
+        if (win && !win.isDestroyed?.()) {
           ipcMain.emit('window-file-saved', win.id, resolvedPath, markdown)
         }
         return { ok: true }
@@ -368,9 +597,9 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.lock,
     async(event, req: LockDocumentRequest): Promise<boolean> => {
-      trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event)
       if (!req?.tabId) return false
-      return documentEncryptionSessions.lockTab(req.tabId)
+      return documentEncryptionSessions.lockTab(req.tabId, windowId)
     }
   )
 }

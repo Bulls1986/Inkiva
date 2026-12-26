@@ -1948,7 +1948,27 @@
       "confirmShared": "僅重新命名文件",
       "cancel": "取消",
       "abortedTitle": "已中止重新命名",
-      "failedFallback": "無法完成隨附資源目錄的重新命名；文件與連結已保持原樣。"
+      "failedFallback": "無法完成隨附資源目錄的重新命名；文件與連結已保持原樣。",
+      "crossWindowBlocked": "無法重新命名：此檔案已在其他視窗變更。請先核對最新內容或儲存副本後再重新命名。",
+      "fallbackFailed": "無法移動檔案，請確認目標位置後重試。",
+      "rollbackCompleteBody": "重新命名或更新圖片連結未能完成，系統已自動將文件與關聯資源目錄還原至原位置。",
+      "recoveryTitle": "重新命名未全部完成，請核對檔案位置",
+      "recoveryBodyVerified": "操作中斷且未能自動完全還原，但你的文件內容與圖片均完整保留，未發生刪除。請根據下方實際位置在資料夾中核對或手動調整。",
+      "recoveryBodyUnverified": "操作中斷且未能自動完全還原，部分路徑狀態暫無法確認。請勿覆蓋或刪除現有檔案，先在資料夾中核對實際位置。",
+      "recoveryDocLabel": "文件目前位置",
+      "recoveryAssetsLabel": "資源目錄目前位置",
+      "recoveryStatusOriginal": "仍在原位置",
+      "recoveryStatusMoved": "已移動至新位置",
+      "recoveryStatusUnknown": "位置待確認",
+      "recoveryUnknownPath": "未能確認實際路徑",
+      "recoveryRevealDoc": "在資料夾中顯示文件",
+      "recoveryRevealAssets": "在資料夾中顯示資源目錄",
+      "recoveryShowInFolder": "在資料夾中顯示",
+      "recoveryCopyLocations": "複製位置資訊",
+      "recoveryCopied": "已複製",
+      "recoveryGotIt": "知道了",
+      "concurrentToastTitle": "資源目錄已重新命名",
+      "concurrentToastBody": "文件與資源目錄已重新命名。你在重新命名期間的新增輸入已完整保留，儲存文件後將自動同步圖片連結。"
     },
     "edgeWidth": {
       "fullWidth": "全寬",
@@ -2494,15 +2514,45 @@
       "EROFS": "目標路徑位於唯讀掛載磁區。請選擇「另存新檔…」儲存至本機可寫入目錄。",
       "EBUSY": "目標檔案正被其他程式佔用鎖定。請關閉佔用程式後點擊「重試」，或直接「另存新檔…」。",
       "ENOSPC": "目標磁碟空間不足。請釋放磁碟空間後點擊「重試」，或「另存新檔…」至其他位置。",
-      "UNKNOWN": "寫入檔案時發生非預期錯誤。建議選擇「另存新檔…」安全儲存修改，或點擊「重試」。"
+      "UNKNOWN": "寫入檔案時發生非預期錯誤。建議選擇「另存新檔…」安全儲存修改，或點擊「重試」。",
+      "CONFLICT_OTHER_WINDOW": "此檔案已在另一個視窗中儲存更新版本。為避免覆蓋現有內容，目前視窗的儲存已暫停，你的所有編輯仍完整保留於此分頁。",
+      "CONFLICT_EXTERNAL": "磁碟上的檔案已被其他程式更新。為避免覆蓋現有內容，目前視窗的儲存已暫停，你的所有編輯仍完整保留於此分頁。"
     },
     "autosaveBanner": {
-      "EACCES": "自動儲存失敗：目前檔案無寫入權限（EACCES）",
-      "EPERM": "自動儲存失敗：系統拒絕寫入操作（EPERM）",
-      "EROFS": "自動儲存失敗：目標位於唯讀磁碟區（EROFS）",
-      "EBUSY": "自動儲存失敗：檔案正被其他程式佔用鎖定（EBUSY）",
-      "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
-      "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
+      "EACCES": "自動儲存失敗：目前檔案無寫入權限",
+      "EPERM": "自動儲存失敗：系統拒絕寫入操作",
+      "EROFS": "自動儲存失敗：目標位於唯讀磁碟區",
+      "EBUSY": "自動儲存失敗：檔案正被其他程式佔用鎖定",
+      "ENOSPC": "自動儲存失敗：目標磁碟空間不足",
+      "UNKNOWN": "自動儲存失敗：無法寫入原檔案",
+      "CONFLICT_OTHER_WINDOW": "自動儲存已暫停：此檔案已在其他視窗儲存更新版本",
+      "CONFLICT_EXTERNAL": "自動儲存已暫停：此檔案已在外部更新"
+    },
+    "conflict": {
+      "titleOther": "檔案已在其他視窗更新，已停止覆蓋儲存",
+      "descOther": "此檔案已在另一個視窗中儲存更新版本。為避免覆蓋現有內容，目前視窗的儲存已暫停，你的所有編輯仍完整保留於此分頁。",
+      "titleExternal": "檔案已在外部更新，已停止覆蓋儲存",
+      "descExternal": "磁碟上的檔案已被其他程式更新。為避免覆蓋現有內容，目前視窗的儲存已暫停，你的所有編輯仍完整保留於此分頁。",
+      "safetyNote": "建議點擊「另存為副本…」保留目前修改，或「檢視磁碟差異」核對兩個版本。",
+      "saveAsCopy": "另存為副本…",
+      "compareWithDisk": "檢視磁碟差異",
+      "laterKeepUnsaved": "稍後處理（保留未儲存狀態）",
+      "bannerSub": "你的目前修改仍安全保留於記憶體中，可選擇「另存為副本…」或「檢視磁碟差異」",
+      "encryptedDiffBlocked": "加密文件暫不支援直接比對磁碟密文。請先「另存為副本…」保留目前修改。",
+      "diffReadFailed": "無法讀取磁碟最新版本，已保留你的目前編輯與衝突狀態。",
+      "loadedDiskToast": "已放棄目前未儲存修改，並載入磁碟最新版本。"
+    },
+    "discardConfirm": {
+      "trigger": "放棄目前修改並載入磁碟版本",
+      "title": "放棄目前修改並載入磁碟版本？",
+      "body": "目前分頁中尚未儲存的編輯將被永久放棄，無法復原。",
+      "back": "返回比對",
+      "confirm": "放棄修改並載入"
+    },
+    "closeGuard": {
+      "title": "目前文件有未儲存修改且已暫停自動儲存",
+      "body": "為避免遺失目前編輯或覆蓋其他視窗的新版本，不能直接覆蓋儲存並關閉。請先「另存為副本…」或「檢視磁碟差異」。",
+      "cancel": "取消關閉"
     }
   },
   "math": {

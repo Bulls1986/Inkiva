@@ -1,8 +1,14 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import iconv from 'iconv-lite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// Match other desktop unit specs so non-UTF-8 GBK round-trip assertions run
+// identically on headless Linux CI without a compiled native `ced.node`.
+vi.mock('ced', () => ({ default: vi.fn(() => 'GB') }))
+
+import { DocumentIntelligenceService } from 'main_renderer/documentIntelligence/documentIntelligenceService'
 import {
   LocalHistoryService,
   LocalHistoryRollbackUnavailableError,
@@ -10,6 +16,8 @@ import {
   StaleLocalHistoryRestoreError
 } from 'main_renderer/documentIntelligence/localHistoryService'
 import { LocalHistoryStore } from 'main_renderer/documentIntelligence/localHistoryStore'
+
+const isPOSIX = process.platform !== 'win32'
 
 const temporaryDirectories: string[] = []
 
@@ -28,6 +36,18 @@ const createTemporaryDirectory = (): string => {
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) {
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        try {
+          chmodSync(path.join(directory, entry.name), entry.isDirectory() ? 0o755 : 0o644)
+        } catch {
+          // best effort
+        }
+      }
+      chmodSync(directory, 0o755)
+    } catch {
+      // best effort
+    }
     rmSync(directory, { recursive: true, force: true })
   }
 })
@@ -386,5 +406,462 @@ describe('LocalHistoryService', () => {
     expect(written).toEqual(
       Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('line 1\r\nline 2\r\n', 'utf8')])
     )
+  })
+
+  it('restores hyphenated utf-8 BOM snapshots without dropping BOM (B4)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'utf8-hyphen-bom.md')
+    let written: string | Buffer | null = null
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: vi.fn().mockReturnValueOnce('target').mockReturnValueOnce('rollback'),
+      files: {
+        readFile: async() => 'old',
+        writeFile: async(_filePath, content) => {
+          written = content
+        }
+      }
+    })
+    const target = await service.createSnapshot({
+      filePath,
+      content: '第一行\n第二行\n',
+      encoding: 'utf-8',
+      isBom: true,
+      lineEnding: 'crlf'
+    })
+
+    await service.restoreSnapshot({ filePath, id: target.id })
+    expect(Buffer.isBuffer(written)).toBe(true)
+    expect(written).toEqual(
+      Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('第一行\r\n第二行\r\n', 'utf8')])
+    )
+  })
+
+  it.each([
+    {
+      label: 'GBK',
+      originalText: '这是当前中文测试文档，包含一些常见的汉字和标点符号。\r\n第二行内容。\r\n',
+      targetText: '这是历史中文测试文档，包含一些常见的汉字和标点符号。\r\n第一版。\r\n',
+      encoding: 'gbk',
+      expectedEncodingAliases: ['gbk', 'gb2312'],
+      isBom: false,
+      lineEnding: 'crlf' as const
+    },
+    {
+      label: 'UTF-16LE BOM',
+      originalText: '当前 UTF-16 LE 中文内容\r\n第二行\r\n',
+      targetText: '历史 UTF-16 LE 中文内容\r\n第二行\r\n',
+      encoding: 'utf16le',
+      expectedEncodingAliases: ['utf16le'],
+      isBom: true,
+      lineEnding: 'crlf' as const
+    },
+    {
+      label: 'UTF-16BE BOM',
+      originalText: '当前 UTF-16 BE 中文内容\r\n第二行\r\n',
+      targetText: '历史 UTF-16 BE 中文内容\r\n第二行\r\n',
+      encoding: 'utf16be',
+      expectedEncodingAliases: ['utf16be'],
+      isBom: true,
+      lineEnding: 'crlf' as const
+    }
+  ])(
+    'preserves $label encoding, BOM, and lossless before-restore rollback via real disk IO (B4)',
+    async({ originalText, targetText, encoding, expectedEncodingAliases, isBom, lineEnding }) => {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, `doc-${encoding}.md`)
+      const originalBytes = iconv.encode(originalText, encoding, { addBOM: isBom })
+      const targetBytes = iconv.encode(targetText, encoding, { addBOM: isBom })
+      writeFileSync(filePath, originalBytes)
+
+      const ids = ['snap-target', 'snap-rollback']
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: () => ids.shift() ?? 'snap-extra'
+      })
+
+      await service.createSnapshot({
+        filePath,
+        content: targetText,
+        encoding,
+        isBom,
+        lineEnding
+      })
+
+      await service.restoreSnapshot({
+        filePath,
+        id: 'snap-target',
+        expectedCurrentContent: originalText
+      })
+
+      expect(readFileSync(filePath)).toEqual(targetBytes)
+
+      const rollback = await service.getSnapshot(filePath, 'snap-rollback')
+      expect(rollback).not.toBeNull()
+      expect(expectedEncodingAliases).toContain(rollback?.encoding)
+      expect(rollback?.isBom).toBe(isBom)
+      expect(rollback?.lineEnding).toBe(lineEnding)
+      expect(rollback?.content).toBe(originalText)
+
+      // Restoring the rollback snapshot must reproduce the exact original bytes.
+      await service.restoreSnapshot({ filePath, id: 'snap-rollback' })
+      expect(readFileSync(filePath)).toEqual(originalBytes)
+    }
+  )
+
+  it('preserves GBK encoding through default DocumentIntelligenceService wiring (B4)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'di-gbk.md')
+    const currentText = '这是文档智能服务保存前的中文内容，测试编码保留。\r\n第二行。\r\n'
+    const targetText = '这是文档智能服务恢复目标中文内容，测试编码保留。\r\n第二行。\r\n'
+    const currentBytes = iconv.encode(currentText, 'gbk', { addBOM: false })
+    const targetBytes = iconv.encode(targetText, 'gbk', { addBOM: false })
+    writeFileSync(filePath, currentBytes)
+
+    const di = new DocumentIntelligenceService({
+      historyRootPath: path.join(root, 'history'),
+      history: { createId: vi.fn().mockReturnValueOnce('di-target').mockReturnValueOnce('di-rollback') }
+    })
+
+    await di.createSnapshot({
+      filePath,
+      content: targetText,
+      encoding: 'gbk',
+      isBom: false,
+      lineEnding: 'crlf'
+    })
+
+    await di.restoreSnapshot({
+      filePath,
+      id: 'di-target',
+      expectedCurrentContent: currentText
+    })
+
+    expect(readFileSync(filePath)).toEqual(targetBytes)
+    const rollback = await di.getSnapshot(filePath, 'di-rollback')
+    expect(['gbk', 'gb2312']).toContain(rollback?.encoding)
+    expect(rollback?.content).toBe(currentText)
+  })
+
+  it('protects original file when target snapshot cannot be losslessly encoded (B4)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'protect-target.md')
+    const originalBytes = Buffer.from('original intact bytes\n', 'utf8')
+    writeFileSync(filePath, originalBytes)
+
+    const ids = ['bad-enc', 'lossy-gbk', 'bad-bom']
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => ids.shift() ?? 'extra'
+    })
+
+    await service.createSnapshot({
+      filePath,
+      content: 'hello',
+      encoding: 'unsupported-encoding-xyz'
+    })
+    await service.createSnapshot({
+      filePath,
+      content: '你好 🚀',
+      encoding: 'gbk',
+      isBom: false
+    })
+    await service.createSnapshot({
+      filePath,
+      content: '你好',
+      encoding: 'gbk',
+      isBom: true
+    })
+
+    await expect(service.restoreSnapshot({ filePath, id: 'bad-enc' })).rejects.toThrow()
+    expect(readFileSync(filePath)).toEqual(originalBytes)
+
+    await expect(service.restoreSnapshot({ filePath, id: 'lossy-gbk' })).rejects.toThrow()
+    expect(readFileSync(filePath)).toEqual(originalBytes)
+
+    await expect(service.restoreSnapshot({ filePath, id: 'bad-bom' })).rejects.toThrow()
+    expect(readFileSync(filePath)).toEqual(originalBytes)
+  })
+
+  it('protects original file when current disk bytes cannot be losslessly captured for rollback (B4)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'truncated-utf16.md')
+    const truncatedUtf16Le = Buffer.from([0xff, 0xfe, 0x61, 0x00, 0x62])
+    writeFileSync(filePath, truncatedUtf16Le)
+
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => 'safe-target'
+    })
+    await service.createSnapshot({ filePath, content: 'replacement', encoding: 'utf8' })
+
+    await expect(
+      service.restoreSnapshot({ filePath, id: 'safe-target' })
+    ).rejects.toBeInstanceOf(LocalHistoryRollbackUnavailableError)
+    expect(readFileSync(filePath)).toEqual(truncatedUtf16Le)
+  })
+
+  it.skipIf(!isPOSIX)('refuses to overwrite a chmod-444 read-only file with EACCES and leaves original intact (B9)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'readonly.md')
+    writeFileSync(filePath, 'original read-only\n', 'utf8')
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => 'target-ro'
+    })
+    await service.createSnapshot({ filePath, content: 'new content\n', encoding: 'utf8' })
+
+    chmodSync(filePath, 0o444)
+    try {
+      await expect(
+        service.restoreSnapshot({ filePath, id: 'target-ro' })
+      ).rejects.toMatchObject({ code: 'EACCES' })
+      expect(readFileSync(filePath, 'utf8')).toBe('original read-only\n')
+      expect(readdirSync(root).sort()).toEqual(['history', 'readonly.md'])
+      const snapshots = await service.listSnapshots(filePath)
+      expect(snapshots.some((s) => s.reason === 'before-restore')).toBe(false)
+    } finally {
+      chmodSync(filePath, 0o644)
+    }
+  })
+
+  it('serializes restoreSnapshot through DocumentWriteQueue and rejects concurrent modification before write (B9)', async() => {
+    const root = createTemporaryDirectory()
+    const filePath = path.join(root, 'concurrent.md')
+    writeFileSync(filePath, 'initial\n', 'utf8')
+
+    const queueEvents: string[] = []
+    let queueCalls = 0
+    const runInWriteQueue = async <T>(_pathname: string, task: () => Promise<T>): Promise<T> => {
+      queueCalls += 1
+      queueEvents.push('enter')
+      try {
+        return await task()
+      } finally {
+        queueEvents.push('exit')
+      }
+    }
+
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: vi.fn().mockReturnValueOnce('snap-1').mockReturnValueOnce('snap-rollback'),
+      runInWriteQueue
+    })
+
+    await service.createSnapshot({ filePath, content: 'restored\n', encoding: 'utf8' })
+
+    await expect(
+      service.restoreSnapshot({
+        filePath,
+        id: 'snap-1',
+        expectedCurrentContent: 'initial\n',
+        onBeforeRestoreWrite: async() => {
+          // Simulate an external writer mutating the file after rollback snapshot was taken.
+          writeFileSync(filePath, 'external newer edit\n', 'utf8')
+        }
+      })
+    ).rejects.toBeInstanceOf(StaleLocalHistoryRestoreError)
+
+    expect(queueCalls).toBe(1)
+    expect(queueEvents).toEqual(['enter', 'exit'])
+    expect(readFileSync(filePath, 'utf8')).toBe('external newer edit\n')
+  })
+
+  it.each([
+    {
+      label: 'Buffer: external BOM removed (expectedIsBom: true)',
+      diskBytes: Buffer.from('hello\r\nworld\r\n', 'utf8'),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: true
+    },
+    {
+      label: 'Buffer: external BOM added (expectedIsBom: false)',
+      diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('hello\r\nworld\r\n', 'utf8')]),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: false,
+      shouldFail: true
+    },
+    {
+      label: 'Buffer: unedited UTF-8 BOM file matches (expectedIsBom: true)',
+      diskBytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('hello\r\nworld\r\n', 'utf8')]),
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: false
+    }
+  ])(
+    'enforces expectedIsBom on real Buffer IO: $label',
+    async({ diskBytes, expectedCurrentContent, expectedIsBom, shouldFail }) => {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, 'bom-guard.md')
+      writeFileSync(filePath, diskBytes)
+      const targetBytes = Buffer.from('restored\r\n', 'utf8')
+
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback')
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      if (shouldFail) {
+        await expect(
+          service.restoreSnapshot({
+            filePath,
+            id: 'snap-target',
+            expectedCurrentContent,
+            expectedIsBom
+          } as Parameters<typeof service.restoreSnapshot>[0])
+        ).rejects.toBeInstanceOf(StaleLocalHistoryRestoreError)
+        expect(readFileSync(filePath)).toEqual(diskBytes)
+      } else {
+        await service.restoreSnapshot({
+          filePath,
+          id: 'snap-target',
+          expectedCurrentContent,
+          expectedIsBom
+        } as Parameters<typeof service.restoreSnapshot>[0])
+        expect(readFileSync(filePath)).toEqual(targetBytes)
+      }
+    }
+  )
+
+  it.each([
+    {
+      label: 'string: external BOM removed (expectedIsBom: true)',
+      diskText: 'hello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: true
+    },
+    {
+      label: 'string: external BOM added (expectedIsBom: false)',
+      diskText: '\uFEFFhello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: false,
+      shouldFail: true
+    },
+    {
+      label: 'string: unedited BOM file matches (expectedIsBom: true)',
+      diskText: '\uFEFFhello\r\nworld\r\n',
+      expectedCurrentContent: 'hello\r\nworld\r\n',
+      expectedIsBom: true,
+      shouldFail: false
+    }
+  ])(
+    'enforces expectedIsBom on string file adapter: $label',
+    async({ diskText, expectedCurrentContent, expectedIsBom, shouldFail }) => {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, 'bom-string.md')
+      let current = diskText
+      const writeFile = vi.fn(async(_p: string, content: string | Buffer) => {
+        current = typeof content === 'string' ? content : content.toString('utf8')
+      })
+
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback'),
+        files: {
+          readFile: async() => current,
+          writeFile
+        }
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\r\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'crlf'
+      })
+
+      if (shouldFail) {
+        await expect(
+          service.restoreSnapshot({
+            filePath,
+            id: 'snap-target',
+            expectedCurrentContent,
+            expectedIsBom
+          } as Parameters<typeof service.restoreSnapshot>[0])
+        ).rejects.toBeInstanceOf(StaleLocalHistoryRestoreError)
+        expect(writeFile).not.toHaveBeenCalled()
+        expect(current).toBe(diskText)
+      } else {
+        await service.restoreSnapshot({
+          filePath,
+          id: 'snap-target',
+          expectedCurrentContent,
+          expectedIsBom
+        } as Parameters<typeof service.restoreSnapshot>[0])
+        expect(writeFile).toHaveBeenCalledTimes(1)
+        expect(current).toBe('restored\r\n')
+      }
+    }
+  )
+
+  it('fails closed without lossy overwrite when native ced detection is unavailable on non-UTF-8 files', async() => {
+    const root = createTemporaryDirectory()
+    const gbkPath = path.join(root, 'gbk-no-ced.md')
+    const gbkBytes = iconv.encode('这是中文测试文档，禁止有损覆盖。\r\n', 'gbk', { addBOM: false })
+    writeFileSync(gbkPath, gbkBytes)
+
+    const throwingDetector = vi.fn(() => {
+      throw new Error('Could not locate the bindings file. Tried: build/Release/ced.node')
+    })
+    const service = new LocalHistoryService({
+      rootPath: path.join(root, 'history'),
+      createId: () => 'snap-target',
+      guessEncoding: throwingDetector
+    })
+    await service.createSnapshot({
+      filePath: gbkPath,
+      content: 'replacement\n',
+      encoding: 'utf8',
+      isBom: false,
+      lineEnding: 'lf'
+    })
+
+    await expect(
+      service.restoreSnapshot({ filePath: gbkPath, id: 'snap-target' })
+    ).rejects.toBeInstanceOf(LocalHistoryRollbackUnavailableError)
+    expect(throwingDetector).toHaveBeenCalledTimes(1)
+    expect(readFileSync(gbkPath)).toEqual(gbkBytes)
+  })
+
+  it('restores UTF-8, UTF-8 BOM, UTF-16LE BOM, and UTF-16BE BOM without invoking native ced', async() => {
+    const cases = [
+      { name: 'utf8', bytes: Buffer.from('plain utf8\n', 'utf8') },
+      { name: 'utf8-bom', bytes: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('bom utf8\r\n', 'utf8')]) },
+      { name: 'utf16le-bom', bytes: iconv.encode('中文 UTF-16LE\r\n', 'utf16le', { addBOM: true }) },
+      { name: 'utf16be-bom', bytes: iconv.encode('中文 UTF-16BE\r\n', 'utf16be', { addBOM: true }) }
+    ]
+    const throwingDetector = vi.fn(() => {
+      throw new Error('ced must not be called for BOM or strict UTF-8 buffers')
+    })
+
+    for (const item of cases) {
+      const root = createTemporaryDirectory()
+      const filePath = path.join(root, `${item.name}.md`)
+      writeFileSync(filePath, item.bytes)
+      const service = new LocalHistoryService({
+        rootPath: path.join(root, 'history'),
+        createId: vi.fn().mockReturnValueOnce('snap-target').mockReturnValueOnce('snap-rollback'),
+        guessEncoding: throwingDetector
+      })
+      await service.createSnapshot({
+        filePath,
+        content: 'restored\n',
+        encoding: 'utf8',
+        isBom: false,
+        lineEnding: 'lf'
+      })
+      await service.restoreSnapshot({ filePath, id: 'snap-target' })
+      expect(readFileSync(filePath)).toEqual(Buffer.from('restored\n', 'utf8'))
+    }
+    expect(throwingDetector).not.toHaveBeenCalled()
   })
 })

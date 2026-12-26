@@ -25,7 +25,13 @@ export interface SaveFailureRecord {
 }
 
 const isFailureCode = (code: unknown): code is SaveFailureCode =>
-  typeof code === 'string' && /^(EACCES|EPERM|EROFS|EBUSY|ENOSPC|UNKNOWN)$/.test(code)
+  typeof code === 'string' &&
+  /^(EACCES|EPERM|EROFS|EBUSY|ENOSPC|CONFLICT_OTHER_WINDOW|CONFLICT_EXTERNAL|UNKNOWN)$/.test(code)
+
+export const isSaveConflictCode = (
+  code: unknown
+): code is 'CONFLICT_OTHER_WINDOW' | 'CONFLICT_EXTERNAL' =>
+  code === 'CONFLICT_OTHER_WINDOW' || code === 'CONFLICT_EXTERNAL'
 
 const osReadOnlyState = (readOnlyReason?: TabReadOnlyReason): ResolvedReadOnlyState => ({
   isReadOnly: true,

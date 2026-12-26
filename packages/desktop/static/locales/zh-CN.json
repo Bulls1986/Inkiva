@@ -1948,7 +1948,27 @@
       "confirmShared": "仅重命名文档",
       "cancel": "取消",
       "abortedTitle": "已中止重命名",
-      "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。"
+      "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。",
+      "crossWindowBlocked": "无法重命名：该文件已在其他窗口发生变更。请先核对最新内容或保存副本后再重命名。",
+      "fallbackFailed": "未能移动文件，请确认目标位置后重试。",
+      "rollbackCompleteBody": "重命名或更新图片链接未能完成，系统已自动将文档和关联资源目录还原至原位置，内容未受影响。",
+      "recoveryTitle": "重命名未全部完成，请核对文件位置",
+      "recoveryBodyVerified": "操作中断且未能自动完全还原，但你的文档内容与图片均完整保留，未发生删除。请根据下方实际位置在文件夹中核对或手动调整目录名称。",
+      "recoveryBodyUnverified": "操作中断且未能自动完全还原，部分路径状态暂无法确认。请勿覆盖或删除现有文件，先在文件夹中核对文档与资源目录的实际位置。",
+      "recoveryDocLabel": "文档当前位置",
+      "recoveryAssetsLabel": "资源目录当前位置",
+      "recoveryStatusOriginal": "仍在原位置",
+      "recoveryStatusMoved": "已移动至新位置",
+      "recoveryStatusUnknown": "位置待确认",
+      "recoveryUnknownPath": "未能确认实际路径",
+      "recoveryRevealDoc": "在文件夹中显示文档",
+      "recoveryRevealAssets": "在文件夹中显示资源目录",
+      "recoveryShowInFolder": "在文件夹中显示",
+      "recoveryCopyLocations": "复制位置信息",
+      "recoveryCopied": "已复制",
+      "recoveryGotIt": "知道了",
+      "concurrentToastTitle": "资源目录已重命名",
+      "concurrentToastBody": "文档与资源目录已重命名。你在重命名期间的新增输入已完整保留，保存文档后将自动同步图片链接。"
     },
     "edgeWidth": {
       "fullWidth": "全宽",
@@ -2494,15 +2514,45 @@
       "EROFS": "目标路径位于只读挂载卷或受保护目录。请选择「另存为…」保存到本地可写目录。",
       "EBUSY": "目标文件正被其他程序占用锁定。你可以关闭占用程序后点「重试」，或直接「另存为…」新文件。",
       "ENOSPC": "目标磁盘空间不足。请清理磁盘空间后点「重试」，或「另存为…」到其他位置。",
-      "UNKNOWN": "写入文件时发生未知错误。建议选择「另存为…」安全落盘，或稍后点击「重试」。"
+      "UNKNOWN": "写入文件时发生未知错误。建议选择「另存为…」安全落盘，或稍后点击「重试」。",
+      "CONFLICT_OTHER_WINDOW": "该文件已在另一个窗口中保存了更新的版本。为避免覆盖已有内容，当前窗口的保存已暂停，你的全部编辑仍完整保留在此标签页中。",
+      "CONFLICT_EXTERNAL": "磁盘上的文件已被其他程序更新。为避免覆盖已有内容，当前窗口的保存已暂停，你的全部编辑仍完整保留在此标签页中。"
     },
     "autosaveBanner": {
-      "EACCES": "自动保存失败：当前文件无写入权限（EACCES）",
-      "EPERM": "自动保存失败：系统拒绝写入操作（EPERM）",
-      "EROFS": "自动保存失败：目标位于只读磁盘卷（EROFS）",
-      "EBUSY": "自动保存失败：文件正被其他程序占用锁定（EBUSY）",
-      "ENOSPC": "自动保存失败：目标磁盘空间不足（ENOSPC）",
-      "UNKNOWN": "自动保存失败：无法写入原文件"
+      "EACCES": "自动保存失败：当前文件无写入权限",
+      "EPERM": "自动保存失败：系统拒绝写入操作",
+      "EROFS": "自动保存失败：目标位于只读磁盘卷",
+      "EBUSY": "自动保存失败：文件正被其他程序占用锁定",
+      "ENOSPC": "自动保存失败：目标磁盘空间不足",
+      "UNKNOWN": "自动保存失败：无法写入原文件",
+      "CONFLICT_OTHER_WINDOW": "自动保存已暂停：该文件已在其他窗口保存更新版本",
+      "CONFLICT_EXTERNAL": "自动保存已暂停：该文件已在外部更新"
+    },
+    "conflict": {
+      "titleOther": "文件已在其他窗口更新，已停止覆盖保存",
+      "descOther": "该文件已在另一个窗口中保存了更新的版本。为避免覆盖已有内容，当前窗口的保存已暂停，你的全部编辑仍完整保留在此标签页中。",
+      "titleExternal": "文件已在外部更新，已停止覆盖保存",
+      "descExternal": "磁盘上的文件已被其他程序更新。为避免覆盖已有内容，当前窗口的保存已暂停，你的全部编辑仍完整保留在此标签页中。",
+      "safetyNote": "建议点击「另存为副本…」保留当前修改，或「查看磁盘差异」核对两个版本。",
+      "saveAsCopy": "另存为副本…",
+      "compareWithDisk": "查看磁盘差异",
+      "laterKeepUnsaved": "稍后处理（保留未保存态）",
+      "bannerSub": "你的当前修改仍安全保留在内存中，可选择「另存为副本…」或「查看磁盘差异」",
+      "encryptedDiffBlocked": "加密文档暂不支持直接对比磁盘密文。请先「另存为副本…」保留当前修改。",
+      "diffReadFailed": "未能读取磁盘最新版本，已保留你的当前编辑与冲突状态。",
+      "loadedDiskToast": "已放弃当前未保存修改，并加载磁盘最新版本。"
+    },
+    "discardConfirm": {
+      "trigger": "放弃当前修改并加载磁盘版本",
+      "title": "放弃当前修改并加载磁盘版本？",
+      "body": "当前标签页中尚未保存的编辑将被永久放弃，无法撤销。",
+      "back": "返回对比",
+      "confirm": "放弃修改并加载"
+    },
+    "closeGuard": {
+      "title": "当前文档存在未保存修改且已暂停自动保存",
+      "body": "为避免丢失当前编辑或覆盖其他窗口的新版本，不能直接覆盖保存并关闭。请先「另存为副本…」或「查看磁盘差异」。",
+      "cancel": "取消关闭"
     }
   },
   "math": {

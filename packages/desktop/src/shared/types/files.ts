@@ -11,7 +11,15 @@ export type LineEnding = 'lf' | 'crlf'
  * layers can react to specific write failures (read-only targets, full disks,
  * locked files) without parsing raw error messages.
  */
-export type SaveFailureCode = 'EACCES' | 'EPERM' | 'EROFS' | 'EBUSY' | 'ENOSPC' | 'UNKNOWN'
+export type SaveFailureCode =
+  | 'EACCES'
+  | 'EPERM'
+  | 'EROFS'
+  | 'EBUSY'
+  | 'ENOSPC'
+  | 'CONFLICT_OTHER_WINDOW'
+  | 'CONFLICT_EXTERNAL'
+  | 'UNKNOWN'
 
 export interface SaveFailureDetail {
   code: SaveFailureCode
@@ -43,6 +51,8 @@ export interface MarkdownDocument {
   /** BL-075: Single-document local encryption state. */
   isEncrypted?: boolean
   isLocked?: boolean
+  /** Main-process SHA-256 hex digest of raw disk bytes observed at load time. */
+  diskDigest?: string
 }
 
 export interface FileHistory {
@@ -173,6 +183,16 @@ export interface SaveOptions {
   trimTrailingNewline?: number
 }
 
+export interface WriteScopeMeta {
+  windowGeneration?: number
+  tabInstanceId?: string
+  requestId?: string
+  opSeq?: number
+  basePathOpSeq?: number
+  /** Monotonic main-process file commit version observed when this tab loaded/reloaded/saved. */
+  baseFileVersion?: number
+}
+
 /**
  * Per-tab payload sent with `mt::close-window-confirm` / `mt::save-tabs` /
  * `mt::save-and-close-tabs` when the renderer asks main to surface a
@@ -188,6 +208,8 @@ export interface UnsavedFile {
   defaultPath?: string
   /** Dirty revision used to suppress a stale duplicate save. */
   revision?: number
+  /** Main-issued generation + tab instance + request binding. */
+  writeMeta?: WriteScopeMeta
 }
 
 export interface BootstrapEditorConfig {
@@ -210,6 +232,10 @@ export interface BootstrapEditorConfig {
   userKeybindings?: unknown
   recentlyUsedFiles?: string[]
   windowId?: number
+  /** Authoritative write-scope generation issued by the main process on window create/reload. */
+  writeGeneration?: number
+  /** Opaque per-generation prefix used by this window to mint unique tab instance IDs. */
+  writeWindowInstanceId?: string
   [key: string]: unknown
 }
 
