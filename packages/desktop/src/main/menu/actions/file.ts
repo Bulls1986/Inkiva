@@ -1123,7 +1123,15 @@ ipcMain.on(
     }
   ) => {
     const win = BrowserWindow.fromWebContents(e.sender)
-    if (!win || !payload?.id || !payload?.pathname) return
+    if (!win || win.isDestroyed?.() || win.webContents?.isDestroyed?.()) return
+    if (
+      typeof payload?.id !== 'string' ||
+      !payload.id ||
+      typeof payload?.pathname !== 'string' ||
+      !payload.pathname
+    ) {
+      return
+    }
     const scope = resolveBoundDocumentWriteScope(win.id, payload.id, payload.writeMeta)
     if (!scope || isDocumentWriteScopeRetired(payload.pathname, scope)) return
     observeDocumentFileVersion(payload.pathname, scope, {

@@ -697,6 +697,7 @@ const ALLOWED_SEND_CHANNELS = new Set<string>([
   'mt::document-editable',
   'mt::window-tab-closed',
   'mt::window-tab-write-retired',
+  'mt::observe-document-version',
   'mt::window-change-file-path',
   'mt::window-closed-tabs-state',
   'mt::window-toggle-always-on-top',

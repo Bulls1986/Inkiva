@@ -918,4 +918,71 @@ describe('PR #656 architect 21-failure matrix & watcher/rollback guards', () => 
     // loadChange advances baseline when external change is accepted
     expect(rendererEditorSrc).toContain('recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true)')
   })
+
+  it('mt::observe-document-version enforces sender liveness, payload types, and active bound scope', async() => {
+    const dir = makeDir()
+    const p = path.join(dir, 'observe-guard.md')
+    writeFileSync(p, 'INIT', 'utf8')
+    const a = makeWindow(751)
+    const b = makeWindow(752)
+    const v0 = getDocumentFileCommitVersion(p)
+    const handler = mocks.mainHandlers.get('mt::observe-document-version')
+    expect(handler).toBeTypeOf('function')
+
+    // Non-string payloads must be ignored without throwing
+    expect(() => handler?.(a.event, { id: 123, pathname: p, version: v0, writeMeta: a.meta('mt-0', 'g1', 'o1') })).not.toThrow()
+    expect(() => handler?.(a.event, { id: 'mt-0', pathname: { bad: true }, version: v0, writeMeta: a.meta('mt-0', 'g1', 'o2') })).not.toThrow()
+
+    // Destroyed window sender must be ignored
+    const deadWin = makeWindow(753)
+    mocks.webContentsToWin.set(deadWin.win.webContents, deadWin.win)
+    deadWin.close()
+    expect(() =>
+      handler?.(deadWin.event, { id: 'mt-0', pathname: p, version: v0, writeMeta: deadWin.meta('mt-0', 'dead1', 'od') })
+    ).not.toThrow()
+
+    // Missing writeMeta, stale generation, and retired tabInstanceId must be ignored
+    const oldMeta = a.meta('mt-0', 'stale-inst', 'os')
+    const retiredMeta = a.meta('mt-0', 'retired-inst', 'or')
+    retireDocumentWriteScope(p, 'mt-0', a.win.id, retiredMeta)
+    handler?.(a.event, { id: 'mt-0', pathname: p, version: v0 })
+    handler?.(a.event, { id: 'mt-0', pathname: p, version: v0, writeMeta: retiredMeta })
+    handler?.(a.event, {
+      id: 'mt-0',
+      pathname: p,
+      version: v0,
+      writeMeta: { windowGeneration: oldMeta.windowGeneration - 1, tabInstanceId: 'old-gen' }
+    })
+
+    // Valid active sender observes v0; B commits NEW; A saving with observed v0 must conflict
+    handler?.(a.event, { id: 'mt-0', pathname: p, version: v0, writeMeta: a.meta('mt-0', 'live-a', 'oa') })
+    mocks.mainHandlers.get('mt::response-file-save')?.(
+      b.event,
+      'mt-0',
+      'observe-guard.md',
+      p,
+      'NEW',
+      saveOpts,
+      dir,
+      1,
+      b.meta('mt-0', 'live-b', 'sb1', { baseFileVersion: v0 })
+    )
+    await waitForChannel(b.sent, ['mt::tab-saved'])
+    expect(readFileSync(p, 'utf8')).toBe('NEW')
+
+    mocks.mainHandlers.get('mt::response-file-save')?.(
+      a.event,
+      'mt-0',
+      'observe-guard.md',
+      p,
+      'OLD',
+      saveOpts,
+      dir,
+      2,
+      a.meta('mt-0', 'live-a', 'sa1', { baseFileVersion: v0 })
+    )
+    const msgA = await waitForChannel(a.sent, ['mt::tab-saved', 'mt::tab-save-failure', 'mt::tab-save-skipped'])
+    expect(readFileSync(p, 'utf8')).toBe('NEW')
+    expect(msgA[0]).toBe('mt::tab-save-failure')
+  })
 })
