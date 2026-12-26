@@ -74,14 +74,25 @@ const sanitizeBufferStateSync = (state: BufferStoreState): BufferStoreState => {
   }
 }
 
-const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferStoreState> => {
+interface SanitizeBufferStateOptions {
+  preserveExistingUnsavedDrafts?: boolean
+}
+
+const sanitizeBufferStateAsync = async(
+  state: BufferStoreState,
+  options?: SanitizeBufferStateOptions
+): Promise<BufferStoreState> => {
   const syncSanitized = sanitizeBufferStateSync(state)
   let changed = syncSanitized !== state
+  const preserveUnsaved = options?.preserveExistingUnsavedDrafts === true
   const nextTabs = await Promise.all(
     syncSanitized.tabs.map(async(tab) => {
       if (isEncryptedBufferTabSync(tab)) {
         changed = true
         return sanitizeEncryptedBufferTab(tab)
+      }
+      if (preserveUnsaved && tab.isSaved === false) {
+        return tab
       }
       if (typeof tab.pathname === 'string' && tab.pathname && (await isEncryptedFileOnDisk(tab.pathname))) {
         changed = true
@@ -99,6 +110,9 @@ const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferS
       await Promise.all(
         rawRetained.map(async(tab) => {
           if (isEncryptedBufferTabSync(tab)) return null
+          if (preserveUnsaved && tab.isSaved === false) {
+            return tab
+          }
           if (typeof tab.pathname === 'string' && tab.pathname && (await isEncryptedFileOnDisk(tab.pathname))) {
             return null
           }
@@ -149,7 +163,21 @@ interface RecoveryWriteTask {
   state: BufferStoreState
   fingerprint: string
   serialized?: string
+  enqueueSeq: number
   waiters: Array<{ resolve: () => void; reject: (error: unknown) => void }>
+}
+
+interface ClosedTabsEntry {
+  seq: number
+  tabIds: Set<string>
+  pathnames: Set<string>
+}
+
+const normalizePathKey = (value: string): string => {
+  const normalized = path.normalize(value)
+  return process.platform === 'darwin' || process.platform === 'win32'
+    ? normalized.toLowerCase()
+    : normalized
 }
 
 const serializeForFingerprint = (
@@ -183,6 +211,8 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   private bufferStoresScanned = false
   private _pendingWrites: Map<string, PendingWrite>
   private _lastWrittenStateFingerprints: Map<string, string>
+  private _closedTabsSinceWrite: Map<string, ClosedTabsEntry>
+  private _closeSeq = 0
 
   constructor(paths: EditorBufferStorePaths) {
     super()
@@ -197,6 +227,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     this.encryptKeys = []
     this._pendingWrites = new Map()
     this._lastWrittenStateFingerprints = new Map()
+    this._closedTabsSinceWrite = new Map()
 
     this.init()
   }
@@ -278,10 +309,47 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
     const filePath = this.bufferStores[restoreBufferId].filePath
     if (!fs.existsSync(filePath)) {
+      this._getClosedTabsSinceWrite().delete(filePath)
       return
     }
     try {
-      const buffer = this.readBufferStoreFile(filePath)
+      let buffer = this.readBufferStoreFile(filePath)
+      const closedEntry = this._getClosedTabsSinceWrite().get(filePath)
+      if (closedEntry && (closedEntry.tabIds.size > 0 || closedEntry.pathnames.size > 0)) {
+        const filteredTabs = buffer.tabs.filter((tab) => {
+          if (typeof tab.id === 'string' && closedEntry.tabIds.has(tab.id)) return false
+          if (
+            typeof tab.pathname === 'string' &&
+            tab.pathname &&
+            closedEntry.pathnames.has(normalizePathKey(tab.pathname))
+          ) {
+            return false
+          }
+          return true
+        })
+        if (filteredTabs.length !== buffer.tabs.length) {
+          const nextCurrentFileId =
+            typeof buffer.currentFileId === 'string' &&
+            filteredTabs.some((tab) => tab.id === buffer.currentFileId)
+              ? buffer.currentFileId
+              : (filteredTabs.find((tab) => typeof tab.id === 'string' && tab.id)?.id ?? null)
+          buffer = {
+            ...buffer,
+            tabs: filteredTabs,
+            currentFileId: nextCurrentFileId,
+            ...('currentFile' in buffer
+              ? { currentFile: nextCurrentFileId ? { id: nextCurrentFileId } : null }
+              : {})
+          }
+          const hasRetainedAfterPrune =
+            Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
+          if (filteredTabs.length > 0 || hasRetainedAfterPrune) {
+            fs.writeFileSync(filePath, JSON.stringify(buffer), 'utf8')
+            this._getLastWrittenStateFingerprints().delete(filePath)
+          }
+        }
+        this._getClosedTabsSinceWrite().delete(filePath)
+      }
       const allSaved = buffer.tabs.every((file) => file.isSaved)
       const hasRetainedRecoveryTabs =
         Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
@@ -530,7 +598,9 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
     const pendingOnlyState = createPendingOnlyRecoveryState(plan.state, plan.pendingTabs)
     this._getLastWrittenStateFingerprints().delete(plan.primarySource.filePath)
-    await this.writeBufferStoreFile(plan.primarySource.filePath, pendingOnlyState)
+    await this.writeBufferStoreFile(plan.primarySource.filePath, pendingOnlyState, undefined, {
+      preserveExistingUnsavedDrafts: true
+    })
     this.bufferStores = await this.findEditorBufferStoresAsync(this.editorBufferStorePath)
 
     return {
@@ -542,19 +612,56 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   async writeBufferStoreFile(
     filePath: string,
     newState: unknown,
-    serializedState?: string
+    serializedState?: string,
+    options?: SanitizeBufferStateOptions
   ): Promise<void> {
     // Callers use _enqueueBufferWrite for version normalization and
     // coalescing. Always scrub encrypted-tab plaintext before writing to disk.
     const sanitized =
       newState && typeof newState === 'object' && Array.isArray((newState as BufferStoreState).tabs)
-        ? await sanitizeBufferStateAsync(newState as BufferStoreState)
+        ? await sanitizeBufferStateAsync(newState as BufferStoreState, options)
         : newState
     const payload =
       sanitized !== newState || !serializedState ? JSON.stringify(sanitized) : serializedState
     await writeFileAtomic(filePath, payload, {
       encoding: 'utf8'
     })
+  }
+
+  private _getClosedTabsSinceWrite(): Map<string, ClosedTabsEntry> {
+    if (!this._closedTabsSinceWrite) this._closedTabsSinceWrite = new Map()
+    return this._closedTabsSinceWrite
+  }
+
+  recordClosedTab(restoreBufferId: string | undefined, pathname?: string, tabId?: string): void {
+    if (!restoreBufferId) return
+    if (!pathname && !tabId) return
+    const filePath = this.getBufferStoreInfo(restoreBufferId).filePath
+    const map = this._getClosedTabsSinceWrite()
+    let entry = map.get(filePath)
+    if (!entry) {
+      entry = { seq: 0, tabIds: new Set(), pathnames: new Set() }
+      map.set(filePath, entry)
+    }
+    this._closeSeq = (this._closeSeq ?? 0) + 1
+    entry.seq = this._closeSeq
+    if (typeof tabId === 'string' && tabId) {
+      entry.tabIds.add(tabId)
+    }
+    if (typeof pathname === 'string' && pathname) {
+      entry.pathnames.add(normalizePathKey(pathname))
+    }
+  }
+
+  clearClosedTab(restoreBufferId: string | undefined, pathname?: string): void {
+    if (!restoreBufferId || typeof pathname !== 'string' || !pathname) return
+    const filePath = this.getBufferStoreInfo(restoreBufferId).filePath
+    const entry = this._getClosedTabsSinceWrite().get(filePath)
+    if (!entry) return
+    entry.pathnames.delete(normalizePathKey(pathname))
+    if (entry.tabIds.size === 0 && entry.pathnames.size === 0) {
+      this._getClosedTabsSinceWrite().delete(filePath)
+    }
   }
 
   private _getPendingWrites(): Map<string, PendingWrite> {
@@ -572,13 +679,15 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   private _enqueueBufferWrite(filePath: string, newState: unknown): Promise<void> {
     const state = sanitizeBufferStateSync(normalizeBufferStoreState(newState))
     const { fingerprint, serialized } = serializeForFingerprint(state)
+    const pendingWrites = this._getPendingWrites()
+    const existingPending = pendingWrites.get(filePath)
+    const hasInFlightOrQueued = Boolean(existingPending?.running || existingPending?.next)
     const lastWrittenStateFingerprints = this._getLastWrittenStateFingerprints()
-    if (lastWrittenStateFingerprints.get(filePath) === fingerprint) {
+    if (!hasInFlightOrQueued && lastWrittenStateFingerprints.get(filePath) === fingerprint) {
       return Promise.resolve()
     }
 
-    const pendingWrites = this._getPendingWrites()
-    let pending = pendingWrites.get(filePath)
+    let pending = existingPending
     if (!pending) {
       pending = { running: null, next: null, drainPromise: null }
       pendingWrites.set(filePath, pending)
@@ -586,7 +695,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     const pendingEntry = pending
 
     const running = pendingEntry.running
-    if (running?.fingerprint === fingerprint) {
+    if (!pendingEntry.next && running?.fingerprint === fingerprint) {
       return new Promise<void>((resolve, reject) => {
         running.waiters.push({ resolve, reject })
       })
@@ -599,11 +708,13 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       })
     }
 
+    const enqueueSeq = this._closeSeq ?? 0
     const result = new Promise<void>((resolve, reject) => {
       const task: RecoveryWriteTask = {
         state,
         fingerprint,
         serialized,
+        enqueueSeq,
         waiters: [{ resolve, reject }]
       }
 
@@ -614,6 +725,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
           state,
           fingerprint,
           serialized,
+          enqueueSeq,
           waiters: pendingEntry.next.waiters.concat(task.waiters)
         }
       } else {
@@ -640,34 +752,47 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   }
 
   async drainPendingWrites(timeoutMs = 1500): Promise<boolean> {
-    const pendingWrites = this._getPendingWrites()
-    const drains: Promise<void>[] = []
-    for (const pending of pendingWrites.values()) {
-      if (pending.drainPromise) {
-        drains.push(pending.drainPromise.catch(() => undefined))
+    const deadline = Date.now() + Math.max(0, timeoutMs)
+    while (true) {
+      const pendingWrites = this._getPendingWrites()
+      const drains: Promise<void>[] = []
+      for (const pending of pendingWrites.values()) {
+        if (pending.drainPromise) {
+          drains.push(pending.drainPromise.catch(() => undefined))
+        }
+      }
+      if (drains.length === 0) {
+        return !this.hasPendingWrites()
+      }
+
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) {
+        return false
+      }
+
+      let timedOut = false
+      let timeoutId: ReturnType<typeof setTimeout> | undefined
+      const timeoutPromise = new Promise<void>((resolve) => {
+        timeoutId = setTimeout(() => {
+          timedOut = true
+          resolve()
+        }, remainingMs)
+      })
+      try {
+        await Promise.race([Promise.all(drains), timeoutPromise])
+      } finally {
+        if (timeoutId !== undefined) clearTimeout(timeoutId)
+      }
+      if (timedOut) {
+        return false
       }
     }
-    if (drains.length === 0) return true
-
-    let timedOut = false
-    let timeoutId: ReturnType<typeof setTimeout> | undefined
-    const timeoutPromise = new Promise<void>((resolve) => {
-      timeoutId = setTimeout(() => {
-        timedOut = true
-        resolve()
-      }, timeoutMs)
-    })
-    try {
-      await Promise.race([Promise.all(drains), timeoutPromise])
-    } finally {
-      if (timeoutId !== undefined) clearTimeout(timeoutId)
-    }
-    return !timedOut && !this.hasPendingWrites()
   }
 
   private async _drainBufferWrites(filePath: string, pending: PendingWrite): Promise<void> {
     const pendingWrites = this._getPendingWrites()
     const lastWrittenStateFingerprints = this._getLastWrittenStateFingerprints()
+    const closedTabsMap = this._getClosedTabsSinceWrite()
     while (pending.next) {
       const task = pending.next
       pending.next = null
@@ -676,6 +801,10 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       try {
         await this.writeBufferStoreFile(filePath, task.state, task.serialized)
         lastWrittenStateFingerprints.set(filePath, task.fingerprint)
+        const closedEntry = closedTabsMap.get(filePath)
+        if (closedEntry && task.enqueueSeq >= closedEntry.seq) {
+          closedTabsMap.delete(filePath)
+        }
         task.waiters.forEach(({ resolve }) => resolve())
       } catch (error) {
         task.waiters.forEach(({ reject }) => reject(error))

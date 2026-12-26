@@ -383,16 +383,29 @@ const flushBufferedStateBeforeClose = async(
 ): Promise<void> => {
   const snapshot = captureCloseGuardSnapshot(getTabs())
   let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
   try {
     const flushPromise = sendBufferedState()
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timeoutId = setTimeout(() => {
+        timedOut = true
         reject(new Error(`Timed out flushing buffered state after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
       }, CLOSE_FLUSH_TIMEOUT_MS)
     })
-    await Promise.race([flushPromise, timeoutPromise])
+    const result = await Promise.race([flushPromise, timeoutPromise])
+    if (result === false) {
+      await Promise.race([sendBufferedState(), timeoutPromise])
+    }
   } catch (err) {
-    console.error('Failed to update buffered state before closing', err)
+    if (!timedOut) {
+      try {
+        await sendBufferedState()
+      } catch (retryErr) {
+        console.error('Failed to update buffered state before closing', retryErr ?? err)
+      }
+    } else {
+      console.error('Failed to update buffered state before closing', err)
+    }
   } finally {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId)
@@ -2638,6 +2651,11 @@ export const useEditorStore = defineStore('editor', {
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
+                  try {
+                    await withHotExitTimeout(sendBufferedState(), 'buffer state retry')
+                  } catch (retryErr) {
+                    console.error('Retry failed for Hot Exit buffer state', retryErr)
+                  }
                   sendCloseWindow()
                 }
                 return

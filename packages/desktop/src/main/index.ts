@@ -227,6 +227,10 @@ const bootstrap = async(): Promise<void> => {
   let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
   app.on('before-quit', (event) => {
+    if (shutdownFlushInProgress) {
+      event.preventDefault()
+      return
+    }
     const shouldFlushPerformance =
       !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
     const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
@@ -234,12 +238,12 @@ const bootstrap = async(): Promise<void> => {
     const shouldDrainBufferWrites =
       !bufferWritesDrainTimedOut && accessor.editorBufferStore.hasPendingWrites()
     if (
-      shutdownFlushInProgress ||
-      (!shouldFlushPerformance &&
-        !shouldFlushDimensions &&
-        !shouldDrainCriticalTasks &&
-        !shouldDrainBufferWrites)
+      !shouldFlushPerformance &&
+      !shouldFlushDimensions &&
+      !shouldDrainCriticalTasks &&
+      !shouldDrainBufferWrites
     ) {
+      bufferWritesDrainTimedOut = false
       return
     }
 
