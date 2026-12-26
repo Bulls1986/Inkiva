@@ -1,5 +1,6 @@
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -373,6 +374,241 @@ describe('close tab then immediate quit restore regressions', () => {
 
     // Simulate final sendBufferedState() failing/timing out so handleClose runs while AB is still on disk.
     store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+    expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA])
+    expect(saved.currentFileId).toBe('tab-a')
+  })
+
+  it('P0: Recovery Center discarding D and consolidateBufferStoreFiles preserve unsaved draft C even after C becomes encrypted on disk', async() => {
+    const dir = makeTempDir()
+    const docC = path.join(dir, 'doc-c.md')
+    const docD = path.join(dir, 'doc-d.md')
+    const docE = path.join(dir, 'doc-e.md')
+    writeFileSync(docC, '# C disk', 'utf8')
+    writeFileSync(docD, '# D disk', 'utf8')
+    writeFileSync(docE, '# E disk', 'utf8')
+
+    const store = createStore(dir)
+    const oldFile = path.join(dir, 'old-rc_editor_buffer_store.json')
+    const extraFile = path.join(dir, 'extra-rc_editor_buffer_store.json')
+    await store.writeBufferStoreFile(oldFile, {
+      version: 1,
+      currentFileId: 'tab-c',
+      tabs: [
+        { id: 'tab-c', pathname: docC, filename: 'doc-c.md', markdown: '# C unsaved draft', isSaved: false },
+        { id: 'tab-d', pathname: docD, filename: 'doc-d.md', markdown: '# D unsaved draft', isSaved: false }
+      ]
+    })
+    await store.writeBufferStoreFile(extraFile, {
+      version: 1,
+      currentFileId: 'tab-e',
+      tabs: [
+        { id: 'tab-e', pathname: docE, filename: 'doc-e.md', markdown: '# E', isSaved: true }
+      ]
+    })
+
+    // Later, docC becomes encrypted on disk.
+    writeFileSync(
+      docC,
+      [
+        '-----BEGIN INKIVA ENCRYPTED DOCUMENT-----',
+        'Version: INKIVA-ENC-v1',
+        'Cipher: aes-256-gcm',
+        'Salt: AA==',
+        'IV: AA==',
+        'Tag: AA==',
+        '',
+        'AA==',
+        '-----END INKIVA ENCRYPTED DOCUMENT-----'
+      ].join('\n'),
+      'utf8'
+    )
+
+    // 1. Recovery Center discards D; C must keep its unsaved markdown and isSaved=false.
+    const plan = await store.buildRestorePlan()
+    const session = new RecoveryCenterSession()
+    session.setRestorePlan(plan, {
+      safeMode: false,
+      bufferStore: store,
+      userDataPath: dir
+    })
+    await expect(session.discard('tab-d')).resolves.toBe(true)
+
+    const afterDiscard = await store.buildRestorePlan()
+    const draftC = afterDiscard.pendingTabs.find((t) => t.pathname === docC)
+    expect(draftC?.markdown).toBe('# C unsaved draft')
+    expect(draftC?.isSaved).toBe(false)
+
+    // 2. consolidateBufferStoreFiles must also preserve unsaved draft C.
+    if (plan.state) {
+      await store.consolidateBufferStoreFiles(oldFile, [oldFile, extraFile], plan.state)
+    }
+    const consolidated = JSON.parse(readFileSync(oldFile, 'utf8'))
+    const consolidatedC = consolidated.tabs.find((t: { pathname: string }) => t.pathname === docC)
+    expect(consolidatedC?.markdown).toBe('# C unsaved draft')
+    expect(consolidatedC?.isSaved).toBe(false)
+  })
+
+  it('P0: handleClose fallback pruning writes atomically so ENOSPC leaves the original recovery file intact', async() => {
+    const dir = makeTempDir()
+    const docA = path.join(dir, 'doc-a.md')
+    const docB = path.join(dir, 'doc-b.md')
+    const bufferId = 'win-enospc'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-b',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-b', pathname: docB, filename: 'doc-b.md', markdown: '# B', isSaved: true }
+      ]
+    })
+    const originalContent = readFileSync(filePath, 'utf8')
+    store.recordClosedTab(bufferId, docB, 'tab-b')
+
+    const origWriteSync = fs.writeSync.bind(fs)
+    const writeFileSyncSpy = vi.spyOn(fs, 'writeFileSync')
+    const writeSyncSpy = vi.spyOn(fs, 'writeSync').mockImplementation((fd, buffer, ...rest) => {
+      const err = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+      void fd
+      void buffer
+      void rest
+      throw err
+    })
+
+    try {
+      store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+      // Must NOT have called fs.writeFileSync directly on the target filePath.
+      expect(writeFileSyncSpy).not.toHaveBeenCalledWith(filePath, expect.anything(), expect.anything())
+      expect(writeSyncSpy).toHaveBeenCalled()
+      // Original file remains completely intact despite ENOSPC during temp write.
+      expect(readFileSync(filePath, 'utf8')).toBe(originalContent)
+    } finally {
+      writeSyncSpy.mockImplementation(origWriteSync as typeof fs.writeSync)
+      writeSyncSpy.mockRestore()
+      writeFileSyncSpy.mockRestore()
+    }
+  })
+
+  it('P0: closing b.md does not delete independent unsaved draft B.md on a case-sensitive volume', async() => {
+    const dir = makeTempDir()
+    const lowerB = path.join(dir, 'b.md')
+    const upperB = path.join(dir, 'B.md')
+    const docA = path.join(dir, 'a.md')
+    const bufferId = 'win-case-sensitive'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-a',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-lower', pathname: lowerB, filename: 'b.md', markdown: '# lower', isSaved: true },
+        { id: 'tab-upper', pathname: upperB, filename: 'B.md', markdown: '# UPPER unsaved', isSaved: false }
+      ]
+    })
+
+    const origStatSync = fs.statSync.bind(fs)
+    const statSpy = vi.spyOn(fs, 'statSync').mockImplementation((target, opts) => {
+      const targetStr = String(target)
+      if (targetStr === lowerB) return { ino: 1001, dev: 1 } as unknown as ReturnType<typeof fs.statSync>
+      if (targetStr === upperB) return { ino: 2002, dev: 1 } as unknown as ReturnType<typeof fs.statSync>
+      return origStatSync(target, opts as never)
+    })
+
+    try {
+      store.recordClosedTab(bufferId, lowerB, 'tab-lower')
+      store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+      const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+      expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA, upperB])
+      expect(saved.tabs[1]?.markdown).toBe('# UPPER unsaved')
+    } finally {
+      statSpy.mockRestore()
+    }
+  })
+
+  it('P1: clearClosedTab invalidates the closed tabId so reopening the same file is not pruned on failed close write', async() => {
+    const dir = makeTempDir()
+    const docA = path.join(dir, 'doc-a.md')
+    const docB = path.join(dir, 'doc-b.md')
+    const bufferId = 'win-reopen'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-b',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-b', pathname: docB, filename: 'doc-b.md', markdown: '# B', isSaved: true }
+      ]
+    })
+
+    // User closes doc-b (tab-b) and then reopens doc-b before quitting.
+    store.recordClosedTab(bufferId, docB, 'tab-b')
+    store.clearClosedTab(bufferId, docB)
+
+    // Final snapshot write fails; reopened doc-b must NOT be pruned by the stale tab-b record.
+    store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+    expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA, docB])
+  })
+
+  it('P2: compensates by pruning closed tabs when an in-flight write fails after handleClose deferred cleanup', async() => {
+    const dir = makeTempDir()
+    const docA = path.join(dir, 'doc-a.md')
+    const docB = path.join(dir, 'doc-b.md')
+    const bufferId = 'win-late-fail'
+    const filePath = path.join(dir, `${bufferId}_editor_buffer_store.json`)
+    const store = createStore(dir)
+
+    // Disk initially holds AB.
+    await store.writeBufferStoreFile(filePath, {
+      version: 1,
+      currentFileId: 'tab-b',
+      tabs: [
+        { id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true },
+        { id: 'tab-b', pathname: docB, filename: 'doc-b.md', markdown: '# B', isSaved: true }
+      ]
+    })
+
+    // User closes B.
+    store.recordClosedTab(bufferId, docB, 'tab-b')
+
+    let rejectWrite!: (err: unknown) => void
+    const writeStarted = new Promise<void>((resolve) => {
+      vi.spyOn(store, 'writeBufferStoreFile').mockImplementationOnce(async() => {
+        resolve()
+        await new Promise<void>((_resolve, reject) => {
+          rejectWrite = reject
+        })
+      })
+    })
+
+    const enqueue = (store as unknown as {
+      _enqueueBufferWrite: (filePath: string, state: unknown) => Promise<void>
+    })._enqueueBufferWrite.bind(store)
+
+    const writeA = enqueue(filePath, {
+      version: 1,
+      currentFileId: 'tab-a',
+      tabs: [{ id: 'tab-a', pathname: docA, filename: 'doc-a.md', markdown: '# A', isSaved: true }]
+    })
+    await writeStarted
+
+    // Renderer timed out after 2s and sent close; handleClose sees an in-flight write and defers cleanup.
+    store.handleClose(bufferId, [{ id: 1, win: {} as never }])
+
+    // Now the in-flight write fails during quit drain.
+    rejectWrite(new Error('disk write failed after timeout'))
+    await expect(writeA).rejects.toThrow('disk write failed after timeout')
+    await expect(store.drainPendingWrites(1000)).resolves.toBe(true)
 
     const saved = JSON.parse(readFileSync(filePath, 'utf8'))
     expect(saved.tabs.map((t: { pathname: string }) => t.pathname)).toEqual([docA])

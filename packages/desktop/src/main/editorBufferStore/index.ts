@@ -17,6 +17,7 @@ import buildRestorePlan, {
   type RestorePlan
 } from '../session/restorePlan'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { isSamePathSync } from 'common/filesystem/paths'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
@@ -167,17 +168,44 @@ interface RecoveryWriteTask {
   waiters: Array<{ resolve: () => void; reject: (error: unknown) => void }>
 }
 
-interface ClosedTabsEntry {
+interface ClosedTabRecord {
   seq: number
-  tabIds: Set<string>
-  pathnames: Set<string>
+  tabId?: string
+  pathname?: string
 }
 
-const normalizePathKey = (value: string): string => {
-  const normalized = path.normalize(value)
-  return process.platform === 'darwin' || process.platform === 'win32'
-    ? normalized.toLowerCase()
-    : normalized
+interface ClosedTabsEntry {
+  seq: number
+  records: ClosedTabRecord[]
+}
+
+interface PendingCloseCleanup {
+  restoreBufferId: string
+  editorWindowCount: number
+  preserveSecondary: boolean
+}
+
+const isSameRecordedPath = (pathA: string, pathB: string): boolean => {
+  const a = path.normalize(pathA)
+  const b = path.normalize(pathB)
+  if (a === b) return true
+  if (process.platform === 'win32' && a.toLowerCase() === b.toLowerCase()) {
+    return true
+  }
+  return isSamePathSync(a, b, true)
+}
+
+const isClosedTabMatch = (
+  tab: { id?: unknown; pathname?: unknown },
+  records: readonly ClosedTabRecord[]
+): boolean => {
+  const tabId = typeof tab.id === 'string' && tab.id ? tab.id : undefined
+  const tabPath = typeof tab.pathname === 'string' && tab.pathname ? tab.pathname : undefined
+  return records.some((rec) => {
+    if (tabId && rec.tabId && rec.tabId === tabId) return true
+    if (tabPath && rec.pathname && isSameRecordedPath(tabPath, rec.pathname)) return true
+    return false
+  })
 }
 
 const serializeForFingerprint = (
@@ -212,6 +240,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   private _pendingWrites: Map<string, PendingWrite>
   private _lastWrittenStateFingerprints: Map<string, string>
   private _closedTabsSinceWrite: Map<string, ClosedTabsEntry>
+  private _pendingCloseCleanups: Map<string, PendingCloseCleanup>
   private _closeSeq = 0
 
   constructor(paths: EditorBufferStorePaths) {
@@ -228,6 +257,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     this._pendingWrites = new Map()
     this._lastWrittenStateFingerprints = new Map()
     this._closedTabsSinceWrite = new Map()
+    this._pendingCloseCleanups = new Map()
 
     this.init()
   }
@@ -290,10 +320,17 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       return
     }
 
-    const pending = this._getPendingWrites().get(
-      path.join(this.editorBufferStorePath, `${restoreBufferId}_editor_buffer_store.json`)
+    const targetFilePath = path.join(
+      this.editorBufferStorePath,
+      `${restoreBufferId}_editor_buffer_store.json`
     )
+    const pending = this._getPendingWrites().get(targetFilePath)
     if (pending?.running || pending?.next) {
+      this._getPendingCloseCleanups().set(targetFilePath, {
+        restoreBufferId,
+        editorWindowCount: editorWindows.length,
+        preserveSecondary: Boolean(options?.preserveSecondary)
+      })
       return
     }
 
@@ -308,6 +345,15 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     }
 
     const filePath = this.bufferStores[restoreBufferId].filePath
+    this._getPendingCloseCleanups().delete(filePath)
+    this._applyCloseCleanupSync(filePath, {
+      restoreBufferId,
+      editorWindowCount: editorWindows.length,
+      preserveSecondary: Boolean(options?.preserveSecondary)
+    })
+  }
+
+  private _applyCloseCleanupSync(filePath: string, cleanup: PendingCloseCleanup): void {
     if (!fs.existsSync(filePath)) {
       this._getClosedTabsSinceWrite().delete(filePath)
       return
@@ -315,18 +361,8 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     try {
       let buffer = this.readBufferStoreFile(filePath)
       const closedEntry = this._getClosedTabsSinceWrite().get(filePath)
-      if (closedEntry && (closedEntry.tabIds.size > 0 || closedEntry.pathnames.size > 0)) {
-        const filteredTabs = buffer.tabs.filter((tab) => {
-          if (typeof tab.id === 'string' && closedEntry.tabIds.has(tab.id)) return false
-          if (
-            typeof tab.pathname === 'string' &&
-            tab.pathname &&
-            closedEntry.pathnames.has(normalizePathKey(tab.pathname))
-          ) {
-            return false
-          }
-          return true
-        })
+      if (closedEntry && closedEntry.records.length > 0) {
+        const filteredTabs = buffer.tabs.filter((tab) => !isClosedTabMatch(tab, closedEntry.records))
         if (filteredTabs.length !== buffer.tabs.length) {
           const nextCurrentFileId =
             typeof buffer.currentFileId === 'string' &&
@@ -344,7 +380,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
           const hasRetainedAfterPrune =
             Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
           if (filteredTabs.length > 0 || hasRetainedAfterPrune) {
-            fs.writeFileSync(filePath, JSON.stringify(buffer), 'utf8')
+            writeFileAtomic.sync(filePath, JSON.stringify(buffer), 'utf8')
             this._getLastWrittenStateFingerprints().delete(filePath)
           }
         }
@@ -355,13 +391,15 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
         Array.isArray(buffer.retainedRecoveryTabs) && buffer.retainedRecoveryTabs.length > 0
       const shouldRemoveEmpty = buffer.tabs.length === 0 && !hasRetainedRecoveryTabs
       const shouldRemoveSecondarySaved =
-        editorWindows.length > 1 &&
+        cleanup.editorWindowCount > 1 &&
         allSaved &&
         !hasRetainedRecoveryTabs &&
-        !options?.preserveSecondary
+        !cleanup.preserveSecondary
       if (shouldRemoveEmpty || shouldRemoveSecondarySaved) {
         fs.unlinkSync(filePath)
-        delete this.bufferStores[restoreBufferId]
+        if (this.bufferStores) {
+          delete this.bufferStores[cleanup.restoreBufferId]
+        }
         this._getLastWrittenStateFingerprints().delete(filePath)
       }
     } catch (e) {
@@ -541,7 +579,9 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     if (!primaryFilePath || sourceFilePaths.length <= 1) return
 
     try {
-      await this.writeBufferStoreFile(primaryFilePath, normalizeBufferStoreState(state))
+      await this.writeBufferStoreFile(primaryFilePath, normalizeBufferStoreState(state), undefined, {
+        preserveExistingUnsavedDrafts: true
+      })
     } catch (error) {
       console.error(`Failed to consolidate editor buffer stores into ${primaryFilePath}`, error)
       return
@@ -633,34 +673,52 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     return this._closedTabsSinceWrite
   }
 
+  private _getPendingCloseCleanups(): Map<string, PendingCloseCleanup> {
+    if (!this._pendingCloseCleanups) this._pendingCloseCleanups = new Map()
+    return this._pendingCloseCleanups
+  }
+
   recordClosedTab(restoreBufferId: string | undefined, pathname?: string, tabId?: string): void {
     if (!restoreBufferId) return
-    if (!pathname && !tabId) return
+    const normalizedTabId = typeof tabId === 'string' && tabId ? tabId : undefined
+    const normalizedPath = typeof pathname === 'string' && pathname ? path.normalize(pathname) : undefined
+    if (!normalizedPath && !normalizedTabId) return
     const filePath = this.getBufferStoreInfo(restoreBufferId).filePath
     const map = this._getClosedTabsSinceWrite()
     let entry = map.get(filePath)
     if (!entry) {
-      entry = { seq: 0, tabIds: new Set(), pathnames: new Set() }
+      entry = { seq: 0, records: [] }
       map.set(filePath, entry)
     }
     this._closeSeq = (this._closeSeq ?? 0) + 1
     entry.seq = this._closeSeq
-    if (typeof tabId === 'string' && tabId) {
-      entry.tabIds.add(tabId)
-    }
-    if (typeof pathname === 'string' && pathname) {
-      entry.pathnames.add(normalizePathKey(pathname))
-    }
+    entry.records.push({
+      seq: this._closeSeq,
+      ...(normalizedTabId ? { tabId: normalizedTabId } : {}),
+      ...(normalizedPath ? { pathname: normalizedPath } : {})
+    })
   }
 
-  clearClosedTab(restoreBufferId: string | undefined, pathname?: string): void {
-    if (!restoreBufferId || typeof pathname !== 'string' || !pathname) return
+  clearClosedTab(restoreBufferId: string | undefined, pathname?: string, tabId?: string): void {
+    if (!restoreBufferId) return
+    const normalizedTabId = typeof tabId === 'string' && tabId ? tabId : undefined
+    const normalizedPath = typeof pathname === 'string' && pathname ? path.normalize(pathname) : undefined
+    if (!normalizedPath && !normalizedTabId) return
     const filePath = this.getBufferStoreInfo(restoreBufferId).filePath
-    const entry = this._getClosedTabsSinceWrite().get(filePath)
+    const map = this._getClosedTabsSinceWrite()
+    const entry = map.get(filePath)
     if (!entry) return
-    entry.pathnames.delete(normalizePathKey(pathname))
-    if (entry.tabIds.size === 0 && entry.pathnames.size === 0) {
-      this._getClosedTabsSinceWrite().delete(filePath)
+    entry.records = entry.records.filter((rec) => {
+      if (normalizedTabId && rec.tabId && rec.tabId === normalizedTabId) return false
+      if (normalizedPath && rec.pathname && isSameRecordedPath(rec.pathname, normalizedPath)) {
+        return false
+      }
+      return true
+    })
+    if (entry.records.length === 0) {
+      map.delete(filePath)
+    } else {
+      entry.seq = entry.records.reduce((max, rec) => (rec.seq > max ? rec.seq : max), 0)
     }
   }
 
@@ -802,8 +860,16 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
         await this.writeBufferStoreFile(filePath, task.state, task.serialized)
         lastWrittenStateFingerprints.set(filePath, task.fingerprint)
         const closedEntry = closedTabsMap.get(filePath)
-        if (closedEntry && task.enqueueSeq >= closedEntry.seq) {
-          closedTabsMap.delete(filePath)
+        if (closedEntry) {
+          closedEntry.records = closedEntry.records.filter((rec) => rec.seq > task.enqueueSeq)
+          if (closedEntry.records.length === 0) {
+            closedTabsMap.delete(filePath)
+          } else {
+            closedEntry.seq = closedEntry.records.reduce(
+              (max, rec) => (rec.seq > max ? rec.seq : max),
+              0
+            )
+          }
         }
         task.waiters.forEach(({ resolve }) => resolve())
       } catch (error) {
@@ -815,6 +881,14 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
     if (!pending.running && !pending.next) {
       pendingWrites.delete(filePath)
+      const pendingClose = this._getPendingCloseCleanups().get(filePath)
+      if (pendingClose) {
+        this._getPendingCloseCleanups().delete(filePath)
+        const remainingClosed = closedTabsMap.get(filePath)
+        if (remainingClosed && remainingClosed.records.length > 0) {
+          this._applyCloseCleanupSync(filePath, pendingClose)
+        }
+      }
     }
   }
 
