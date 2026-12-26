@@ -20,8 +20,17 @@ export interface EncryptedAwareSaveResult {
  * tab has an active encryption session and refusing to clobber an encrypted
  * disk file with plaintext when locked.
  */
+const extractWindowIdFromScope = (scope?: string): number | undefined => {
+  if (!scope) return undefined
+  const match = /^win:(-?\d+):/.exec(scope)
+  if (!match) return undefined
+  const parsed = Number(match[1])
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}
+
 export const writeTabMarkdownToDisk = async(input: {
   tabId: string
+  windowId?: number
   revisionScope?: string
   filePath: string
   markdown: string
@@ -46,6 +55,7 @@ export const writeTabMarkdownToDisk = async(input: {
 }): Promise<EncryptedAwareSaveResult> => {
   const {
     tabId,
+    windowId,
     revisionScope = tabId,
     filePath,
     markdown,
@@ -55,13 +65,14 @@ export const writeTabMarkdownToDisk = async(input: {
     beforeCommit,
     baseFileVersion
   } = input
+  const resolvedWindowId = windowId ?? extractWindowIdFromScope(revisionScope)
   const extension = path.extname(filePath) || '.md'
 
-  if (documentEncryptionSessions.hasActiveSession(tabId)) {
+  if (documentEncryptionSessions.hasActiveSession(tabId, resolvedWindowId)) {
     const encodedPlaintext = encodeMarkdownBuffer(markdown, options)
     let envelope: string | null
     try {
-      envelope = documentEncryptionSessions.encryptForTab(tabId, encodedPlaintext)
+      envelope = documentEncryptionSessions.encryptForTab(tabId, encodedPlaintext, resolvedWindowId)
     } finally {
       encodedPlaintext.fill(0)
     }
@@ -80,7 +91,7 @@ export const writeTabMarkdownToDisk = async(input: {
     )
     if (!writeResult || writeResult.written) {
       if (onBeforePathnameUpdate ? onBeforePathnameUpdate() : true) {
-        documentEncryptionSessions.updatePathname(tabId, filePath)
+        documentEncryptionSessions.updatePathname(tabId, filePath, resolvedWindowId)
       } else {
         // Keep ciphertext path marked encrypted without regressing the session's active pathname.
         documentEncryptionSessions.markEncryptedPath(filePath)
@@ -93,7 +104,7 @@ export const writeTabMarkdownToDisk = async(input: {
     }
   }
 
-  if (await isEncryptedFileOnDisk(filePath)) {
+  if (await isEncryptedFileOnDisk(filePath) || documentEncryptionSessions.isEncryptedPath(filePath)) {
     throw new Error('Encrypted document is locked; unlock before saving.')
   }
 

@@ -1307,6 +1307,15 @@ export interface IpcSendChannels {
   'mt::document-editable': []
   'mt::window-tab-closed': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
   'mt::window-tab-write-retired': [pathname: string, tabId?: string, writeMeta?: WriteScopeMeta]
+  'mt::observe-document-version': [
+    payload: {
+      id: string
+      pathname: string
+      version?: number
+      reset?: boolean
+      writeMeta?: WriteScopeMeta
+    }
+  ]
   'mt::window-change-file-path': [payload: { src: string; dest: string; pathKind?: 'file' | 'directory' }]
   'mt::window-closed-tabs-state': [hasClosedTabs: boolean]
   'mt::window-toggle-always-on-top': []
@@ -1412,7 +1421,7 @@ export interface IpcMainEventChannels {
   'mt::invalidate-image-cache': []
   'mt::keybindings-response': [bindings: unknown]
   'mt::load-state': [state: BufferedStateType]
-  'mt::reconcile-restored-tab': [payload: { pathname: string; markdown: string }]
+  'mt::reconcile-restored-tab': [payload: { pathname: string; markdown: string; baseFileVersion?: number }]
   'mt::restore-tab-warning': [warning: {
     tabId: string | null
     pathname: string

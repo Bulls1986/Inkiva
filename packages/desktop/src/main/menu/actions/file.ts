@@ -36,6 +36,7 @@ import {
   isDocumentWriteGenerationActive,
   isDocumentWriteScopeRetired,
   normalizeAndResolvePath,
+  observeDocumentFileVersion,
   recordDocumentFileCommit,
   resolveBoundDocumentWriteScope,
   runExclusiveDocumentPathMutation,
@@ -213,6 +214,23 @@ const sendTabSaveSkipped = (
   }
 }
 
+const getEffectiveBaseFileVersion = (
+  targetPath: string,
+  writeMeta?: WriteScopeMeta,
+  sourcePath?: string
+): number => {
+  if (
+    sourcePath &&
+    path.resolve(targetPath) === path.resolve(sourcePath) &&
+    typeof writeMeta?.baseFileVersion === 'number' &&
+    Number.isSafeInteger(writeMeta.baseFileVersion) &&
+    writeMeta.baseFileVersion >= 0
+  ) {
+    return writeMeta.baseFileVersion
+  }
+  return getDocumentFileCommitVersion(targetPath)
+}
+
 const isRenameSourceCurrent = (
   windowId: number,
   tabId: string,
@@ -304,7 +322,7 @@ const saveFileForResponse = async(
   const resolvedTargetPath = !rawResolvedPath.endsWith(extension)
     ? `${rawResolvedPath}${extension}`
     : rawResolvedPath
-  const baseFileVersion = getDocumentFileCommitVersion(resolvedTargetPath)
+  const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
   const baseAssetRelocationVersion = getAssetRelocationVersion()
   const performSaveCommit = async(): Promise<SavedCloseTabInfo | void> => {
     if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
@@ -360,6 +378,7 @@ const saveFileForResponse = async(
     // is safe at this seam.
     return writeTabMarkdownToDisk({
       tabId: id,
+      windowId: win.id,
       revisionScope,
       filePath: resolvedTargetPath,
       markdown: effectiveMarkdown,
@@ -552,11 +571,13 @@ export const saveUnsavedFilesForUpdate = async(
       }
       const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
         tabId: file.id,
+        windowId: win.id,
         revisionScope,
         filePath,
         markdown: file.markdown,
         options: file.options as MarkdownDocumentOptions,
-        revision: file.revision
+        revision: file.revision,
+        baseFileVersion: getEffectiveBaseFileVersion(filePath, file.writeMeta, file.pathname)
       })
 
       if (writeResult && !writeResult.written) {
@@ -836,7 +857,7 @@ ipcMain.on(
     }
 
     const resolvedTargetPath = path.resolve(filePath)
-    const baseFileVersion = getDocumentFileCommitVersion(resolvedTargetPath)
+    const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
     await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
       if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
         return
@@ -887,6 +908,7 @@ ipcMain.on(
       try {
         const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
           tabId: id,
+          windowId: win.id,
           revisionScope,
           filePath: resolvedTargetPath,
           markdown: effectiveMarkdown,
@@ -1082,6 +1104,29 @@ ipcMain.on('mt::close-window-confirm', async(e, unsavedFiles: UnsavedFile[], clo
   }
 })
 
+ipcMain.on(
+  'mt::observe-document-version',
+  (
+    e,
+    payload: {
+      id?: string
+      pathname?: string
+      version?: number
+      reset?: boolean
+      writeMeta?: WriteScopeMeta
+    }
+  ) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win || !payload?.id || !payload?.pathname) return
+    const scope = resolveBoundDocumentWriteScope(win.id, payload.id, payload.writeMeta)
+    if (!scope || isDocumentWriteScopeRetired(payload.pathname, scope)) return
+    observeDocumentFileVersion(payload.pathname, scope, {
+      version: payload.version,
+      reset: Boolean(payload.reset)
+    })
+  }
+)
+
 ipcMain.on('mt::response-file-save', ((...args: Parameters<typeof handleResponseForSave>) =>
   handleResponseForSave(...args).catch(() => undefined)
   // saveFileForResponse already emitted mt::tab-save-failure (or
@@ -1235,7 +1280,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
   }
   const boundGeneration = writeMeta?.windowGeneration
   const boundScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
-  const baseFromFileVersion = getDocumentFileCommitVersion(pathname)
+  const baseFromFileVersion = getEffectiveBaseFileVersion(pathname, writeMeta, pathname)
   const baseToFileVersion = getDocumentFileCommitVersion(newPathname)
   if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
     return
@@ -1252,6 +1297,9 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
   const isCaseOnly = isCaseOnlyRenameOnVolume(pathname, newPathname)
 
   const finishRenameSuccess = (): void => {
+    if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+      return
+    }
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
@@ -1287,33 +1335,48 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     })
   }
 
+  const assertRenameStillValid = (): boolean => {
+    if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+      return false
+    }
+    if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return false
+    }
+    if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
+      return false
+    }
+    if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      return false
+    }
+    if (
+      isDocumentFileVersionConflict(pathname, boundScope ?? undefined, baseFromFileVersion) ||
+      isDocumentFileVersionConflict(newPathname, boundScope ?? undefined, baseToFileVersion)
+    ) {
+      sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+      e.sender.send('mt::show-notification', {
+        title: 'Rename failed',
+        type: 'error',
+        message: 'Rename blocked because the file was modified in another window.'
+      })
+      return false
+    }
+    return true
+  }
+
   const doRename = async(confirmedReplace = false): Promise<void> => {
     await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
-      if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
-        return
-      }
-      if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
-        sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
-        return
-      }
-      if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
-        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
-        return
-      }
-      if (
-        isDocumentFileVersionConflict(pathname, boundScope ?? undefined, baseFromFileVersion) ||
-        isDocumentFileVersionConflict(newPathname, boundScope ?? undefined, baseToFileVersion)
-      ) {
-        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
-        e.sender.send('mt::show-notification', {
-          title: 'Rename failed',
-          type: 'error',
-          message: 'Rename blocked because the file was modified in another window.'
-        })
+      if (!assertRenameStillValid()) {
         return
       }
       if (!isCaseOnly && !confirmedReplace && (await exists(newPathname))) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        return
+      }
+      // Re-verify lifecycle and version synchronously right before invoking fsRename
+      // so closing/retiring during the secondary exists() check never moves files.
+      if (!assertRenameStillValid()) {
         return
       }
       try {
@@ -1324,6 +1387,10 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
             `.inkiva-rename-tmp-${Date.now()}-${process.pid}${parsed.ext}`
           )
           await fsRename(pathname, tmpPath)
+          if (!assertRenameStillValid()) {
+            await fsRename(tmpPath, pathname).catch(() => {})
+            return
+          }
           try {
             await fsRename(tmpPath, newPathname)
           } catch (step2Err) {
@@ -1380,7 +1447,7 @@ ipcMain.on(
     }
     const boundGeneration = writeMeta?.windowGeneration
     const boundScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
-    const baseFromFileVersion = getDocumentFileCommitVersion(pathname)
+    const baseFromFileVersion = getEffectiveBaseFileVersion(pathname, writeMeta, pathname)
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
@@ -1404,6 +1471,10 @@ ipcMain.on(
     }
     const baseToFileVersion = getDocumentFileCommitVersion(filePath)
     await runExclusiveDocumentPathMutation(win.id, id, writeMeta, () => new Promise<void>((resolve) => {
+      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+        resolve()
+        return
+      }
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         resolve()
         return
@@ -1444,6 +1515,9 @@ ipcMain.on(
             return
           }
 
+          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+            return
+          }
           if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
             return
           }

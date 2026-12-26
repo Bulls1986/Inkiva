@@ -648,8 +648,17 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     tab.isSaved = false
 
     dA.resolve({ filePath: onePath, canceled: false })
-    await flushAsync(10)
-    expect(tab.pathname).toBe(onePath)
+    await vi.waitFor(() => {
+      expect(mocks.mainSendSpy.mock.calls.some(([ch, p]) =>
+        ch === 'mt::set-pathname' &&
+        (p as { pathname?: string; revision?: number; writeMeta?: { requestId?: string } }).pathname === onePath &&
+        (p as { revision?: number }).revision === rev1 &&
+        Boolean((p as { writeMeta?: { requestId?: string } }).writeMeta?.requestId)
+      )).toBe(true)
+      expect(tab.pathname).toBe(onePath)
+      expect(readFileSync(onePath, 'utf8')).toBe('# v1\n')
+      expect(readFileSync(origPath, 'utf8')).toBe('# orig\n')
+    }, { timeout: 2000, interval: 5 })
     expect(tab.isSaved, 'Save As of rev1 must leave rev2 dirty').toBe(false)
 
     // Now test stale failure: older Save As A fails AFTER newer Save As B committed
@@ -669,8 +678,17 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     editor.FILE_SAVE_AS(tab.id)
     dNew.resolve({ filePath: twoPath, canceled: false })
-    await flushAsync(10)
-    expect(tab.pathname).toBe(twoPath)
+    await vi.waitFor(() => {
+      expect(mocks.mainSendSpy.mock.calls.some(([ch, p]) =>
+        ch === 'mt::set-pathname' &&
+        (p as { pathname?: string; revision?: number; writeMeta?: { requestId?: string } }).pathname === twoPath &&
+        (p as { revision?: number }).revision === rev2 &&
+        Boolean((p as { writeMeta?: { requestId?: string } }).writeMeta?.requestId)
+      )).toBe(true)
+      expect(tab.pathname).toBe(twoPath)
+      expect(readFileSync(twoPath, 'utf8')).toBe('# v2\n')
+      expect(readFileSync(origPath, 'utf8')).toBe('# orig\n')
+    }, { timeout: 2000, interval: 5 })
     expect(tab.isSaved).toBe(true)
 
     // Simulate late failure of old Save As A arriving directly at renderer
@@ -688,7 +706,14 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     // Cancel pending dOld so no dangling promise
     dOld.resolve({ filePath: '', canceled: true })
-    await flushAsync(5)
+    await vi.waitFor(() => {
+      expect(mocks.mainSendSpy.mock.calls.some(([ch, id, , reason, meta]) =>
+        ch === 'mt::tab-save-skipped' &&
+        id === tab.id &&
+        reason === 'canceled' &&
+        (meta as { requestId?: string } | undefined)?.requestId === oldMeta.requestId
+      )).toBe(true)
+    }, { timeout: 2000, interval: 5 })
   })
 
   it('SAVEAS-ORDER-05: rejects stale flush-saved-and-close-window and allows legitimate save-before-close', async() => {

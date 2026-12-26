@@ -11,6 +11,7 @@ import Watcher, {
 } from '../filesystem/watcher'
 import {
   getActiveDocumentWriteWindowGeneration,
+  getDocumentFileCommitVersion,
   isDocumentWriteGenerationActive,
   retireDocumentWriteScope,
   retireDocumentWriteWindow
@@ -607,6 +608,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         trimTrailingNewline = 2,
         autoNormalizeLineEndings = false
       } = this._preferences.getAll()
+      const baseFileVersion = getDocumentFileCommitVersion(pathname)
       const [data, stats] = await Promise.all([
         loadMarkdownFile(
           pathname,
@@ -617,6 +619,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         ),
         fsPromises.stat(pathname)
       ])
+      data.baseFileVersion = baseFileVersion
       await this._watcher.refreshFileBaseline(pathname, {
         lineEnding: data.lineEnding,
         encoding: data.encoding?.encoding

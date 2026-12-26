@@ -597,7 +597,8 @@ export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
   private readonly _fileCommitVersions = new Map<string, FileCommitVersionState>()
-  private readonly _scopeObservedFileVersions = new Map<string, Map<string, number>>()
+  private readonly _observedVersionsByScope = new Map<string, Map<string, number>>()
+  private readonly _conflictedPathsByScope = new Map<string, Set<string>>()
   private readonly _liveFloorsByScope = new Map<string, Map<string, number>>()
   private _evictedFloorCount = 0
   private _nextExternalSweepAt: number
@@ -630,17 +631,30 @@ export class DocumentWriteQueue {
     return this._fileCommitVersions.get(getPathKey(pathname))?.lastScope
   }
 
-  observeFileVersion(pathname: string, revisionScope: string): number {
+  observeFileVersion(
+    pathname: string,
+    revisionScope: string,
+    options?: { version?: number; reset?: boolean }
+  ): number {
     const key = getPathKey(pathname)
-    const version = this._fileCommitVersions.get(key)?.version ?? 0
+    const currentVersion = this._fileCommitVersions.get(key)?.version ?? 0
+    const version =
+      options?.version !== undefined &&
+      Number.isSafeInteger(options.version) &&
+      options.version >= 0
+        ? options.version
+        : currentVersion
     if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
-      let byScope = this._scopeObservedFileVersions.get(key)
-      if (!byScope) {
-        byScope = new Map()
-        this._scopeObservedFileVersions.set(key, byScope)
+      let byPath = this._observedVersionsByScope.get(revisionScope)
+      if (!byPath) {
+        byPath = new Map()
+        this._observedVersionsByScope.set(revisionScope, byPath)
       }
-      if (!byScope.has(revisionScope)) {
-        byScope.set(revisionScope, version)
+      if (options?.reset) {
+        this._deleteConflictForScope(revisionScope, key)
+        byPath.set(key, version)
+      } else if (!byPath.has(key)) {
+        byPath.set(key, version)
       }
     }
     return version
@@ -661,16 +675,37 @@ export class DocumentWriteQueue {
     return this._isFileVersionConflictByKey(key, revisionScope, baseFileVersion)
   }
 
+  private _deleteConflictForScope(revisionScope: string, key: string): void {
+    const conflicts = this._conflictedPathsByScope.get(revisionScope)
+    if (!conflicts) return
+    conflicts.delete(key)
+    if (conflicts.size === 0) {
+      this._conflictedPathsByScope.delete(revisionScope)
+    }
+  }
+
+  private _markConflictForScope(revisionScope: string, key: string): void {
+    let conflicts = this._conflictedPathsByScope.get(revisionScope)
+    if (!conflicts) {
+      conflicts = new Set()
+      this._conflictedPathsByScope.set(revisionScope, conflicts)
+    }
+    conflicts.add(key)
+  }
+
   private _isFileVersionConflictByKey(
     key: string,
     revisionScope: string | undefined,
     baseFileVersion: number | undefined
   ): boolean {
     if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return false
+    if (this._conflictedPathsByScope.get(revisionScope)?.has(key)) {
+      return true
+    }
     const state = this._fileCommitVersions.get(key)
     if (!state || state.version <= 0) return false
     if (state.lastScope === revisionScope) return false
-    const observed = this._scopeObservedFileVersions.get(key)?.get(revisionScope)
+    const observed = this._observedVersionsByScope.get(revisionScope)?.get(key)
     const effectiveBase =
       baseFileVersion !== undefined && observed !== undefined
         ? Math.min(baseFileVersion, observed)
@@ -679,17 +714,38 @@ export class DocumentWriteQueue {
     return state.version > effectiveBase
   }
 
+  private _setFileCommitVersionLru(key: string, state: FileCommitVersionState): void {
+    if (this._fileCommitVersions.has(key)) this._fileCommitVersions.delete(key)
+    this._fileCommitVersions.set(key, state)
+    while (this._fileCommitVersions.size > this._maxTrackedPaths) {
+      const oldest = this._fileCommitVersions.entries().next().value
+      if (!oldest) break
+      const [evictedKey, evictedState] = oldest
+      this._fileCommitVersions.delete(evictedKey)
+      // Preserve conflict status for any live scope that observed an older version
+      // of the evicted path so LRU eviction can never allow a stale overwrite.
+      for (const [scope, observedByPath] of this._observedVersionsByScope.entries()) {
+        if (scope === evictedState.lastScope) continue
+        if (this._isScopeRetiredByKey(evictedKey, scope)) continue
+        const observedVersion = observedByPath.get(evictedKey)
+        if (observedVersion !== undefined && observedVersion < evictedState.version) {
+          this._markConflictForScope(scope, evictedKey)
+        }
+      }
+    }
+  }
+
   private _bumpFileCommitVersion(key: string, revisionScope: string | undefined): number {
     const prev = this._fileCommitVersions.get(key)
     const nextVersion = (prev?.version ?? 0) + 1
-    setLru(this._fileCommitVersions, key, { version: nextVersion, lastScope: revisionScope }, this._maxTrackedPaths)
+    this._setFileCommitVersionLru(key, { version: nextVersion, lastScope: revisionScope })
     if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
-      let byScope = this._scopeObservedFileVersions.get(key)
-      if (!byScope) {
-        byScope = new Map()
-        setLru(this._scopeObservedFileVersions, key, byScope, this._maxTrackedPaths)
+      let byPath = this._observedVersionsByScope.get(revisionScope)
+      if (!byPath) {
+        byPath = new Map()
+        this._observedVersionsByScope.set(revisionScope, byPath)
       }
-      byScope.set(revisionScope, nextVersion)
+      byPath.set(key, nextVersion)
     }
     return nextVersion
   }
@@ -709,20 +765,20 @@ export class DocumentWriteQueue {
     let effectiveBaseFileVersion = request.baseFileVersion
     if (isRegistryScope && revisionScope !== undefined) {
       const currentVersion = this._fileCommitVersions.get(key)?.version ?? 0
-      let byScope = this._scopeObservedFileVersions.get(key)
-      const observed = byScope?.get(revisionScope)
+      let byPath = this._observedVersionsByScope.get(revisionScope)
+      const observed = byPath?.get(key)
       if (effectiveBaseFileVersion === undefined) {
         effectiveBaseFileVersion = observed ?? currentVersion
       }
       if (this._isFileVersionConflictByKey(key, revisionScope, effectiveBaseFileVersion)) {
         return Promise.resolve(skippedResult(revision, true, false, true))
       }
-      if (!byScope) {
-        byScope = new Map()
-        setLru(this._scopeObservedFileVersions, key, byScope, this._maxTrackedPaths)
+      if (!byPath) {
+        byPath = new Map()
+        this._observedVersionsByScope.set(revisionScope, byPath)
       }
-      if (!byScope.has(revisionScope)) {
-        byScope.set(revisionScope, effectiveBaseFileVersion)
+      if (!byPath.has(key)) {
+        byPath.set(key, effectiveBaseFileVersion)
       }
     }
 
@@ -824,7 +880,14 @@ export class DocumentWriteQueue {
     const key = getPathKey(pathname)
     this._cancelPending(key, (scope) => scope === revisionScope)
     this._deleteLastWritten(key, (scope) => scope === revisionScope)
-    this._scopeObservedFileVersions.get(key)?.delete(revisionScope)
+    const observedForScope = this._observedVersionsByScope.get(revisionScope)
+    if (observedForScope) {
+      observedForScope.delete(key)
+      if (observedForScope.size === 0) {
+        this._observedVersionsByScope.delete(revisionScope)
+      }
+    }
+    this._deleteConflictForScope(revisionScope, key)
     this._deleteEvictedFloor(key, revisionScope)
     if (!this._externalIsScopeRetired?.(key, revisionScope)) {
       const retired = this._retiredScopes.get(key) ?? new Set<string>()
@@ -841,9 +904,8 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
     }
-    for (const byScope of this._scopeObservedFileVersions.values()) {
-      byScope.delete(revisionScope)
-    }
+    this._observedVersionsByScope.delete(revisionScope)
+    this._conflictedPathsByScope.delete(revisionScope)
     const floors = this._liveFloorsByScope.get(revisionScope)
     if (floors) {
       this._evictedFloorCount -= floors.size
@@ -862,12 +924,14 @@ export class DocumentWriteQueue {
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, matchesWindow)
     }
-    for (const [key, byScope] of [...this._scopeObservedFileVersions.entries()]) {
-      for (const scope of [...byScope.keys()]) {
-        if (matchesWindow(scope)) byScope.delete(scope)
+    for (const scope of [...this._observedVersionsByScope.keys()]) {
+      if (matchesWindow(scope)) {
+        this._observedVersionsByScope.delete(scope)
       }
-      if (byScope.size === 0) {
-        this._scopeObservedFileVersions.delete(key)
+    }
+    for (const scope of [...this._conflictedPathsByScope.keys()]) {
+      if (matchesWindow(scope)) {
+        this._conflictedPathsByScope.delete(scope)
       }
     }
     for (const [scope, floors] of [...this._liveFloorsByScope.entries()]) {
@@ -890,7 +954,8 @@ export class DocumentWriteQueue {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
     this._fileCommitVersions.clear()
-    this._scopeObservedFileVersions.clear()
+    this._observedVersionsByScope.clear()
+    this._conflictedPathsByScope.clear()
     this._liveFloorsByScope.clear()
     this._evictedFloorCount = 0
     this._nextExternalSweepAt = this._maxTrackedPaths

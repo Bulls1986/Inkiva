@@ -418,6 +418,40 @@ const tabWriteIdentityById = new Map<string, { windowGeneration: number; tabInst
 const issuedWriteRequestIdsByTab = new Map<string, Set<string>>()
 const lastCommittedPathOpByTab = new Map<string, { opSeq: number; requestId?: string }>()
 const lastSaveFailureByTab = new Map<string, { opSeq?: number; requestSeq?: number; revision: number }>()
+const tabBaseFileVersionById = new Map<string, number>()
+
+const recordObservedBaseFileVersion = (
+  tabId: string,
+  pathname: string | undefined,
+  version: number | undefined,
+  reset: boolean
+): void => {
+  if (
+    !tabId ||
+    !pathname ||
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 0
+  ) {
+    return
+  }
+  if (reset || !tabBaseFileVersionById.has(tabId)) {
+    tabBaseFileVersionById.set(tabId, version)
+  }
+  const identity = ensureTabWriteIdentity(tabId)
+  if (identity) {
+    window.electron.ipcRenderer.send('mt::observe-document-version', {
+      id: tabId,
+      pathname,
+      version,
+      reset,
+      writeMeta: {
+        windowGeneration: identity.windowGeneration,
+        tabInstanceId: identity.tabInstanceId
+      }
+    })
+  }
+}
 
 const parseWriteRequestSeq = (requestId: string | undefined): number | undefined => {
   if (!requestId) return undefined
@@ -569,6 +603,7 @@ const setActiveWindowWriteGeneration = (
   issuedWriteRequestIdsByTab.clear()
   lastCommittedPathOpByTab.clear()
   lastSaveFailureByTab.clear()
+  tabBaseFileVersionById.clear()
   pendingCloseWindowTx = null
   pendingCloseTabsTx = null
 }
@@ -596,6 +631,7 @@ const takeTabWriteIdentity = (
   issuedWriteRequestIdsByTab.delete(tabId)
   lastCommittedPathOpByTab.delete(tabId)
   lastSaveFailureByTab.delete(tabId)
+  tabBaseFileVersionById.delete(tabId)
   return identity
 }
 
@@ -611,13 +647,15 @@ const buildTabWriteMeta = (
   if (!identity) return undefined
   const requestId = nextWriteRequestId(tabId, prefix)
   recordIssuedWriteRequestId(tabId, requestId)
+  const baseFileVersion = tabBaseFileVersionById.get(tabId)
   return {
     windowGeneration: identity.windowGeneration,
     tabInstanceId: identity.tabInstanceId,
     requestId,
     ...(options?.includeOpSeq
       ? { opSeq: ++writeOpSeq }
-      : { basePathOpSeq: lastCommittedPathOpByTab.get(tabId)?.opSeq ?? 0 })
+      : { basePathOpSeq: lastCommittedPathOpByTab.get(tabId)?.opSeq ?? 0 }),
+    ...(baseFileVersion !== undefined ? { baseFileVersion } : {})
   }
 }
 
@@ -1382,6 +1420,10 @@ export const useEditorStore = defineStore('editor', {
         })
       }
 
+      const reloadBaseFileVersion = (data as { baseFileVersion?: number }).baseFileVersion
+      if (typeof reloadBaseFileVersion === 'number') {
+        recordObservedBaseFileVersion(oldId, pathname, reloadBaseFileVersion, true)
+      }
       // Reload the editor if the tab is currently opened.
       if (currentFile && window.fileUtils.isSamePathSync(pathname, currentFile.pathname)) {
         // save current state first
@@ -2042,6 +2084,7 @@ export const useEditorStore = defineStore('editor', {
             issuedWriteRequestIdsByTab.delete(existingTab.id)
             lastCommittedPathOpByTab.delete(existingTab.id)
             lastSaveFailureByTab.delete(existingTab.id)
+            tabBaseFileVersionById.delete(existingTab.id)
           }
           this.FORCE_CLOSE_TAB(existingTab, true, { notifyMain: false })
         }
@@ -2052,6 +2095,9 @@ export const useEditorStore = defineStore('editor', {
           window.DIRNAME = window.path.dirname(pathname)
         }
         if (tab) {
+          if (pathname && tab.pathname && !window.fileUtils.isSamePathSync(tab.pathname, pathname)) {
+            tabBaseFileVersionById.delete(id)
+          }
           Object.assign(tab, { filename, pathname })
           if (identityMove) {
             useRecentDocumentsStore().MOVE_PATH({
@@ -4337,6 +4383,10 @@ export const useEditorStore = defineStore('editor', {
       )
       Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
+      const openedBaseFileVersion = (markdownDocument as { baseFileVersion?: number }).baseFileVersion
+      if (pathname && typeof openedBaseFileVersion === 'number') {
+        recordObservedBaseFileVersion(id, pathname, openedBaseFileVersion, false)
+      }
 
       if (selected) {
         this.UPDATE_CURRENT_FILE(docState)
@@ -5428,7 +5478,7 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    RECONCILE_RESTORED_TAB(payload: { pathname?: unknown; markdown?: unknown }): void {
+    RECONCILE_RESTORED_TAB(payload: { pathname?: unknown; markdown?: unknown; baseFileVersion?: unknown }): void {
       if (typeof payload.pathname !== 'string' || typeof payload.markdown !== 'string') return
       const tab = this.tabs.find((candidate) =>
         window.fileUtils.isSamePathSync(candidate.pathname, payload.pathname as string)
@@ -5437,6 +5487,9 @@ export const useEditorStore = defineStore('editor', {
       // became interactive.
       if (!tab || !tab.isSaved || tab.markdown === payload.markdown) return
 
+      if (typeof payload.baseFileVersion === 'number') {
+        recordObservedBaseFileVersion(tab.id, tab.pathname, payload.baseFileVersion, true)
+      }
       const nextRevision = nextDocumentRevision(tab.id)
       documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, payload.markdown)
       tab.markdown = payload.markdown
@@ -5477,7 +5530,9 @@ export const useEditorStore = defineStore('editor', {
         this.RESTORE_BUFFERED_STATE(state)
       })
       window.electron.ipcRenderer.on('mt::reconcile-restored-tab', (_, payload) => {
-        this.RECONCILE_RESTORED_TAB(payload as { pathname?: unknown; markdown?: unknown })
+        this.RECONCILE_RESTORED_TAB(
+          payload as { pathname?: unknown; markdown?: unknown; baseFileVersion?: unknown }
+        )
       })
       window.electron.ipcRenderer.on('mt::restore-tab-warning', (_, warning) => {
         this.PUSH_RESTORE_WARNING(warning as RestoreWarning)

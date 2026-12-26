@@ -36,6 +36,8 @@ export interface MarkdownDocumentRaw {
   /** BL-075: Single-document local encryption state. */
   isEncrypted?: boolean
   isLocked?: boolean
+  /** Main-process file commit version captured before reading this document from disk. */
+  baseFileVersion?: number
 }
 
 const getLineEnding = (lineEnding: LineEnding): string => {

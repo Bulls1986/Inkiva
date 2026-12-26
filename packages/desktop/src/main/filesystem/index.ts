@@ -141,8 +141,12 @@ export const getDocumentFileCommitVersion = (pathname: string): number => {
   return documentWriteQueue.getFileCommitVersion(pathname)
 }
 
-export const observeDocumentFileVersion = (pathname: string, revisionScope: string): number => {
-  return documentWriteQueue.observeFileVersion(pathname, revisionScope)
+export const observeDocumentFileVersion = (
+  pathname: string,
+  revisionScope: string,
+  options?: { version?: number; reset?: boolean }
+): number => {
+  return documentWriteQueue.observeFileVersion(pathname, revisionScope, options)
 }
 
 export const recordDocumentFileCommit = (

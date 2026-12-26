@@ -179,6 +179,8 @@ export interface WriteScopeMeta {
   requestId?: string
   opSeq?: number
   basePathOpSeq?: number
+  /** Monotonic main-process file commit version observed when this tab loaded/reloaded/saved. */
+  baseFileVersion?: number
 }
 
 /**

@@ -48,56 +48,85 @@ const normalizePathKey = (filePath: string): string => {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
+const makeSessionKey = (windowId: number, tabId: string): string => `${windowId}\0${tabId}`
+
 /**
  * In-memory registry of unlocked encrypted document keys.
- * Keys live strictly as Buffers in main process memory and are zeroed with
- * `.fill(0)` whenever a tab locks, closes, removes encryption, or the app exits.
+ * Keys live strictly as Buffers in main process memory, keyed by
+ * `(windowId, tabId)` so identical tab IDs (e.g. `mt-0`) across windows never
+ * overwrite or zero one another. Keys are zeroed with `.fill(0)` whenever a
+ * tab locks, closes, removes encryption, or the app exits.
  */
 export class EncryptedDocumentSessionStore {
   private readonly sessions = new Map<string, EncryptedTabSession>()
   private readonly encryptedPaths = new Set<string>()
 
+  private _resolveKey(tabId: string, windowId?: number): string | undefined {
+    if (windowId !== undefined) {
+      const key = makeSessionKey(windowId, tabId)
+      return this.sessions.has(key) ? key : undefined
+    }
+    let matchedKey: string | undefined
+    for (const [key, session] of this.sessions.entries()) {
+      if (session.tabId !== tabId) continue
+      if (matchedKey !== undefined) {
+        // Ambiguous tabId across multiple windows: fail closed instead of picking the wrong key.
+        return undefined
+      }
+      matchedKey = key
+    }
+    return matchedKey
+  }
+
   setSession(session: EncryptedTabSession): void {
-    const existing = this.sessions.get(session.tabId)
+    const key = makeSessionKey(session.windowId, session.tabId)
+    const existing = this.sessions.get(key)
     if (existing) {
       existing.derivedKey.fill(0)
       existing.salt.fill(0)
     }
-    this.sessions.set(session.tabId, {
+    this.sessions.set(key, {
       ...session,
       pathname: path.resolve(session.pathname)
     })
     this.markEncryptedPath(session.pathname)
   }
 
-  getSession(tabId: string): EncryptedTabSession | undefined {
-    return this.sessions.get(tabId)
+  getSession(tabId: string, windowId?: number): EncryptedTabSession | undefined {
+    const key = this._resolveKey(tabId, windowId)
+    return key !== undefined ? this.sessions.get(key) : undefined
   }
 
   getSessionForWindow(tabId: string, windowId: number): EncryptedTabSession | undefined {
-    const session = this.sessions.get(tabId)
-    if (!session || session.windowId !== windowId) return undefined
-    return session
+    return this.sessions.get(makeSessionKey(windowId, tabId))
   }
 
   findSessionTabIdByPath(filePath: string, windowId?: number): string | undefined {
     if (!filePath || this.sessions.size === 0) return undefined
     const targetKey = normalizePathKey(filePath)
-    for (const [tabId, session] of this.sessions.entries()) {
+    for (const session of this.sessions.values()) {
       if (windowId !== undefined && session.windowId !== windowId) continue
       if (normalizePathKey(session.pathname) === targetKey) {
-        return tabId
+        return session.tabId
       }
     }
     return undefined
   }
 
-  hasActiveSession(tabId: string): boolean {
-    return this.sessions.has(tabId)
+  hasActiveSession(tabId: string, windowId?: number): boolean {
+    if (windowId !== undefined) {
+      return this.sessions.has(makeSessionKey(windowId, tabId))
+    }
+    // Fail closed for read-only security checks that don't carry a windowId.
+    for (const session of this.sessions.values()) {
+      if (session.tabId === tabId) return true
+    }
+    return false
   }
 
-  updatePathname(tabId: string, newPathname: string): void {
-    const existing = this.sessions.get(tabId)
+  updatePathname(tabId: string, newPathname: string, windowId?: number): void {
+    const key = this._resolveKey(tabId, windowId)
+    const existing = key !== undefined ? this.sessions.get(key) : undefined
     if (!existing) return
     existing.pathname = path.resolve(newPathname)
     this.markEncryptedPath(newPathname)
@@ -168,37 +197,41 @@ export class EncryptedDocumentSessionStore {
     return this.encryptedPaths.has(normalizePathKey(filePath))
   }
 
-  encryptForTab(tabId: string, plaintextBytes: Buffer): string | null {
-    const session = this.sessions.get(tabId)
+  encryptForTab(tabId: string, plaintextBytes: Buffer, windowId?: number): string | null {
+    const key = this._resolveKey(tabId, windowId)
+    const session = key !== undefined ? this.sessions.get(key) : undefined
     if (!session) return null
     return encryptWithDerivedKey(plaintextBytes, session.derivedKey, session.salt, session.scrypt)
   }
 
   decryptForTab(
     tabId: string,
-    envelope: string
+    envelope: string,
+    windowId?: number
   ): { ok: true; plaintext: string; plaintextBytes: Buffer } | { ok: false; reason: string } {
-    const session = this.sessions.get(tabId)
+    const key = this._resolveKey(tabId, windowId)
+    const session = key !== undefined ? this.sessions.get(key) : undefined
     if (!session) return { ok: false, reason: 'no-session' }
     return decryptWithDerivedKey(envelope, session.derivedKey)
   }
 
-  lockTab(tabId: string): boolean {
-    const existing = this.sessions.get(tabId)
-    if (!existing) return false
+  lockTab(tabId: string, windowId?: number): boolean {
+    const key = this._resolveKey(tabId, windowId)
+    const existing = key !== undefined ? this.sessions.get(key) : undefined
+    if (!existing || key === undefined) return false
     existing.derivedKey.fill(0)
     existing.salt.fill(0)
-    this.sessions.delete(tabId)
+    this.sessions.delete(key)
     return true
   }
 
   clearWindowSessions(windowId: number): number {
     let cleared = 0
-    for (const [tabId, session] of this.sessions.entries()) {
+    for (const [key, session] of this.sessions.entries()) {
       if (session.windowId === windowId) {
         session.derivedKey.fill(0)
         session.salt.fill(0)
-        this.sessions.delete(tabId)
+        this.sessions.delete(key)
         cleared += 1
       }
     }

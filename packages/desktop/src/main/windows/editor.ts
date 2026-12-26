@@ -9,7 +9,11 @@ import type Accessor from '../app/accessor'
 import { ensureWindowPosition, zoomIn, zoomOut } from './utils'
 import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx } from '../config'
 import { showEditorContextMenu } from '../contextMenu/editor'
-import { issueDocumentWriteWindowGeneration, retireDocumentWriteWindow } from '../filesystem'
+import {
+  getDocumentFileCommitVersion,
+  issueDocumentWriteWindowGeneration,
+  retireDocumentWriteWindow
+} from '../filesystem'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../spellchecker'
 import type { BufferStoreState } from '../editorBufferStore/restore'
@@ -464,6 +468,7 @@ class EditorWindow extends BaseWindow {
       }
       this._openingFiles.add(openingKey)
 
+      const baseFileVersion = getDocumentFileCommitVersion(filePath)
       loadMarkdownFile(
         filePath,
         eol,
@@ -472,6 +477,7 @@ class EditorWindow extends BaseWindow {
         autoNormalizeLineEndings
       )
         .then((rawDocument) => {
+          rawDocument.baseFileVersion = baseFileVersion
           const intent = this._linkNavigationIntents.consumeRequest(openingKey)
           const isSupersededLink = !!options.navigationFragment && !intent
           const nextOptions = {
@@ -986,6 +992,7 @@ class EditorWindow extends BaseWindow {
         const openingKey = this._getOpeningPathKey(tab.pathname)
 
         try {
+          const baseFileVersion = getDocumentFileCommitVersion(tab.pathname)
           const rawDocument = await loadMarkdownFile(
             tab.pathname,
             eol,
@@ -999,7 +1006,8 @@ class EditorWindow extends BaseWindow {
             if (publishIncrementally) {
               browserWindow!.webContents.send('mt::reconcile-restored-tab', {
                 pathname: tab.pathname,
-                markdown: rawDocument.markdown
+                markdown: rawDocument.markdown,
+                baseFileVersion
               })
             }
           }

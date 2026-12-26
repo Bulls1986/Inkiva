@@ -26,23 +26,14 @@ import {
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
 const registeredWindows = new Set<number>()
-const senderTabIds = new Map<number, Set<string>>()
 const senderWindowIds = new Map<number, number>()
 
-const trackSenderLifecycle = (event: IpcMainInvokeEvent, tabId?: string): number => {
+const trackSenderLifecycle = (event: IpcMainInvokeEvent): number => {
   const win = BrowserWindow.fromWebContents(event.sender)
   const windowId = win?.id ?? -1
   const senderId = event.sender.id
   if (windowId >= 0) {
     senderWindowIds.set(senderId, windowId)
-  }
-  if (tabId) {
-    let tabs = senderTabIds.get(senderId)
-    if (!tabs) {
-      tabs = new Set<string>()
-      senderTabIds.set(senderId, tabs)
-    }
-    tabs.add(tabId)
   }
   if (!registeredWindows.has(senderId)) {
     registeredWindows.add(senderId)
@@ -50,16 +41,8 @@ const trackSenderLifecycle = (event: IpcMainInvokeEvent, tabId?: string): number
       registeredWindows.delete(senderId)
       const trackedWinId = senderWindowIds.get(senderId) ?? windowId
       senderWindowIds.delete(senderId)
-      if (trackedWinId >= 0) {
-        documentEncryptionSessions.clearWindowSessions(trackedWinId)
-      }
-      const tabs = senderTabIds.get(senderId)
-      senderTabIds.delete(senderId)
-      if (tabs) {
-        for (const id of tabs) {
-          documentEncryptionSessions.lockTab(id)
-        }
-      }
+      // Strictly clear only this window's sessions; never lock identical tabIds in other windows.
+      documentEncryptionSessions.clearWindowSessions(trackedWinId)
     })
   }
   return windowId
@@ -136,7 +119,7 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.encrypt,
     async(event, req: EncryptDocumentRequest): Promise<EncryptDocumentResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!req?.tabId || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Tab ID and password are required.' }
@@ -211,7 +194,7 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.unlock,
     async(event, req: UnlockDocumentRequest): Promise<UnlockDocumentResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
       if (!req?.tabId || !req?.pathname || !req?.password) {
         return { ok: false, reason: 'invalid-input', message: 'Path and password are required.' }
       }
@@ -260,14 +243,14 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.changePassword,
     async(event, req: ChangePasswordRequest): Promise<EncryptionActionResult> => {
-      const windowId = trackSenderLifecycle(event, req?.tabId)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!req?.tabId || !req?.pathname || !req?.currentPassword || !req?.newPassword) {
         return { ok: false, reason: 'invalid-input', message: 'Current and new passwords are required.' }
       }
 
       const resolvedPath = path.resolve(req.pathname)
-      const session = documentEncryptionSessions.getSession(req.tabId)
+      const session = documentEncryptionSessions.getSessionForWindow(req.tabId, windowId)
       if (!session) {
         return { ok: false, reason: 'session-missing', message: 'Unlock the document before changing its password.' }
       }
@@ -320,14 +303,14 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.removeEncryption,
     async(event, req: RemoveEncryptionRequest): Promise<EncryptionActionResult> => {
-      trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!req?.tabId || !req?.pathname || !req?.currentPassword) {
         return { ok: false, reason: 'invalid-input', message: 'Current password is required.' }
       }
 
       const resolvedPath = path.resolve(req.pathname)
-      const session = documentEncryptionSessions.getSession(req.tabId)
+      const session = documentEncryptionSessions.getSessionForWindow(req.tabId, windowId)
       if (!session) {
         return { ok: false, reason: 'session-missing', message: 'Unlock the document before removing encryption.' }
       }
@@ -348,7 +331,7 @@ export const registerEncryptionHandlers = (): void => {
         const extension = path.extname(resolvedPath) || '.md'
         await writeFile(resolvedPath, encoded, extension, undefined)
 
-        documentEncryptionSessions.lockTab(req.tabId)
+        documentEncryptionSessions.lockTab(req.tabId, windowId)
         documentEncryptionSessions.unmarkEncryptedPath(resolvedPath)
 
         if (win) {
@@ -368,9 +351,9 @@ export const registerEncryptionHandlers = (): void => {
   ipcMain.handle(
     ENCRYPTION_CHANNELS.lock,
     async(event, req: LockDocumentRequest): Promise<boolean> => {
-      trackSenderLifecycle(event)
+      const windowId = trackSenderLifecycle(event)
       if (!req?.tabId) return false
-      return documentEncryptionSessions.lockTab(req.tabId)
+      return documentEncryptionSessions.lockTab(req.tabId, windowId)
     }
   )
 }
