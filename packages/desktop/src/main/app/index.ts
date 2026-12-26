@@ -57,7 +57,13 @@ import type { UpdateStatus } from '../update/types'
 import OpenRequestCoordinator, { type OpenRequest } from '../session/openRequestCoordinator'
 import { routeStartupOpenRequest } from '../session/startupOpenTarget'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
+import {
+  buildV2RestorePlan,
+  createBlankRestorePlan,
+  type RestorePlan
+} from '../session/restorePlan'
+import { migrateLegacyRecoveryStores } from '../session/recoveryMigration'
+import { registerSessionV2IpcHandlers } from '../ipc/sessionV2'
 import { SafeRestoreGuard } from '../session/safeRestoreGuard'
 import { recoveryCenterSession } from '../session/recoveryCenter'
 import {
@@ -333,7 +339,7 @@ class App {
     this._openRequestCoordinator.beginRestore()
 
     const { _args: args } = this
-    const { preferences, editorBufferStore } = this._accessor
+    const { preferences, editorBufferStore, sessionManifestStore, draftStore } = this._accessor
 
     if (!this._remoteImageGuard) {
       this._remoteImageGuard = createRemoteImageGuard({
@@ -570,7 +576,9 @@ class App {
     recoveryCenterSession.configure({
       safeMode: useSafeRestore,
       bufferStore: editorBufferStore,
-      userDataPath: this._accessor.paths.userDataPath
+      userDataPath: this._accessor.paths.userDataPath,
+      manifestStore: sessionManifestStore,
+      draftStore
     })
 
     const createWindow = async(): Promise<void> => {
@@ -588,17 +596,31 @@ class App {
 
           let restorePlan: RestorePlan
           try {
-            restorePlan = await editorBufferStore.buildRestorePlan()
+            // Idempotently migrate legacy V1 `<uuid>_editor_buffer_store.json`
+            // files into V2 layout (legacy files stay strictly read-only).
+            const migrationReport = await migrateLegacyRecoveryStores({
+              editorBufferStorePath: editorBufferStore.editorBufferStorePath,
+              manifestStore: sessionManifestStore,
+              draftStore
+            })
+            for (const skipped of migrationReport.skippedSources) {
+              log.warn(
+                `Skipping legacy editor recovery source ${skipped.sourceId}: ${skipped.message}`
+              )
+            }
+            for (const failed of migrationReport.failedSources) {
+              log.error(
+                `Legacy editor recovery migration failed for ${failed.sourceId}: ${failed.message}`
+              )
+            }
+
+            restorePlan = await buildV2RestorePlan({
+              manifestStore: sessionManifestStore,
+              draftStore
+            })
             for (const skippedSource of restorePlan.skippedSources) {
               log.warn(
                 `Skipping editor recovery source ${skippedSource.filePath}: ${skippedSource.message}`
-              )
-            }
-            if (restorePlan.kind === 'restore' && restorePlan.primarySource && restorePlan.state) {
-              await editorBufferStore.consolidateBufferStoreFiles(
-                restorePlan.primarySource.filePath,
-                restorePlan.sources.map(({ filePath }) => filePath),
-                restorePlan.state
               )
             }
             const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
@@ -607,7 +629,9 @@ class App {
               {
                 safeMode: useSafeRestore,
                 bufferStore: editorBufferStore,
-                userDataPath: this._accessor.paths.userDataPath
+                userDataPath: this._accessor.paths.userDataPath,
+                manifestStore: sessionManifestStore,
+                draftStore
               }
             )
           } catch (error) {
@@ -1688,6 +1712,18 @@ class App {
     })
 
     this._bridgeRuntime.registerIpc(ipcMain)
+    registerSessionV2IpcHandlers(ipcMain, {
+      manifestStore: this._accessor.sessionManifestStore,
+      draftStore: this._accessor.draftStore,
+      resolveWindowId: (event) => {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        if (!win || win.isDestroyed?.()) return null
+        const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
+        return typeof restoreBufferId === 'string' && restoreBufferId.length > 0
+          ? restoreBufferId
+          : null
+      }
+    })
   }
 
   get isBridgeActive(): boolean {

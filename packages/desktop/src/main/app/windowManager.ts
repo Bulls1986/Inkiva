@@ -24,6 +24,8 @@ import { WindowType } from '../windows/base'
 import type { WindowTypeValue } from '../windows/base'
 import type EditorWindow from '../windows/editor'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
+import type { DraftStore } from '../session/draftStore'
+import type { SessionManifestStore } from '../session/sessionManifestStore'
 import type { TabOptions, WriteScopeMeta } from '@shared/types/files'
 
 class WindowActivityList {
@@ -109,6 +111,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
   private _windows: Map<number, BaseWindow>
   private _windowActivity: WindowActivityList
   public editorBufferStore: EditorBufferStoreLike
+  private _sessionManifestStore?: SessionManifestStore
+  private _draftStore?: DraftStore
   private _preferences: Preference
   private _watcher: Watcher
 
@@ -120,7 +124,9 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
   constructor(
     appMenu: AppMenuLike,
     preferences: Preference,
-    editorBufferStore: EditorBufferStoreLike
+    editorBufferStore: EditorBufferStoreLike,
+    sessionManifestStore?: SessionManifestStore,
+    draftStore?: DraftStore
   ) {
     super()
 
@@ -130,6 +136,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     this._windows = new Map()
     this._windowActivity = new WindowActivityList()
     this.editorBufferStore = editorBufferStore
+    this._sessionManifestStore = sessionManifestStore
+    this._draftStore = draftStore
     this._preferences = preferences
 
     // TODO(need::refactor): Please see #1035.
@@ -441,11 +449,30 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         return
       }
       // Before closing, update the buffer store if needed
+      const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
       this.editorBufferStore.handleClose(
-        (win as unknown as { restoreBufferId?: string })?.restoreBufferId,
+        restoreBufferId,
         this.getWindowsByType('editor'),
         options?.hotExitPreserve === true ? { preserveSecondary: true } : undefined
       )
+      if (this._sessionManifestStore && restoreBufferId && options?.hotExitPreserve !== true) {
+        const manifestStore = this._sessionManifestStore
+        void manifestStore
+          .read(restoreBufferId)
+          .then((manifest) => {
+            if (
+              manifest &&
+              manifest.tabs.length === 0 &&
+              manifest.retainedDraftIds.length === 0
+            ) {
+              return manifestStore.remove(restoreBufferId)
+            }
+            return undefined
+          })
+          .catch((error: unknown) => {
+            log.warn(`Failed to prune empty V2 session manifest ${restoreBufferId}:`, error)
+          })
+      }
       this.forceClose(win)
     })
 
@@ -509,6 +536,14 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       if (!writeMeta || typeof writeMeta.windowGeneration !== 'number') return
       const retired = retireDocumentWriteScope(pathname, tabId, win.id, writeMeta)
       if (!retired) return
+      const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
+      if (this._draftStore && restoreBufferId) {
+        try {
+          this._draftStore.cancel(restoreBufferId, tabId)
+        } catch (error) {
+          log.warn(`Failed to cancel V2 draft write for ${restoreBufferId}/${tabId}:`, error)
+        }
+      }
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)

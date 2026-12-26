@@ -891,7 +891,13 @@ class EditorWindow extends BaseWindow {
     const hotExitAutoRestore =
       this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
     const hasPendingRecovery = !hotExitAutoRestore && plan.pendingTabs.length > 0
-    const stateToApply = hasPendingRecovery ? plan.automaticState : plan.state
+    const primaryWindowState =
+      plan.isV2 && plan.primarySource && plan.windowStates
+        ? plan.windowStates[plan.primarySource.id]
+        : undefined
+    const stateToApply = hasPendingRecovery
+      ? plan.automaticState
+      : (primaryWindowState ?? plan.state)
     this._deferredRestorePlan = stateToApply
       ? { ...plan, state: stateToApply }
       : createBlankRestorePlan()

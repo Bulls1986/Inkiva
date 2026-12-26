@@ -178,6 +178,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   private bufferStoresScanned = false
   private _pendingWrites: Map<string, PendingWrite>
   private _lastWrittenStateFingerprints: Map<string, string>
+  private _v2ReadOnlyMode = false
 
   constructor(paths: EditorBufferStorePaths) {
     super()
@@ -216,7 +217,18 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     return this.bufferStores
   }
 
+  setV2ReadOnlyMode(enabled: boolean): void {
+    this._v2ReadOnlyMode = enabled
+  }
+
+  isV2ReadOnlyMode(): boolean {
+    return Boolean(this._v2ReadOnlyMode)
+  }
+
   clearBufferStoresWithAllSaved(): void {
+    // Once V2 decoupled storage is active, legacy `<uuid>_editor_buffer_store.json`
+    // files are strictly read-only migration sources.
+    if (this._v2ReadOnlyMode) return
     this.bufferStores = this.getAllBufferStores()
 
     for (const id in this.bufferStores) {
@@ -246,6 +258,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     editorWindows: EditorWindow[],
     options?: { preserveSecondary?: boolean }
   ): void {
+    if (this._v2ReadOnlyMode) return
     // If a recovery write is still in flight, keep the recovery file. Deleting
     // it while an async atomic write is pending can race the final state write;
     // retaining a fully-saved buffer is harmless and it will be cleaned later.
@@ -465,6 +478,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     sourceFilePaths: string[],
     state: BufferStoreState
   ): Promise<void> {
+    if (this._v2ReadOnlyMode) return
     if (!primaryFilePath || sourceFilePaths.length <= 1) return
 
     try {
@@ -606,6 +620,9 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   }
 
   async updateBufferState(e: IpcMainInvokeEvent, newState: unknown): Promise<boolean> {
+    // V2 decoupled storage owns session manifests and per-document drafts;
+    // reject legacy whole-window snapshot writes when V2 mode is active.
+    if (this._v2ReadOnlyMode) return false
     const win = BrowserWindow.fromWebContents(e.sender)
     const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
 

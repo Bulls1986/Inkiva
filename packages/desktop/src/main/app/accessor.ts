@@ -1,6 +1,8 @@
 import WindowManager from '../app/windowManager'
 import Preference from '../preferences'
 import EditorBufferStore from '../editorBufferStore'
+import { SessionManifestStore } from '../session/sessionManifestStore'
+import { DraftStore } from '../session/draftStore'
 import DataCenter from '../dataCenter'
 import Keybindings from '../keyboard/shortcutHandler'
 import AppMenu from '../menu'
@@ -16,6 +18,8 @@ class Accessor {
   public preferences: Preference
   public dataCenter: DataCenter
   public editorBufferStore: EditorBufferStore
+  public sessionManifestStore: SessionManifestStore
+  public draftStore: DraftStore
   public commandManager: CommandManager
   public keybindings: Keybindings
   public menu: AppMenu
@@ -38,6 +42,9 @@ class Accessor {
     this.preferences = new Preference(this.paths)
     this.dataCenter = new DataCenter(this.paths)
     this.editorBufferStore = new EditorBufferStore(this.paths)
+    this.editorBufferStore.setV2ReadOnlyMode(true)
+    this.sessionManifestStore = new SessionManifestStore(this.paths.editorBufferStorePath)
+    this.draftStore = new DraftStore(this.paths.editorBufferStorePath)
 
     this.commandManager = CommandManager
     this._loadCommands()
@@ -48,7 +55,13 @@ class Accessor {
       this.preferences.getItem('shortcutStyle')
     )
     this.menu = new AppMenu(this.preferences, this.keybindings, userDataPath)
-    this.windowManager = new WindowManager(this.menu, this.preferences, this.editorBufferStore)
+    this.windowManager = new WindowManager(
+      this.menu,
+      this.preferences,
+      this.editorBufferStore,
+      this.sessionManifestStore,
+      this.draftStore
+    )
   }
 
   private _loadCommands(): void {

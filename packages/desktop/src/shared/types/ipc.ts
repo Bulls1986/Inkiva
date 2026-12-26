@@ -395,6 +395,18 @@ import type {
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
 
+export const SESSION_V2_CHANNELS = {
+  commitManifest: 'mt::session-v2::commit-manifest',
+  readManifest: 'mt::session-v2::read-manifest',
+  saveDraft: 'mt::session-v2::save-draft',
+  readDraft: 'mt::session-v2::read-draft',
+  cancelDraft: 'mt::session-v2::cancel-draft',
+  discardDraft: 'mt::session-v2::discard-draft',
+  reopenDraft: 'mt::session-v2::reopen-draft',
+  invalidateSavedDraft: 'mt::session-v2::invalidate-saved-draft',
+  drain: 'mt::session-v2::drain'
+} as const
+
 export interface SpellcheckerDictionaryStatus {
   isOsx: boolean
   availableLanguages: string[]
@@ -458,6 +470,42 @@ export type PreferenceMutationResult =
 
 export interface IpcInvokeChannels {
   'mt::recovery-center::get-state': { args: []; ret: RecoveryCenterState }
+  [SESSION_V2_CHANNELS.commitManifest]: {
+    args: [input: SessionManifestInput]
+    ret: SessionManifestV2 | null
+  }
+  [SESSION_V2_CHANNELS.readManifest]: {
+    args: []
+    ret: SessionManifestV2 | null
+  }
+  [SESSION_V2_CHANNELS.saveDraft]: {
+    args: [input: DraftCommitInput, options?: { mustPersist?: boolean }]
+    ret: DraftCommitResult | null
+  }
+  [SESSION_V2_CHANNELS.readDraft]: {
+    args: [documentId: string]
+    ret: DraftRecordV2 | null
+  }
+  [SESSION_V2_CHANNELS.cancelDraft]: {
+    args: [documentId: string]
+    ret: boolean
+  }
+  [SESSION_V2_CHANNELS.discardDraft]: {
+    args: [documentId: string]
+    ret: number | null
+  }
+  [SESSION_V2_CHANNELS.reopenDraft]: {
+    args: [documentId: string]
+    ret: number | null
+  }
+  [SESSION_V2_CHANNELS.invalidateSavedDraft]: {
+    args: [documentId: string, savedRevision: number]
+    ret: boolean
+  }
+  [SESSION_V2_CHANNELS.drain]: {
+    args: [options?: { budgetMs?: number; requiredDocumentIds?: string[] }]
+    ret: DraftDrainResult | null
+  }
   'mt::templates::list': { args: []; ret: LocalTemplateEntry[] }
   'mt::templates::read': { args: [fileName: string]; ret: string }
   'mt::templates::open-dir': { args: []; ret: string }

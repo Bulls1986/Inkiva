@@ -223,16 +223,21 @@ const bootstrap = async(): Promise<void> => {
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
   let shutdownFlushInProgress = false
   let staticShutdownFlushed = false
+  let sessionV2Drained = false
   let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
   app.on('before-quit', (event) => {
     const shouldFlushPerformance =
       !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
     const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
+    const shouldDrainSessionV2 = !sessionV2Drained
     const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
     if (
       shutdownFlushInProgress ||
-      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
+      (!shouldFlushPerformance &&
+        !shouldFlushDimensions &&
+        !shouldDrainSessionV2 &&
+        !shouldDrainCriticalTasks)
     ) {
       return
     }
@@ -243,6 +248,37 @@ const bootstrap = async(): Promise<void> => {
     if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
       const coordinator = accessor.shutdownCoordinator
       tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
+    }
+    if (shouldDrainSessionV2) {
+      sessionV2Drained = true
+      tasks.push(() =>
+        accessor.draftStore
+          .drain(SHUTDOWN_FLUSH_BUDGET_MS, {
+            commitManifest: async() => {
+              const res = await accessor.sessionManifestStore.drain(
+                undefined,
+                SHUTDOWN_FLUSH_BUDGET_MS
+              )
+              return res.committed
+            }
+          })
+          .then((result) => {
+            if (
+              !result.manifestCommitted ||
+              result.timedOutIds.length > 0 ||
+              result.failedIds.length > 0
+            ) {
+              log.warn('Session V2 quit drain finished with pending items:', {
+                manifestCommitted: result.manifestCommitted,
+                timedOutIds: result.timedOutIds,
+                failedIds: result.failedIds
+              })
+            }
+          })
+          .catch((error: unknown) => {
+            log.error('Unable to drain session V2 stores on quit:', error)
+          })
+      )
     }
     if (shouldFlushDimensions) {
       tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))

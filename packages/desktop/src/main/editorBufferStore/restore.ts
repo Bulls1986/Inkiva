@@ -1,4 +1,4 @@
-import { canonicalPathKey } from '../session/pathCanonicalizer'
+import { areSamePhysicalPathsSync } from '../session/pathCanonicalizer'
 
 /**
  * The persisted buffer format is intentionally permissive because it must be
@@ -71,10 +71,14 @@ const getCurrentFileId = (state: BufferStoreState): string | null => {
   return null
 }
 
-const sameRestoredPath = (pathA: string, pathB: string, platform: NodeJS.Platform): boolean => {
-  const keyA = canonicalPathKey(pathA, platform)
-  const keyB = canonicalPathKey(pathB, platform)
-  return keyA !== null && keyA === keyB
+const sameRestoredPath = (
+  pathA: string,
+  pathB: string,
+  platform: NodeJS.Platform,
+  isSamePath?: (a: string, b: string) => boolean
+): boolean => {
+  if (isSamePath) return isSamePath(pathA, pathB)
+  return areSamePhysicalPathsSync(pathA, pathB, { platform })
 }
 
 const shouldReplaceDuplicate = (existing: BufferStoreTab, candidate: BufferStoreTab): boolean => {
@@ -114,9 +118,13 @@ const remapAliases = (from: string, to: string, idMap: Map<string, string>): voi
  */
 export const mergeBufferStoreContents = (
   states: readonly BufferStoreState[],
-  options: { platform?: NodeJS.Platform } = {}
+  options: {
+    platform?: NodeJS.Platform
+    isSamePath?: (pathA: string, pathB: string) => boolean
+  } = {}
 ): BufferStoreState => {
   const platform = options.platform ?? process.platform
+  const isSamePath = options.isSamePath
   if (states.length === 0) {
     return createEmptyBufferStoreState()
   }
@@ -134,7 +142,7 @@ export const mergeBufferStoreContents = (
       const existingIndex = pathname
         ? tabs.findIndex((existing) => {
           const existingPath = typeof existing.pathname === 'string' ? existing.pathname : ''
-          return sameRestoredPath(existingPath, pathname, platform)
+          return sameRestoredPath(existingPath, pathname, platform, isSamePath)
         })
         : -1
 
