@@ -111,6 +111,7 @@ vi.mock('main_renderer/utils', () => ({
 vi.mock('main_renderer/app/accessor', () => ({
   default: class MockAccessor {
     shutdownCoordinator = null
+    windowManager = { on: vi.fn() }
   }
 }))
 

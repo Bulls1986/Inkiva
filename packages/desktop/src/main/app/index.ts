@@ -57,7 +57,14 @@ import type { UpdateStatus } from '../update/types'
 import OpenRequestCoordinator, { type OpenRequest } from '../session/openRequestCoordinator'
 import { routeStartupOpenRequest } from '../session/startupOpenTarget'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
+import {
+  buildV2RestorePlan,
+  createBlankRestorePlan,
+  scopeV2RestorePlanToWindow,
+  type RestorePlan
+} from '../session/restorePlan'
+import { migrateLegacyRecoveryStores } from '../session/recoveryMigration'
+import { registerSessionV2IpcHandlers } from '../ipc/sessionV2'
 import { SafeRestoreGuard } from '../session/safeRestoreGuard'
 import { recoveryCenterSession } from '../session/recoveryCenter'
 import {
@@ -333,7 +340,7 @@ class App {
     this._openRequestCoordinator.beginRestore()
 
     const { _args: args } = this
-    const { preferences, editorBufferStore } = this._accessor
+    const { preferences, editorBufferStore, sessionManifestStore, draftStore } = this._accessor
 
     if (!this._remoteImageGuard) {
       this._remoteImageGuard = createRemoteImageGuard({
@@ -570,7 +577,9 @@ class App {
     recoveryCenterSession.configure({
       safeMode: useSafeRestore,
       bufferStore: editorBufferStore,
-      userDataPath: this._accessor.paths.userDataPath
+      userDataPath: this._accessor.paths.userDataPath,
+      manifestStore: sessionManifestStore,
+      draftStore
     })
 
     const createWindow = async(): Promise<void> => {
@@ -588,26 +597,78 @@ class App {
 
           let restorePlan: RestorePlan
           try {
-            restorePlan = await editorBufferStore.buildRestorePlan()
+            // Idempotently migrate legacy V1 `<uuid>_editor_buffer_store.json`
+            // files into V2 layout (legacy files stay strictly read-only).
+            const migrationReport = await migrateLegacyRecoveryStores({
+              editorBufferStorePath: editorBufferStore.editorBufferStorePath,
+              manifestStore: sessionManifestStore,
+              draftStore
+            })
+            for (const skipped of migrationReport.skippedSources) {
+              log.warn(
+                `Skipping legacy editor recovery source ${skipped.sourceId}: ${skipped.message}`
+              )
+            }
+            for (const failed of migrationReport.failedSources) {
+              log.error(
+                `Legacy editor recovery migration failed for ${failed.sourceId}: ${failed.message}`
+              )
+            }
+
+            restorePlan = await buildV2RestorePlan({
+              manifestStore: sessionManifestStore,
+              draftStore
+            })
             for (const skippedSource of restorePlan.skippedSources) {
               log.warn(
                 `Skipping editor recovery source ${skippedSource.filePath}: ${skippedSource.message}`
               )
             }
-            if (restorePlan.kind === 'restore' && restorePlan.primarySource && restorePlan.state) {
-              await editorBufferStore.consolidateBufferStoreFiles(
-                restorePlan.primarySource.filePath,
-                restorePlan.sources.map(({ filePath }) => filePath),
-                restorePlan.state
-              )
-            }
             const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            const restoredWindowIds: string[] = []
+            if (restorePlan.primarySource) {
+              restoredWindowIds.push(restorePlan.primarySource.id)
+            }
+
+            // Keep argv/open-file requests queued until this plan has finished
+            // loading its files into the shell. This prevents a queued request
+            // from being overwritten by the eventual `load-state` message.
+            await restoreEditor.applyRestorePlan(useSafeRestore ? createBlankRestorePlan() : restorePlan)
+
+            // C2a: With Hot Exit enabled and multiple V2 windows, restore each
+            // secondary window independently. Any secondary window that fails to
+            // restore stays excluded from `restoredWindowIds` so its dirty drafts
+            // remain visible in Recovery Center instead of being silently dropped.
+            if (!useSafeRestore && hotExitEnabled && restorePlan.isV2 && restorePlan.sources.length > 1) {
+              for (const secondarySource of restorePlan.sources.slice(1)) {
+                const scopedPlan = scopeV2RestorePlanToWindow(restorePlan, secondarySource.id)
+                if (!scopedPlan) continue
+                try {
+                  const secondaryEditor = this._createEditorWindow(null, [], [], {}, null, true)
+                  await secondaryEditor.waitUntilReady()
+                  await secondaryEditor.applyRestorePlan(scopedPlan)
+                  restoredWindowIds.push(secondarySource.id)
+                } catch (error) {
+                  log.error(
+                    `Failed to restore secondary V2 window ${secondarySource.id}; keeping drafts in recovery center:`,
+                    error
+                  )
+                }
+              }
+            }
+
             recoveryCenterSession.setRestorePlan(
-              resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
+              resolveRecoveryCenterRestorePlan(restorePlan, {
+                hotExitEnabled,
+                useSafeRestore,
+                restoredWindowIds
+              }),
               {
                 safeMode: useSafeRestore,
                 bufferStore: editorBufferStore,
-                userDataPath: this._accessor.paths.userDataPath
+                userDataPath: this._accessor.paths.userDataPath,
+                manifestStore: sessionManifestStore,
+                draftStore
               }
             )
           } catch (error) {
@@ -615,12 +676,8 @@ class App {
             // error must leave the already-visible shell usable.
             log.error('Failed to build startup restore plan:', error)
             restorePlan = createBlankRestorePlan()
+            await restoreEditor.applyRestorePlan(createBlankRestorePlan())
           }
-
-          // Keep argv/open-file requests queued until this plan has finished
-          // loading its files into the shell. This prevents a queued request
-          // from being overwritten by the eventual `load-state` message.
-          await restoreEditor.applyRestorePlan(useSafeRestore ? createBlankRestorePlan() : restorePlan)
         } else if (this._openRequestCoordinator.hasPendingPaths() || hasInitialDraft || initialFromClipboard) {
           if (initialFromClipboard) {
             const clipRes = await this._readValidatedClipboardText()
@@ -1688,6 +1745,18 @@ class App {
     })
 
     this._bridgeRuntime.registerIpc(ipcMain)
+    registerSessionV2IpcHandlers(ipcMain, {
+      manifestStore: this._accessor.sessionManifestStore,
+      draftStore: this._accessor.draftStore,
+      resolveWindowId: (event) => {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        if (!win || win.isDestroyed?.()) return null
+        const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
+        return typeof restoreBufferId === 'string' && restoreBufferId.length > 0
+          ? restoreBufferId
+          : null
+      }
+    })
   }
 
   get isBridgeActive(): boolean {

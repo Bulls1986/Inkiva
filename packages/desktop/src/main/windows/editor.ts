@@ -19,7 +19,12 @@ import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../sp
 import type { BufferStoreState } from '../editorBufferStore/restore'
 import { mainPerformance, mainProcessPerformanceMonitor } from '../performance/runtime'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
-import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
+import {
+  consolidateV2Manifests,
+  createBlankRestorePlan,
+  handoffV2SavedTabsToWindow,
+  type RestorePlan
+} from '../session/restorePlan'
 import { LinkNavigationIntents } from './linkNavigationIntents'
 import { WINDOW_PRELOAD_READY_CHANNEL } from '@shared/types/ipc'
 
@@ -59,6 +64,7 @@ interface RestoredBufferState extends Omit<BufferStoreState, 'tabs'> {
   tabs: RestoredTab[]
   restoreWarnings?: unknown[]
   project?: { rootDirectory?: string }
+  hotExitAutoRestore?: boolean
 }
 
 class EditorWindow extends BaseWindow {
@@ -94,6 +100,7 @@ class EditorWindow extends BaseWindow {
     sourceCodeModeEnabled: boolean
     pinOutlineRight: boolean
     openFilesReadOnlyByDefault: boolean
+    hotExitEnabled: boolean
   } | null = null
 
   public bufferStoreInfo: BufferStoreInfo | null
@@ -152,7 +159,8 @@ class EditorWindow extends BaseWindow {
       spellcheckerLanguage,
       spellcheckerLanguages,
       pinOutlineRight,
-      openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault,
+      hotExitEnabled
     } = preferences.getAll()
     const mainWindowState = windowStateKeeper({ defaultWidth: 1200, defaultHeight: 800 })
     const restoredWindowState = restoreLayoutState
@@ -204,7 +212,8 @@ class EditorWindow extends BaseWindow {
       statusBarVisibility: resolvedStatusBarVisibility,
       sourceCodeModeEnabled: resolvedSourceCodeModeEnabled,
       pinOutlineRight: resolvedPinOutlineRight,
-      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault,
+      hotExitEnabled: !!hotExitEnabled
     }
 
     // The bootstrap handshake only means the renderer can receive state. The
@@ -730,6 +739,7 @@ class EditorWindow extends BaseWindow {
         statusBarVisibility: initial?.statusBarVisibility ?? true,
         sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false,
         openFilesReadOnlyByDefault: initial?.openFilesReadOnlyByDefault ?? false,
+        hotExitEnabled: initial?.hotExitEnabled ?? false,
         ...(this._writeGeneration !== null
           ? {
             writeGeneration: this._writeGeneration,
@@ -758,7 +768,8 @@ class EditorWindow extends BaseWindow {
       tabBarVisibility,
       statusBarVisibility,
       sourceCodeModeEnabled,
-      openFilesReadOnlyByDefault
+      openFilesReadOnlyByDefault,
+      hotExitEnabled
     } = preferences.getAll()
     win.webContents.send('mt::bootstrap-editor', {
       addBlankTab: true,
@@ -771,6 +782,7 @@ class EditorWindow extends BaseWindow {
       statusBarVisibility: statusBarVisibility !== false,
       sourceCodeModeEnabled: !!sourceCodeModeEnabled,
       openFilesReadOnlyByDefault: !!openFilesReadOnlyByDefault,
+      hotExitEnabled: !!hotExitEnabled,
       ...(this._writeGeneration !== null
         ? {
           writeGeneration: this._writeGeneration,
@@ -891,7 +903,15 @@ class EditorWindow extends BaseWindow {
     const hotExitAutoRestore =
       this._accessor.preferences.getItem<boolean>('hotExitEnabled') === true
     const hasPendingRecovery = !hotExitAutoRestore && plan.pendingTabs.length > 0
-    const stateToApply = hasPendingRecovery ? plan.automaticState : plan.state
+    const primaryWindowState =
+      plan.isV2 && plan.primarySource && plan.windowStates
+        ? plan.windowStates[plan.primarySource.id]
+        : undefined
+    const stateToApply = hasPendingRecovery
+      ? plan.automaticState
+      : hotExitAutoRestore
+        ? (primaryWindowState ?? plan.state)
+        : (plan.state ?? primaryWindowState)
     this._deferredRestorePlan = stateToApply
       ? { ...plan, state: stateToApply }
       : createBlankRestorePlan()
@@ -901,11 +921,28 @@ class EditorWindow extends BaseWindow {
         // Pending recovery revisions must stay owned by the recovery center.
         // Keep the fresh buffer identity created with this window so normal
         // renderer persistence cannot overwrite the previous-session source.
+        const freshWindowId = this.bufferStoreInfo!.id
         this.bufferStoreInfo = {
           ...this.bufferStoreInfo!,
           filePath: null,
           restoreBufferStores: undefined,
           restoredState: stateToApply
+        }
+        if (plan.isV2 && this._accessor.sessionManifestStore && freshWindowId) {
+          this._reserveInitialRestoreState(stateToApply)
+          const handoffTask = handoffV2SavedTabsToWindow(
+            plan,
+            freshWindowId,
+            stateToApply,
+            this._accessor.sessionManifestStore
+          ).catch((error: unknown) => {
+            log.warn('Failed to hand off V2 saved tabs to restored window:', error)
+          })
+          this._applyDeferredRestorePlan()
+          return Promise.all([
+            handoffTask,
+            this._deferredContentReady ?? Promise.resolve()
+          ]).then(() => undefined)
         }
       } else if (plan.primarySource) {
         this.bufferStoreInfo = {
@@ -917,6 +954,26 @@ class EditorWindow extends BaseWindow {
         if (this.browserWindow) {
           ;(this.browserWindow as unknown as { restoreBufferId: string }).restoreBufferId =
             plan.primarySource.id
+        }
+        if (
+          !hotExitAutoRestore &&
+          plan.isV2 &&
+          plan.sources.length > 1 &&
+          this._accessor.sessionManifestStore
+        ) {
+          this._reserveInitialRestoreState(stateToApply)
+          const consolidateTask = consolidateV2Manifests(
+            plan,
+            stateToApply,
+            this._accessor.sessionManifestStore
+          ).catch((error: unknown) => {
+            log.warn('Failed to consolidate merged V2 session manifests:', error)
+          })
+          this._applyDeferredRestorePlan()
+          return Promise.all([
+            consolidateTask,
+            this._deferredContentReady ?? Promise.resolve()
+          ]).then(() => undefined)
         }
       }
       this._reserveInitialRestoreState(stateToApply)
@@ -1068,11 +1125,23 @@ class EditorWindow extends BaseWindow {
       const { autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings } =
         preferences.getAll()
 
+      const hotExitAutoRestore = preferences.getItem<boolean>('hotExitEnabled') === true
+      bufferState.hotExitAutoRestore = hotExitAutoRestore
+
       const activeTabId =
         typeof bufferState.currentFileId === 'string' ? bufferState.currentFileId : null
-      const activeTab = activeTabId
+      let activeTab = activeTabId
         ? bufferState.tabs.find((tab) => tab.id === activeTabId)
         : undefined
+      if (!activeTab && bufferState.tabs.length > 0) {
+        activeTab =
+          (!hotExitAutoRestore
+            ? bufferState.tabs.find((tab) => Boolean(tab.pathname || tab.isSaved))
+            : undefined) ?? bufferState.tabs[0]
+        if (activeTab && typeof activeTab.id === 'string' && activeTab.id.length > 0) {
+          bufferState.currentFileId = activeTab.id
+        }
+      }
 
       const restoreTabFromDisk = async(tab: RestoredTab, publishIncrementally: boolean): Promise<void> => {
         if (!tab.pathname) return
@@ -1088,16 +1157,34 @@ class EditorWindow extends BaseWindow {
             trimTrailingNewline,
             autoNormalizeLineEndings
           )
-          const diskChanged = rawDocument.markdown !== tab.markdown && tab.isSaved
+          const isDiskEncrypted = Boolean(rawDocument.isEncrypted || rawDocument.isLocked)
+          if (isDiskEncrypted) {
+            tab.markdown = ''
+            tab.isSaved = true
+            tab.isEncrypted = true
+            tab.isLocked = true
+            const winBufferId = bufferStoreInfo?.id
+            if (winBufferId && typeof tab.id === 'string' && tab.id) {
+              try {
+                this._accessor.draftStore?.clearEncryptedDraft(winBufferId, tab.id)
+              } catch (clearErr) {
+                log.warn('Failed to clear plaintext draft for encrypted file:', clearErr)
+              }
+            }
+          }
+          const diskChanged = !isDiskEncrypted && rawDocument.markdown !== tab.markdown && tab.isSaved
           if (diskChanged) {
             tab.markdown = rawDocument.markdown
           }
-          if (publishIncrementally && (diskChanged || tab.isSaved)) {
+          if (publishIncrementally && (isDiskEncrypted || diskChanged || tab.isSaved)) {
             browserWindow!.webContents.send('mt::reconcile-restored-tab', {
               pathname: tab.pathname,
-              markdown: diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown),
+              markdown: isDiskEncrypted
+                ? ''
+                : (diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown)),
               baseFileVersion,
-              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {})
+              ...(rawDocument.diskDigest ? { diskDigest: rawDocument.diskDigest } : {}),
+              ...(isDiskEncrypted ? { isEncrypted: true, isLocked: true } : {})
             })
           }
 

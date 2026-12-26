@@ -18,6 +18,7 @@ import {
   resolveRecoveryCenterRestorePlan
 } from '../../../src/main/session/hotExitScratch'
 import { formatEncryptedEnvelope } from '@shared/encryption/documentEncryptionFormat'
+import { SESSION_V2_CHANNELS } from '@shared/types/ipc'
 import type { RestorePlan } from '../../../src/main/session/restorePlan'
 
 const defaultEntries = preferenceSchema as Record<string, { default?: unknown }>
@@ -239,8 +240,32 @@ describe('BL-134: editor store Hot Exit close flow', () => {
   })
 
   it('closes silently and persists recovery buffer when hotExitEnabled is true (default cache-only)', async() => {
-    invoke.mockImplementation((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+    invoke.mockImplementation((channel: string, arg?: unknown) => {
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        return Promise.resolve({
+          version: 2,
+          windowId: 'win-1',
+          revision: 1,
+          ...(arg as Record<string, unknown>)
+        })
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        const input = arg as { generation: number; revision: number }
+        return Promise.resolve({
+          status: 'committed',
+          generation: input.generation,
+          revision: input.revision
+        })
+      }
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return Promise.resolve({
+          manifestCommitted: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: []
+        })
+      }
       return Promise.resolve(undefined)
     })
     const prefs = usePreferencesStore()
@@ -270,7 +295,9 @@ describe('BL-134: editor store Hot Exit close flow', () => {
 
     expect(send).not.toHaveBeenCalledWith('mt::close-window-confirm', expect.anything())
     expect(invoke).not.toHaveBeenCalledWith('mt::hot-exit-flush-untitled-drafts', expect.anything())
-    expect(invoke).toHaveBeenCalledWith('update-buffer-state', expect.any(Object))
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.commitManifest, expect.any(Object))
+    expect(invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.drain, expect.any(Object))
+    expect(invoke).not.toHaveBeenCalledWith('update-buffer-state', expect.anything())
     expect(send).toHaveBeenCalledWith('mt::close-window')
   })
 
@@ -290,7 +317,21 @@ describe('BL-134: editor store Hot Exit close flow', () => {
           errors: []
         })
       }
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) {
+        return Promise.resolve({ version: 2, windowId: 'win-1', revision: 1 })
+      }
+      if (channel === SESSION_V2_CHANNELS.saveDraft) {
+        return Promise.resolve({ status: 'committed', generation: 0, revision: 0 })
+      }
+      if (channel === SESSION_V2_CHANNELS.drain) {
+        return Promise.resolve({
+          manifestCommitted: true,
+          committedIds: [],
+          failedIds: [],
+          timedOutIds: [],
+          canceledIds: []
+        })
+      }
       return Promise.resolve(undefined)
     })
 
@@ -336,7 +377,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
 
   it('falls back to close-window-confirm if recovery cache persistence fails during Hot Exit', async() => {
     invoke.mockImplementation((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(false)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) return Promise.resolve(null)
       return Promise.resolve(undefined)
     })
     const prefs = usePreferencesStore()
@@ -383,7 +424,7 @@ describe('BL-134: editor store Hot Exit close flow', () => {
           errors: []
         })
       }
-      if (channel === 'update-buffer-state') return Promise.resolve(false)
+      if (channel === SESSION_V2_CHANNELS.commitManifest) return Promise.resolve(null)
       return Promise.resolve(undefined)
     })
 
@@ -437,9 +478,21 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     vi.doMock('electron', () => ({
       app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
       BrowserWindow: class {},
+      dialog: { showMessageBox: vi.fn() },
+      Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
       screen: { getAllDisplays: () => [] },
       nativeTheme: { shouldUseDarkColors: false },
       ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    vi.doMock('electron-log', () => ({
+      default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn()
+    }))
+    vi.doMock('electron-window-state', () => ({
+      default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
     }))
     const { default: EditorWindow } = await import('../../../src/main/windows/editor')
     const plan: RestorePlan = {
@@ -487,5 +540,340 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     await (normalStub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }).applyRestorePlan(plan)
     expect(normalStub.bufferStoreInfo.filePath).toBeNull()
     expect(normalStub.bufferStoreInfo.restoredState).toEqual(plan.automaticState)
+  })
+
+  it('R2-4: EditorWindow.applyRestorePlan reserves initial restore state before deferred V2 handoff', async() => {
+    vi.doMock('ced', () => ({ default: () => null }))
+    vi.doMock('electron', () => ({
+      app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+      BrowserWindow: class {},
+      dialog: { showMessageBox: vi.fn() },
+      Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
+      screen: { getAllDisplays: () => [] },
+      nativeTheme: { shouldUseDarkColors: false },
+      ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    vi.doMock('electron-log', () => ({
+      default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn()
+    }))
+    vi.doMock('electron-window-state', () => ({
+      default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
+    }))
+    const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+
+    const callOrder: string[] = []
+    let releaseDeferred!: () => void
+    const deferredReady = new Promise<void>((resolve) => {
+      releaseDeferred = resolve
+    })
+    let releaseHandoff!: () => void
+    const handoffBlocked = new Promise<void>((resolve) => {
+      releaseHandoff = resolve
+    })
+
+    const v2Plan: RestorePlan = {
+      kind: 'restore',
+      isV2: true,
+      windows: [],
+      state: {
+        version: 1,
+        tabs: [
+          { id: 'saved-1', isSaved: true, pathname: '/docs/saved.md' },
+          { id: 'dirty-1', isSaved: false, pathname: '/docs/dirty.md', markdown: '# Draft' }
+        ],
+        project: { rootDirectory: '/docs' }
+      },
+      automaticState: {
+        version: 1,
+        tabs: [{ id: 'saved-1', isSaved: true, pathname: '/docs/saved.md' }],
+        project: { rootDirectory: '/docs' }
+      },
+      pendingTabs: [
+        { id: 'dirty-1', isSaved: false, pathname: '/docs/dirty.md', markdown: '# Draft' }
+      ],
+      primarySource: { id: 'win-src', filePath: '/tmp/win-src.json' },
+      sources: [{ id: 'win-src', filePath: '/tmp/win-src.json' }],
+      skippedSources: []
+    }
+
+    const stub = Object.create(EditorWindow.prototype) as {
+      _contentDeferred: boolean
+      _deferredRestorePlan: RestorePlan | null
+      _deferredContentReady: Promise<void>
+      _initialFilePaths: Set<string>
+      _initialRootDirectories: Set<string>
+      _accessor: {
+        preferences: { getItem: (k: string) => unknown }
+        sessionManifestStore: {
+          read: ReturnType<typeof vi.fn>
+          commit: ReturnType<typeof vi.fn>
+        }
+      }
+      bufferStoreInfo: { id: string; filePath: string | null; restoredState?: unknown }
+      browserWindow: { restoreBufferId?: string }
+      _reserveInitialRestoreState: ReturnType<typeof vi.fn>
+      _applyDeferredRestorePlan: ReturnType<typeof vi.fn>
+    }
+    stub._contentDeferred = true
+    stub._deferredRestorePlan = null
+    stub._deferredContentReady = deferredReady
+    stub._initialFilePaths = new Set<string>()
+    stub._initialRootDirectories = new Set<string>()
+    stub._accessor = {
+      preferences: { getItem: () => false },
+      sessionManifestStore: {
+        read: vi.fn(async() => {
+          await handoffBlocked
+          return null
+        }),
+        commit: vi.fn(async() => null)
+      }
+    }
+    stub.bufferStoreInfo = { id: 'fresh-v2', filePath: null }
+    stub.browserWindow = {}
+    const origReserve = (EditorWindow.prototype as unknown as {
+      _reserveInitialRestoreState: (state: unknown) => void
+    })._reserveInitialRestoreState
+    stub._reserveInitialRestoreState = vi.fn((state: unknown) => {
+      callOrder.push('reserve')
+      origReserve.call(stub, state)
+    })
+    stub._applyDeferredRestorePlan = vi.fn(() => {
+      callOrder.push('applyDeferred')
+    })
+
+    const applyPromise = (
+      stub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }
+    ).applyRestorePlan(v2Plan)
+
+    // Before async handoff/restore resolves, initial file & root directory MUST already be reserved
+    expect(stub._reserveInitialRestoreState).toHaveBeenCalledTimes(1)
+    expect(stub._reserveInitialRestoreState).toHaveBeenCalledWith(v2Plan.automaticState)
+    expect(callOrder).toEqual(['reserve', 'applyDeferred'])
+    expect(stub._initialFilePaths.has('/docs/saved.md')).toBe(true)
+    expect(stub._initialRootDirectories.has('/docs')).toBe(true)
+
+    releaseHandoff()
+    releaseDeferred()
+    await applyPromise
+  })
+
+  it('QA-B2: EditorWindow._restoreAllState falls back to first openable tab and forwards hotExitAutoRestore when currentFileId is null', async() => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-qab2-'))
+    const savedPath = path.join(tmpDir, 'saved-a.md')
+    fs.writeFileSync(savedPath, '# Saved From Disk', 'utf8')
+    try {
+      vi.doMock('ced', () => ({ default: () => null }))
+      vi.doMock('electron', () => ({
+        app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+        BrowserWindow: class {},
+        dialog: { showMessageBox: vi.fn() },
+        Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
+        screen: { getAllDisplays: () => [] },
+        nativeTheme: { shouldUseDarkColors: false },
+        ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+      }))
+      vi.doMock('electron-log', () => ({
+        default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+        debug: vi.fn()
+      }))
+      vi.doMock('electron-window-state', () => ({
+        default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
+      }))
+      const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+      const { WindowLifecycle } = await import('../../../src/main/windows/base')
+      const sent: Array<[string, unknown]> = []
+      const stub = Object.create(EditorWindow.prototype) as {
+        lifecycle: number
+        browserWindow: { webContents: { send: (ch: string, payload: unknown) => void } }
+        bufferStoreInfo: { id: string; filePath: string | null; restoredState: unknown }
+        _initialFilePaths: Set<string>
+        _accessor: {
+          menu: { addRecentlyUsedDocument: ReturnType<typeof vi.fn> }
+          preferences: {
+            getPreferredEol: () => string
+            getAll: () => Record<string, unknown>
+            getItem: (k: string) => unknown
+          }
+          editorBufferStore: Record<string, unknown>
+          draftStore?: unknown
+        }
+        hasPath: (p: string) => boolean
+        addToOpenedFiles: ReturnType<typeof vi.fn>
+        _getOpeningPathKey: (p: string) => string
+        _openInitialFolder: ReturnType<typeof vi.fn>
+      }
+      stub.lifecycle = WindowLifecycle.READY
+      stub.browserWindow = {
+        webContents: {
+          send: (ch: string, payload: unknown) => {
+            sent.push([ch, payload])
+          }
+        }
+      }
+      stub.bufferStoreInfo = {
+        id: 'win-qab2',
+        filePath: null,
+        restoredState: {
+          version: 2,
+          currentFileId: null,
+          tabs: [
+            { id: 'mt-1', pathname: savedPath, filename: 'saved-a.md', markdown: '', isSaved: true, pinned: true }
+          ]
+        }
+      }
+      stub._initialFilePaths = new Set([savedPath])
+      stub._accessor = {
+        menu: { addRecentlyUsedDocument: vi.fn() },
+        preferences: {
+          getPreferredEol: () => 'lf',
+          getAll: () => ({
+            autoGuessEncoding: false,
+            trimTrailingNewline: 0,
+            autoNormalizeLineEndings: false,
+            hotExitEnabled: true
+          }),
+          getItem: (k: string) => (k === 'hotExitEnabled' ? true : undefined)
+        },
+        editorBufferStore: {}
+      }
+      stub.hasPath = () => false
+      stub.addToOpenedFiles = vi.fn()
+      stub._getOpeningPathKey = (p: string) => p
+      stub._openInitialFolder = vi.fn()
+
+      await (stub as unknown as { _restoreAllState: () => Promise<void> })._restoreAllState()
+
+      const loadStateCall = sent.find(([ch]) => ch === 'mt::load-state')
+      expect(loadStateCall).toBeTruthy()
+      const payload = loadStateCall![1] as {
+        currentFileId: string | null
+        hotExitAutoRestore?: boolean
+        tabs: Array<{ id: string; markdown: string }>
+      }
+      expect(payload.hotExitAutoRestore).toBe(true)
+      expect(payload.currentFileId).toBe('mt-1')
+      expect(payload.tabs[0]?.markdown).toBe('# Saved From Disk')
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('EditorWindow.applyRestorePlan merges multi-window V2 saved tabs when hotExitEnabled is false and isolates primary window when true', async() => {
+    vi.doMock('ced', () => ({ default: () => null }))
+    vi.doMock('electron', () => ({
+      app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+      BrowserWindow: class {},
+      dialog: { showMessageBox: vi.fn() },
+      Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
+      screen: { getAllDisplays: () => [] },
+      nativeTheme: { shouldUseDarkColors: false },
+      ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    vi.doMock('electron-log', () => ({
+      default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn()
+    }))
+    vi.doMock('electron-window-state', () => ({
+      default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
+    }))
+    const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+
+    const win1State = {
+      version: 2,
+      tabs: [{ id: 't1', pathname: '/tmp/a.md', isSaved: true }],
+      currentFileId: 't1'
+    }
+    const win2State = {
+      version: 2,
+      tabs: [{ id: 't2', pathname: '/tmp/b.md', isSaved: true }],
+      currentFileId: 't2'
+    }
+    const mergedState = {
+      version: 1,
+      tabs: [...win1State.tabs, ...win2State.tabs],
+      currentFileId: 't1'
+    }
+    const plan: RestorePlan = {
+      kind: 'restore',
+      isV2: true,
+      windows: [],
+      state: mergedState,
+      automaticState: mergedState,
+      pendingTabs: [],
+      primarySource: { id: 'win-1', filePath: '/tmp/win-1.json' },
+      sources: [
+        { id: 'win-1', filePath: '/tmp/win-1.json' },
+        { id: 'win-2', filePath: '/tmp/win-2.json' }
+      ],
+      skippedSources: [],
+      windowStates: { 'win-1': win1State, 'win-2': win2State }
+    }
+
+    const makeStub = (hotExitEnabled: boolean) => {
+      const stub = Object.create(EditorWindow.prototype) as {
+        _contentDeferred: boolean
+        _deferredRestorePlan: RestorePlan | null
+        _deferredContentReady: Promise<void>
+        _accessor: {
+          preferences: { getItem: (k: string) => unknown }
+          sessionManifestStore?: {
+            read: ReturnType<typeof vi.fn>
+            commit: ReturnType<typeof vi.fn>
+            remove: ReturnType<typeof vi.fn>
+          }
+        }
+        bufferStoreInfo: { id: string; filePath: string | null; restoredState?: unknown }
+        browserWindow: { restoreBufferId?: string }
+        _reserveInitialRestoreState: ReturnType<typeof vi.fn>
+        _applyDeferredRestorePlan: ReturnType<typeof vi.fn>
+      }
+      stub._contentDeferred = true
+      stub._deferredRestorePlan = null
+      stub._deferredContentReady = Promise.resolve()
+      stub._accessor = {
+        preferences: { getItem: (k: string) => (k === 'hotExitEnabled' ? hotExitEnabled : false) },
+        sessionManifestStore: {
+          read: vi.fn(async(id: string) => ({
+            tabs: id === 'win-2' ? win2State.tabs : win1State.tabs,
+            retainedDraftIds: [],
+            activeId: id === 'win-2' ? 't2' : 't1',
+            project: null,
+            layout: null
+          })),
+          commit: vi.fn(async() => ({})),
+          remove: vi.fn(async() => undefined)
+        }
+      }
+      stub.bufferStoreInfo = { id: 'fresh', filePath: null }
+      stub.browserWindow = {}
+      stub._reserveInitialRestoreState = vi.fn()
+      stub._applyDeferredRestorePlan = vi.fn()
+      return stub
+    }
+
+    const normalStub = makeStub(false)
+    await (normalStub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }).applyRestorePlan(plan)
+    expect(normalStub.bufferStoreInfo.restoredState).toEqual(mergedState)
+    expect(normalStub._accessor.sessionManifestStore?.commit).toHaveBeenCalledWith(
+      'win-1',
+      expect.objectContaining({ tabs: expect.arrayContaining([expect.objectContaining({ id: 't1' }), expect.objectContaining({ id: 't2' })]) })
+    )
+    expect(normalStub._accessor.sessionManifestStore?.remove).toHaveBeenCalledWith('win-2')
+
+    const hotStub = makeStub(true)
+    await (hotStub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }).applyRestorePlan(plan)
+    expect(hotStub.bufferStoreInfo.restoredState).toEqual(win1State)
+    expect(hotStub._accessor.sessionManifestStore?.remove).not.toHaveBeenCalled()
   })
 })

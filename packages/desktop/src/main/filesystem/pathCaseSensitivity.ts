@@ -1,8 +1,9 @@
-import { lstatSync, readdirSync, statSync } from 'node:fs'
-import type { Stats } from 'node:fs'
+import fs from 'node:fs'
+import type { BigIntStats } from 'node:fs'
 import path from 'node:path'
+import { identityKey } from './atomicSaveReceipt'
 
-const volumeCaseInsensitiveCache = new Map<number, boolean>()
+const volumeCaseInsensitiveCache = new Map<string, boolean>()
 
 const hasAsciiLetters = (value: string): boolean => /[A-Za-z]/.test(value)
 
@@ -21,25 +22,31 @@ const flipAsciiCase = (value: string): string => {
   return flipped
 }
 
-const findExistingAncestor = (resolvedPath: string): { path: string; stat: Stats } | null => {
+const findExistingAncestor = (
+  resolvedPath: string,
+  pathApi: typeof path.posix | typeof path.win32 = path
+): { path: string; stat: BigIntStats } | null => {
   let current = resolvedPath
   while (true) {
     try {
-      return { path: current, stat: statSync(current) }
+      return { path: current, stat: fs.statSync(current, { bigint: true }) }
     } catch {
-      const parent = path.dirname(current)
+      const parent = pathApi.dirname(current)
       if (parent === current) return null
       current = parent
     }
   }
 }
 
-const findSameVolumeProbeTarget = (existingPath: string, existingStat: Stats): string | null => {
+const findSameVolumeProbeTarget = (
+  existingPath: string,
+  existingStat: BigIntStats
+): string | null => {
   const parent = path.dirname(existingPath)
   const base = path.basename(existingPath)
   if (parent !== existingPath && hasAsciiLetters(base)) {
     try {
-      if (statSync(parent).dev === existingStat.dev) {
+      if (fs.statSync(parent, { bigint: true }).dev === existingStat.dev) {
         return existingPath
       }
     } catch {
@@ -49,7 +56,7 @@ const findSameVolumeProbeTarget = (existingPath: string, existingStat: Stats): s
 
   if (existingStat.isDirectory()) {
     try {
-      const entries = readdirSync(existingPath)
+      const entries = fs.readdirSync(existingPath)
       for (const entry of entries) {
         if (hasAsciiLetters(entry)) {
           return path.join(existingPath, entry)
@@ -65,12 +72,12 @@ const findSameVolumeProbeTarget = (existingPath: string, existingStat: Stats): s
     const cursorParent = path.dirname(cursor)
     if (cursorParent === cursor) break
     try {
-      if (statSync(cursorParent).dev !== existingStat.dev) break
+      if (fs.statSync(cursorParent, { bigint: true }).dev !== existingStat.dev) break
       if (hasAsciiLetters(path.basename(cursor))) {
         return cursor
       }
       try {
-        for (const entry of readdirSync(cursorParent)) {
+        for (const entry of fs.readdirSync(cursorParent)) {
           if (hasAsciiLetters(entry)) {
             return path.join(cursorParent, entry)
           }
@@ -87,47 +94,114 @@ const findSameVolumeProbeTarget = (existingPath: string, existingStat: Stats): s
 }
 
 /**
- * Determine whether the filesystem volume containing `pathname` is case-insensitive.
- * Results are cached by `stat.dev` so editor hot paths incur no repeated probe I/O.
+ * Determine whether the filesystem directory/volume containing `pathname` is
+ * case-insensitive.
+ *
+ * - On macOS results are cached by full-precision `String(stat.dev)`.
+ * - On Windows NTFS supports per-directory case sensitivity, so probing is
+ *   cached per directory and uses full-precision bigint identity keys.
+ * - When physical identity cannot be confirmed, conservatively returns `false`
+ *   so distinct files are never collapsed or deleted.
  */
 export const isPathCaseInsensitive = (pathname: string): boolean => {
-  if (process.platform === 'win32') return true
-  if (process.platform !== 'darwin') return false
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return false
 
-  const resolved = path.resolve(pathname)
-  const ancestor = findExistingAncestor(resolved)
-  if (!ancestor) return true
+  const pathApi = process.platform === 'win32' ? path.win32 : path
+  const resolved = pathApi.resolve(pathname)
+  const ancestor = findExistingAncestor(resolved, pathApi)
+  if (!ancestor) return false
 
-  const cached = volumeCaseInsensitiveCache.get(ancestor.stat.dev)
+  let cacheKey: string
+  let targetDir: string | null = null
+  if (process.platform === 'win32') {
+    targetDir = ancestor.stat.isDirectory() ? ancestor.path : pathApi.dirname(ancestor.path)
+    let dirKey: string | null
+    try {
+      const dirStat = fs.statSync(targetDir, { bigint: true })
+      dirKey = identityKey({
+        dev: dirStat.dev,
+        ino: dirStat.ino,
+        birthtimeNs: dirStat.birthtimeNs
+      })
+    } catch {
+      return false
+    }
+    if (!dirKey) {
+      // Cannot confirm physical directory identity; never cache and
+      // conservatively distinguish case variants (FU-658-01 / C3).
+      return false
+    }
+    cacheKey = `win32:${dirKey}`
+  } else {
+    cacheKey = String(ancestor.stat.dev)
+  }
+
+  const cached = volumeCaseInsensitiveCache.get(cacheKey)
   if (cached !== undefined) return cached
 
-  const probeTarget = findSameVolumeProbeTarget(ancestor.path, ancestor.stat)
+  let probeTarget: string | null = null
+  if (process.platform === 'win32' && targetDir) {
+    // NTFS case sensitivity is per-directory. Never walk up to a parent
+    // directory or share cache keys across case-variant sibling directories
+    // (`Docs` vs `docs`).
+    if (!ancestor.stat.isDirectory() && hasAsciiLetters(pathApi.basename(ancestor.path))) {
+      probeTarget = ancestor.path
+    } else {
+      try {
+        for (const entry of fs.readdirSync(targetDir)) {
+          if (hasAsciiLetters(entry)) {
+            probeTarget = pathApi.join(targetDir, entry)
+            break
+          }
+        }
+      } catch {
+        return false
+      }
+    }
+  } else {
+    probeTarget = findSameVolumeProbeTarget(ancestor.path, ancestor.stat)
+  }
+
   if (!probeTarget) {
-    // Cannot determine safely on an empty mountpoint without lettered entries; do not cache.
-    return true
+    // Cannot determine safely on an empty directory/mountpoint without lettered
+    // entries; do not cache and conservatively distinguish case variants.
+    return false
   }
 
   try {
-    const originalStat = lstatSync(probeTarget)
-    const flippedPath = path.join(
-      path.dirname(probeTarget),
-      flipAsciiCase(path.basename(probeTarget))
+    const originalStat = fs.lstatSync(probeTarget, { bigint: true })
+    const originalKey = identityKey({
+      dev: originalStat.dev,
+      ino: originalStat.ino,
+      birthtimeNs: originalStat.birthtimeNs
+    })
+    if (!originalKey) {
+      return false
+    }
+    const flippedPath = pathApi.join(
+      pathApi.dirname(probeTarget),
+      flipAsciiCase(pathApi.basename(probeTarget))
     )
     let insensitive: boolean
     try {
-      const alternateStat = lstatSync(flippedPath)
-      insensitive = alternateStat.dev === originalStat.dev && alternateStat.ino === originalStat.ino
+      const alternateStat = fs.lstatSync(flippedPath, { bigint: true })
+      const alternateKey = identityKey({
+        dev: alternateStat.dev,
+        ino: alternateStat.ino,
+        birthtimeNs: alternateStat.birthtimeNs
+      })
+      insensitive = alternateKey !== null && alternateKey === originalKey
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         insensitive = false
       } else {
-        return true
+        return false
       }
     }
-    volumeCaseInsensitiveCache.set(ancestor.stat.dev, insensitive)
+    volumeCaseInsensitiveCache.set(cacheKey, insensitive)
     return insensitive
   } catch {
-    return true
+    return false
   }
 }
 

@@ -33,6 +33,7 @@ import {
   verifyPasswordForSession
 } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
+import { getSessionV2DraftStore } from './sessionV2'
 
 const registeredWindows = new Set<number>()
 const senderWindowIds = new Map<number, number>()
@@ -271,7 +272,17 @@ export const registerEncryptionHandlers = (): void => {
           scrypt: encrypted.scrypt
         })
 
+        // Purge any pre-existing plaintext V2 draft immediately upon successful
+        // encryption so zero plaintext remains in recovery storage (B1).
         if (win && !win.isDestroyed?.()) {
+          const restoreBufferId = (win as unknown as { restoreBufferId?: string })?.restoreBufferId
+          if (typeof restoreBufferId === 'string' && restoreBufferId.length > 0) {
+            try {
+              getSessionV2DraftStore()?.clearEncryptedDraft(restoreBufferId, req.tabId)
+            } catch {
+              // Best-effort purge; renderer also invokes clearEncryptedDraft with generation.
+            }
+          }
           if (!alreadyExisted) {
             ipcMain.emit('window-add-file-path', win.id, filePath)
             ipcMain.emit('menu-add-recently-used', filePath)

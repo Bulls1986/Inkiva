@@ -314,12 +314,37 @@ export async function flushHotExitUntitledDrafts(
 
 export function resolveRecoveryCenterRestorePlan(
   plan: RestorePlan,
-  options: { hotExitEnabled: boolean; useSafeRestore: boolean }
+  options: {
+    hotExitEnabled: boolean
+    useSafeRestore: boolean
+    restoredWindowIds?: readonly string[]
+  }
 ): RestorePlan {
   if (options.hotExitEnabled && !options.useSafeRestore) {
+    if (plan.isV2 && plan.windowStates && Object.keys(plan.windowStates).length > 1) {
+      const restoredSet = new Set(
+        options.restoredWindowIds ?? (plan.primarySource ? [plan.primarySource.id] : [])
+      )
+      const remainingEntries =
+        plan.pendingEntries && plan.pendingEntries.length > 0
+          ? plan.pendingEntries.filter((entry) => !restoredSet.has(entry.windowId))
+          : Object.entries(plan.windowStates).flatMap(([windowId, st]) =>
+            restoredSet.has(windowId)
+              ? []
+              : st.tabs
+                .filter((tab) => tab.isSaved === false)
+                .map((tab) => ({ windowId, tab }))
+          )
+      return {
+        ...plan,
+        pendingEntries: remainingEntries,
+        pendingTabs: remainingEntries.map((entry) => entry.tab)
+      }
+    }
     return {
       ...plan,
-      pendingTabs: []
+      pendingTabs: [],
+      ...(plan.pendingEntries ? { pendingEntries: [] } : {})
     }
   }
   return plan

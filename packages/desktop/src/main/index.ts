@@ -1,6 +1,6 @@
 import './globalSetting'
 import path from 'path'
-import { app, dialog, crashReporter, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, crashReporter, protocol } from 'electron'
 import log from 'electron-log'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 
@@ -31,6 +31,7 @@ import {
   flushImageDimensionsOnQuit,
   hasPdfImageDimensionStore
 } from './pdfPreview/imageDimensionService'
+import { createQuitBeforeQuitHandler } from './session/quitDrainCoordinator'
 
 // Register custom read-only local media protocol synchronously before app.whenReady().
 protocol.registerSchemesAsPrivileged([
@@ -221,51 +222,64 @@ const bootstrap = async(): Promise<void> => {
   // (persistent PDF image dimensions + optional performance report) so quitting
   // never blocks serially or stalls on slow disks (C-10).
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
-  let shutdownFlushInProgress = false
-  let staticShutdownFlushed = false
   let bridgeShutdownInProgress = false
   let bridgeShutdownFlushed = false
-  app.on('before-quit', (event) => {
-    const shouldFlushPerformance =
-      !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
-    const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
-    const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
-    if (
-      shutdownFlushInProgress ||
-      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
-    ) {
-      return
-    }
-
-    event.preventDefault()
-    shutdownFlushInProgress = true
-    const tasks: Array<() => Promise<unknown>> = []
-    if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
-      const coordinator = accessor.shutdownCoordinator
-      tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
-    }
-    if (shouldFlushDimensions) {
-      tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
-    }
-    if (shouldFlushPerformance) {
-      tasks.push(() =>
-        mainPerformance
-          .flush()
-          .then((result) => {
-            if (!result.ok) log.error('Unable to write performance report:', result.error)
-          })
-          .catch((error: unknown) => {
-            log.error('Unable to flush performance report:', error)
-          })
-      )
-    }
-    if (shouldFlushDimensions || shouldFlushPerformance) {
-      staticShutdownFlushed = true
-    }
-    void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => {
-      shutdownFlushInProgress = false
+  const onBeforeQuit = createQuitBeforeQuitHandler({
+    budgetMs: SHUTDOWN_FLUSH_BUDGET_MS,
+    hasActiveCriticalTasks: () => Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks()),
+    drainCriticalTasks: (budgetMs) =>
+      accessor.shutdownCoordinator
+        ? accessor.shutdownCoordinator.drainActiveCriticalTasks(budgetMs)
+        : Promise.resolve(),
+    shouldFlushDimensions: () => hasPdfImageDimensionStore(),
+    flushDimensions: (budgetMs) => flushImageDimensionsOnQuit(budgetMs),
+    shouldFlushPerformance: () => mainPerformance.enabled && !!captureConfig.reportDirectory,
+    flushPerformance: () =>
+      mainPerformance
+        .flush()
+        .then((result) => {
+          if (!result.ok) log.error('Unable to write performance report:', result.error)
+        })
+        .catch((error: unknown) => {
+          log.error('Unable to flush performance report:', error)
+        }),
+    drainSessionV2: (budgetMs) =>
+      accessor.draftStore.drain(budgetMs, {
+        commitManifest: async() => {
+          const res = await accessor.sessionManifestStore.drain(undefined, budgetMs)
+          return res.committed
+        }
+      }),
+    resetSessionV2Drain: () => {
+      accessor.draftStore.resetDrain()
+    },
+    requestQuit: () => {
       app.quit()
+    },
+    onWarn: (message, detail) => log.warn(message, detail),
+    onError: (message, error) => log.error(message, error)
+  })
+  app.on('before-quit', onBeforeQuit)
+  const resumeQuitIfPending = (): void => {
+    if (!onBeforeQuit.isQuitting()) return
+    setImmediate(() => {
+      if (onBeforeQuit.isQuitting()) {
+        app.quit()
+      }
     })
+  }
+  accessor.windowManager.on('windowClosed', resumeQuitIfPending)
+  ipcMain.on('app-quit-cancelled', () => {
+    onBeforeQuit.cancelQuit()
+  })
+  ipcMain.on('mt::close-window-aborted', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && !win.isDestroyed?.()) {
+      onBeforeQuit.cancelQuit()
+    }
+  })
+  app.on('activate', () => {
+    onBeforeQuit.cancelQuit()
   })
   app.on('will-quit', (event) => {
     mainProcessPerformanceMonitor.dispose()

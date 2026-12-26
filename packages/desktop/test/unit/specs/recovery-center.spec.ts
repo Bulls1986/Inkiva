@@ -2,6 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+  BrowserWindow: { fromWebContents: vi.fn(), getAllWindows: () => [] },
+  ipcMain: { handle: vi.fn(), on: vi.fn(), emit: vi.fn() }
+}))
+
 import { RecoveryCenterSession } from 'main_renderer/session/recoveryCenter'
 import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
 import type { RestorePlan } from 'main_renderer/session/restorePlan'

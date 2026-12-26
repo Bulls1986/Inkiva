@@ -750,7 +750,7 @@ const EditorEmbedOverlay = defineAsyncComponent(
   () => import('./EditorEmbedOverlay.vue')
 )
 const CodeBlockRunOverlay = defineAsyncComponent(() => import('./CodeBlockRunOverlay.vue'))
-import { debouncedSendBufferedState } from '@/store/bufferedState'
+import { scheduleSessionManifestCommit } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { getApplicationAppearance } from 'common/theme'
@@ -3074,14 +3074,14 @@ watch(
 watch(typewriter, (value) => {
   stopTypewriterScrollAnimation()
   typewriterFollow.setEnabled(value)
-  debouncedSendBufferedState()
+  scheduleSessionManifestCommit()
   if (value) {
     scrollTypewriterToCursor()
   }
 })
 
 watch(focus, (value) => {
-  debouncedSendBufferedState()
+  scheduleSessionManifestCommit()
   if (editor.value) {
     editor.value.setFocusMode(value)
   } else if (editorHostPort.value && editorRef.value) {

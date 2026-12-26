@@ -134,6 +134,16 @@ export const isMarkdownFile = (filepath: string): boolean => {
   return hasMarkdownExtension(filepath)
 }
 
+const hasConfirmedBigIntStatIdentity = (
+  stat: { dev?: unknown; ino?: unknown; birthtimeNs?: unknown }
+): stat is { dev: bigint; ino: bigint; birthtimeNs: bigint } =>
+  typeof stat.dev === 'bigint' &&
+  typeof stat.ino === 'bigint' &&
+  typeof stat.birthtimeNs === 'bigint' &&
+  stat.dev > 0n &&
+  stat.ino > 0n &&
+  stat.birthtimeNs > 0n
+
 /**
  * Check if the both paths point to the same file.
  */
@@ -151,9 +161,15 @@ export const isSamePathSync = (
     return true
   } else if (a.toLowerCase() === b.toLowerCase()) {
     try {
-      const fiA = fs.statSync(a)
-      const fiB = fs.statSync(b)
-      return fiA.ino === fiB.ino
+      const fiA = fs.statSync(a, { bigint: true })
+      const fiB = fs.statSync(b, { bigint: true })
+      // Use full-precision bigint identity (dev + ino + birthtimeNs) so 64-bit
+      // Windows inodes above Number.MAX_SAFE_INTEGER never collapse. When
+      // identity cannot be confirmed, conservatively treat paths as distinct.
+      if (!hasConfirmedBigIntStatIdentity(fiA) || !hasConfirmedBigIntStatIdentity(fiB)) {
+        return false
+      }
+      return fiA.dev === fiB.dev && fiA.ino === fiB.ino && fiA.birthtimeNs === fiB.birthtimeNs
     } catch {
       // Ignore stat errors and fall through.
     }

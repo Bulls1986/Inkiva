@@ -234,7 +234,9 @@ describe('v0.17 Stream A hardening TDD suite', () => {
     const listeners = new Map<string, (...args: unknown[]) => unknown>()
     const send = vi.fn()
     const invoke = vi.fn<(channel: string) => Promise<unknown>>((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+      if (channel === 'mt::session-v2::commit-manifest') return Promise.resolve({ version: 2, windowId: 'win-1', revision: 1 })
+      if (channel === 'mt::session-v2::save-draft') return Promise.resolve({ status: 'committed', generation: 0, revision: 0 })
+      if (channel === 'mt::session-v2::drain') return Promise.resolve({ manifestCommitted: true, committedIds: [], failedIds: [], timedOutIds: [], canceledIds: [] })
       return Promise.resolve(undefined)
     })
     ;(globalThis as unknown as { window: unknown }).window = {
@@ -282,7 +284,9 @@ describe('v0.17 Stream A hardening TDD suite', () => {
 
     let resolveFlush!: (v: unknown) => void
     invoke.mockImplementation((channel: string): Promise<unknown> => {
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+      if (channel === 'mt::session-v2::commit-manifest') return Promise.resolve({ version: 2, windowId: 'win-1', revision: 1 })
+      if (channel === 'mt::session-v2::save-draft') return Promise.resolve({ status: 'committed', generation: 0, revision: 0 })
+      if (channel === 'mt::session-v2::drain') return Promise.resolve({ manifestCommitted: true, committedIds: [], failedIds: [], timedOutIds: [], canceledIds: [] })
       if (channel === 'mt::hot-exit-flush-untitled-drafts') {
         return new Promise<unknown>((resolve) => {
           resolveFlush = resolve
@@ -340,7 +344,9 @@ describe('v0.17 Stream A hardening TDD suite', () => {
     const listeners = new Map<string, (...args: unknown[]) => unknown>()
     const send = vi.fn()
     const invoke = vi.fn((channel: string) => {
-      if (channel === 'update-buffer-state') return Promise.resolve(true)
+      if (channel === 'mt::session-v2::commit-manifest') return Promise.resolve({ version: 2, windowId: 'win-1', revision: 1 })
+      if (channel === 'mt::session-v2::save-draft') return Promise.resolve({ status: 'committed', generation: 0, revision: 0 })
+      if (channel === 'mt::session-v2::drain') return Promise.resolve({ manifestCommitted: true, committedIds: [], failedIds: [], timedOutIds: [], canceledIds: [] })
       if (channel === 'mt::hot-exit-flush-untitled-drafts') {
         return Promise.resolve({
           saved: [],

@@ -16,6 +16,7 @@ import {
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import type { DraftCommitResult } from '@shared/types/ipc'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
 import { h, markRaw } from 'vue'
@@ -28,7 +29,21 @@ import { DEFAULT_RIGHT_COLUMN, DEFAULT_SIDE_BAR_WIDTH, useLayoutStore } from './
 import { useMainStore } from '.'
 import { t } from '../i18n'
 import { documentRevisionSnapshots } from '../services/documentRevisionSnapshot'
-import { debouncedSendBufferedState, sendBufferedState } from './bufferedState'
+import {
+  cancelDraftForTab,
+  clearEncryptedDraftForTab,
+  commitSessionManifest,
+  discardDraftForTab,
+  drainSessionV2,
+  getDraftGenerationForTab,
+  invalidateSavedDraftForTab,
+  reopenDraftForTab,
+  saveDraftForTab,
+  saveDraftSnapshot,
+  scheduleDraftSave,
+  scheduleSessionManifestCommit,
+  seedRestoredDraftMetadata
+} from './bufferedState'
 import { AutosaveQueue, type AutosaveRequest } from './autosaveQueue'
 import {
   evictLastPersistedViewState,
@@ -355,6 +370,10 @@ const sendCloseWindow = (hotExitPreserve = false): void => {
   }
 }
 
+const sendCloseWindowAborted = (): void => {
+  window.electron?.ipcRenderer?.send?.('mt::close-window-aborted')
+}
+
 const captureCloseGuardSnapshot = (tabs: readonly IFileState[]): CloseGuardSnapshot => ({
   windowGeneration: activeWindowGeneration,
   revisions: new Map(tabs.map((tab) => [tab.id, getDocumentRevision(tab.id)]))
@@ -422,14 +441,19 @@ const flushBufferedStateBeforeClose = async(
 ): Promise<void> => {
   const snapshot = captureCloseGuardSnapshot(getTabs())
   let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let committed = false
   try {
-    const flushPromise = sendBufferedState()
+    const flushPromise = drainSessionV2({
+      budgetMs: 1500,
+      requiredDocumentIds: [],
+      persistDirtyDrafts: false
+    })
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timeoutId = setTimeout(() => {
         reject(new Error(`Timed out flushing buffered state after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
       }, CLOSE_FLUSH_TIMEOUT_MS)
     })
-    await Promise.race([flushPromise, timeoutPromise])
+    committed = (await Promise.race([flushPromise, timeoutPromise])) === true
   } catch (err) {
     console.error('Failed to update buffered state before closing', err)
   } finally {
@@ -438,10 +462,13 @@ const flushBufferedStateBeforeClose = async(
     }
     if (hasCloseGuardChanged(getTabs(), snapshot)) {
       if (activeWindowGeneration === snapshot.windowGeneration) {
-        debouncedSendBufferedState()
+        void commitSessionManifest()
       }
-    } else {
+      sendCloseWindowAborted()
+    } else if (committed) {
       sendCloseWindow()
+    } else {
+      sendCloseWindowAborted()
     }
   }
 }
@@ -1088,13 +1115,32 @@ export const useEditorStore = defineStore('editor', {
       const rawState = state as { editor?: unknown; project?: unknown; layout?: unknown } | null
       const editorInput = rawState?.editor ?? state
       const rawBaseVersionByOldId = new Map<string, number>()
+      const rawDraftMetaByOldId = new Map<string, { draftGeneration?: number; draftRevision?: number }>()
       const rawTabs = (editorInput as { tabs?: unknown } | null)?.tabs
       if (Array.isArray(rawTabs)) {
         for (const rawTab of rawTabs) {
-          const id = (rawTab as { id?: unknown })?.id
-          const ver = (rawTab as { baseFileVersion?: unknown })?.baseFileVersion
+          const r = rawTab as {
+            id?: unknown
+            baseFileVersion?: unknown
+            draftGeneration?: unknown
+            draftRevision?: unknown
+          }
+          const id = r?.id
+          const ver = r?.baseFileVersion
           if (typeof id === 'string' && typeof ver === 'number' && Number.isSafeInteger(ver) && ver >= 0) {
             rawBaseVersionByOldId.set(id, ver)
+          }
+          if (typeof id === 'string' && id.length > 0) {
+            const meta: { draftGeneration?: number; draftRevision?: number } = {}
+            if (typeof r?.draftGeneration === 'number' && Number.isInteger(r.draftGeneration) && r.draftGeneration >= 0) {
+              meta.draftGeneration = r.draftGeneration
+            }
+            if (typeof r?.draftRevision === 'number' && Number.isInteger(r.draftRevision) && r.draftRevision >= 0) {
+              meta.draftRevision = r.draftRevision
+            }
+            if (meta.draftGeneration !== undefined || meta.draftRevision !== undefined) {
+              rawDraftMetaByOldId.set(id, meta)
+            }
           }
         }
       }
@@ -1105,11 +1151,17 @@ export const useEditorStore = defineStore('editor', {
       }
 
       const preferencesStore = usePreferencesStore()
+      const rawHotExit =
+        (editorInput as { hotExitAutoRestore?: unknown } | null)?.hotExitAutoRestore ??
+        (rawState as { hotExitAutoRestore?: unknown } | null)?.hotExitAutoRestore
+      const hotExitAutoRestore =
+        typeof rawHotExit === 'boolean' ? rawHotExit : preferencesStore.hotExitEnabled === true
 
       // US-02 owns how recovery candidates are surfaced. Feed US-01 retained
       // drafts into the same classification path instead of restoring them
       // through a parallel tab path. A snapshot taken just before retain-close
       // may contain the same document in both collections, so de-duplicate by id.
+      const openTabIds = new Set(bufferedEditorState.tabs.map((tab) => tab.id))
       const restoredById = new Map(bufferedEditorState.tabs.map((tab) => [tab.id, tab]))
       for (const retained of bufferedEditorState.retainedRecoveryTabs) {
         if (!restoredById.has(retained.id)) restoredById.set(retained.id, retained)
@@ -1128,7 +1180,8 @@ export const useEditorStore = defineStore('editor', {
           })
           return
         }
-        if (!tab.pathname && !tab.isSaved) {
+        const isRetainedOnly = !openTabIds.has(tab.id)
+        if (!tab.pathname && !tab.isSaved && (isRetainedOnly || !hotExitAutoRestore)) {
           pendingUntitledRecoveries.push({ ...tab, originalIndex })
         } else {
           visibleBufferedTabs.push(tab)
@@ -1136,8 +1189,23 @@ export const useEditorStore = defineStore('editor', {
       })
 
       const oldIdToNewId: Record<string, string> = {}
+      const usedTabIds = new Set<string>()
+      const restoredDraftMeta: Array<{ id: string; draftGeneration?: number; draftRevision?: number }> = []
       const tabs: IFileState[] = visibleBufferedTabs.map((tab) => {
-        const fileState = createDocumentState(tab as unknown as Record<string, unknown>)
+        // Preserve stable document UUID across restarts when valid and unique.
+        const stableId =
+          typeof tab.id === 'string' && tab.id.length > 0 && !usedTabIds.has(tab.id)
+            ? tab.id
+            : undefined
+        const fileState = createDocumentState(
+          tab as unknown as Record<string, unknown>,
+          stableId
+        )
+        usedTabIds.add(fileState.id)
+        const draftMeta = rawDraftMetaByOldId.get(tab.id)
+        if (draftMeta) {
+          restoredDraftMeta.push({ id: fileState.id, ...draftMeta })
+        }
         if (fileState.isEncrypted) {
           fileState.isLocked = true
           fileState.markdown = ''
@@ -1152,11 +1220,15 @@ export const useEditorStore = defineStore('editor', {
         oldIdToNewId[tab.id] = fileState.id
         return fileState
       })
+      if (restoredDraftMeta.length > 0) {
+        seedRestoredDraftMetadata(restoredDraftMeta)
+      }
 
       const currentFileId = bufferedEditorState.currentFileId
         ? oldIdToNewId[bufferedEditorState.currentFileId]
         : undefined
-      const currentFile: IFileState | null = tabs.find((tab) => tab.id === currentFileId) ?? null
+      const currentFile: IFileState | null =
+        (currentFileId ? tabs.find((tab) => tab.id === currentFileId) : undefined) ?? tabs[0] ?? null
 
       const projectStore = useProjectStore()
       const layoutStore = useLayoutStore()
@@ -1180,13 +1252,22 @@ export const useEditorStore = defineStore('editor', {
         )
         s.tabLifecycle = {}
         s.tabActivationOrder = []
-        s.pinnedTabIds = bufferedEditorState.pinnedPathnames.reduce<string[]>((ids, pathname) => {
-          const tab = tabs.find((candidate) =>
-            window.fileUtils.isSamePathSync(candidate.pathname, pathname)
-          )
-          if (tab) ids.push(tab.id)
-          return ids
-        }, [])
+        const pinnedFromTabFlags = bufferedEditorState.pinnedTabIds
+          .map((oldId) => oldIdToNewId[oldId] ?? oldId)
+          .filter((id) => tabs.some((candidate) => candidate.id === id))
+        const pinnedFromPathnames = bufferedEditorState.pinnedPathnames.reduce<string[]>(
+          (ids, pathname) => {
+            if (!pathname) return ids
+            const tab = tabs.find(
+              (candidate) =>
+                candidate.pathname && window.fileUtils.isSamePathSync(candidate.pathname, pathname)
+            )
+            if (tab) ids.push(tab.id)
+            return ids
+          },
+          []
+        )
+        s.pinnedTabIds = [...new Set([...pinnedFromTabFlags, ...pinnedFromPathnames])]
         s.closedTabs = []
         s.retainedRecoveryTabs = []
         s.listToc = markRaw([])
@@ -1223,6 +1304,10 @@ export const useEditorStore = defineStore('editor', {
       })
 
       for (const warning of bufferedEditorState.restoreWarnings) {
+        if (warning.exclusiveType === 'draft_corrupted') {
+          console.warn('Ignored legacy draft_corrupted restore warning:', warning.msg)
+          continue
+        }
         const restoredTabId = warning.tabId ? oldIdToNewId[warning.tabId] : null
         const tab = restoredTabId
           ? this.tabs.find((t) => t.id === restoredTabId)
@@ -1262,7 +1347,26 @@ export const useEditorStore = defineStore('editor', {
         isSaved: false
       })
 
-      this.pendingUntitledRecoveries.splice(recoveryIndex, 1)
+      // B3: Persist the new draft FIRST with mustPersist before removing the
+      // original recovery reference or committing the updated manifest.
+      try {
+        const persisted = await saveDraftSnapshot(restored, { mustPersist: true })
+        if (persisted?.status !== 'committed') {
+          return null
+        }
+      } catch (err) {
+        console.error('Failed to persist restored untitled recovery draft', err)
+        return null
+      }
+
+      const currentIndex = this.pendingUntitledRecoveries.findIndex((item) => item.id === recoveryId)
+      if (currentIndex === -1) {
+        void discardDraftForTab(restored.id).catch(() => null)
+        return null
+      }
+
+      documentRevisionSnapshots.seedMarkdown(restored.id, 0, restored.markdown)
+      this.pendingUntitledRecoveries.splice(currentIndex, 1)
       this.UPDATE_CURRENT_FILE(restored)
       bus.emit('file-loaded', {
         id: restored.id,
@@ -1270,7 +1374,7 @@ export const useEditorStore = defineStore('editor', {
         cursor: restored.cursor,
         contentAlreadyLoaded: true
       })
-      await sendBufferedState()
+      await commitSessionManifest()
       return restored.id
     },
 
@@ -1279,7 +1383,8 @@ export const useEditorStore = defineStore('editor', {
       if (recoveryIndex === -1) return false
 
       this.pendingUntitledRecoveries.splice(recoveryIndex, 1)
-      await sendBufferedState()
+      await discardDraftForTab(recoveryId).catch(() => null)
+      await commitSessionManifest()
       return true
     },
 
@@ -1316,7 +1421,7 @@ export const useEditorStore = defineStore('editor', {
       if (tab) {
         tab.scrollTop = scrollTop
       }
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     },
 
     /**
@@ -1516,7 +1621,10 @@ export const useEditorStore = defineStore('editor', {
           isReload: true
         })
       }
-      debouncedSendBufferedState()
+      void commitSessionManifest()
+      if (tab.isSaved && pathname) {
+        void invalidateSavedDraftForTab(tab.id, getDocumentRevision(tab.id))
+      }
     },
 
     FORMAT_LINK_CLICK({ data, dirname }: FormatLinkClickPayload): void {
@@ -1646,6 +1754,7 @@ export const useEditorStore = defineStore('editor', {
         this.flushActiveEditorForSave()
       }
       const revision = getDocumentRevision(tab.id)
+      const expectedGeneration = getDraftGenerationForTab(tab.id)
       const markdown = documentRevisionSnapshots.readMarkdown(tab.id, revision) ?? tab.markdown
       const defaultPath = getRootFolderFromState(useProjectStore())
       const result = await window.documentEncryption.encryptDocument({
@@ -1673,7 +1782,8 @@ export const useEditorStore = defineStore('editor', {
       tab.isSaved = true
       this.CLEAR_SAVE_FAILURE_STATE(tab.id)
       this.UPDATE_ENCRYPTION_MENU()
-      debouncedSendBufferedState()
+      void clearEncryptedDraftForTab(tab.id, expectedGeneration)
+      void commitSessionManifest()
       return result
     },
 
@@ -1724,7 +1834,7 @@ export const useEditorStore = defineStore('editor', {
         })
       }
       this.UPDATE_ENCRYPTION_MENU()
-      debouncedSendBufferedState()
+      void commitSessionManifest()
       return result
     },
 
@@ -1785,7 +1895,7 @@ export const useEditorStore = defineStore('editor', {
         tab.isSaved = true
         this.CLEAR_SAVE_FAILURE_STATE(tab.id)
         this.UPDATE_ENCRYPTION_MENU()
-        debouncedSendBufferedState()
+        void commitSessionManifest()
       }
       return result
     },
@@ -1823,6 +1933,7 @@ export const useEditorStore = defineStore('editor', {
         if (!tab.isSaved) return false
       }
 
+      const expectedGeneration = getDraftGenerationForTab(tab.id)
       autosaveQueue.cancel(tab.id)
       documentRevisionSnapshots.release(tab.id)
       await window.documentEncryption?.lockDocument({ tabId: tab.id, pathname: tab.pathname }).catch(() => false)
@@ -1851,7 +1962,8 @@ export const useEditorStore = defineStore('editor', {
         })
       }
       this.UPDATE_ENCRYPTION_MENU()
-      debouncedSendBufferedState()
+      void clearEncryptedDraftForTab(tab.id, expectedGeneration)
+      void commitSessionManifest()
       return true
     },
 
@@ -2165,7 +2277,7 @@ export const useEditorStore = defineStore('editor', {
       const keepLocalVersion = (): void => {
         tab.isSaved = false
         this.autosavePausedByTabId[tab.id] = true
-        debouncedSendBufferedState()
+        scheduleDraftSave(tab.id)
       }
       this.DISMISS_SAVE_FAILURE_MODAL(tab.id)
       this.DISMISS_CLOSE_GUARD_MODAL()
@@ -2319,6 +2431,9 @@ export const useEditorStore = defineStore('editor', {
         if (id === this.currentFile?.id && pathname) {
           window.DIRNAME = window.path.dirname(pathname)
         }
+        const didChangePathOrFilename = Boolean(
+          tab && (tab.pathname !== pathname || tab.filename !== filename)
+        )
         if (tab) {
           if (pathname && tab.pathname && !window.fileUtils.isSamePathSync(tab.pathname, pathname)) {
             tabBaseFileVersionById.delete(id)
@@ -2422,7 +2537,13 @@ export const useEditorStore = defineStore('editor', {
               })
             }
           }
-          debouncedSendBufferedState()
+          if (tab?.isSaved) {
+            const savedRevision = revision ?? getDocumentRevision(id)
+            void invalidateSavedDraftForTab(id, savedRevision)
+          }
+          if (didChangePathOrFilename || identityMove) {
+            void commitSessionManifest()
+          }
         }
       })
 
@@ -2451,7 +2572,7 @@ export const useEditorStore = defineStore('editor', {
           // Leave the tab dirty; the queue will drain the newest pending
           // revision without allowing this ack to clear it.
           if (tab) tab.isSaved = false
-          debouncedSendBufferedState()
+          scheduleDraftSave(tabId)
           return
         }
         if (
@@ -2477,7 +2598,7 @@ export const useEditorStore = defineStore('editor', {
           tab.isSaved = true
           this._clearOsReadOnlyIfActive(tab)
           this.CLEAR_SAVE_FAILURE_STATE(tabId)
-          debouncedSendBufferedState()
+          void invalidateSavedDraftForTab(tabId, savedRevision)
         }
       })
 
@@ -2626,7 +2747,9 @@ export const useEditorStore = defineStore('editor', {
             }
           }
         }
-        debouncedSendBufferedState()
+        if (tabId && typeof tabId === 'string') {
+          scheduleDraftSave(tabId)
+        }
       })
     },
 
@@ -2640,6 +2763,7 @@ export const useEditorStore = defineStore('editor', {
         const conflictedTab = this.tabs.find((tab) => this.IS_TAB_IN_SAVE_CONFLICT(tab.id))
         if (conflictedTab) {
           this.activeCloseGuardTabId = conflictedTab.id
+          sendCloseWindowAborted()
           return
         }
         const preferencesStore = usePreferencesStore()
@@ -2683,17 +2807,36 @@ export const useEditorStore = defineStore('editor', {
                 return Boolean(tab.isEncrypted) || isEncryptedDocumentContent(snapshotMarkdownForFile(tab))
               })
             try {
-              // Persist recovery state first before mutating any untitled draft
-              // into a scratch file on disk, so a failed/cancelled close never
-              // leaves an untitled tab irreversibly bound to a temp file.
-              const persisted = await withHotExitTimeout(sendBufferedState(), 'buffer state')
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              // Persist V2 session manifest and required dirty drafts first before
+              // mutating any untitled draft into a scratch file on disk, so a
+              // failed/cancelled close never leaves an untitled tab bound to a temp file.
+              const requiredDirtyIds = this.GET_UNSAVED_FILES()
+                .filter((file) => {
+                  const candidate = this.tabs.find((t) => t.id === file.id)
+                  return Boolean(candidate && !candidate.isEncrypted && !candidate.isLocked)
+                })
+                .map((file) => file.id)
+              const persisted = await withHotExitTimeout(
+                drainSessionV2({
+                  budgetMs: 1500,
+                  requiredDocumentIds: requiredDirtyIds,
+                  persistDirtyDrafts: true
+                }),
+                'session v2 drain'
+              )
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               if (persisted !== true) {
                 const remainingUnsaved = this.GET_UNSAVED_FILES()
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
-                  sendCloseWindow()
+                  if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                    void commitSessionManifest()
+                  }
+                  sendCloseWindowAborted()
                 }
                 return
               }
@@ -2702,7 +2845,8 @@ export const useEditorStore = defineStore('editor', {
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
-                  debouncedSendBufferedState()
+                  void commitSessionManifest()
+                  sendCloseWindowAborted()
                 }
                 return
               }
@@ -2791,14 +2935,30 @@ export const useEditorStore = defineStore('editor', {
                 }
               }
 
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               if (didFlushDrafts) {
                 const postDraftSnapshot = captureCloseGuardSnapshot(this.tabs)
+                const remainingDirtyIds = this.GET_UNSAVED_FILES()
+                  .filter((file) => {
+                    const candidate = this.tabs.find((t) => t.id === file.id)
+                    return Boolean(candidate && !candidate.isEncrypted && !candidate.isLocked)
+                  })
+                  .map((file) => file.id)
                 const updatedPersisted = await withHotExitTimeout(
-                  sendBufferedState(),
-                  'updated buffer state'
+                  drainSessionV2({
+                    budgetMs: 1500,
+                    requiredDocumentIds: remainingDirtyIds,
+                    persistDirtyDrafts: true
+                  }),
+                  'updated session v2 drain'
                 )
-                if (activeWindowGeneration !== postDraftSnapshot.windowGeneration) return
+                if (activeWindowGeneration !== postDraftSnapshot.windowGeneration) {
+                  sendCloseWindowAborted()
+                  return
+                }
                 if (
                   updatedPersisted !== true ||
                   hasCloseGuardChanged(this.tabs, postDraftSnapshot, { allowUnsaved: true }) ||
@@ -2819,7 +2979,8 @@ export const useEditorStore = defineStore('editor', {
                   return
                 }
                 if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
-                  debouncedSendBufferedState()
+                  void commitSessionManifest()
+                  sendCloseWindowAborted()
                   return
                 }
               }
@@ -2831,14 +2992,18 @@ export const useEditorStore = defineStore('editor', {
               }
             } catch (err) {
               console.error('Failed to persist Hot Exit recovery state', err)
-              if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+              if (activeWindowGeneration !== closeSnapshot.windowGeneration) {
+                sendCloseWindowAborted()
+                return
+              }
               const remainingUnsaved = this.GET_UNSAVED_FILES()
               if (remainingUnsaved.length > 0) {
                 sendCloseWindowConfirm(remainingUnsaved)
-              } else if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
-                debouncedSendBufferedState()
               } else {
-                sendCloseWindow()
+                if (hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true })) {
+                  void commitSessionManifest()
+                }
+                sendCloseWindowAborted()
               }
             } finally {
               closingWithoutConfirm = false
@@ -2853,14 +3018,13 @@ export const useEditorStore = defineStore('editor', {
           // Startup recovery is not a substitute for an explicit close decision: every dirty
           // document must still enter the Save / Keep / Discard transaction.
           sendCloseWindowConfirm(unsavedFiles)
-          // Snapshotting and persisting the recovery state can serialize the entire workspace
-          // and wait on disk I/O. It must not sit in front of the user's close decision. Defer it
-          // until the close request has crossed IPC so the main process can open the dialog first.
+          // Defer the lightweight manifest commit until after the close dialog
+          // IPC has been dispatched so the main process opens the dialog first.
           setTimeout(() => {
             void Promise.resolve()
-              .then(() => sendBufferedState())
+              .then(() => commitSessionManifest())
               .catch((err) => {
-                console.error('Failed to update buffered state after closing', err)
+                console.error('Failed to commit session manifest after closing', err)
               })
           }, 0)
           return
@@ -2881,9 +3045,12 @@ export const useEditorStore = defineStore('editor', {
       window.electron.ipcRenderer.on('mt::update-preflight-request', async(_, requestId) => {
         this.flushActiveEditor()
         try {
-          await sendBufferedState()
+          await drainSessionV2({
+            budgetMs: 1500,
+            persistDirtyDrafts: true
+          })
         } catch (error) {
-          console.error('Failed to update buffered state before update install', error)
+          console.error('Failed to drain session V2 state before update install', error)
         }
 
         const unsavedFiles = this.GET_UNSAVED_FILES().map((file) => {
@@ -2942,7 +3109,7 @@ export const useEditorStore = defineStore('editor', {
               (tab) => !discardedIds.has(tab.id)
             )
           }
-          this.CLOSE_TABS(eligibleIds, discard !== true)
+          this.CLOSE_TABS(eligibleIds, discard !== true, { discardDrafts: discard === true })
         }
       })
       window.electron.ipcRenderer.on('mt::retain-and-close-tabs-by-id', async(_, tabIdList, closeMeta) => {
@@ -2952,22 +3119,70 @@ export const useEditorStore = defineStore('editor', {
         if (!Array.isArray(tabIdList) || tabIdList.length === 0) return
         this.flushActiveEditorForSave()
         const retainedIds = new Set(tabIdList)
-        this.tabs
-          .filter((tab) => retainedIds.has(tab.id))
-          .forEach((tab) => this._retainRecoveryTab(tab))
+        const tabsToRetain = this.tabs.filter((tab) => retainedIds.has(tab.id))
+        if (tabsToRetain.length === 0) return
 
+        // B2: Capture revision, content, and tab instance identity before persisting
+        // v1 drafts so a concurrent edit (v2) while the write is blocked prevents
+        // closing the tab and discarding the newer version.
+        const capturedWindowGeneration = activeWindowGeneration
+        const capturedSnapshots = new Map(
+          tabsToRetain.map((tab) => {
+            const revision = getDocumentRevision(tab.id)
+            const markdown = documentRevisionSnapshots.readMarkdown(tab.id, revision) ?? tab.markdown
+            return [
+              tab.id,
+              {
+                revision,
+                markdown,
+                tabInstanceId: tabWriteIdentityById.get(tab.id)?.tabInstanceId
+              }
+            ]
+          })
+        )
+
+        // Persist every draft to retain FIRST with mustPersist before adding it
+        // to retainedDraftIds or closing the tab.
+        let results: Array<DraftCommitResult | null>
         try {
-          const persisted = await sendBufferedState()
-          if (persisted === true) {
-            this.CLOSE_TABS(tabIdList)
+          results = await Promise.all(
+            tabsToRetain.map((tab) => saveDraftForTab(tab.id, { mustPersist: true }))
+          )
+          const allCommitted = results.every((res) => res?.status === 'committed')
+          if (!allCommitted) {
             return
           }
         } catch (error) {
           console.error('Failed to retain tabs for recovery', error)
+          return
         }
 
-        this.retainedRecoveryTabs = this.retainedRecoveryTabs.filter(
-          (tab) => !retainedIds.has(tab.id)
+        if (activeWindowGeneration !== capturedWindowGeneration) return
+
+        const eligibleTabs = tabsToRetain.filter((tab, index) => {
+          const snapshot = capturedSnapshots.get(tab.id)
+          const result = results[index]
+          const liveTab = this.tabs.find((candidate) => candidate.id === tab.id)
+          if (!snapshot || !liveTab || !result) return false
+          const currentInstanceId = tabWriteIdentityById.get(tab.id)?.tabInstanceId
+          if (snapshot.tabInstanceId && currentInstanceId !== snapshot.tabInstanceId) return false
+          const currentRevision = getDocumentRevision(tab.id)
+          const currentMarkdown =
+            documentRevisionSnapshots.readMarkdown(tab.id, currentRevision) ?? liveTab.markdown
+          if (currentRevision !== snapshot.revision || currentMarkdown !== snapshot.markdown) {
+            return false
+          }
+          if (result.revision < currentRevision) return false
+          return true
+        })
+
+        if (eligibleTabs.length === 0) return
+
+        eligibleTabs.forEach((tab) => this._retainRecoveryTab(tab))
+        this.CLOSE_TABS(
+          eligibleTabs.map((tab) => tab.id),
+          true,
+          { skipDraftCancel: true }
         )
       })
       window.electron.ipcRenderer.on('mt::retain-and-close-window', async(_, closeMeta) => {
@@ -2976,11 +3191,21 @@ export const useEditorStore = defineStore('editor', {
         pendingCloseWindowTx = null
         this.flushActiveEditorForSave()
         const snapshot = captureCloseGuardSnapshot(this.tabs)
+        const requiredDirtyIds = this.GET_UNSAVED_FILES()
+          .filter((file) => {
+            const candidate = this.tabs.find((t) => t.id === file.id)
+            return Boolean(candidate && !candidate.isEncrypted && !candidate.isLocked)
+          })
+          .map((file) => file.id)
         try {
-          const persisted = await sendBufferedState()
+          const persisted = await drainSessionV2({
+            budgetMs: CLOSE_FLUSH_TIMEOUT_MS,
+            requiredDocumentIds: requiredDirtyIds,
+            persistDirtyDrafts: true
+          })
           if (hasCloseGuardChanged(this.tabs, snapshot, { allowUnsaved: true })) {
             if (activeWindowGeneration === snapshot.windowGeneration) {
-              debouncedSendBufferedState()
+              void commitSessionManifest()
             }
             return
           }
@@ -3003,7 +3228,7 @@ export const useEditorStore = defineStore('editor', {
           this.pendingUntitledRecoveries = this.pendingUntitledRecoveries.filter(
             (tab) => !discardedIds.has(tab.id)
           )
-          this.CLOSE_TABS(tabIdList, false)
+          this.CLOSE_TABS(tabIdList, false, { discardDrafts: true })
         }
         await flushBufferedStateBeforeClose(() => this.tabs)
       })
@@ -3105,7 +3330,7 @@ export const useEditorStore = defineStore('editor', {
           canClose = false
         }
         if (!canClose) {
-          debouncedSendBufferedState()
+          void commitSessionManifest()
           return
         }
         await flushBufferedStateBeforeClose(() => this.tabs)
@@ -3681,7 +3906,7 @@ export const useEditorStore = defineStore('editor', {
       updatedCurrentFile: boolean
     } {
       let appliedCount = 0
-      let clearedNotifications = false
+      const appliedDraftIds: string[] = []
       let skippedStaleCount = 0
       let updatedCurrentFile = false
 
@@ -3730,7 +3955,6 @@ export const useEditorStore = defineStore('editor', {
             tab.notifications = tab.notifications.filter(
               (n) => n.exclusiveType !== 'file_changed'
             )
-            clearedNotifications = true
           }
 
           const markdownChanged = update.nextMarkdown !== tab.markdown
@@ -3765,6 +3989,7 @@ export const useEditorStore = defineStore('editor', {
         }
 
         appliedCount += 1
+        appliedDraftIds.push(tab.id)
         if (this.currentFile?.id === tab.id) {
           updatedCurrentFile = true
           bus.emit('file-changed', {
@@ -3781,8 +4006,12 @@ export const useEditorStore = defineStore('editor', {
         }
       }
 
-      if (appliedCount > 0 || clearedNotifications) {
-        debouncedSendBufferedState()
+      // B5: Persist drafts strictly for tabs whose content actually updated.
+      // Never commit the session manifest or write drafts for skipped/stale tabs.
+      if (appliedDraftIds.length > 0) {
+        for (const tabId of appliedDraftIds) {
+          scheduleDraftSave(tabId)
+        }
       }
 
       return {
@@ -3832,7 +4061,7 @@ export const useEditorStore = defineStore('editor', {
       if (this.currentFile?.pathname) {
         window.DIRNAME = window.path.dirname(this.currentFile.pathname)
       }
-      debouncedSendBufferedState()
+      void commitSessionManifest()
     },
 
     UPDATE_CURRENT_FILE(currentFile: IFileState): void {
@@ -3927,7 +4156,7 @@ export const useEditorStore = defineStore('editor', {
       this.UPDATE_ENCRYPTION_MENU()
       this._syncClosedTabsMenuState()
       if (didUpdateCurrentFile) {
-        debouncedSendBufferedState()
+        void commitSessionManifest()
       }
     },
 
@@ -3965,6 +4194,7 @@ export const useEditorStore = defineStore('editor', {
           statusBarVisibility,
           sourceCodeModeEnabled,
           openFilesReadOnlyByDefault,
+          hotExitEnabled,
           writeGeneration,
           writeWindowInstanceId
         } = config
@@ -3980,6 +4210,9 @@ export const useEditorStore = defineStore('editor', {
           restoreLayoutState,
           ...(typeof openFilesReadOnlyByDefault === 'boolean'
             ? { openFilesReadOnlyByDefault }
+            : {}),
+          ...(typeof hotExitEnabled === 'boolean'
+            ? { hotExitEnabled }
             : {})
         })
         if (!restoreLayoutState) {
@@ -4106,7 +4339,7 @@ export const useEditorStore = defineStore('editor', {
     FORCE_CLOSE_TAB(
       file: IFileState,
       rememberClosed = true,
-      options?: { notifyMain?: boolean }
+      options?: { notifyMain?: boolean; discardDraft?: boolean; skipDraftCancel?: boolean }
     ): void {
       const { tabs, currentFile } = this
       // A text-only mutation may still have its expensive snapshot debounced
@@ -4184,7 +4417,12 @@ export const useEditorStore = defineStore('editor', {
         }
       }
       this.SYNC_TAB_LIFECYCLE()
-      debouncedSendBufferedState()
+      if (options?.discardDraft) {
+        void discardDraftForTab(file.id)
+      } else if (!options?.skipDraftCancel) {
+        cancelDraftForTab(file.id)
+      }
+      void commitSessionManifest()
     },
 
     CLOSE_UNSAVED_TAB(file: IFileState): void {
@@ -4228,7 +4466,7 @@ export const useEditorStore = defineStore('editor', {
         this.pinnedTabIds = [...this.pinnedTabIds, target.id]
       }
       this.NORMALIZE_PINNED_TABS()
-      debouncedSendBufferedState()
+      void commitSessionManifest()
     },
 
     NORMALIZE_PINNED_TABS(): void {
@@ -4270,16 +4508,27 @@ export const useEditorStore = defineStore('editor', {
       }
 
       this.SHOW_TAB_VIEW(false)
-      const restored = createDocumentState(closedTab as unknown as Record<string, unknown>)
+      const stableClosedId =
+        typeof closedTab.id === 'string' &&
+        closedTab.id.length > 0 &&
+        !this.tabs.some((tab) => tab.id === closedTab.id)
+          ? closedTab.id
+          : undefined
+      const restored = createDocumentState(
+        closedTab as unknown as Record<string, unknown>,
+        stableClosedId
+      )
       if (restored.isEncrypted) {
         restored.isLocked = true
         restored.markdown = ''
         restored.isSaved = true
       }
+      await reopenDraftForTab(restored.id).catch(() => null)
       this.UPDATE_CURRENT_FILE(restored)
       if (closedTab.pinned) {
         this.pinnedTabIds = [...this.pinnedTabIds, restored.id]
         this.NORMALIZE_PINNED_TABS()
+        void commitSessionManifest()
       }
       if (restored.pathname) useRecentDocumentsStore().RECORD_FILE(restored.pathname)
       bus.emit('file-loaded', {
@@ -4312,7 +4561,11 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    CLOSE_TABS(tabIdList: string[], rememberClosed = true): void {
+    CLOSE_TABS(
+      tabIdList: string[],
+      rememberClosed = true,
+      options?: { discardDrafts?: boolean; skipDraftCancel?: boolean }
+    ): void {
       if (!tabIdList || tabIdList.length === 0) return
 
       // CLOSE_TABS changes currentFile directly below instead of going through
@@ -4344,6 +4597,11 @@ export const useEditorStore = defineStore('editor', {
         }
 
         autosaveQueue.cancel(id)
+        if (options?.discardDrafts) {
+          void discardDraftForTab(id)
+        } else if (!options?.skipDraftCancel) {
+          cancelDraftForTab(id)
+        }
         if (closed?.isEncrypted) {
           void window.documentEncryption?.lockDocument({ tabId: id, pathname }).catch(() => undefined)
           closed.markdown = ''
@@ -4394,7 +4652,7 @@ export const useEditorStore = defineStore('editor', {
         this.activeTocSlug = null
       }
       this.SYNC_TAB_LIFECYCLE()
-      debouncedSendBufferedState()
+      void commitSessionManifest()
     },
 
     EXCHANGE_TABS_BY_ID(tabIDs: { fromId: string; toId: string | null }): void {
@@ -4423,7 +4681,7 @@ export const useEditorStore = defineStore('editor', {
       }
       this.NORMALIZE_PINNED_TABS()
       this.updateTabIdToIndex()
-      debouncedSendBufferedState()
+      void commitSessionManifest()
     },
 
     RENAME_FILE(file: IFileState): void {
@@ -4602,7 +4860,7 @@ export const useEditorStore = defineStore('editor', {
         )
         this.updateTabIdToIndex()
         this.SYNC_TAB_LIFECYCLE()
-        debouncedSendBufferedState()
+        void commitSessionManifest()
       }
     },
 
@@ -4738,7 +4996,7 @@ export const useEditorStore = defineStore('editor', {
         )
         this.updateTabIdToIndex()
         this.SYNC_TAB_LIFECYCLE()
-        debouncedSendBufferedState()
+        void commitSessionManifest()
       }
 
       if (isMixedLineEndings) {
@@ -4783,7 +5041,7 @@ export const useEditorStore = defineStore('editor', {
         }
       })
       if (didUpdateSaveStatus) {
-        debouncedSendBufferedState()
+        scheduleSessionManifestCommit()
       }
     },
 
@@ -4817,20 +5075,20 @@ export const useEditorStore = defineStore('editor', {
       if (slug === null) {
         this.activeTocSlug = null
         if (this.currentFile) this.currentFile.viewportAnchorSlug = null
-        debouncedSendBufferedState()
+        scheduleSessionManifestCommit()
         return
       }
       if (getTocSlugIndex(this, this.listToc).has(slug)) {
         this.activeTocSlug = slug
         if (this.currentFile) this.currentFile.viewportAnchorSlug = slug
-        debouncedSendBufferedState()
+        scheduleSessionManifestCommit()
       }
     },
 
     SET_TOC_COLLAPSED_KEYS(keys: string[]): void {
       if (!this.currentFile) return
       this.currentFile.tocCollapsedKeys = [...new Set(keys.filter((key) => !!key))]
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     },
 
     SET_HEADING_COLLAPSE_STATE(
@@ -4896,7 +5154,7 @@ export const useEditorStore = defineStore('editor', {
       tab.markdown = markdown
 
       if (oldMarkdown.length === 0 && markdown.length === 1 && markdown[0] === '\n') {
-        debouncedSendBufferedState()
+        scheduleDraftSave(id)
         return
       }
 
@@ -4966,7 +5224,7 @@ export const useEditorStore = defineStore('editor', {
           options
         })
       }
-      debouncedSendBufferedState()
+      scheduleDraftSave(id)
     },
 
     HANDLE_AUTO_SAVE({
@@ -5159,7 +5417,7 @@ export const useEditorStore = defineStore('editor', {
         this.currentFile.lineEnding = lineEnding
         this.currentFile.adjustLineEndingOnSave = lineEnding !== 'lf'
         this.UPDATE_LINE_ENDING_MENU()
-        debouncedSendBufferedState()
+        scheduleDraftSave(this.currentFile.id)
       }
     },
 
@@ -5179,7 +5437,7 @@ export const useEditorStore = defineStore('editor', {
         if (encoding !== encodingName) {
           this.currentFile.encoding.encoding = encodingName as string
           this.currentFile.encoding.isBom = false
-          debouncedSendBufferedState()
+          scheduleDraftSave(this.currentFile.id)
         }
       })
     },
@@ -5191,7 +5449,7 @@ export const useEditorStore = defineStore('editor', {
         if (trimTrailingNewline !== value) {
           preservedMixedEolByTabId.delete(this.currentFile.id)
           this.currentFile.trimTrailingNewline = value as number
-          debouncedSendBufferedState()
+          scheduleDraftSave(this.currentFile.id)
         }
       })
     },
@@ -5223,7 +5481,7 @@ export const useEditorStore = defineStore('editor', {
       if (this.currentFile?.id === tab.id) {
         usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: nextReadOnly })
       }
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     },
 
     ENABLE_IN_MEMORY_EDIT_FOR_OS_READONLY(targetTabId?: string): void {
@@ -5239,7 +5497,7 @@ export const useEditorStore = defineStore('editor', {
       if (this.currentFile?.id === tab.id) {
         usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: false })
       }
-      debouncedSendBufferedState()
+      scheduleSessionManifestCommit()
     },
 
     NOTIFY_READ_ONLY_BLOCKED(): void {
@@ -5517,7 +5775,7 @@ export const useEditorStore = defineStore('editor', {
             const keepLocalVersion = () => {
               dismissConflictNotification()
               conflictTab.isSaved = false
-              debouncedSendBufferedState()
+              scheduleDraftSave(conflictTab.id)
             }
             this.pushTabNotification({
               tabId: conflictTab.id,
@@ -5559,7 +5817,7 @@ export const useEditorStore = defineStore('editor', {
                 }
               ]
             })
-            debouncedSendBufferedState()
+            scheduleDraftSave(conflictTab.id)
           }
           const autoReload = preferencesStore.autoReloadOnExternalChange !== false
           if (tab.isSaved) {
@@ -5611,7 +5869,7 @@ export const useEditorStore = defineStore('editor', {
                 }
               }
             })
-            debouncedSendBufferedState()
+            scheduleSessionManifestCommit()
             return
           }
 
@@ -5662,7 +5920,7 @@ export const useEditorStore = defineStore('editor', {
                   }
                 ]
               })
-              debouncedSendBufferedState()
+              scheduleDraftSave(tab.id)
               break
             }
             case 'add':
@@ -5823,16 +6081,66 @@ export const useEditorStore = defineStore('editor', {
       markdown?: unknown
       baseFileVersion?: unknown
       diskDigest?: unknown
+      isEncrypted?: unknown
+      isLocked?: unknown
     }): void {
-      if (typeof payload.pathname !== 'string' || typeof payload.markdown !== 'string') return
+      if (typeof payload.pathname !== 'string') return
       const tab = this.tabs.find((candidate) =>
         window.fileUtils.isSamePathSync(candidate.pathname, payload.pathname as string)
       )
-      // Never let a delayed disk read overwrite edits made after the session
-      // became interactive.
-      if (!tab || !tab.isSaved) return
+      if (!tab) return
 
       const reconciledDigest = typeof payload.diskDigest === 'string' ? payload.diskDigest : undefined
+      const isDiskEncrypted = Boolean(payload.isEncrypted || payload.isLocked)
+      if (isDiskEncrypted) {
+        const expectedGeneration = getDraftGenerationForTab(tab.id)
+        if (typeof payload.baseFileVersion === 'number' || reconciledDigest) {
+          recordObservedBaseFileVersion(
+            tab.id,
+            tab.pathname,
+            typeof payload.baseFileVersion === 'number' ? payload.baseFileVersion : undefined,
+            true,
+            reconciledDigest
+          )
+        }
+        autosaveQueue.cancel(tab.id)
+        documentRevisionSnapshots.release(tab.id)
+        tab.markdown = ''
+        tab.history = { stack: [], index: -1 }
+        tab.blocks = undefined
+        tab.cursor = null
+        tab.muyaIndexCursor = null
+        tab.tocCollapsedKeys = []
+        tab.isEncrypted = true
+        tab.isLocked = true
+        tab.isSaved = true
+        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+        if (this.currentFile?.id === tab.id) {
+          this.listToc = markRaw([])
+          this.toc = markRaw([])
+          this.activeTocSlug = null
+          bus.emit('file-changed', {
+            id: tab.id,
+            markdown: '',
+            cursor: null,
+            muyaIndexCursor: null,
+            renderCursor: false,
+            history: tab.history,
+            scrollTop: 0,
+            isReload: true
+          })
+        }
+        this.UPDATE_ENCRYPTION_MENU()
+        void clearEncryptedDraftForTab(tab.id, expectedGeneration)
+        void commitSessionManifest()
+        return
+      }
+
+      if (typeof payload.markdown !== 'string') return
+      // Never let a delayed disk read overwrite edits made after the session
+      // became interactive.
+      if (!tab.isSaved) return
+
       if (typeof payload.baseFileVersion === 'number' || reconciledDigest) {
         recordObservedBaseFileVersion(
           tab.id,
@@ -5857,10 +6165,17 @@ export const useEditorStore = defineStore('editor', {
           isReload: true
         })
       }
-      debouncedSendBufferedState()
+      void commitSessionManifest()
+      if (tab.isSaved && tab.pathname) {
+        void invalidateSavedDraftForTab(tab.id, getDocumentRevision(tab.id))
+      }
     },
 
     PUSH_RESTORE_WARNING(warning: RestoreWarning): void {
+      if (warning.exclusiveType === 'draft_corrupted') {
+        console.warn('Ignored legacy draft_corrupted restore warning:', warning.msg)
+        return
+      }
       const tab = warning.tabId
         ? this.tabs.find((candidate) => candidate.id === warning.tabId)
         : this.tabs.find((candidate) =>
@@ -5875,7 +6190,7 @@ export const useEditorStore = defineStore('editor', {
         style: warning.style,
         exclusiveType: warning.exclusiveType
       })
-      debouncedSendBufferedState()
+      scheduleDraftSave(tab.id)
     },
 
     LISTEN_FOR_STATE_REPLACE(): void {
@@ -5884,7 +6199,14 @@ export const useEditorStore = defineStore('editor', {
       })
       window.electron.ipcRenderer.on('mt::reconcile-restored-tab', (_, payload) => {
         this.RECONCILE_RESTORED_TAB(
-          payload as { pathname?: unknown; markdown?: unknown; baseFileVersion?: unknown }
+          payload as {
+            pathname?: unknown
+            markdown?: unknown
+            baseFileVersion?: unknown
+            diskDigest?: unknown
+            isEncrypted?: unknown
+            isLocked?: unknown
+          }
         )
       })
       window.electron.ipcRenderer.on('mt::restore-tab-warning', (_, warning) => {
@@ -6122,6 +6444,7 @@ interface BufferedTabState {
   filename: string
   markdown: string
   isSaved: boolean
+  pinned?: boolean
   encoding: IFileState['encoding']
   lineEnding: IFileState['lineEnding']
   trimTrailingNewline: number
@@ -6151,6 +6474,7 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
         ? tab.markdown
         : defaultFileState.markdown,
     isSaved: isEncrypted ? true : (tab.isSaved ?? defaultFileState.isSaved),
+    ...((tab as Partial<BufferedTabState>).pinned === true ? { pinned: true } : {}),
     ...(isEncrypted ? { isEncrypted: true, isLocked: true } : {}),
     encoding: toSerializableValue(tab.encoding, defaultFileState.encoding),
     lineEnding: tab.lineEnding ?? defaultFileState.lineEnding,
@@ -6219,6 +6543,7 @@ interface BufferedEditorState {
   currentFileId: string | null
   tabs: BufferedTabState[]
   retainedRecoveryTabs: BufferedTabState[]
+  pinnedTabIds: string[]
   pinnedPathnames: string[]
   restoreWarnings: BufferedRestoreWarning[]
 }
@@ -6240,7 +6565,17 @@ const createBufferedEditorState = (state: unknown): BufferedEditorState | null =
     return null
   }
 
-  const tabs = s.tabs as Array<{ id?: unknown; pathname?: unknown }>
+  const tabs = s.tabs as Array<{ id?: unknown; pathname?: unknown; pinned?: unknown }>
+  const pinnedTabIds = [
+    ...new Set([
+      ...tabs
+        .filter((tab) => tab.pinned === true && typeof tab.id === 'string' && tab.id.length > 0)
+        .map((tab) => tab.id as string),
+      ...(Array.isArray(s.pinnedTabIds)
+        ? s.pinnedTabIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [])
+    ])
+  ]
   const pinnedPathnames = Array.isArray(s.pinnedPathnames)
     ? s.pinnedPathnames.filter((pathname): pathname is string => typeof pathname === 'string')
     : Array.isArray(s.pinnedTabIds)
@@ -6259,6 +6594,7 @@ const createBufferedEditorState = (state: unknown): BufferedEditorState | null =
         createBufferedTabState
       )
       : [],
+    pinnedTabIds,
     pinnedPathnames,
     restoreWarnings: Array.isArray(s.restoreWarnings)
       ? (s.restoreWarnings as RestoreWarning[])

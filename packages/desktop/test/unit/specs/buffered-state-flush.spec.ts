@@ -1,33 +1,50 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_V2_CHANNELS } from '@shared/types/ipc'
 
 const mocks = vi.hoisted(() => {
-  const invoke = vi.fn(() => Promise.resolve(true))
-  const createEditorBufferedState = vi.fn(() => ({
-    currentFileId: null,
-    tabs: [],
-    retainedRecoveryTabs: [],
-    pinnedPathnames: [],
-    restoreWarnings: []
-  }))
-  const getDocumentRevisions = vi.fn(() => ({}))
-  const markRecoveryPersisted = vi.fn()
-  const markRecoveryFailed = vi.fn()
+  const invoke = vi.fn(async(channel: string) => {
+    if (channel === SESSION_V2_CHANNELS.commitManifest) {
+      return {
+        version: 2,
+        windowId: 'win-1',
+        revision: 1,
+        activeId: null,
+        tabs: [],
+        retainedDraftIds: [],
+        project: null,
+        layout: null
+      }
+    }
+    if (channel === SESSION_V2_CHANNELS.drain) {
+      return {
+        manifestCommitted: true,
+        committedIds: [],
+        failedIds: [],
+        timedOutIds: [],
+        canceledIds: []
+      }
+    }
+    return true
+  })
 
-  return {
-    invoke,
-    createEditorBufferedState,
-    getDocumentRevisions,
-    markRecoveryPersisted,
-    markRecoveryFailed
-  }
+  return { invoke }
 })
 
 vi.mock('@/store/editor', () => ({
   useEditorStore: () => ({
-    CREATE_BUFFERED_STATE: mocks.createEditorBufferedState,
-    GET_DOCUMENT_REVISIONS: mocks.getDocumentRevisions,
-    MARK_RECOVERY_PERSISTED: mocks.markRecoveryPersisted,
-    MARK_RECOVERY_FAILED: mocks.markRecoveryFailed
+    currentFile: null,
+    tabs: [],
+    pinnedTabIds: [],
+    retainedRecoveryTabs: [],
+    pendingUntitledRecoveries: [],
+    MARK_RECOVERY_PERSISTED: vi.fn(),
+    MARK_RECOVERY_FAILED: vi.fn()
+  })
+}))
+
+vi.mock('@/store/preferences', () => ({
+  usePreferencesStore: () => ({
+    sourceCode: false
   })
 }))
 
@@ -43,25 +60,25 @@ vi.mock('@/store/layout', () => ({
   })
 }))
 
-import { debouncedSendBufferedState, sendBufferedState } from '@/store/bufferedState'
+import {
+  cancelPendingManifestCommit,
+  commitSessionManifest,
+  resetSessionV2StateForTests,
+  scheduleDraftSave,
+  scheduleSessionManifestCommit,
+  cancelDraftForTab
+} from '@/store/bufferedState'
 
-describe('bufferedState flush cancellation', () => {
+describe('bufferedState V2 flush cancellation', () => {
   const originalElectron = (globalThis as { window?: { electron?: unknown } }).window?.electron
-  const originalRequestIdleCallback = (
-    globalThis as { window?: { requestIdleCallback?: unknown } }
-  ).window?.requestIdleCallback
-  const originalCancelIdleCallback = (
-    globalThis as { window?: { cancelIdleCallback?: unknown } }
-  ).window?.cancelIdleCallback
 
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
+    resetSessionV2StateForTests()
     const w = (globalThis as unknown as {
       window: {
         electron?: unknown
-        requestIdleCallback?: (cb: () => void, options?: { timeout?: number }) => number
-        cancelIdleCallback?: (id: number) => void
       }
     }).window
     w.electron = {
@@ -72,56 +89,40 @@ describe('bufferedState flush cancellation', () => {
   })
 
   afterEach(() => {
-    debouncedSendBufferedState.cancel()
+    cancelPendingManifestCommit()
+    resetSessionV2StateForTests()
     const w = (globalThis as unknown as {
       window: {
         electron?: unknown
-        requestIdleCallback?: unknown
-        cancelIdleCallback?: unknown
       }
     }).window
     w.electron = originalElectron
-    if (originalRequestIdleCallback === undefined) {
-      delete w.requestIdleCallback
-    } else {
-      w.requestIdleCallback = originalRequestIdleCallback
-    }
-    if (originalCancelIdleCallback === undefined) {
-      delete w.cancelIdleCallback
-    } else {
-      w.cancelIdleCallback = originalCancelIdleCallback
-    }
     vi.useRealTimers()
   })
 
-  it('cancels a pending debounced send when sendBufferedState flushes immediately', async() => {
-    debouncedSendBufferedState()
+  it('cancels a pending debounced manifest commit when commitSessionManifest flushes immediately', async() => {
+    scheduleSessionManifestCommit()
 
-    await sendBufferedState()
+    await commitSessionManifest()
     expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    expect(mocks.invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.commitManifest, expect.any(Object))
 
     await vi.runAllTimersAsync()
     expect(mocks.invoke).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels a pending idle callback when sendBufferedState flushes immediately', async() => {
-    const cancelIdleCallback = vi.fn()
-    const requestIdleCallback = vi.fn(() => 42)
-    const w = (globalThis as unknown as {
-      window: {
-        requestIdleCallback?: typeof requestIdleCallback
-        cancelIdleCallback?: typeof cancelIdleCallback
-      }
-    }).window
-    w.requestIdleCallback = requestIdleCallback
-    w.cancelIdleCallback = cancelIdleCallback
+  it('cancels a pending debounced draft save without touching the session manifest', async() => {
+    scheduleDraftSave('doc-1')
+    cancelDraftForTab('doc-1')
 
-    debouncedSendBufferedState()
-    vi.advanceTimersByTime(1000)
-    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
+    await vi.runAllTimersAsync()
 
-    await sendBufferedState()
-    expect(cancelIdleCallback).toHaveBeenCalledWith(42)
-    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    expect(mocks.invoke).toHaveBeenCalledWith(SESSION_V2_CHANNELS.cancelDraft, 'doc-1', 0)
+    expect(
+      mocks.invoke.mock.calls.filter(([ch]) => ch === SESSION_V2_CHANNELS.commitManifest)
+    ).toHaveLength(0)
+    expect(
+      mocks.invoke.mock.calls.filter(([ch]) => ch === SESSION_V2_CHANNELS.saveDraft)
+    ).toHaveLength(0)
   })
 })
