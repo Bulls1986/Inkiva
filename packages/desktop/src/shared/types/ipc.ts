@@ -1586,3 +1586,119 @@ export type SyncRet<K extends keyof IpcSyncChannels> = IpcSyncChannels[K]['ret']
 export type SendArgs<K extends keyof IpcSendChannels> = IpcSendChannels[K]
 
 export type EventArgs<K extends keyof IpcMainEventChannels> = IpcMainEventChannels[K]
+
+// =================================================================
+// Session & Draft V2 persistence contracts (decoupled storage)
+// =================================================================
+
+export const SESSION_MANIFEST_VERSION = 2 as const
+export const DRAFT_RECORD_VERSION = 2 as const
+export const RECOVERY_MIGRATION_VERSION = 2 as const
+
+/**
+ * Lightweight per-tab metadata persisted in `editorStates/v2/sessions/<windowId>.json`.
+ * Document bodies (`markdown`), edit history (`history`), and block trees (`blocks`)
+ * are strictly forbidden in the session manifest.
+ */
+export interface SessionTabEntry {
+  id: string
+  pathname: string
+  pinned?: boolean
+  filename?: string
+  sourceCodeMode?: boolean
+  isReadOnly?: boolean
+  readOnlySource?: 'none' | 'user' | 'os-readonly'
+  scrollTop?: number
+  cursor?: unknown
+  muyaIndexCursor?: unknown
+}
+
+export interface SessionManifestV2 {
+  version: typeof SESSION_MANIFEST_VERSION
+  windowId: string
+  revision: number
+  activeId: string | null
+  tabs: SessionTabEntry[]
+  retainedDraftIds: string[]
+  project: Record<string, unknown> | null
+  layout: Record<string, unknown> | null
+  updatedAt?: number
+}
+
+export interface SessionManifestInput {
+  activeId: string | null
+  tabs: SessionTabEntry[]
+  retainedDraftIds: string[]
+  project: Record<string, unknown> | null
+  layout: Record<string, unknown> | null
+}
+
+/**
+ * Independent per-document draft persisted in
+ * `editorStates/v2/drafts/<windowId>/<documentId>.json`.
+ */
+export interface DraftRecordV2 {
+  version: typeof DRAFT_RECORD_VERSION
+  documentId: string
+  generation: number
+  revision: number
+  pathname: string
+  markdown: string
+  encoding: string | { encoding: string; isBom: boolean }
+  lineEnding: LineEnding | string
+  updatedAt: number
+  filename?: string
+  adjustLineEndingOnSave?: boolean
+  trimTrailingNewline?: number
+  isSaved?: boolean
+}
+
+export interface DraftCommitInput {
+  documentId: string
+  generation: number
+  revision: number
+  pathname: string
+  markdown: string
+  encoding?: string | { encoding: string; isBom: boolean }
+  lineEnding?: LineEnding | string
+  updatedAt?: number
+  filename?: string
+  adjustLineEndingOnSave?: boolean
+  trimTrailingNewline?: number
+  isSaved?: boolean
+  isEncrypted?: boolean
+  isLocked?: boolean
+}
+
+export type DraftCommitStatus =
+  | 'committed'
+  | 'canceled'
+  | 'stale'
+  | 'skipped-encrypted'
+
+export interface DraftCommitResult {
+  status: DraftCommitStatus
+  generation: number
+  revision: number
+}
+
+export interface DraftDrainResult {
+  manifestCommitted: boolean
+  committedIds: string[]
+  failedIds: string[]
+  timedOutIds: string[]
+  canceledIds: string[]
+}
+
+export interface RecoveryMigrationSkippedSource {
+  sourceId: string
+  reason: 'read-failed' | 'invalid-state'
+  message: string
+}
+
+export interface RecoveryMigrationMarkV2 {
+  version: typeof RECOVERY_MIGRATION_VERSION
+  completedAt: number
+  migratedSources: string[]
+  skippedSources: RecoveryMigrationSkippedSource[]
+}
