@@ -284,9 +284,10 @@ const buildSingleV2WindowState = async(
       )
     }
 
+    const validDraft = draft && draft.documentId === tabEntry.id ? draft : null
     let hasCorruptDraft = false
-    if (!draft) {
-      hasCorruptDraft = await hasCorruptDraftFile(draftPath)
+    if (!validDraft) {
+      hasCorruptDraft = draft !== null || (await hasCorruptDraftFile(draftPath))
       if (!tabEntry.pathname) {
         if (hasCorruptDraft) {
           console.warn(
@@ -300,7 +301,7 @@ const buildSingleV2WindowState = async(
       }
     }
 
-    tabs.push(hydrateV2Tab(tabEntry, draft, platform, hasCorruptDraft))
+    tabs.push(hydrateV2Tab(tabEntry, validDraft, platform, hasCorruptDraft))
   }
 
   const retainedRecoveryTabs: BufferStoreTab[] = []
@@ -421,10 +422,18 @@ export const buildV2RestorePlan = async(
       ? windowState.retainedRecoveryTabs.length
       : 0
     if (windowState.tabs.length === 0 && retainedCount === 0) {
-      // A schema-valid manifest with no open tabs or retained drafts (e.g. an
-      // empty Welcome window or a window whose tabs were closed) is not a
-      // damaged recovery source. Ignore it silently so Recovery Center does not
-      // raise a false-positive recovery banner.
+      // Only silently skip when the raw manifest itself is empty (e.g. an
+      // empty Welcome window or a window whose tabs were closed). If the raw
+      // manifest was non-empty but every entry failed hydration, keep it in
+      // skippedSources as damaged.
+      if (manifest.tabs.length > 0 || manifest.retainedDraftIds.length > 0) {
+        skippedSources.push({
+          id: windowId,
+          filePath,
+          reason: 'invalid-state',
+          message: 'Session manifest did not yield any valid open tabs or retained drafts.'
+        })
+      }
       continue
     }
 
@@ -576,23 +585,19 @@ export const consolidateV2Manifests = async(
 
   const primaryId = plan.primarySource.id
   const primaryExisting = await manifestStore.read(primaryId)
-  const retainedFromMerged = Array.isArray(mergedState.retainedRecoveryTabs)
-    ? mergedState.retainedRecoveryTabs.flatMap((tab) =>
-      typeof tab?.id === 'string' && tab.id.length > 0 ? [tab.id] : []
-    )
-    : []
   const mergedTabs = mergedState.tabs.flatMap((tab) => {
     const entry = toManifestTabEntry(tab)
     return entry ? [entry] : []
   })
+  const mergedTabIds = new Set(mergedTabs.map((tab) => tab.id))
 
+  // Keep only the primary window's own retainedDraftIds so drafts stay strictly
+  // scoped to their owning `(windowId, documentId)`.
   await manifestStore.commit(primaryId, {
     activeId:
       typeof mergedState.currentFileId === 'string' ? mergedState.currentFileId : null,
     tabs: mergedTabs,
-    retainedDraftIds: [
-      ...new Set([...(primaryExisting?.retainedDraftIds ?? []), ...retainedFromMerged])
-    ],
+    retainedDraftIds: [...(primaryExisting?.retainedDraftIds ?? [])],
     project: isRecord(mergedState.project) ? mergedState.project : null,
     layout: isRecord(mergedState.layout) ? mergedState.layout : null
   })
@@ -600,8 +605,40 @@ export const consolidateV2Manifests = async(
   for (const secondarySource of plan.sources.slice(1)) {
     if (!secondarySource.id || secondarySource.id === primaryId) continue
     const secondaryManifest = await manifestStore.read(secondarySource.id)
-    if (secondaryManifest && secondaryManifest.retainedDraftIds.length > 0) continue
-    await manifestStore.remove(secondarySource.id)
+    if (!secondaryManifest) continue
+
+    const secondaryWindowState = plan.windowStates?.[secondarySource.id]
+    const mergedIdsForSecondary = secondaryWindowState
+      ? new Set(
+        secondaryWindowState.tabs.flatMap((tab) =>
+          tab.isSaved !== false && typeof tab.id === 'string' && tab.id.length > 0
+            ? [tab.id]
+            : []
+        )
+      )
+      : mergedTabIds
+    const remainingTabs = secondaryManifest.tabs.filter(
+      (tab) => !mergedIdsForSecondary.has(tab.id)
+    )
+
+    if (remainingTabs.length === 0 && secondaryManifest.retainedDraftIds.length === 0) {
+      await manifestStore.remove(secondarySource.id)
+      continue
+    }
+
+    if (remainingTabs.length !== secondaryManifest.tabs.length) {
+      const nextActiveId =
+        secondaryManifest.activeId && !mergedIdsForSecondary.has(secondaryManifest.activeId)
+          ? secondaryManifest.activeId
+          : (remainingTabs[0]?.id ?? null)
+      await manifestStore.commit(secondarySource.id, {
+        activeId: nextActiveId,
+        tabs: remainingTabs,
+        retainedDraftIds: secondaryManifest.retainedDraftIds,
+        project: secondaryManifest.project,
+        layout: secondaryManifest.layout
+      })
+    }
   }
 }
 

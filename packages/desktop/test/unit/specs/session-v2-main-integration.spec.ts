@@ -1198,9 +1198,65 @@ describe('Stage 2 round-1 review regressions (C1-C6)', () => {
 
     const primary = await manifestStore.read('win-1')
     expect(primary?.tabs.map((t) => t.id)).toEqual(['tab-a', 'tab-b', 'tab-c'])
+    expect(primary?.retainedDraftIds).not.toContain('retained-1')
+    expect(primary?.retainedDraftIds).toEqual([])
     expect(await manifestStore.read('win-2')).toBeNull()
-    // win-3 still owns retained-1 draft, so its manifest must not be removed.
-    expect(await manifestStore.read('win-3')).not.toBeNull()
+    // win-3 still owns retained-1 draft, so its manifest stays while merged tab-c is stripped.
+    const secondary3 = await manifestStore.read('win-3')
+    expect(secondary3).not.toBeNull()
+    expect(secondary3?.tabs).toEqual([])
+    expect(secondary3?.retainedDraftIds).toEqual(['retained-1'])
+  })
+
+  it('P2-1/P4-1: strips deduplicated secondary tab IDs and does not delete unreadable secondary manifests', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const sharedFile = path.join(dir, 'shared.md')
+    await writeFile(sharedFile, '# Shared', 'utf8')
+
+    await manifestStore.commit('win-1', {
+      activeId: 's1',
+      tabs: [{ id: 's1', pathname: sharedFile }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await manifestStore.commit('win-2', {
+      activeId: 's2',
+      tabs: [{ id: 's2', pathname: sharedFile }],
+      retainedDraftIds: ['keep-me'],
+      project: null,
+      layout: null
+    })
+    await draftStore.save('win-2', {
+      documentId: 'keep-me',
+      generation: 1,
+      revision: 1,
+      pathname: '',
+      markdown: '# Keep',
+      isSaved: false
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    const { consolidateV2Manifests } = await import('main_renderer/session/restorePlan')
+    // Inject an unreadable/missing secondary source id (simulates corrupt manifest read returning null)
+    const planWithMissingSecondary = {
+      ...plan,
+      sources: [
+        ...plan.sources,
+        { id: 'win-missing', filePath: manifestStore.getManifestPath('win-missing') }
+      ]
+    }
+    const removeSpy = vi.spyOn(manifestStore, 'remove')
+    await consolidateV2Manifests(planWithMissingSecondary, plan.state!, manifestStore)
+
+    const primary = await manifestStore.read('win-1')
+    expect(primary?.retainedDraftIds).toEqual([])
+    const secondary2 = await manifestStore.read('win-2')
+    expect(secondary2?.tabs).toEqual([])
+    expect(secondary2?.retainedDraftIds).toEqual(['keep-me'])
+    expect(removeSpy).not.toHaveBeenCalledWith('win-missing')
   })
 
   it('does not treat a clean blank untitled tab without a draft file as pending recovery, but flags a corrupt untitled draft file', async() => {
@@ -1238,5 +1294,56 @@ describe('Stage 2 round-1 review regressions (C1-C6)', () => {
 
     const corruptPlan = await buildV2RestorePlan({ manifestStore, draftStore })
     expect(corruptPlan.pendingEntries?.map((e) => e.tab.id)).toEqual(['untitled-corrupt'])
+
+    // P3-1: mismatched draft.documentId on an untitled tab must also be flagged as pending recovery
+    const mismatchDraftPath = draftStore.getDraftPath('win-mismatch', 'untitled-expected')
+    fs.mkdirSync(path.dirname(mismatchDraftPath), { recursive: true })
+    await writeFile(
+      mismatchDraftPath,
+      JSON.stringify({
+        version: 2,
+        windowId: 'win-mismatch',
+        documentId: 'other-doc-id',
+        generation: 1,
+        revision: 1,
+        pathname: '',
+        markdown: '# Mismatched',
+        encoding: 'utf8',
+        lineEnding: 'lf',
+        isSaved: false,
+        updatedAt: Date.now()
+      }),
+      'utf8'
+    )
+    await manifestStore.commit('win-mismatch', {
+      activeId: 'untitled-expected',
+      tabs: [{ id: 'untitled-expected', pathname: '' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    const mismatchPlan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(mismatchPlan.pendingEntries?.map((e) => e.tab.id)).toContain('untitled-expected')
+  })
+
+  it('P3-2: reports skippedSources when a non-empty V2 manifest hydrates to zero tabs', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+
+    await manifestStore.commit('win-all-invalid', {
+      activeId: 'bad/id',
+      tabs: [{ id: 'bad/id', pathname: '' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    expect(plan.kind).toBe('blank')
+    expect(plan.skippedSources).toEqual([
+      expect.objectContaining({ id: 'win-all-invalid', reason: 'invalid-state' })
+    ])
   })
 })

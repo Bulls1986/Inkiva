@@ -844,7 +844,13 @@ describe('BL-134: editor store Hot Exit close flow', () => {
       stub._accessor = {
         preferences: { getItem: (k: string) => (k === 'hotExitEnabled' ? hotExitEnabled : false) },
         sessionManifestStore: {
-          read: vi.fn(async() => ({ retainedDraftIds: [] })),
+          read: vi.fn(async(id: string) => ({
+            tabs: id === 'win-2' ? win2State.tabs : win1State.tabs,
+            retainedDraftIds: [],
+            activeId: id === 'win-2' ? 't2' : 't1',
+            project: null,
+            layout: null
+          })),
           commit: vi.fn(async() => ({})),
           remove: vi.fn(async() => undefined)
         }
