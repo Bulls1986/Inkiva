@@ -31,6 +31,7 @@ import {
   getCommittedDocumentPath,
   getDocumentFileCommitVersion,
   isDocumentFileVersionConflict,
+  isDocumentPathMutationActive,
   isDocumentPathOpStale,
   isDocumentTabWriteRetired,
   isDocumentWriteGenerationActive,
@@ -41,6 +42,7 @@ import {
   resolveBoundDocumentWriteScope,
   runExclusiveDocumentPathMutation,
   tryCommitDocumentPathOp,
+  waitForActiveDocumentPathMutations,
   writeFile
 } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
@@ -363,6 +365,9 @@ const saveFileForResponse = async(
       if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
         throw new WritePathOpSupersededError(resolvedTargetPath, id)
       }
+      if (!holdsPathMutationLock && isDocumentPathMutationActive(resolvedTargetPath)) {
+        throw new WriteFileConflictError(resolvedTargetPath, revisionScope)
+      }
     }
     const commitPathOpOnce = (): boolean => {
       if (!enforcesPathOpOrder) return true
@@ -494,10 +499,11 @@ const saveFileForResponse = async(
         throw err
       })
   }
-  // Only path-mutating / sequenced writes acquire the path-mutation mutex.
-  // Ordinary already-pathed autosaves/saves rely on the synchronous
-  // `beforeCommit` guard right before `renameSync` so a stalled autosave can
-  // never block an explicit Save As or Rename.
+  // Path-mutating / sequenced writes hold both the tab mutex and sorted path
+  // locks; ordinary already-pathed saves wait for any active path mutation and
+  // re-check `isDocumentPathMutationActive` synchronously before `renameSync`
+  // so rename/assetsRename/rollback can never race with an ordinary save, while
+  // a stalled autosave can never deadlock an explicit Save As or Rename (R7-01).
   const holdsPathMutationLock = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
   return holdsPathMutationLock
     ? runExclusiveDocumentPathMutation(
@@ -507,7 +513,7 @@ const saveFileForResponse = async(
       performSaveCommit,
       [pathname, resolvedTargetPath]
     )
-    : performSaveCommit()
+    : waitForActiveDocumentPathMutations([resolvedTargetPath]).then(performSaveCommit)
 }
 
 const handleResponseForSave = async(

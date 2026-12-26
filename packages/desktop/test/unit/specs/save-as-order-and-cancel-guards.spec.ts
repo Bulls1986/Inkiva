@@ -1267,9 +1267,25 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     // Complete A first (orig -> one), then B second (must be one -> two, NOT orig -> two!)
     dA.resolve({ filePath: onePath, canceled: false })
-    await flushAsync(10)
+    await vi.waitFor(() => {
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, payload]) =>
+            ch === 'mt::set-pathname' && (payload as { pathname?: string }).pathname === onePath
+        )
+      ).toBe(true)
+      expect(readFileSync(onePath, 'utf8')).toBe('# v1\n')
+    }, { timeout: 2000 })
     dB.resolve({ filePath: twoPath, canceled: false })
-    await flushAsync(10)
+    await vi.waitFor(() => {
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, payload]) =>
+            ch === 'mt::set-pathname' && (payload as { pathname?: string }).pathname === twoPath
+        )
+      ).toBe(true)
+      expect(readFileSync(twoPath, 'utf8')).toBe('# v1\n')
+    }, { timeout: 2000 })
 
     const changeCalls = mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')
     expect(changeCalls).toEqual([
@@ -1304,7 +1320,10 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: untitledPath, canceled: false })
       mocks.rendererSendSpy.mockClear()
       mocks.rendererHandlers.get('mt::ask-for-close')?.({})
-      await flushAsync(15)
+      await vi.waitFor(() => {
+        expect(mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
+        expect(readFileSync(untitledPath, 'utf8')).toBe('# only untitled\n')
+      }, { timeout: 2000 })
 
       expect(readFileSync(untitledPath, 'utf8')).toBe('# only untitled\n')
       expect(untitledTab.isSaved).toBe(true)
@@ -1341,7 +1360,10 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: mixedUntitledPath, canceled: false })
       mocks.rendererSendSpy.mockClear()
       mocks.rendererHandlers.get('mt::ask-for-close')?.({})
-      await flushAsync(15)
+      await vi.waitFor(() => {
+        expect(mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
+        expect(readFileSync(mixedUntitledPath, 'utf8')).toBe('# mixed untitled\n')
+      }, { timeout: 2000 })
 
       expect(readFileSync(existingPath, 'utf8')).toBe('# updated existing\n')
       expect(readFileSync(mixedUntitledPath, 'utf8')).toBe('# mixed untitled\n')

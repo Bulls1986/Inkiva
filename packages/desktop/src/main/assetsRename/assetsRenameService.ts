@@ -925,7 +925,79 @@ export class AssetsRenameService {
       if (shouldAttemptRewrite && oldAssetsDir) {
         const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
         if (hooks?.beforeMutate) {
-          preRewriteBytes = await fsPromises.readFile(toPath).catch(() => null)
+          try {
+            preRewriteBytes = await fsPromises.readFile(toPath)
+          } catch (backupErr) {
+            // Never rewrite links when we cannot back up original raw bytes for safe rollback.
+            let docRolledBack = false
+            let rollbackError: unknown = null
+            const rollbackBlocked = hooks?.canRollback?.({
+              fromPath,
+              toPath,
+              oldAssetsDir,
+              newAssetsDir
+            }) ?? null
+            if (rollbackBlocked) {
+              rollbackError = new Error(rollbackBlocked)
+            } else if (
+              !this.isInsensitiveCaseOnlyRename(toPath, fromPath) &&
+              (await this._pathExists(fromPath))
+            ) {
+              rollbackError = new Error(
+                `Original path "${path.basename(fromPath)}" was recreated concurrently; refusing to overwrite.`
+              )
+            } else {
+              try {
+                await this.renameWithCaseSupport(toPath, fromPath)
+                docRolledBack = true
+              } catch (rbDocErr) {
+                rollbackError = rbDocErr
+              }
+            }
+            if (!rollbackBlocked && assetsRenamed && oldAssetsDir && newAssetsDir) {
+              if (
+                !this.isInsensitiveCaseOnlyRename(newAssetsDir, oldAssetsDir) &&
+                (await this._pathExists(oldAssetsDir))
+              ) {
+                const msg = `Original assets directory "${path.basename(oldAssetsDir)}" was recreated concurrently; refusing to overwrite.`
+                rollbackError = rollbackError
+                  ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${msg}`)
+                  : new Error(msg)
+              } else {
+                try {
+                  await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+                  assetsRenamed = false
+                } catch (rbAssetsErr) {
+                  rollbackError = rollbackError
+                    ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbAssetsErr instanceof Error ? rbAssetsErr.message : String(rbAssetsErr)}`)
+                    : rbAssetsErr
+                }
+              }
+            }
+            const rollbackFailed = rollbackError !== null || !docRolledBack
+            const actualDocPath = docRolledBack ? fromPath : toPath
+            const actualAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
+            const baseMsg = backupErr instanceof Error ? backupErr.message : String(backupErr)
+            const errorMsg = rollbackFailed
+              ? `Asset link rewrite aborted because raw backup failed (${baseMsg}); rollback incomplete (${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}). Recovery: document is at "${actualDocPath}" (original: "${fromPath}"), assets directory is at "${actualAssetsDir}" (original: "${oldAssetsDir}").`
+              : `Asset link rewrite aborted because raw backup failed (${baseMsg}); changes were rolled back to "${fromPath}" and "${oldAssetsDir}".`
+            return {
+              ok: false,
+              error: errorMsg,
+              assetsRenamed,
+              actualAssetsDir,
+              actualDocPath,
+              rollbackFailed,
+              rewriteFailed: true,
+              oldAssetsDir,
+              newAssetsDir,
+              fromPath,
+              toPath,
+              rewrittenCount: 0,
+              isShared: inspection.isShared,
+              sharedByDocuments: inspection.sharedByDocuments
+            }
+          }
         }
         try {
           const diskRewrite = this._rewriteDiskFile
@@ -1066,52 +1138,64 @@ export class AssetsRenameService {
         if (rollbackBlocked) {
           rollbackError = new Error(rollbackBlocked)
         } else {
-          if (didWriteRewrittenDisk && preRewriteBytes !== null) {
-            try {
-              if (hooks?.restoreFileBytes) {
-                await hooks.restoreFileBytes(toPath, preRewriteBytes)
-              } else {
-                await writeFileAtomic(toPath, preRewriteBytes)
+          let bytesIntact = true
+          if (didWriteRewrittenDisk) {
+            if (preRewriteBytes === null) {
+              bytesIntact = false
+              rollbackError = new Error('Missing raw backup bytes; refusing to move rewritten document back to original path.')
+            } else {
+              try {
+                if (hooks?.restoreFileBytes) {
+                  await hooks.restoreFileBytes(toPath, preRewriteBytes)
+                } else {
+                  await writeFileAtomic(toPath, preRewriteBytes)
+                }
+              } catch (rbBytesErr) {
+                bytesIntact = false
+                rollbackError = rbBytesErr
               }
-            } catch (rbBytesErr) {
-              rollbackError = rbBytesErr
             }
           }
-          if (
-            !this.isInsensitiveCaseOnlyRename(toPath, fromPath) &&
-            (await this._pathExists(fromPath))
-          ) {
-            const msg = `Original path "${path.basename(fromPath)}" was recreated concurrently; refusing to overwrite.`
-            rollbackError = rollbackError
-              ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${msg}`)
-              : new Error(msg)
-          } else {
-            try {
-              await this.renameWithCaseSupport(toPath, fromPath)
-              docRolledBack = true
-            } catch (rbDocErr) {
-              rollbackError = rollbackError
-                ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbDocErr instanceof Error ? rbDocErr.message : String(rbDocErr)}`)
-                : rbDocErr
-            }
-          }
-          if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+          // Only move doc and assets back when bytes are intact; otherwise keep
+          // the rewritten document paired with its moved assets directory and
+          // report rollbackFailed=true with accurate actual paths.
+          if (bytesIntact) {
             if (
-              !this.isInsensitiveCaseOnlyRename(newAssetsDir, oldAssetsDir) &&
-              (await this._pathExists(oldAssetsDir))
+              !this.isInsensitiveCaseOnlyRename(toPath, fromPath) &&
+              (await this._pathExists(fromPath))
             ) {
-              const msg = `Original assets directory "${path.basename(oldAssetsDir)}" was recreated concurrently; refusing to overwrite.`
+              const msg = `Original path "${path.basename(fromPath)}" was recreated concurrently; refusing to overwrite.`
               rollbackError = rollbackError
                 ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${msg}`)
                 : new Error(msg)
             } else {
               try {
-                await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
-                assetsRenamed = false
-              } catch (rbAssetsErr) {
+                await this.renameWithCaseSupport(toPath, fromPath)
+                docRolledBack = true
+              } catch (rbDocErr) {
                 rollbackError = rollbackError
-                  ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbAssetsErr instanceof Error ? rbAssetsErr.message : String(rbAssetsErr)}`)
-                  : rbAssetsErr
+                  ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbDocErr instanceof Error ? rbDocErr.message : String(rbDocErr)}`)
+                  : rbDocErr
+              }
+            }
+            if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+              if (
+                !this.isInsensitiveCaseOnlyRename(newAssetsDir, oldAssetsDir) &&
+                (await this._pathExists(oldAssetsDir))
+              ) {
+                const msg = `Original assets directory "${path.basename(oldAssetsDir)}" was recreated concurrently; refusing to overwrite.`
+                rollbackError = rollbackError
+                  ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${msg}`)
+                  : new Error(msg)
+              } else {
+                try {
+                  await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+                  assetsRenamed = false
+                } catch (rbAssetsErr) {
+                  rollbackError = rollbackError
+                    ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbAssetsErr instanceof Error ? rbAssetsErr.message : String(rbAssetsErr)}`)
+                    : rbAssetsErr
+                }
               }
             }
           }

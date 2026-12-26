@@ -50,8 +50,10 @@ vi.mock('main_renderer/filesystem', () => ({
   isDocumentWriteGenerationActive: vi.fn((_winId: number, gen?: number) => gen === 1),
   isDocumentWriteScopeRetired: vi.fn(() => false),
   getCommittedDocumentPath: vi.fn(() => undefined),
+  isDocumentPathMutationActive: vi.fn(() => false),
   isDocumentPathOpStale: vi.fn(() => false),
   tryCommitDocumentPathOp: vi.fn(() => true),
+  waitForActiveDocumentPathMutations: vi.fn(async() => undefined),
   runExclusiveDocumentPathMutation: vi.fn(
     async(_winId: number, _tabId: string, _meta: unknown, task: () => Promise<unknown>) => task()
   ),

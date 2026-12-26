@@ -164,6 +164,55 @@ export const isDocumentFileVersionConflict = (
   return documentWriteQueue.isFileVersionConflict(pathname, revisionScope, baseFileVersion)
 }
 
+/**
+ * Resolve the effective write scope & conflict status for encryption IPC calls
+ * (which may arrive either with explicit `writeMeta` or as legacy calls with
+ * only `(windowId, tabId, pathname)`).
+ */
+export const resolveEncryptionWriteScope = (
+  windowId: number,
+  tabId: string,
+  pathname: string,
+  writeMeta?: WriteScopeIdentity & { baseFileVersion?: number }
+): { scope: string | undefined; baseFileVersion: number | undefined; conflict: boolean } => {
+  const bound = resolveBoundDocumentWriteScope(windowId, tabId, writeMeta)
+  if (bound) {
+    const baseFileVersion =
+      typeof writeMeta?.baseFileVersion === 'number' &&
+      Number.isSafeInteger(writeMeta.baseFileVersion) &&
+      writeMeta.baseFileVersion >= 0
+        ? writeMeta.baseFileVersion
+        : undefined
+    return {
+      scope: bound,
+      baseFileVersion,
+      conflict: documentWriteQueue.isFileVersionConflict(pathname, bound, baseFileVersion)
+    }
+  }
+  const activeGen = documentWriteScopeRegistry.getActiveWindowGeneration(windowId)
+  if (activeGen) {
+    const windowPrefix = `win:${windowId}:g:${activeGen.windowGeneration}:`
+    const observedMatch = documentWriteQueue.findObservedScopeForWindowTab(
+      pathname,
+      windowPrefix,
+      tabId
+    )
+    if (observedMatch) {
+      return {
+        scope: observedMatch.scope,
+        baseFileVersion: observedMatch.baseFileVersion,
+        conflict: observedMatch.conflict
+      }
+    }
+    return {
+      scope: `win:${windowId}:g:${activeGen.windowGeneration}:tab:${tabId}`,
+      baseFileVersion: undefined,
+      conflict: false
+    }
+  }
+  return { scope: undefined, baseFileVersion: undefined, conflict: false }
+}
+
 export interface CommittedAssetRelocation {
   windowId: number
   tabId: string
@@ -289,6 +338,65 @@ const acquireOrderedLockKeys = async(keys: readonly string[]): Promise<() => voi
     for (let i = releases.length - 1; i >= 0; i -= 1) {
       releases[i]()
     }
+  }
+}
+
+/**
+ * Check synchronously whether an exclusive path mutation (`mt::rename`, `Save As`,
+ * `assetsRename`, rollback) currently holds `pathname`.
+ */
+export const isDocumentPathMutationActive = (pathname: string): boolean => {
+  if (!pathname) return false
+  return activeTabPathMutations.has(`path:${canonicalizeFsPath(pathname)}`)
+}
+
+/**
+ * Wait until no exclusive path mutation holds any of `paths` without acquiring
+ * a lock that could block an explicit Save As or Rename behind a stalled autosave.
+ * Used by ordinary already-pathed saves so they never race between a rename's
+ * existence checks and its filesystem move, while preserving stalled-autosave non-blocking.
+ */
+export const waitForActiveDocumentPathMutations = async(
+  paths: readonly (string | undefined | null)[]
+): Promise<void> => {
+  while (true) {
+    const waits: Array<Promise<void>> = []
+    if (paths) {
+      for (const p of paths) {
+        if (typeof p === 'string' && p.length > 0) {
+          const active = activeTabPathMutations.get(`path:${canonicalizeFsPath(p)}`)
+          if (active) waits.push(active)
+        }
+      }
+    }
+    if (waits.length === 0) return
+    await Promise.all(waits)
+  }
+}
+
+/**
+ * Serialize ordinary exclusive ops (e.g. encryption writes) on canonical file paths
+ * with path-mutating commits using the exact same sorted `path:<canonical>` key
+ * namespace (Lock 1 -> Lock 2, deadlock-free).
+ */
+export const runExclusiveDocumentPaths = async<T>(
+  paths: readonly (string | undefined | null)[],
+  task: () => Promise<T>
+): Promise<T> => {
+  const keys: string[] = []
+  for (const p of paths) {
+    if (typeof p === 'string' && p.length > 0) {
+      keys.push(`path:${canonicalizeFsPath(p)}`)
+    }
+  }
+  if (keys.length === 0) {
+    return task()
+  }
+  const releaseAll = await acquireOrderedLockKeys(keys)
+  try {
+    return await task()
+  } finally {
+    releaseAll()
   }
 }
 

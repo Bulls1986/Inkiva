@@ -1,4 +1,4 @@
-import type { FileEncoding, LineEnding } from './files'
+import type { FileEncoding, LineEnding, WriteScopeMeta } from './files'
 
 export const ENCRYPTION_CHANNELS = {
   encrypt: 'encryption:encrypt-document',
@@ -23,6 +23,7 @@ export interface EncryptDocumentRequest {
   password: string
   defaultPath?: string
   options?: EncryptionDocumentOptionsInput
+  writeMeta?: WriteScopeMeta
 }
 
 export interface UnlockDocumentRequest {
@@ -33,6 +34,7 @@ export interface UnlockDocumentRequest {
   autoGuessEncoding?: boolean
   trimTrailingNewline?: number
   autoNormalizeLineEndings?: boolean
+  writeMeta?: WriteScopeMeta
 }
 
 export interface ChangePasswordRequest {
@@ -42,6 +44,7 @@ export interface ChangePasswordRequest {
   newPassword: string
   markdown: string
   options?: EncryptionDocumentOptionsInput
+  writeMeta?: WriteScopeMeta
 }
 
 export interface RemoveEncryptionRequest {
@@ -50,6 +53,7 @@ export interface RemoveEncryptionRequest {
   currentPassword: string
   markdown: string
   options?: EncryptionDocumentOptionsInput
+  writeMeta?: WriteScopeMeta
 }
 
 export interface LockDocumentRequest {
@@ -66,6 +70,7 @@ export type EncryptionFailureReason =
   | 'unsupported-params'
   | 'not-encrypted'
   | 'session-missing'
+  | 'conflict'
   | 'io-error'
 
 export interface EncryptDocumentResult {
@@ -118,50 +123,78 @@ const normalizeOptions = (
   trimTrailingNewline: typeof options?.trimTrailingNewline === 'number' ? options.trimTrailingNewline : 2
 })
 
+const cloneWriteMeta = (writeMeta?: WriteScopeMeta): WriteScopeMeta | undefined => {
+  if (!writeMeta || typeof writeMeta !== 'object') return undefined
+  const out: WriteScopeMeta = {}
+  if (typeof writeMeta.windowGeneration === 'number') out.windowGeneration = writeMeta.windowGeneration
+  if (typeof writeMeta.tabInstanceId === 'string') out.tabInstanceId = writeMeta.tabInstanceId
+  if (typeof writeMeta.requestId === 'string') out.requestId = writeMeta.requestId
+  if (typeof writeMeta.opSeq === 'number') out.opSeq = writeMeta.opSeq
+  if (typeof writeMeta.basePathOpSeq === 'number') out.basePathOpSeq = writeMeta.basePathOpSeq
+  if (typeof writeMeta.baseFileVersion === 'number') out.baseFileVersion = writeMeta.baseFileVersion
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 export const toPlainEncryptDocumentRequest = (
   req: EncryptDocumentRequest
-): EncryptDocumentRequest => ({
-  tabId: String(req.tabId ?? ''),
-  pathname: typeof req.pathname === 'string' && req.pathname ? req.pathname : null,
-  filename: String(req.filename ?? ''),
-  markdown: String(req.markdown ?? ''),
-  password: String(req.password ?? ''),
-  ...(typeof req.defaultPath === 'string' && req.defaultPath ? { defaultPath: req.defaultPath } : {}),
-  options: normalizeOptions(req.options)
-})
+): EncryptDocumentRequest => {
+  const writeMeta = cloneWriteMeta(req.writeMeta)
+  return {
+    tabId: String(req.tabId ?? ''),
+    pathname: typeof req.pathname === 'string' && req.pathname ? req.pathname : null,
+    filename: String(req.filename ?? ''),
+    markdown: String(req.markdown ?? ''),
+    password: String(req.password ?? ''),
+    ...(typeof req.defaultPath === 'string' && req.defaultPath ? { defaultPath: req.defaultPath } : {}),
+    options: normalizeOptions(req.options),
+    ...(writeMeta ? { writeMeta } : {})
+  }
+}
 
 export const toPlainUnlockDocumentRequest = (
   req: UnlockDocumentRequest
-): UnlockDocumentRequest => ({
-  tabId: String(req.tabId ?? ''),
-  pathname: String(req.pathname ?? ''),
-  password: String(req.password ?? ''),
-  preferredEol: req.preferredEol === 'crlf' ? 'crlf' : 'lf',
-  autoGuessEncoding: req.autoGuessEncoding !== false,
-  trimTrailingNewline: typeof req.trimTrailingNewline === 'number' ? req.trimTrailingNewline : 2,
-  autoNormalizeLineEndings: Boolean(req.autoNormalizeLineEndings)
-})
+): UnlockDocumentRequest => {
+  const writeMeta = cloneWriteMeta(req.writeMeta)
+  return {
+    tabId: String(req.tabId ?? ''),
+    pathname: String(req.pathname ?? ''),
+    password: String(req.password ?? ''),
+    preferredEol: req.preferredEol === 'crlf' ? 'crlf' : 'lf',
+    autoGuessEncoding: req.autoGuessEncoding !== false,
+    trimTrailingNewline: typeof req.trimTrailingNewline === 'number' ? req.trimTrailingNewline : 2,
+    autoNormalizeLineEndings: Boolean(req.autoNormalizeLineEndings),
+    ...(writeMeta ? { writeMeta } : {})
+  }
+}
 
 export const toPlainChangePasswordRequest = (
   req: ChangePasswordRequest
-): ChangePasswordRequest => ({
-  tabId: String(req.tabId ?? ''),
-  pathname: String(req.pathname ?? ''),
-  currentPassword: String(req.currentPassword ?? ''),
-  newPassword: String(req.newPassword ?? ''),
-  markdown: String(req.markdown ?? ''),
-  options: normalizeOptions(req.options)
-})
+): ChangePasswordRequest => {
+  const writeMeta = cloneWriteMeta(req.writeMeta)
+  return {
+    tabId: String(req.tabId ?? ''),
+    pathname: String(req.pathname ?? ''),
+    currentPassword: String(req.currentPassword ?? ''),
+    newPassword: String(req.newPassword ?? ''),
+    markdown: String(req.markdown ?? ''),
+    options: normalizeOptions(req.options),
+    ...(writeMeta ? { writeMeta } : {})
+  }
+}
 
 export const toPlainRemoveEncryptionRequest = (
   req: RemoveEncryptionRequest
-): RemoveEncryptionRequest => ({
-  tabId: String(req.tabId ?? ''),
-  pathname: String(req.pathname ?? ''),
-  currentPassword: String(req.currentPassword ?? ''),
-  markdown: String(req.markdown ?? ''),
-  options: normalizeOptions(req.options)
-})
+): RemoveEncryptionRequest => {
+  const writeMeta = cloneWriteMeta(req.writeMeta)
+  return {
+    tabId: String(req.tabId ?? ''),
+    pathname: String(req.pathname ?? ''),
+    currentPassword: String(req.currentPassword ?? ''),
+    markdown: String(req.markdown ?? ''),
+    options: normalizeOptions(req.options),
+    ...(writeMeta ? { writeMeta } : {})
+  }
+}
 
 export const toPlainLockDocumentRequest = (
   req: LockDocumentRequest

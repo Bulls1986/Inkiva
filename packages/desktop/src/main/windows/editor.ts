@@ -993,6 +993,7 @@ class EditorWindow extends BaseWindow {
 
         try {
           const baseFileVersion = getDocumentFileCommitVersion(tab.pathname)
+          tab.baseFileVersion = baseFileVersion
           const rawDocument = await loadMarkdownFile(
             tab.pathname,
             eol,
@@ -1003,13 +1004,13 @@ class EditorWindow extends BaseWindow {
           const diskChanged = rawDocument.markdown !== tab.markdown && tab.isSaved
           if (diskChanged) {
             tab.markdown = rawDocument.markdown
-            if (publishIncrementally) {
-              browserWindow!.webContents.send('mt::reconcile-restored-tab', {
-                pathname: tab.pathname,
-                markdown: rawDocument.markdown,
-                baseFileVersion
-              })
-            }
+          }
+          if (publishIncrementally && (diskChanged || tab.isSaved)) {
+            browserWindow!.webContents.send('mt::reconcile-restored-tab', {
+              pathname: tab.pathname,
+              markdown: diskChanged ? rawDocument.markdown : (tab.markdown ?? rawDocument.markdown),
+              baseFileVersion
+            })
           }
 
           this._initialFilePaths.delete(openingKey)

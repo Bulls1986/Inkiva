@@ -1044,6 +1044,17 @@ export const useEditorStore = defineStore('editor', {
     RESTORE_BUFFERED_STATE(state: unknown): void {
       const rawState = state as { editor?: unknown; project?: unknown; layout?: unknown } | null
       const editorInput = rawState?.editor ?? state
+      const rawBaseVersionByOldId = new Map<string, number>()
+      const rawTabs = (editorInput as { tabs?: unknown } | null)?.tabs
+      if (Array.isArray(rawTabs)) {
+        for (const rawTab of rawTabs) {
+          const id = (rawTab as { id?: unknown })?.id
+          const ver = (rawTab as { baseFileVersion?: unknown })?.baseFileVersion
+          if (typeof id === 'string' && typeof ver === 'number' && Number.isSafeInteger(ver) && ver >= 0) {
+            rawBaseVersionByOldId.set(id, ver)
+          }
+        }
+      }
       const bufferedEditorState = createBufferedEditorState(editorInput)
       if (!bufferedEditorState) {
         console.error('RESTORE_BUFFERED_STATE: Invalid editor buffer state.')
@@ -1142,6 +1153,13 @@ export const useEditorStore = defineStore('editor', {
 
       this.updateTabIdToIndex()
       this.SYNC_TAB_LIFECYCLE()
+      for (const [oldId, newId] of Object.entries(oldIdToNewId)) {
+        const baseVer = rawBaseVersionByOldId.get(oldId)
+        const restoredTab = tabs.find((candidate) => candidate.id === newId)
+        if (baseVer !== undefined && restoredTab?.pathname) {
+          recordObservedBaseFileVersion(newId, restoredTab.pathname, baseVer, false)
+        }
+      }
       window.DIRNAME = currentFile?.pathname ? window.path.dirname(currentFile.pathname) : ''
       this.UPDATE_LINE_ENDING_MENU()
       this.UPDATE_ENCRYPTION_MENU()
@@ -1411,6 +1429,10 @@ export const useEditorStore = defineStore('editor', {
           rawMarkdown: data.rawMarkdown
         })
       }
+      const changeBaseFileVersion = (data as { baseFileVersion?: number }).baseFileVersion
+      if (typeof changeBaseFileVersion === 'number') {
+        recordObservedBaseFileVersion(oldId, pathname, changeBaseFileVersion, true)
+      }
       if (oldHistory) {
         tab.history = oldHistory
       }
@@ -1576,7 +1598,8 @@ export const useEditorStore = defineStore('editor', {
         markdown,
         password,
         defaultPath,
-        options: deepClone(getOptionsFromState(tab))
+        options: deepClone(getOptionsFromState(tab)),
+        writeMeta: buildTabWriteMeta(tab.id, 'enc')
       })
       if (!result.ok) return result
 
@@ -1610,7 +1633,8 @@ export const useEditorStore = defineStore('editor', {
         preferredEol: preferencesStore.endOfLine as LineEnding,
         autoGuessEncoding: preferencesStore.autoGuessEncoding,
         trimTrailingNewline: preferencesStore.trimTrailingNewline,
-        autoNormalizeLineEndings: preferencesStore.autoNormalizeLineEndings
+        autoNormalizeLineEndings: preferencesStore.autoNormalizeLineEndings,
+        writeMeta: buildTabWriteMeta(tab.id, 'enc')
       })
       if (!result.ok || typeof result.markdown !== 'string') return result
 
@@ -1667,7 +1691,8 @@ export const useEditorStore = defineStore('editor', {
         currentPassword,
         newPassword,
         markdown,
-        options: deepClone(getOptionsFromState(tab))
+        options: deepClone(getOptionsFromState(tab)),
+        writeMeta: buildTabWriteMeta(tab.id, 'enc')
       })
       if (result.ok) {
         tab.isSaved = true
@@ -1694,7 +1719,8 @@ export const useEditorStore = defineStore('editor', {
         pathname: tab.pathname,
         currentPassword,
         markdown,
-        options: deepClone(getOptionsFromState(tab))
+        options: deepClone(getOptionsFromState(tab)),
+        writeMeta: buildTabWriteMeta(tab.id, 'enc')
       })
       if (result.ok) {
         tab.isEncrypted = false
@@ -5700,11 +5726,12 @@ export const useEditorStore = defineStore('editor', {
       )
       // Never let a delayed disk read overwrite edits made after the session
       // became interactive.
-      if (!tab || !tab.isSaved || tab.markdown === payload.markdown) return
+      if (!tab || !tab.isSaved) return
 
       if (typeof payload.baseFileVersion === 'number') {
         recordObservedBaseFileVersion(tab.id, tab.pathname, payload.baseFileVersion, true)
       }
+      if (tab.markdown === payload.markdown) return
       const nextRevision = nextDocumentRevision(tab.id)
       documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, payload.markdown)
       tab.markdown = payload.markdown
