@@ -919,6 +919,7 @@ class EditorWindow extends BaseWindow {
           restoredState: stateToApply
         }
         if (plan.isV2 && this._accessor.sessionManifestStore && freshWindowId) {
+          this._reserveInitialRestoreState(stateToApply)
           const handoffTask = handoffV2SavedTabsToWindow(
             plan,
             freshWindowId,

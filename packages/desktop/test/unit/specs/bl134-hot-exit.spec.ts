@@ -541,4 +541,124 @@ describe('BL-134: editor store Hot Exit close flow', () => {
     expect(normalStub.bufferStoreInfo.filePath).toBeNull()
     expect(normalStub.bufferStoreInfo.restoredState).toEqual(plan.automaticState)
   })
+
+  it('R2-4: EditorWindow.applyRestorePlan reserves initial restore state before deferred V2 handoff', async() => {
+    vi.doMock('ced', () => ({ default: () => null }))
+    vi.doMock('electron', () => ({
+      app: { getPath: () => os.tmpdir(), getVersion: () => '0.16.0' },
+      BrowserWindow: class {},
+      dialog: { showMessageBox: vi.fn() },
+      Menu: { buildFromTemplate: vi.fn(), getApplicationMenu: vi.fn(() => null) },
+      screen: { getAllDisplays: () => [] },
+      nativeTheme: { shouldUseDarkColors: false },
+      ipcMain: { emit: vi.fn(), on: vi.fn(), handle: vi.fn() }
+    }))
+    vi.doMock('electron-log', () => ({
+      default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn()
+    }))
+    vi.doMock('electron-window-state', () => ({
+      default: () => ({ x: 0, y: 0, width: 1200, height: 800, manage: vi.fn(), unmanage: vi.fn() })
+    }))
+    const { default: EditorWindow } = await import('../../../src/main/windows/editor')
+
+    const callOrder: string[] = []
+    let releaseDeferred!: () => void
+    const deferredReady = new Promise<void>((resolve) => {
+      releaseDeferred = resolve
+    })
+    let releaseHandoff!: () => void
+    const handoffBlocked = new Promise<void>((resolve) => {
+      releaseHandoff = resolve
+    })
+
+    const v2Plan: RestorePlan = {
+      kind: 'restore',
+      isV2: true,
+      windows: [],
+      state: {
+        version: 1,
+        tabs: [
+          { id: 'saved-1', isSaved: true, pathname: '/docs/saved.md' },
+          { id: 'dirty-1', isSaved: false, pathname: '/docs/dirty.md', markdown: '# Draft' }
+        ],
+        project: { rootDirectory: '/docs' }
+      },
+      automaticState: {
+        version: 1,
+        tabs: [{ id: 'saved-1', isSaved: true, pathname: '/docs/saved.md' }],
+        project: { rootDirectory: '/docs' }
+      },
+      pendingTabs: [
+        { id: 'dirty-1', isSaved: false, pathname: '/docs/dirty.md', markdown: '# Draft' }
+      ],
+      primarySource: { id: 'win-src', filePath: '/tmp/win-src.json' },
+      sources: [{ id: 'win-src', filePath: '/tmp/win-src.json' }],
+      skippedSources: []
+    }
+
+    const stub = Object.create(EditorWindow.prototype) as {
+      _contentDeferred: boolean
+      _deferredRestorePlan: RestorePlan | null
+      _deferredContentReady: Promise<void>
+      _initialFilePaths: Set<string>
+      _initialRootDirectories: Set<string>
+      _accessor: {
+        preferences: { getItem: (k: string) => unknown }
+        sessionManifestStore: {
+          read: ReturnType<typeof vi.fn>
+          commit: ReturnType<typeof vi.fn>
+        }
+      }
+      bufferStoreInfo: { id: string; filePath: string | null; restoredState?: unknown }
+      browserWindow: { restoreBufferId?: string }
+      _reserveInitialRestoreState: ReturnType<typeof vi.fn>
+      _applyDeferredRestorePlan: ReturnType<typeof vi.fn>
+    }
+    stub._contentDeferred = true
+    stub._deferredRestorePlan = null
+    stub._deferredContentReady = deferredReady
+    stub._initialFilePaths = new Set<string>()
+    stub._initialRootDirectories = new Set<string>()
+    stub._accessor = {
+      preferences: { getItem: () => false },
+      sessionManifestStore: {
+        read: vi.fn(async() => {
+          await handoffBlocked
+          return null
+        }),
+        commit: vi.fn(async() => null)
+      }
+    }
+    stub.bufferStoreInfo = { id: 'fresh-v2', filePath: null }
+    stub.browserWindow = {}
+    const origReserve = (EditorWindow.prototype as unknown as {
+      _reserveInitialRestoreState: (state: unknown) => void
+    })._reserveInitialRestoreState
+    stub._reserveInitialRestoreState = vi.fn((state: unknown) => {
+      callOrder.push('reserve')
+      origReserve.call(stub, state)
+    })
+    stub._applyDeferredRestorePlan = vi.fn(() => {
+      callOrder.push('applyDeferred')
+    })
+
+    const applyPromise = (
+      stub as unknown as { applyRestorePlan: (p: RestorePlan) => Promise<void> }
+    ).applyRestorePlan(v2Plan)
+
+    // Before async handoff/restore resolves, initial file & root directory MUST already be reserved
+    expect(stub._reserveInitialRestoreState).toHaveBeenCalledTimes(1)
+    expect(stub._reserveInitialRestoreState).toHaveBeenCalledWith(v2Plan.automaticState)
+    expect(callOrder).toEqual(['reserve', 'applyDeferred'])
+    expect(stub._initialFilePaths.has('/docs/saved.md')).toBe(true)
+    expect(stub._initialRootDirectories.has('/docs')).toBe(true)
+
+    releaseHandoff()
+    releaseDeferred()
+    await applyPromise
+  })
 })

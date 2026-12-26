@@ -152,15 +152,25 @@ export const registerSessionV2IpcHandlers = (
       ? new Set(opts.requiredDocumentIds.filter((id): id is string => typeof id === 'string'))
       : null
 
-    return draftStore.drain(budgetMs, {
-      windowId,
-      commitManifest: async() => {
-        const res = await manifestStore.drain(windowId, budgetMs)
-        return res.committed
-      },
-      isRequired: requiredSet
-        ? (_winId, docId) => requiredSet.has(docId)
-        : undefined
-    })
+    try {
+      return await draftStore.drain(budgetMs, {
+        windowId,
+        releaseDrainOnFinish: true,
+        commitManifest: async() => {
+          const res = await manifestStore.drain(windowId, budgetMs)
+          return res.committed
+        },
+        isRequired: requiredSet
+          ? (_winId, docId) => requiredSet.has(docId)
+          : undefined
+      })
+    } catch (error) {
+      try {
+        draftStore.resetDrain(windowId)
+      } catch {
+        // Preserve original drain error when windowId validation fails.
+      }
+      throw error
+    }
   })
 }

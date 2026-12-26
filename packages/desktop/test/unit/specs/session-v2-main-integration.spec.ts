@@ -643,6 +643,104 @@ describe('V2 IPC channel contract and sender-bound windowId isolation', () => {
     expect(drainRes.skippedEncryptedIds).toContain('doc-enc-2')
     expect(Array.isArray(drainRes.pendingIds)).toBe(true)
   })
+
+  it('R2-2: releases window drain lock after SESSION_V2_CHANNELS.drain (success and failure) without breaking window isolation', async() => {
+    const dir = await createTempDir()
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir)
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const fakeIpcMain: IpcMainHandleLike = {
+      handle: (channel, handler) => {
+        handlers.set(channel, handler as (...args: unknown[]) => unknown)
+      }
+    }
+    const senderW1 = {}
+    const senderW2 = {}
+    const senderWindowMap = new WeakMap<object, string>([
+      [senderW1, 'win-r2-1'],
+      [senderW2, 'win-r2-2']
+    ])
+    registerSessionV2IpcHandlers(fakeIpcMain, {
+      manifestStore,
+      draftStore,
+      resolveWindowId: (event) => senderWindowMap.get(event.sender) ?? null
+    })
+
+    const getHandler = (channel: string) => {
+      const fn = handlers.get(channel)
+      if (!fn) throw new Error(`Missing handler for ${channel}`)
+      return fn
+    }
+
+    // 1. Drain win-r2-1 when manifest drain succeeds; win-r2-1 must remain writable afterwards
+    const okDrain = (await getHandler(SESSION_V2_CHANNELS.drain)(
+      { sender: senderW1 },
+      { budgetMs: 500, requiredDocumentIds: [] }
+    )) as { manifestCommitted: boolean; completed?: boolean }
+    expect(okDrain.manifestCommitted).toBe(true)
+    expect(okDrain.completed).toBe(true)
+
+    const saveAfterOk = await getHandler(SESSION_V2_CHANNELS.saveDraft)(
+      { sender: senderW1 },
+      {
+        documentId: 'doc-after-ok',
+        generation: 1,
+        revision: 1,
+        pathname: '/docs/a.md',
+        markdown: '# Still writable after drain'
+      }
+    )
+    expect(saveAfterOk).toMatchObject({ status: 'committed', generation: 1, revision: 1 })
+
+    // 2. Drain win-r2-1 when manifest drain fails (e.g. ENOSPC); win-r2-1 must still remain writable
+    const drainSpy = vi
+      .spyOn(manifestStore, 'drain')
+      .mockResolvedValueOnce({ committed: false, timedOut: false, error: 'ENOSPC' })
+    const failedDrain = (await getHandler(SESSION_V2_CHANNELS.drain)(
+      { sender: senderW1 },
+      { budgetMs: 500, requiredDocumentIds: [] }
+    )) as { manifestCommitted: boolean; completed?: boolean }
+    drainSpy.mockRestore()
+    expect(failedDrain.manifestCommitted).toBe(false)
+    expect(failedDrain.completed).toBe(false)
+
+    const saveAfterFail = await getHandler(SESSION_V2_CHANNELS.saveDraft)(
+      { sender: senderW1 },
+      {
+        documentId: 'doc-after-fail',
+        generation: 1,
+        revision: 1,
+        pathname: '/docs/b.md',
+        markdown: '# Writable after failed drain'
+      }
+    )
+    expect(saveAfterFail).toMatchObject({ status: 'committed', generation: 1, revision: 1 })
+
+    // 3. Cross-window isolation: win-r2-2 can still save even if win-r2-1's drain threw unexpectedly
+    const resetSpy = vi.spyOn(draftStore, 'resetDrain')
+    const throwSpy = vi.spyOn(draftStore, 'drain').mockRejectedValueOnce(new Error('boom'))
+    await expect(
+      getHandler(SESSION_V2_CHANNELS.drain)(
+        { sender: senderW1 },
+        { budgetMs: 500, requiredDocumentIds: [] }
+      )
+    ).rejects.toThrow('boom')
+    throwSpy.mockRestore()
+    expect(resetSpy).toHaveBeenCalledWith('win-r2-1')
+    resetSpy.mockRestore()
+
+    const w2Save = await getHandler(SESSION_V2_CHANNELS.saveDraft)(
+      { sender: senderW2 },
+      {
+        documentId: 'doc-w2',
+        generation: 1,
+        revision: 1,
+        pathname: '/docs/w2.md',
+        markdown: '# Window 2 untouched'
+      }
+    )
+    expect(w2Save).toMatchObject({ status: 'committed', generation: 1, revision: 1 })
+  })
 })
 
 describe('Stage 2 round-1 review regressions (C1-C6)', () => {
