@@ -13,7 +13,7 @@ export interface SessionManifestStoreDeps {
 }
 
 interface PendingManifestTask {
-  manifest: SessionManifestV2
+  input: SessionManifestInput
   waiters: Array<{
     resolve: (value: SessionManifestV2) => void
     reject: (reason: unknown) => void
@@ -25,9 +25,49 @@ interface WindowManifestQueue {
   next: PendingManifestTask | null
   lastRevision: number
   revisionInitialized: boolean
+  lastCommitFailed: boolean
+  lastError: unknown | null
 }
 
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9._-]+$/
+
+const FORBIDDEN_MANIFEST_KEYS = new Set(['markdown', 'history', 'blocks'])
+
+const PROJECT_MANIFEST_KEYS = new Set(['rootDirectory'])
+
+const LAYOUT_MANIFEST_KEYS = new Set([
+  'rightColumn',
+  'showSideBar',
+  'showTabBar',
+  'showStatusBar',
+  'sideBarWidth',
+  'pinOutlineRight',
+  'rightOutlineWidth',
+  'splitEditor',
+  'splitTabId',
+  'focus',
+  'typewriter'
+])
+
+const CURSOR_ALLOWED_KEYS = new Set([
+  'anchor',
+  'focus',
+  'noFocus',
+  'start',
+  'end',
+  'key',
+  'offset',
+  'path',
+  'type',
+  'line',
+  'ch',
+  'from',
+  'to',
+  'blockId',
+  'selection'
+])
+
+const MAX_SANITIZE_DEPTH = 6
 
 export const assertSafeStorageSegment = (segment: string, label: string): string => {
   if (
@@ -48,7 +88,75 @@ export const assertSafeStorageSegment = (segment: string, label: string): string
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
-const sanitizeTabEntry = (raw: SessionTabEntry): SessionTabEntry => {
+const sanitizeSafePrimitiveOrNested = (
+  value: unknown,
+  depth = 0,
+  allowedKeys?: Set<string>
+): unknown => {
+  if (value === null || value === undefined) return value
+  const type = typeof value
+  if (type === 'string' || type === 'boolean') return value
+  if (type === 'number') return Number.isFinite(value) ? value : undefined
+  if (depth >= MAX_SANITIZE_DEPTH) return undefined
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => sanitizeSafePrimitiveOrNested(item, depth + 1, allowedKeys))
+      .filter((item) => item !== undefined)
+  }
+
+  if (isPlainRecord(value)) {
+    const out: Record<string, unknown> = {}
+    for (const [key, nested] of Object.entries(value)) {
+      if (FORBIDDEN_MANIFEST_KEYS.has(key)) continue
+      if (allowedKeys && !allowedKeys.has(key)) continue
+      const sanitized = sanitizeSafePrimitiveOrNested(nested, depth + 1, allowedKeys)
+      if (sanitized !== undefined) {
+        out[key] = sanitized
+      }
+    }
+    return out
+  }
+
+  return undefined
+}
+
+const sanitizeCursorObject = (raw: unknown): unknown => {
+  if (raw === null || raw === undefined) return undefined
+  if (!isPlainRecord(raw)) return undefined
+  const out = sanitizeSafePrimitiveOrNested(raw, 0, CURSOR_ALLOWED_KEYS)
+  if (isPlainRecord(out) && Object.keys(out).length === 0) return undefined
+  return out
+}
+
+const sanitizeWhitelistedMetadata = (
+  raw: Record<string, unknown> | null | undefined,
+  allowedKeys: Set<string>
+): Record<string, unknown> | null => {
+  if (!isPlainRecord(raw)) return null
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (FORBIDDEN_MANIFEST_KEYS.has(key)) continue
+    if (!allowedKeys.has(key)) continue
+    const sanitized = sanitizeSafePrimitiveOrNested(value, 0)
+    if (sanitized !== undefined) {
+      out[key] = sanitized
+    }
+  }
+  return out
+}
+
+export const sanitizeProjectMetadata = (
+  raw: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null =>
+  sanitizeWhitelistedMetadata(raw, PROJECT_MANIFEST_KEYS)
+
+export const sanitizeLayoutMetadata = (
+  raw: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null =>
+  sanitizeWhitelistedMetadata(raw, LAYOUT_MANIFEST_KEYS)
+
+export const sanitizeTabEntry = (raw: SessionTabEntry): SessionTabEntry => {
   const entry: SessionTabEntry = {
     id: String(raw.id),
     pathname: typeof raw.pathname === 'string' ? raw.pathname : ''
@@ -67,21 +175,39 @@ const sanitizeTabEntry = (raw: SessionTabEntry): SessionTabEntry => {
   if (typeof raw.scrollTop === 'number' && Number.isFinite(raw.scrollTop)) {
     entry.scrollTop = raw.scrollTop
   }
-  if (raw.cursor !== undefined) entry.cursor = raw.cursor
-  if (raw.muyaIndexCursor !== undefined) entry.muyaIndexCursor = raw.muyaIndexCursor
+  const cursor = sanitizeCursorObject(raw.cursor)
+  if (cursor !== undefined) entry.cursor = cursor
+  const muyaIndexCursor = sanitizeCursorObject(raw.muyaIndexCursor)
+  if (muyaIndexCursor !== undefined) entry.muyaIndexCursor = muyaIndexCursor
   return entry
 }
 
-const sanitizeMetadataObject = (
-  raw: Record<string, unknown> | null | undefined
-): Record<string, unknown> | null => {
-  if (!isPlainRecord(raw)) return null
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(raw)) {
-    if (key === 'markdown' || key === 'history' || key === 'blocks') continue
-    out[key] = value
+const buildManifest = (
+  windowId: string,
+  revision: number,
+  input: SessionManifestInput
+): SessionManifestV2 => {
+  const tabs = Array.isArray(input.tabs)
+    ? input.tabs
+      .filter((tab): tab is SessionTabEntry => isPlainRecord(tab) && typeof tab.id === 'string' && tab.id.length > 0)
+      .map(sanitizeTabEntry)
+    : []
+
+  const retainedDraftIds = Array.isArray(input.retainedDraftIds)
+    ? [...new Set(input.retainedDraftIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+    : []
+
+  return {
+    version: SESSION_MANIFEST_VERSION,
+    windowId,
+    revision,
+    activeId: typeof input.activeId === 'string' && input.activeId.length > 0 ? input.activeId : null,
+    tabs,
+    retainedDraftIds,
+    project: sanitizeProjectMetadata(input.project),
+    layout: sanitizeLayoutMetadata(input.layout),
+    updatedAt: Date.now()
   }
-  return out
 }
 
 const isValidManifest = (value: unknown): value is SessionManifestV2 => {
@@ -138,7 +264,9 @@ export class SessionManifestStore {
         running: false,
         next: null,
         lastRevision: 0,
-        revisionInitialized: false
+        revisionInitialized: false,
+        lastCommitFailed: false,
+        lastError: null
       }
       this.queues.set(windowId, queue)
     }
@@ -150,51 +278,25 @@ export class SessionManifestStore {
     queue: WindowManifestQueue
   ): Promise<void> {
     if (queue.revisionInitialized) return
-    queue.revisionInitialized = true
     const existing = await this.read(windowId)
     if (existing && existing.revision > queue.lastRevision) {
       queue.lastRevision = existing.revision
     }
+    queue.revisionInitialized = true
   }
 
   async commit(windowId: string, input: SessionManifestInput): Promise<SessionManifestV2> {
     const safeWindowId = assertSafeStorageSegment(windowId, 'windowId')
     const queue = this.getOrCreateQueue(safeWindowId)
-    await this.ensureRevisionInitialized(safeWindowId, queue)
 
-    const revision = queue.lastRevision + 1
-    queue.lastRevision = revision
-
-    const tabs = Array.isArray(input.tabs)
-      ? input.tabs
-        .filter((tab): tab is SessionTabEntry => isPlainRecord(tab) && typeof tab.id === 'string' && tab.id.length > 0)
-        .map(sanitizeTabEntry)
-      : []
-
-    const retainedDraftIds = Array.isArray(input.retainedDraftIds)
-      ? [...new Set(input.retainedDraftIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
-      : []
-
-    const manifest: SessionManifestV2 = {
-      version: SESSION_MANIFEST_VERSION,
-      windowId: safeWindowId,
-      revision,
-      activeId: typeof input.activeId === 'string' && input.activeId.length > 0 ? input.activeId : null,
-      tabs,
-      retainedDraftIds,
-      project: sanitizeMetadataObject(input.project),
-      layout: sanitizeMetadataObject(input.layout),
-      updatedAt: Date.now()
-    }
-
+    // Synchronously enqueue BEFORE any await so delayed initial revision
+    // reads can never allow an older commit to race ahead or overwrite a newer one.
     const result = new Promise<SessionManifestV2>((resolve, reject) => {
       if (queue.next) {
-        // Supersede the unstarted older manifest; all waiters receive the newer
-        // committed manifest once it lands on disk.
-        queue.next.manifest = manifest
+        queue.next.input = input
         queue.next.waiters.push({ resolve, reject })
       } else {
-        queue.next = { manifest, waiters: [{ resolve, reject }] }
+        queue.next = { input, waiters: [{ resolve, reject }] }
       }
     })
 
@@ -228,13 +330,24 @@ export class SessionManifestStore {
 
     try {
       while (queue.next) {
+        if (!queue.revisionInitialized) {
+          await this.ensureRevisionInitialized(windowId, queue)
+          if (!queue.next) break
+        }
         const task = queue.next
         queue.next = null
         try {
-          const payload = JSON.stringify(task.manifest)
+          const revision = queue.lastRevision + 1
+          queue.lastRevision = revision
+          const manifest = buildManifest(windowId, revision, task.input)
+          const payload = JSON.stringify(manifest)
           await this.writeAtomic(targetPath, payload)
-          for (const waiter of task.waiters) waiter.resolve(task.manifest)
+          queue.lastCommitFailed = false
+          queue.lastError = null
+          for (const waiter of task.waiters) waiter.resolve(manifest)
         } catch (error) {
+          queue.lastCommitFailed = true
+          queue.lastError = error
           for (const waiter of task.waiters) waiter.reject(error)
         }
       }
@@ -261,8 +374,8 @@ export class SessionManifestStore {
         retainedDraftIds: parsed.retainedDraftIds.filter(
           (id): id is string => typeof id === 'string' && id.length > 0
         ),
-        project: sanitizeMetadataObject(parsed.project),
-        layout: sanitizeMetadataObject(parsed.layout)
+        project: sanitizeProjectMetadata(parsed.project),
+        layout: sanitizeLayoutMetadata(parsed.layout)
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return null
@@ -307,7 +420,7 @@ export class SessionManifestStore {
   async drain(
     windowId?: string,
     budgetMs = 1500
-  ): Promise<{ committed: boolean; timedOut: boolean }> {
+  ): Promise<{ committed: boolean; timedOut: boolean; error?: string }> {
     const pending: Promise<unknown>[] = []
     if (windowId) {
       const set = this.activePromises.get(windowId)
@@ -318,24 +431,35 @@ export class SessionManifestStore {
       }
     }
 
-    if (pending.length === 0) {
-      return { committed: true, timedOut: false }
+    if (pending.length > 0) {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const timeoutPromise = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), Math.max(0, budgetMs))
+      })
+
+      const outcome = await Promise.race([
+        Promise.all(pending).then(() => 'done' as const),
+        timeoutPromise
+      ])
+
+      if (timer) clearTimeout(timer)
+      if (outcome === 'timeout') {
+        return { committed: false, timedOut: true }
+      }
     }
 
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const timeoutPromise = new Promise<'timeout'>((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), Math.max(0, budgetMs))
-    })
-
-    const outcome = await Promise.race([
-      Promise.all(pending).then(() => 'done' as const),
-      timeoutPromise
-    ])
-
-    if (timer) clearTimeout(timer)
-    if (outcome === 'timeout') {
-      return { committed: false, timedOut: true }
+    const queuesToCheck = windowId
+      ? (this.queues.has(windowId) ? [this.queues.get(windowId)!] : [])
+      : [...this.queues.values()]
+    const failedQueue = queuesToCheck.find((q) => q.lastCommitFailed)
+    if (failedQueue) {
+      const message =
+        failedQueue.lastError instanceof Error
+          ? failedQueue.lastError.message
+          : String(failedQueue.lastError ?? 'Manifest commit failed')
+      return { committed: false, timedOut: false, error: message }
     }
+
     return { committed: true, timedOut: false }
   }
 }

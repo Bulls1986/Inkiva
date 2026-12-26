@@ -1732,10 +1732,13 @@ export interface DraftCommitResult {
 
 export interface DraftDrainResult {
   manifestCommitted: boolean
+  completed?: boolean
   committedIds: string[]
   failedIds: string[]
   timedOutIds: string[]
   canceledIds: string[]
+  skippedEncryptedIds?: string[]
+  pendingIds?: string[]
 }
 
 export interface RecoveryMigrationSkippedSource {

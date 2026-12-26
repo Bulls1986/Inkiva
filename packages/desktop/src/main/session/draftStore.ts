@@ -37,9 +37,11 @@ interface DocumentSlot {
   generation: number
   revision: number
   retired: boolean
+  cancelEpoch: number
   running: DraftTask | null
   queued: DraftTask | null
-  inFlightPromises: Set<Promise<{ status: 'committed' | 'failed' | 'canceled' | 'stale' }>>
+  pendingPreEnqueue: Set<Promise<{ status: 'committed' | 'failed' | 'canceled' | 'stale' | 'skipped-encrypted' }>>
+  inFlightPromises: Set<Promise<{ status: 'committed' | 'failed' | 'canceled' | 'stale' | 'skipped-encrypted' }>>
 }
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
@@ -102,8 +104,10 @@ export class DraftStore {
   private readonly writeTempFile: (tmpPath: string, payload: string) => Promise<void>
   private readonly isEncryptedPathOnDisk: (pathname: string) => Promise<boolean>
   private readonly slots = new Map<string, DocumentSlot>()
-  private readonly canceledIdsDuringDrain = new Set<string>()
-  private draining = false
+  private readonly drainingWindows = new Set<string>()
+  private drainingAll = false
+  private readonly canceledIdsByWindow = new Map<string, Set<string>>()
+  private readonly skippedEncryptedIdsByWindow = new Map<string, Set<string>>()
   private tmpSeq = 0
 
   constructor(editorBufferStorePath: string, deps: DraftStoreDeps = {}) {
@@ -122,6 +126,37 @@ export class DraftStore {
     return `${windowId}\0${documentId}`
   }
 
+  private isWindowDraining(windowId: string): boolean {
+    return this.drainingAll || this.drainingWindows.has(windowId)
+  }
+
+  private recordWindowSet(
+    map: Map<string, Set<string>>,
+    windowId: string,
+    documentId: string
+  ): void {
+    let set = map.get(windowId)
+    if (!set) {
+      set = new Set()
+      map.set(windowId, set)
+    }
+    set.add(documentId)
+  }
+
+  private collectWindowSet(
+    map: Map<string, Set<string>>,
+    windowId?: string
+  ): string[] {
+    if (windowId) {
+      return [...(map.get(windowId) ?? [])]
+    }
+    const all = new Set<string>()
+    for (const set of map.values()) {
+      for (const id of set) all.add(id)
+    }
+    return [...all]
+  }
+
   private getOrCreateSlot(windowId: string, documentId: string): DocumentSlot {
     const key = this.slotKey(windowId, documentId)
     let slot = this.slots.get(key)
@@ -132,8 +167,10 @@ export class DraftStore {
         generation: 0,
         revision: 0,
         retired: false,
+        cancelEpoch: 0,
         running: null,
         queued: null,
+        pendingPreEnqueue: new Set(),
         inFlightPromises: new Set()
       }
       this.slots.set(key, slot)
@@ -163,6 +200,7 @@ export class DraftStore {
     const safeWin = assertSafeStorageSegment(windowId, 'windowId')
     const safeDoc = assertSafeStorageSegment(documentId, 'documentId')
     const slot = this.getOrCreateSlot(safeWin, safeDoc)
+    slot.cancelEpoch += 1
     this.cancelQueuedTask(slot, 'canceled')
     if (slot.running) slot.running.canceled = true
     slot.generation += 1
@@ -197,14 +235,19 @@ export class DraftStore {
   }
 
   /**
-   * Cancel any pending unstarted draft write for a document without deleting an
-   * already-committed file.
+   * Cancel any pending unstarted or in-flight draft write for a document
+   * without deleting an already-committed file. When `expectedGeneration` is
+   * supplied, a stale cancel from an older generation is ignored.
    */
-  cancel(windowId: string, documentId: string): void {
+  cancel(windowId: string, documentId: string, expectedGeneration?: number): void {
     const safeWin = assertSafeStorageSegment(windowId, 'windowId')
     const safeDoc = assertSafeStorageSegment(documentId, 'documentId')
     const slot = this.slots.get(this.slotKey(safeWin, safeDoc))
     if (!slot) return
+    if (expectedGeneration !== undefined && expectedGeneration !== slot.generation) {
+      return
+    }
+    slot.cancelEpoch += 1
     this.cancelQueuedTask(slot, 'canceled')
     if (slot.running) slot.running.canceled = true
   }
@@ -220,6 +263,7 @@ export class DraftStore {
     const slot = this.getOrCreateSlot(safeWin, safeDoc)
 
     // Synchronous commit lock critical section (zero awaits).
+    slot.cancelEpoch += 1
     slot.generation += 1
     slot.revision = 0
     slot.retired = true
@@ -231,27 +275,71 @@ export class DraftStore {
   }
 
   /**
-   * Invalidate a persisted draft after a successful disk save, ONLY if the
-   * saved revision is at least as new as the latest draft revision. A newer
-   * unsaved edit made while saving is strictly preserved.
+   * Synchronously purge any pre-existing plaintext draft when a document
+   * becomes encrypted. Checks generation under the synchronous commit lock so
+   * a stale call from an older open cycle never deletes a newer generation's
+   * draft. Returns true if the purge was applied, false if ignored as stale.
+   */
+  clearEncryptedDraft(
+    windowId: string,
+    documentId: string,
+    expectedGeneration?: number
+  ): boolean {
+    const safeWin = assertSafeStorageSegment(windowId, 'windowId')
+    const safeDoc = assertSafeStorageSegment(documentId, 'documentId')
+    const slot = this.getOrCreateSlot(safeWin, safeDoc)
+
+    if (expectedGeneration !== undefined && expectedGeneration !== slot.generation) {
+      return false
+    }
+
+    slot.cancelEpoch += 1
+    if (slot.queued && slot.queued.generation <= slot.generation) {
+      this.cancelQueuedTask(slot, 'canceled')
+    }
+    if (slot.running && slot.running.generation <= slot.generation) {
+      slot.running.canceled = true
+    }
+    unlinkQuietly(this.getDraftPath(safeWin, safeDoc))
+    return true
+  }
+
+  /**
+   * Invalidate a persisted draft after a successful disk save, ONLY if both
+   * the generation matches and the saved revision is at least as new as the
+   * latest draft revision. A newer unsaved edit or reopened generation is
+   * strictly preserved.
    */
   async invalidateSaved(
     windowId: string,
     documentId: string,
-    savedRevision: number
+    savedRevision: number,
+    expectedGeneration?: number
   ): Promise<void> {
     const safeWin = assertSafeStorageSegment(windowId, 'windowId')
     const safeDoc = assertSafeStorageSegment(documentId, 'documentId')
     const slot = this.getOrCreateSlot(safeWin, safeDoc)
 
-    // Synchronous commit lock critical section.
+    // Synchronous commit lock critical section: capture generation before any await.
+    const targetGeneration = expectedGeneration ?? slot.generation
+    if (targetGeneration !== slot.generation) {
+      return
+    }
     if (slot.revision > savedRevision) {
       return
     }
-    if (slot.queued && slot.queued.revision <= savedRevision) {
+    if (
+      slot.queued &&
+      slot.queued.generation === targetGeneration &&
+      slot.queued.revision <= savedRevision
+    ) {
       this.cancelQueuedTask(slot, 'stale')
     }
-    if (slot.running && slot.running.revision <= savedRevision) {
+    if (
+      slot.running &&
+      slot.running.generation === targetGeneration &&
+      slot.running.revision <= savedRevision
+    ) {
       slot.running.canceled = true
     }
 
@@ -259,21 +347,23 @@ export class DraftStore {
     try {
       const content = await fsPromises.readFile(draftPath, 'utf8')
       const parsed: unknown = JSON.parse(content)
-      if (
-        isValidDraftRecord(parsed) &&
-        parsed.generation === slot.generation &&
-        parsed.revision > savedRevision
-      ) {
-        return
+      if (isValidDraftRecord(parsed)) {
+        if (parsed.generation > targetGeneration) {
+          return
+        }
+        if (parsed.generation === targetGeneration && parsed.revision > savedRevision) {
+          return
+        }
       }
     } catch {
       // Missing or unreadable draft can be removed safely.
     }
 
-    // Re-check synchronously right before unlink.
-    if (slot.revision <= savedRevision) {
-      unlinkQuietly(draftPath)
+    // Re-check generation and revision synchronously right before unlink.
+    if (slot.generation !== targetGeneration || slot.revision > savedRevision) {
+      return
     }
+    unlinkQuietly(draftPath)
   }
 
   async save(
@@ -284,33 +374,23 @@ export class DraftStore {
     const safeWin = assertSafeStorageSegment(windowId, 'windowId')
     const safeDoc = assertSafeStorageSegment(input.documentId, 'documentId')
     const mustPersist = Boolean(options.mustPersist)
-
-    if (await this.isEncryptedInput(input)) {
-      const slot = this.slots.get(this.slotKey(safeWin, safeDoc))
-      if (slot) {
-        this.cancelQueuedTask(slot, 'canceled')
-        if (slot.running) slot.running.canceled = true
-      }
-      unlinkQuietly(this.getDraftPath(safeWin, safeDoc))
-      return {
-        status: 'skipped-encrypted',
-        generation: input.generation,
-        revision: input.revision
-      }
-    }
-
-    if (this.draining && !mustPersist) {
-      this.canceledIdsDuringDrain.add(safeDoc)
-      return {
-        status: 'canceled',
-        generation: input.generation,
-        revision: input.revision
-      }
-    }
-
     const slot = this.getOrCreateSlot(safeWin, safeDoc)
+    const startCancelEpoch = slot.cancelEpoch
 
-    // Generation check before enqueueing.
+    const preCheckPromise = this.isEncryptedInput(input)
+    const preTrack = preCheckPromise.then(
+      (isEncrypted) => ({ status: isEncrypted ? 'skipped-encrypted' as const : 'committed' as const }),
+      () => ({ status: 'canceled' as const })
+    )
+    slot.pendingPreEnqueue.add(preTrack)
+    let isEncrypted: boolean
+    try {
+      isEncrypted = await preCheckPromise
+    } finally {
+      slot.pendingPreEnqueue.delete(preTrack)
+    }
+
+    // Re-check generation, retirement, and cancel epoch synchronously after async encryption check.
     if (input.generation < slot.generation) {
       return {
         status: 'stale',
@@ -318,6 +398,63 @@ export class DraftStore {
         revision: input.revision
       }
     }
+    if (input.generation === slot.generation && slot.retired) {
+      return {
+        status: 'stale',
+        generation: input.generation,
+        revision: input.revision
+      }
+    }
+    if (isEncrypted) {
+      if (input.generation === slot.generation && input.revision < slot.revision) {
+        return {
+          status: 'stale',
+          generation: input.generation,
+          revision: input.revision
+        }
+      }
+      if (input.generation > slot.generation) {
+        slot.generation = input.generation
+        slot.revision = 0
+        slot.retired = false
+      }
+      slot.cancelEpoch += 1
+      if (slot.queued && slot.queued.generation <= input.generation) {
+        this.cancelQueuedTask(slot, 'canceled')
+      }
+      if (slot.running && slot.running.generation <= input.generation) {
+        slot.running.canceled = true
+      }
+      unlinkQuietly(this.getDraftPath(safeWin, safeDoc))
+      if (mustPersist) {
+        this.recordWindowSet(this.skippedEncryptedIdsByWindow, safeWin, safeDoc)
+      }
+      return {
+        status: 'skipped-encrypted',
+        generation: input.generation,
+        revision: input.revision
+      }
+    }
+
+    // If cancel()/discard()/reopen() ran while the async encryption check was in flight,
+    // abort without enqueueing.
+    if (slot.cancelEpoch !== startCancelEpoch && input.generation <= slot.generation) {
+      return {
+        status: 'canceled',
+        generation: input.generation,
+        revision: input.revision
+      }
+    }
+
+    if (this.isWindowDraining(safeWin) && !mustPersist) {
+      this.recordWindowSet(this.canceledIdsByWindow, safeWin, safeDoc)
+      return {
+        status: 'canceled',
+        generation: input.generation,
+        revision: input.revision
+      }
+    }
+
     if (input.generation > slot.generation) {
       this.cancelQueuedTask(slot, 'stale')
       if (slot.running) slot.running.canceled = true
@@ -492,10 +629,42 @@ export class DraftStore {
     }
   }
 
+  private async waitForSlotIdle(
+    slot: DocumentSlot
+  ): Promise<'committed' | 'failed' | 'canceled' | 'stale' | 'skipped-encrypted' | null> {
+    let lastStatus: 'committed' | 'failed' | 'canceled' | 'stale' | 'skipped-encrypted' | null = null
+    while (
+      slot.pendingPreEnqueue.size > 0 ||
+      slot.inFlightPromises.size > 0 ||
+      slot.queued !== null
+    ) {
+      const batch = [...slot.pendingPreEnqueue, ...slot.inFlightPromises]
+      if (batch.length === 0) {
+        // Yield once so pumpSlot can pick up the queued task.
+        await Promise.resolve()
+        if (
+          slot.pendingPreEnqueue.size === 0 &&
+          slot.inFlightPromises.size === 0 &&
+          slot.queued !== null
+        ) {
+          void this.pumpSlot(slot)
+        }
+        continue
+      }
+      const results = await Promise.all(batch)
+      if (results.length > 0) {
+        lastStatus = results[results.length - 1].status
+      }
+    }
+    return lastStatus
+  }
+
   /**
-   * Quit drain: stops accepting ordinary writes, confirms the session manifest
-   * first, then drains required drafts in parallel within `budgetMs` (default
-   * 1500ms). On timeout, never falls back to writing a whole-window snapshot.
+   * Quit drain: stops accepting ordinary writes for the target window (or all
+   * windows when `options.windowId` is omitted), confirms the session manifest
+   * first, then drains queued and in-flight required drafts in parallel within
+   * `budgetMs` (default 1500ms). On timeout, never falls back to writing a
+   * whole-window snapshot.
    */
   async drain(
     budgetMs = 1500,
@@ -505,12 +674,25 @@ export class DraftStore {
       isRequired?: (windowId: string, documentId: string) => boolean
     } = {}
   ): Promise<DraftDrainResult> {
-    this.draining = true
+    const targetWindowId = options.windowId
+      ? assertSafeStorageSegment(options.windowId, 'windowId')
+      : undefined
+    if (targetWindowId) {
+      this.drainingWindows.add(targetWindowId)
+    } else {
+      this.drainingAll = true
+    }
+
     const deadline = Date.now() + Math.max(0, budgetMs)
     const committedIds: string[] = []
     const failedIds: string[] = []
     const timedOutIds: string[] = []
-    const canceledIds = [...this.canceledIdsDuringDrain]
+    const pendingIds: string[] = []
+    const canceledIds = this.collectWindowSet(this.canceledIdsByWindow, targetWindowId)
+    const skippedEncryptedIds = this.collectWindowSet(
+      this.skippedEncryptedIdsByWindow,
+      targetWindowId
+    )
 
     let manifestCommitted = true
     if (options.commitManifest) {
@@ -528,7 +710,7 @@ export class DraftStore {
 
     const waiters: Array<Promise<void>> = []
     for (const slot of this.slots.values()) {
-      if (options.windowId && slot.windowId !== options.windowId) continue
+      if (targetWindowId && slot.windowId !== targetWindowId) continue
       const required = options.isRequired
         ? options.isRequired(slot.windowId, slot.documentId)
         : true
@@ -538,14 +720,20 @@ export class DraftStore {
         this.cancelQueuedTask(slot, 'canceled')
       }
 
-      if (slot.inFlightPromises.size === 0 && !slot.queued) continue
+      if (
+        slot.pendingPreEnqueue.size === 0 &&
+        slot.inFlightPromises.size === 0 &&
+        !slot.queued
+      ) {
+        continue
+      }
+
       const docId = slot.documentId
-      const pending = Promise.all([...slot.inFlightPromises]).then((results) => {
-        const latest = results[results.length - 1]
-        if (!latest) return
-        if (latest.status === 'committed') committedIds.push(docId)
-        else if (latest.status === 'failed') failedIds.push(docId)
-        else if (latest.status === 'canceled') canceledIds.push(docId)
+      const idlePromise = this.waitForSlotIdle(slot).then((latestStatus) => {
+        if (latestStatus === 'committed') committedIds.push(docId)
+        else if (latestStatus === 'failed') failedIds.push(docId)
+        else if (latestStatus === 'canceled') canceledIds.push(docId)
+        else if (latestStatus === 'skipped-encrypted') skippedEncryptedIds.push(docId)
       })
 
       const remaining = Math.max(0, deadline - Date.now())
@@ -553,9 +741,10 @@ export class DraftStore {
         new Promise<void>((resolve) => {
           const timer = setTimeout(() => {
             timedOutIds.push(docId)
+            pendingIds.push(docId)
             resolve()
           }, remaining)
-          void pending.finally(() => {
+          void idlePromise.finally(() => {
             clearTimeout(timer)
             resolve()
           })
@@ -565,17 +754,46 @@ export class DraftStore {
 
     await Promise.all(waiters)
 
+    const uniqueCommitted = [...new Set(committedIds)]
+    const uniqueFailed = [...new Set(failedIds)]
+    const uniqueTimedOut = [...new Set(timedOutIds)]
+    const uniquePending = [...new Set(pendingIds)]
+    const uniqueCanceled = [...new Set(canceledIds)]
+    const uniqueSkippedEncrypted = [...new Set(skippedEncryptedIds)]
+    const completed =
+      manifestCommitted &&
+      uniqueFailed.length === 0 &&
+      uniqueTimedOut.length === 0 &&
+      uniquePending.length === 0 &&
+      uniqueSkippedEncrypted.length === 0
+
     return {
       manifestCommitted,
-      committedIds: [...new Set(committedIds)],
-      failedIds: [...new Set(failedIds)],
-      timedOutIds: [...new Set(timedOutIds)],
-      canceledIds: [...new Set(canceledIds)]
+      completed,
+      committedIds: uniqueCommitted,
+      failedIds: uniqueFailed,
+      timedOutIds: uniqueTimedOut,
+      canceledIds: uniqueCanceled,
+      skippedEncryptedIds: uniqueSkippedEncrypted,
+      pendingIds: uniquePending
     }
   }
 
-  resetDrain(): void {
-    this.draining = false
-    this.canceledIdsDuringDrain.clear()
+  /**
+   * Reset draining state for a specific window (e.g. when a quit/close is
+   * canceled or retried), or for all windows when omitted.
+   */
+  resetDrain(windowId?: string): void {
+    if (windowId) {
+      const safeWin = assertSafeStorageSegment(windowId, 'windowId')
+      this.drainingWindows.delete(safeWin)
+      this.canceledIdsByWindow.delete(safeWin)
+      this.skippedEncryptedIdsByWindow.delete(safeWin)
+      return
+    }
+    this.drainingAll = false
+    this.drainingWindows.clear()
+    this.canceledIdsByWindow.clear()
+    this.skippedEncryptedIdsByWindow.clear()
   }
 }

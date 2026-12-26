@@ -588,4 +588,546 @@ describe('recoveryMigration (V1 -> V2)', () => {
     expect((await draftStore.read('win-retry', 'doc-1'))?.markdown).toBe('draft 1')
     expect((await draftStore.read('win-retry', 'doc-2'))?.markdown).toBe('draft 2')
   })
+
+  it('A3: does not overwrite modified V2 drafts or resurrect closed tabs when migration mark write fails (ENOSPC) or is corrupted', async() => {
+    const baseDir = await makeTempDir()
+    const legacyPath = path.join(baseDir, 'win-a3_editor_buffer_store.json')
+    await fs.writeFile(
+      legacyPath,
+      JSON.stringify({
+        version: 1,
+        currentFileId: 'doc-a',
+        tabs: [
+          { id: 'doc-a', pathname: '/docs/A.md', markdown: 'OLD V1 A', isSaved: false },
+          { id: 'doc-b', pathname: '/docs/B.md', markdown: 'OLD V1 B', isSaved: false }
+        ]
+      }),
+      'utf8'
+    )
+
+    let failMark = true
+    const manifestStore = new SessionManifestStore(baseDir)
+    const draftStore = new DraftStore(baseDir)
+    const consoleErr = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const first = await migrateLegacyRecoveryStores({
+      editorBufferStorePath: baseDir,
+      manifestStore,
+      draftStore,
+      writeMigrationMark: async(targetPath, payload) => {
+        if (failMark) {
+          const err = new Error('ENOSPC writing migration.json') as NodeJS.ErrnoException
+          err.code = 'ENOSPC'
+          throw err
+        }
+        await fs.mkdir(path.dirname(targetPath), { recursive: true })
+        await fs.writeFile(targetPath, payload, 'utf8')
+      }
+    })
+    expect(first.failedSources.map((s) => s.sourceId)).toContain('win-a3')
+
+    // Simulate app restart with fresh store instances after ENOSPC
+    const restartedManifestStore = new SessionManifestStore(baseDir)
+    const restartedDraftStore = new DraftStore(baseDir)
+
+    // User edits A in V2 and closes B
+    await restartedDraftStore.save('win-a3', {
+      documentId: 'doc-a',
+      generation: 1,
+      revision: 2,
+      pathname: '/docs/A.md',
+      markdown: 'NEW V2 A'
+    })
+    await restartedDraftStore.discard('win-a3', 'doc-b')
+    await restartedManifestStore.commit('win-a3', {
+      activeId: 'doc-a',
+      tabs: [{ id: 'doc-a', pathname: '/docs/A.md' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    // Simulate another app restart and re-run migration after ENOSPC clears
+    failMark = false
+    const secondManifestStore = new SessionManifestStore(baseDir)
+    const secondDraftStore = new DraftStore(baseDir)
+    await migrateLegacyRecoveryStores({
+      editorBufferStorePath: baseDir,
+      manifestStore: secondManifestStore,
+      draftStore: secondDraftStore
+    })
+
+    expect((await secondDraftStore.read('win-a3', 'doc-a'))?.markdown).toBe('NEW V2 A')
+    expect(await secondDraftStore.read('win-a3', 'doc-b')).toBeNull()
+    expect((await secondManifestStore.read('win-a3'))?.tabs.map((t) => t.id)).toEqual(['doc-a'])
+
+    // Corrupt migration.json and restart again -> must still NOT overwrite V2 or resurrect B
+    const markPath = path.join(baseDir, 'v2', 'migration.json')
+    await fs.writeFile(markPath, '{corrupted!!!', 'utf8')
+    const thirdManifestStore = new SessionManifestStore(baseDir)
+    const thirdDraftStore = new DraftStore(baseDir)
+    await migrateLegacyRecoveryStores({
+      editorBufferStorePath: baseDir,
+      manifestStore: thirdManifestStore,
+      draftStore: thirdDraftStore
+    })
+
+    expect((await thirdDraftStore.read('win-a3', 'doc-a'))?.markdown).toBe('NEW V2 A')
+    expect(await thirdDraftStore.read('win-a3', 'doc-b')).toBeNull()
+    expect((await thirdManifestStore.read('win-a3'))?.tabs.map((t) => t.id)).toEqual(['doc-a'])
+    expect(consoleErr).toHaveBeenCalled()
+  })
+
+  it('A6: strips nested markdown, history, and blocks fields from migrated manifests', async() => {
+    const baseDir = await makeTempDir()
+    const legacyPath = path.join(baseDir, 'win-a6_editor_buffer_store.json')
+    await fs.writeFile(
+      legacyPath,
+      JSON.stringify({
+        version: 1,
+        tabs: [
+          {
+            id: 'doc-a',
+            pathname: '/docs/A.md',
+            cursor: { anchor: { key: '1', offset: 2 }, markdown: 'LEAKED' },
+            muyaIndexCursor: { anchor: { offset: 0 }, history: [{ secret: true }] }
+          }
+        ],
+        project: { rootDirectory: '/docs', extra: { markdown: 'PROJ_LEAK' } },
+        layout: {
+          focus: true,
+          other: { history: ['HIST_LEAK'], blocks: [{ text: 'BLOCK_LEAK' }] }
+        }
+      }),
+      'utf8'
+    )
+
+    const manifestStore = new SessionManifestStore(baseDir)
+    const draftStore = new DraftStore(baseDir)
+    await migrateLegacyRecoveryStores({
+      editorBufferStorePath: baseDir,
+      manifestStore,
+      draftStore
+    })
+
+    const raw = await fs.readFile(manifestStore.getManifestPath('win-a6'), 'utf8')
+    expect(raw).not.toContain('LEAKED')
+    expect(raw).not.toContain('HIST_LEAK')
+    expect(raw).not.toContain('BLOCK_LEAK')
+    expect(raw).not.toContain('PROJ_LEAK')
+    expect(raw).not.toContain('"history"')
+    expect(raw).not.toContain('"blocks"')
+    expect(raw).not.toContain('"markdown"')
+  })
+})
+
+describe('Round 1 review regression fixes (A1, A2, A4, A5, A6, B1)', () => {
+  it('A1: delayed invalidateSaved and delayed encrypted check from old generation never delete new generation draft', async() => {
+    const baseDir = await makeTempDir()
+    const encCheckGate = createDeferred<boolean>()
+    const encCheckStarted = createDeferred<void>()
+    let encRaceIntercepted = false
+
+    const draftStore = new DraftStore(baseDir, {
+      isEncryptedPathOnDisk: async(pathname) => {
+        if (pathname === '/docs/enc-race.md' && !encRaceIntercepted) {
+          encRaceIntercepted = true
+          encCheckStarted.resolve()
+          return encCheckGate.promise
+        }
+        return false
+      }
+    })
+
+    // 1. Delayed invalidateSaved across reopen + new generation write
+    const gen1 = draftStore.reopen('win-1', 'doc-inv')
+    await draftStore.save('win-1', {
+      documentId: 'doc-inv',
+      generation: gen1,
+      revision: 1,
+      pathname: '/docs/inv.md',
+      markdown: 'gen1 content'
+    })
+
+    const origReadFile = fs.readFile.bind(fs)
+    const readSpy = vi.spyOn(fs, 'readFile')
+    const readGate = createDeferred<string>()
+    const readStarted = createDeferred<void>()
+    let intercepted = false
+    readSpy.mockImplementation(((...args: Parameters<typeof fs.readFile>) => {
+      const target = String(args[0])
+      if (!intercepted && target.includes('doc-inv.json')) {
+        intercepted = true
+        readStarted.resolve()
+        return readGate.promise
+      }
+      return origReadFile(...args)
+    }) as typeof fs.readFile)
+
+    const staleInvalidate = draftStore.invalidateSaved('win-1', 'doc-inv', 1, gen1)
+    await readStarted.promise
+
+    const gen2 = draftStore.reopen('win-1', 'doc-inv')
+    await draftStore.save('win-1', {
+      documentId: 'doc-inv',
+      generation: gen2,
+      revision: 1,
+      pathname: '/docs/inv.md',
+      markdown: 'gen2 FRESH content'
+    })
+
+    readGate.resolve(
+      JSON.stringify({
+        version: 2,
+        documentId: 'doc-inv',
+        generation: gen1,
+        revision: 1,
+        pathname: '/docs/inv.md',
+        markdown: 'gen1 content'
+      })
+    )
+    await staleInvalidate
+    readSpy.mockRestore()
+
+    const afterInv = await draftStore.read('win-1', 'doc-inv')
+    expect(afterInv?.generation).toBe(gen2)
+    expect(afterInv?.markdown).toBe('gen2 FRESH content')
+
+    // 2. Delayed encrypted check from old generation must NOT delete new generation plaintext draft
+    const encGen1 = draftStore.reopen('win-1', 'doc-enc-race')
+    const staleEncCheck = draftStore.save('win-1', {
+      documentId: 'doc-enc-race',
+      generation: encGen1,
+      revision: 1,
+      pathname: '/docs/enc-race.md',
+      markdown: 'old plaintext'
+    })
+    await encCheckStarted.promise
+
+    const encGen2 = draftStore.reopen('win-1', 'doc-enc-race')
+    await draftStore.save('win-1', {
+      documentId: 'doc-enc-race',
+      generation: encGen2,
+      revision: 1,
+      pathname: '/docs/enc-race.md',
+      markdown: 'new gen2 plaintext'
+    })
+
+    encCheckGate.resolve(true)
+    const encRes = await staleEncCheck
+    expect(encRes.status).toBe('stale')
+
+    const afterEnc = await draftStore.read('win-1', 'doc-enc-race')
+    expect(afterEnc?.generation).toBe(encGen2)
+    expect(afterEnc?.markdown).toBe('new gen2 plaintext')
+  })
+
+  it('A2: draining window W1 does not block ordinary writes in window W2 and resetDrain(W1) restores W1', async() => {
+    const baseDir = await makeTempDir()
+    const draftStore = new DraftStore(baseDir)
+
+    const drainW1 = await draftStore.drain(150, { windowId: 'win-1' })
+    expect(drainW1.manifestCommitted).toBe(true)
+
+    // W1 ordinary writes are blocked while W1 is draining
+    const w1Blocked = await draftStore.save('win-1', {
+      documentId: 'doc-1',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/1.md',
+      markdown: 'should cancel in W1'
+    })
+    expect(w1Blocked.status).toBe('canceled')
+
+    // W2 ordinary writes MUST continue succeeding unaffected
+    const w2Write = await draftStore.save('win-2', {
+      documentId: 'doc-2',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/2.md',
+      markdown: 'W2 still writable'
+    })
+    expect(w2Write.status).toBe('committed')
+
+    // Resetting W1 restores W1 writability
+    draftStore.resetDrain('win-1')
+    const w1Resumed = await draftStore.save('win-1', {
+      documentId: 'doc-1',
+      generation: 1,
+      revision: 2,
+      pathname: '/docs/1.md',
+      markdown: 'W1 resumed'
+    })
+    expect(w1Resumed.status).toBe('committed')
+  })
+
+  it('A4: delayed initial manifest read never overwrites newer committed manifest and ENOSPC drain returns committed=false', async() => {
+    const baseDir = await makeTempDir()
+    const store = new SessionManifestStore(baseDir)
+
+    // Seed an existing manifest on disk so first read executes
+    await fs.mkdir(store.sessionsDir, { recursive: true })
+    await fs.writeFile(
+      store.getManifestPath('win-race'),
+      JSON.stringify({
+        version: 2,
+        windowId: 'win-race',
+        revision: 1,
+        activeId: 'doc-seed',
+        tabs: [{ id: 'doc-seed', pathname: '/docs/seed.md' }],
+        retainedDraftIds: [],
+        project: null,
+        layout: null
+      }),
+      'utf8'
+    )
+
+    const origRead = store.read.bind(store)
+    const readGate = createDeferred<SessionManifestV2 | null>()
+    const readStarted = createDeferred<void>()
+    let intercepted = false
+    vi.spyOn(store, 'read').mockImplementation(async(windowId) => {
+      if (!intercepted && windowId === 'win-race') {
+        intercepted = true
+        readStarted.resolve()
+        return readGate.promise
+      }
+      return origRead(windowId)
+    })
+
+    // First commit AB starts delayed initialization read
+    const commitAB = store.commit('win-race', {
+      activeId: 'doc-a',
+      tabs: [
+        { id: 'doc-a', pathname: '/docs/A.md' },
+        { id: 'doc-b', pathname: '/docs/B.md' }
+      ],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await readStarted.promise
+
+    // Close B and commit A twice while initial read is still pending
+    const commitA1 = store.commit('win-race', {
+      activeId: 'doc-a',
+      tabs: [{ id: 'doc-a', pathname: '/docs/A.md' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    const commitA2 = store.commit('win-race', {
+      activeId: 'doc-a',
+      tabs: [{ id: 'doc-a', pathname: '/docs/A.md' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    // Drain should wait for initial read rather than finishing early,
+    // and releasing initial read MUST NOT let AB overwrite A!
+    const drainBeforeRelease = store.drain('win-race', 500)
+    readGate.resolve({
+      version: 2,
+      windowId: 'win-race',
+      revision: 1,
+      activeId: 'doc-seed',
+      tabs: [{ id: 'doc-seed', pathname: '/docs/seed.md' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    await Promise.all([commitAB, commitA1, commitA2])
+    const drainRes = await drainBeforeRelease
+    expect(drainRes.committed).toBe(true)
+
+    const finalManifest = await origRead('win-race')
+    expect(finalManifest?.tabs.map((t) => t.id)).toEqual(['doc-a'])
+
+    // ENOSPC failure must cause drain() to report committed: false
+    const failingStore = new SessionManifestStore(baseDir, {
+      writeAtomic: async() => {
+        const err = new Error('No space left on device') as NodeJS.ErrnoException
+        err.code = 'ENOSPC'
+        throw err
+      }
+    })
+    const failedCommit = failingStore.commit('win-enospc', {
+      activeId: null,
+      tabs: [],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    const failedDrain = await failingStore.drain('win-enospc', 200)
+    await expect(failedCommit).rejects.toThrow(/No space left/)
+    expect(failedDrain.committed).toBe(false)
+    expect(failedDrain.timedOut).toBe(false)
+  })
+
+  it('A5: cancel during async encryption check prevents commit and drain waits for queued mustPersist task', async() => {
+    const baseDir = await makeTempDir()
+    const encGate = createDeferred<boolean>()
+    const encStarted = createDeferred<void>()
+    const writeGate1 = createDeferred<void>()
+    const writeStarted1 = createDeferred<void>()
+    const writeGate2 = createDeferred<void>()
+    const writeStarted2 = createDeferred<void>()
+    let writeCount = 0
+
+    const draftStore = new DraftStore(baseDir, {
+      isEncryptedPathOnDisk: async(pathname) => {
+        if (pathname === '/docs/cancel-enc.md') {
+          encStarted.resolve()
+          return encGate.promise
+        }
+        return false
+      },
+      writeTempFile: async(tmpPath, payload) => {
+        await fs.mkdir(path.dirname(tmpPath), { recursive: true })
+        if (tmpPath.includes('doc-queue.json')) {
+          writeCount += 1
+          if (writeCount === 1) {
+            writeStarted1.resolve()
+            await writeGate1.promise
+          } else if (writeCount === 2) {
+            writeStarted2.resolve()
+            await writeGate2.promise
+          }
+        }
+        await fs.writeFile(tmpPath, payload, 'utf8')
+      }
+    })
+
+    // 1. Cancel during async encrypted check
+    const cancelGen = draftStore.reopen('win-1', 'doc-cancel-enc')
+    const savePromise = draftStore.save('win-1', {
+      documentId: 'doc-cancel-enc',
+      generation: cancelGen,
+      revision: 1,
+      pathname: '/docs/cancel-enc.md',
+      markdown: 'should not commit'
+    })
+    await encStarted.promise
+    draftStore.cancel('win-1', 'doc-cancel-enc', cancelGen)
+    encGate.resolve(false)
+    const canceledRes = await savePromise
+    expect(canceledRes.status).toBe('canceled')
+    expect(await draftStore.read('win-1', 'doc-cancel-enc')).toBeNull()
+
+    // 2. Drain must wait for BOTH in-flight task 1 AND queued mustPersist task 2
+    const firstWrite = draftStore.save('win-1', {
+      documentId: 'doc-queue',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/queue.md',
+      markdown: 'rev 1'
+    }, { mustPersist: true })
+    await writeStarted1.promise
+
+    const secondWrite = draftStore.save('win-1', {
+      documentId: 'doc-queue',
+      generation: 1,
+      revision: 2,
+      pathname: '/docs/queue.md',
+      markdown: 'rev 2 MUST PERSIST'
+    }, { mustPersist: true })
+
+    let drainFinished = false
+    const drainPromise = draftStore.drain(500, { windowId: 'win-1' }).then((res) => {
+      drainFinished = true
+      return res
+    })
+
+    // Finish first write while second write is still gated
+    writeGate1.resolve()
+    await writeStarted2.promise
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(drainFinished).toBe(false)
+
+    // Now finish second write -> drain completes with committed rev 2
+    writeGate2.resolve()
+    const [, , drainRes] = await Promise.all([firstWrite, secondWrite, drainPromise])
+    expect(drainRes.committedIds).toContain('doc-queue')
+    expect((await draftStore.read('win-1', 'doc-queue'))?.markdown).toBe('rev 2 MUST PERSIST')
+  })
+
+  it('A6: SessionManifestStore enforces explicit whitelist stripping nested forbidden fields', async() => {
+    const baseDir = await makeTempDir()
+    const store = new SessionManifestStore(baseDir)
+
+    await store.commit('win-wl', {
+      activeId: 'doc-a',
+      tabs: [
+        {
+          id: 'doc-a',
+          pathname: '/docs/A.md',
+          cursor: { anchor: { key: '1', offset: 2 }, markdown: 'TAB_CURSOR_LEAK' },
+          muyaIndexCursor: { offset: 3, history: [{ op: 'SECRET' }], blocks: [{ t: 'X' }] }
+        }
+      ],
+      retainedDraftIds: [],
+      project: { rootDirectory: '/docs', secret: { markdown: 'PROJ_LEAK' } },
+      layout: {
+        focus: true,
+        sideBarWidth: 280,
+        other: { history: ['LAY_HIST'], blocks: ['LAY_BLK'] }
+      }
+    })
+
+    const raw = await fs.readFile(store.getManifestPath('win-wl'), 'utf8')
+    expect(raw).not.toContain('TAB_CURSOR_LEAK')
+    expect(raw).not.toContain('SECRET')
+    expect(raw).not.toContain('PROJ_LEAK')
+    expect(raw).not.toContain('LAY_HIST')
+    expect(raw).not.toContain('LAY_BLK')
+    expect(raw).not.toContain('"markdown"')
+    expect(raw).not.toContain('"history"')
+    expect(raw).not.toContain('"blocks"')
+
+    const parsed = JSON.parse(raw) as SessionManifestV2
+    expect(parsed.project).toEqual({ rootDirectory: '/docs' })
+    expect(parsed.layout).toEqual({ focus: true, sideBarWidth: 280 })
+  })
+
+  it('B1: clearEncryptedDraft removes old plaintext draft and drain surfaces skipped-encrypted mustPersist drafts', async() => {
+    const baseDir = await makeTempDir()
+    const draftStore = new DraftStore(baseDir)
+
+    const gen = draftStore.reopen('win-1', 'doc-sec')
+    await draftStore.save('win-1', {
+      documentId: 'doc-sec',
+      generation: gen,
+      revision: 1,
+      pathname: '/docs/sec.md',
+      markdown: 'OLD PLAINTEXT'
+    })
+    expect(await draftStore.read('win-1', 'doc-sec')).not.toBeNull()
+
+    // Clearing under stale generation does nothing
+    const staleCleared = draftStore.clearEncryptedDraft('win-1', 'doc-sec', gen - 1)
+    expect(staleCleared).toBe(false)
+    expect(await draftStore.read('win-1', 'doc-sec')).not.toBeNull()
+
+    // Clearing under current generation removes old plaintext immediately
+    const cleared = draftStore.clearEncryptedDraft('win-1', 'doc-sec', gen)
+    expect(cleared).toBe(true)
+    expect(await draftStore.read('win-1', 'doc-sec')).toBeNull()
+
+    // mustPersist encrypted save during/before drain is surfaced explicitly
+    const encRes = await draftStore.save('win-1', {
+      documentId: 'doc-enc-must',
+      generation: 1,
+      revision: 1,
+      pathname: '/docs/enc-must.md',
+      markdown: 'MUST NOT WRITE',
+      isEncrypted: true
+    }, { mustPersist: true })
+    expect(encRes.status).toBe('skipped-encrypted')
+
+    const drainRes = await draftStore.drain(150, { windowId: 'win-1' })
+    expect(drainRes.skippedEncryptedIds).toContain('doc-enc-must')
+    expect(drainRes.completed).toBe(false)
+  })
 })

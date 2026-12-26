@@ -10,7 +10,12 @@ import {
 } from '../../shared/types/ipc'
 import { migrateRestoreState } from './restorePlan'
 import type { DraftStore } from './draftStore'
-import type { SessionManifestStore } from './sessionManifestStore'
+import {
+  sanitizeLayoutMetadata,
+  sanitizeProjectMetadata,
+  sanitizeTabEntry,
+  type SessionManifestStore
+} from './sessionManifestStore'
 
 const LEGACY_SUFFIX = '_editor_buffer_store.json'
 
@@ -79,29 +84,25 @@ const isEncryptedLegacyTab = (tab: Record<string, unknown>): boolean => {
   return false
 }
 
-const toSessionTabEntry = (tab: Record<string, unknown>): SessionTabEntry => {
-  const entry: SessionTabEntry = {
+const toSessionTabEntry = (tab: Record<string, unknown>): SessionTabEntry =>
+  sanitizeTabEntry({
     id: String(tab.id),
-    pathname: typeof tab.pathname === 'string' ? tab.pathname : ''
-  }
-  if (typeof tab.pinned === 'boolean') entry.pinned = tab.pinned
-  if (typeof tab.filename === 'string' && tab.filename.length > 0) entry.filename = tab.filename
-  if (typeof tab.sourceCodeMode === 'boolean') entry.sourceCodeMode = tab.sourceCodeMode
-  if (typeof tab.isReadOnly === 'boolean') entry.isReadOnly = tab.isReadOnly
-  if (
-    tab.readOnlySource === 'none' ||
-    tab.readOnlySource === 'user' ||
-    tab.readOnlySource === 'os-readonly'
-  ) {
-    entry.readOnlySource = tab.readOnlySource
-  }
-  if (typeof tab.scrollTop === 'number' && Number.isFinite(tab.scrollTop)) {
-    entry.scrollTop = tab.scrollTop
-  }
-  if (tab.cursor !== undefined) entry.cursor = tab.cursor
-  if (tab.muyaIndexCursor !== undefined) entry.muyaIndexCursor = tab.muyaIndexCursor
-  return entry
-}
+    pathname: typeof tab.pathname === 'string' ? tab.pathname : '',
+    ...(typeof tab.pinned === 'boolean' ? { pinned: tab.pinned } : {}),
+    ...(typeof tab.filename === 'string' && tab.filename.length > 0 ? { filename: tab.filename } : {}),
+    ...(typeof tab.sourceCodeMode === 'boolean' ? { sourceCodeMode: tab.sourceCodeMode } : {}),
+    ...(typeof tab.isReadOnly === 'boolean' ? { isReadOnly: tab.isReadOnly } : {}),
+    ...(tab.readOnlySource === 'none' ||
+      tab.readOnlySource === 'user' ||
+      tab.readOnlySource === 'os-readonly'
+      ? { readOnlySource: tab.readOnlySource }
+      : {}),
+    ...(typeof tab.scrollTop === 'number' && Number.isFinite(tab.scrollTop)
+      ? { scrollTop: tab.scrollTop }
+      : {}),
+    ...(tab.cursor !== undefined ? { cursor: tab.cursor } : {}),
+    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {})
+  })
 
 const extractEncoding = (
   value: unknown
@@ -218,6 +219,29 @@ export const migrateLegacyRecoveryStores = async(
     }
 
     try {
+      // A3: If a V2 manifest already exists for this window (e.g. previous run
+      // committed manifest but failed writing migration.json, or migration.json
+      // was corrupted), V2 is authoritative. Never overwrite V2 drafts or
+      // resurrect tabs that were closed after upgrade.
+      const existingManifest = await manifestStore.read(legacy.sourceId)
+      if (existingManifest) {
+        migratedSet.add(legacy.sourceId)
+        skippedMap.delete(legacy.sourceId)
+        const nextMark: RecoveryMigrationMarkV2 = {
+          version: RECOVERY_MIGRATION_VERSION,
+          completedAt: Date.now(),
+          migratedSources: [...migratedSet].sort((a, b) => a.localeCompare(b)),
+          skippedSources: [...skippedMap.values()].sort((a, b) => a.sourceId.localeCompare(b.sourceId))
+        }
+        try {
+          await writeMigrationMark(migrationMarkPath, JSON.stringify(nextMark))
+        } catch (markErr) {
+          console.error(`Failed to heal migration mark ${migrationMarkPath}`, markErr)
+        }
+        continue
+      }
+
+      const existingDraftIds = new Set(await draftStore.listDocumentIds(legacy.sourceId))
       const sessionTabs: SessionTabEntry[] = []
       const retainedDraftIds: string[] = []
       const pendingDrafts: Array<{
@@ -281,7 +305,14 @@ export const migrateLegacyRecoveryStores = async(
       }
 
       // Step 1: Write and verify each draft before committing the manifest.
+      // Existing valid V2 drafts are preserved and never overwritten.
       for (const draft of pendingDrafts) {
+        if (existingDraftIds.has(draft.documentId)) {
+          const existingDraft = await draftStore.read(legacy.sourceId, draft.documentId)
+          if (existingDraft) {
+            continue
+          }
+        }
         const res = await draftStore.save(
           legacy.sourceId,
           {
@@ -313,13 +344,13 @@ export const migrateLegacyRecoveryStores = async(
         }
       }
 
-      // Step 2: Commit lightweight session manifest.
+      // Step 2: Commit lightweight session manifest using explicit whitelist sanitizers.
       await manifestStore.commit(legacy.sourceId, {
         activeId: resolveActiveId(normalized),
         tabs: sessionTabs,
         retainedDraftIds: [...new Set(retainedDraftIds)],
-        project: isPlainRecord(normalized.project) ? normalized.project : null,
-        layout: isPlainRecord(normalized.layout) ? normalized.layout : null
+        project: sanitizeProjectMetadata(isPlainRecord(normalized.project) ? normalized.project : null),
+        layout: sanitizeLayoutMetadata(isPlainRecord(normalized.layout) ? normalized.layout : null)
       })
 
       // Step 3: Atomically persist migration mark only after drafts + manifest succeed.
