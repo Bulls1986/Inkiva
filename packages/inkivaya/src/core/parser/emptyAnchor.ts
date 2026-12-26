@@ -220,3 +220,85 @@ export function findNextPureEmptyAnchor(text: string, fromIndex = 0): ParsedEmpt
   }
   return null
 }
+
+/**
+ * Return all non-overlapping pure empty anchor spans inside a single line of text.
+ */
+export function findPureEmptyAnchorsInLine(text: string): ParsedEmptyAnchor[] {
+  const result: ParsedEmptyAnchor[] = []
+  let pos = 0
+  while (pos < text.length) {
+    const found = findNextPureEmptyAnchor(text, pos)
+    if (!found) break
+    result.push(found)
+    pos = found.end
+  }
+  return result
+}
+
+/**
+ * Convert a raw UTF-16 offset within `text` into a visible column index that
+ * treats every pure empty anchor span as zero-width.
+ */
+export function rawOffsetToVisibleColumn(text: string, rawOffset: number): number {
+  const clamped = Math.max(0, Math.min(rawOffset, text.length))
+  const anchors = findPureEmptyAnchorsInLine(text)
+  if (anchors.length === 0) return clamped
+  let hiddenBefore = 0
+  for (const anchor of anchors) {
+    if (clamped <= anchor.start) break
+    if (clamped >= anchor.end) {
+      hiddenBefore += anchor.end - anchor.start
+    } else {
+      hiddenBefore += clamped - anchor.start
+      break
+    }
+  }
+  return Math.max(0, clamped - hiddenBefore)
+}
+
+/**
+ * Convert a visible column index (zero-width pure empty anchors) back into a
+ * raw UTF-16 offset strictly outside every hidden anchor interior.
+ */
+export function visibleColumnToRawOffset(text: string, visibleCol: number): number {
+  const target = Math.max(0, visibleCol)
+  const anchors = findPureEmptyAnchorsInLine(text)
+  if (anchors.length === 0) return Math.min(target, text.length)
+  let raw = 0
+  let visible = 0
+  let anchorIdx = 0
+  while (raw < text.length && visible < target) {
+    if (anchorIdx < anchors.length && raw === anchors[anchorIdx].start) {
+      raw = anchors[anchorIdx].end
+      anchorIdx++
+      continue
+    }
+    raw++
+    visible++
+  }
+  // If we stopped right at the start boundary of a hidden anchor, keep it
+  // outside (before anchor.start) so typing never enters the tag.
+  return raw
+}
+
+/**
+ * Clamp `offset` so it never lies strictly inside `(anchor.start, anchor.end)`
+ * of any pure empty anchor in `text`.
+ */
+export function clampOffsetOutsideEmptyAnchors(
+  text: string,
+  offset: number,
+  bias: 'left' | 'right' | 'nearest' = 'right'
+): number {
+  const clamped = Math.max(0, Math.min(offset, text.length))
+  const anchors = findPureEmptyAnchorsInLine(text)
+  for (const anchor of anchors) {
+    if (clamped > anchor.start && clamped < anchor.end) {
+      if (bias === 'left') return anchor.start
+      if (bias === 'right') return anchor.end
+      return (clamped - anchor.start) <= (anchor.end - clamped) ? anchor.start : anchor.end
+    }
+  }
+  return clamped
+}

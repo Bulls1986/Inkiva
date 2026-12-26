@@ -64,6 +64,8 @@ class EditorWindow extends BaseWindow {
   private _openedRootDirectory: string | null
   private _openedFiles: string[] | null
   private _openingFiles: Set<string>
+  private _openingSelectedIntents: Map<string, boolean>
+  private _latestSelectedOpeningKey: string | null
   private readonly _linkNavigationIntents = new LinkNavigationIntents()
   private _initialFilePaths: Set<string>
   private _initialRootDirectories: Set<string>
@@ -99,6 +101,8 @@ class EditorWindow extends BaseWindow {
     this._openedRootDirectory = ''
     this._openedFiles = []
     this._openingFiles = new Set()
+    this._openingSelectedIntents = new Map()
+    this._latestSelectedOpeningKey = null
     this._initialFilePaths = new Set()
     this._initialRootDirectories = new Set()
     this._contentDeferred = false
@@ -464,9 +468,19 @@ class EditorWindow extends BaseWindow {
       // load that would produce a duplicate tab.
       if ((!allowInitialPaths && this._initialFilePaths.has(openingKey)) ||
         this._openingFiles.has(openingKey)) {
+        // Merge the latest activation intent into an already-in-flight load so
+        // e.g. dropping B while batch-opening A+B still activates B when ready.
+        if (selected && this._openingFiles.has(openingKey)) {
+          this._openingSelectedIntents.set(openingKey, true)
+          this._latestSelectedOpeningKey = openingKey
+        }
         continue
       }
       this._openingFiles.add(openingKey)
+      this._openingSelectedIntents.set(openingKey, selected)
+      if (selected) {
+        this._latestSelectedOpeningKey = openingKey
+      }
 
       const baseFileVersion = getDocumentFileCommitVersion(filePath)
       loadMarkdownFile(
@@ -487,7 +501,15 @@ class EditorWindow extends BaseWindow {
             navigationSourceRevision: intent?.sourceRevision,
             navigationSourceInteractionRevision: intent?.sourceInteractionRevision
           }
-          const shouldSelect = selected && !isSupersededLink
+          const requestedSelected = this._openingSelectedIntents.get(openingKey) ?? selected
+          const overriddenByLaterSelection =
+            this._latestSelectedOpeningKey !== null &&
+            this._latestSelectedOpeningKey !== openingKey
+          const shouldSelect = requestedSelected && !overriddenByLaterSelection && !isSupersededLink
+          this._openingSelectedIntents.delete(openingKey)
+          if (this._latestSelectedOpeningKey === openingKey) {
+            this._latestSelectedOpeningKey = null
+          }
           if (this.lifecycle === WindowLifecycle.READY) {
             this._doOpenTab(rawDocument, nextOptions, shouldSelect)
           } else if (this._filesToOpen) {
@@ -498,6 +520,10 @@ class EditorWindow extends BaseWindow {
         })
         .catch((err: Error) => {
           this._openingFiles.delete(openingKey)
+          this._openingSelectedIntents.delete(openingKey)
+          if (this._latestSelectedOpeningKey === openingKey) {
+            this._latestSelectedOpeningKey = null
+          }
           this._linkNavigationIntents.discard(openingKey)
           const { message, stack } = err
           log.error(`[ERROR] Cannot open file or directory: ${message}\n\n${stack}`)

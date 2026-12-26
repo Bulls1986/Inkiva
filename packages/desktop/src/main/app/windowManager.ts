@@ -462,7 +462,16 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
 
     ipcMain.on(
       'mt::reopen-missing-tab',
-      (e, payload: { pathname?: unknown; navigationFragment?: unknown }) => {
+      (
+        e,
+        payload: {
+          pathname?: unknown
+          navigationFragment?: unknown
+          navigationSourceId?: unknown
+          navigationSourceRevision?: unknown
+          navigationSourceInteractionRevision?: unknown
+        }
+      ) => {
         const win = BrowserWindow.fromWebContents(e.sender)
         if (!win) return
         const pathname = typeof payload?.pathname === 'string' ? payload.pathname : ''
@@ -471,10 +480,22 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         if (!editor || editor.type !== WindowType.EDITOR) return
         if (!editor.hasPath(pathname)) return
         editor.removeFromOpenedFiles(pathname)
-        const options: TabOptions =
-          typeof payload?.navigationFragment === 'string' && payload.navigationFragment
-            ? { navigationFragment: payload.navigationFragment }
-            : {}
+        const options: TabOptions = {}
+        if (typeof payload?.navigationFragment === 'string' && payload.navigationFragment) {
+          options.navigationFragment = payload.navigationFragment
+        }
+        if (typeof payload?.navigationSourceId === 'string' && payload.navigationSourceId) {
+          options.navigationSourceId = payload.navigationSourceId
+        }
+        if (typeof payload?.navigationSourceRevision === 'number' && Number.isFinite(payload.navigationSourceRevision)) {
+          options.navigationSourceRevision = payload.navigationSourceRevision
+        }
+        if (
+          typeof payload?.navigationSourceInteractionRevision === 'number' &&
+          Number.isFinite(payload.navigationSourceInteractionRevision)
+        ) {
+          options.navigationSourceInteractionRevision = payload.navigationSourceInteractionRevision
+        }
         editor.openTab(pathname, options, true)
       }
     )

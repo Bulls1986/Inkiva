@@ -378,13 +378,43 @@ const hasCloseGuardChanged = (
   return false
 }
 
-const staleReopenAttemptedPaths = new Set<string>()
+const STALE_REOPEN_RETRY_MS = 5000
+const staleReopenAttemptedAt = new Map<string, number>()
 
-const getSwitchPathKey = (filePath: string): string => {
-  if (typeof window !== 'undefined' && typeof (window as { fileUtils?: { isSamePathSync?: unknown } }).fileUtils?.isSamePathSync === 'function') {
-    return filePath.toLowerCase()
+const isSameEditorPath = (a?: string, b?: string): boolean => {
+  if (!a || !b) return false
+  const fileUtils =
+    typeof window !== 'undefined'
+      ? (window as { fileUtils?: { isSamePathSync?: (x?: string, y?: string) => boolean } }).fileUtils
+      : undefined
+  if (typeof fileUtils?.isSamePathSync === 'function') {
+    return fileUtils.isSamePathSync(a, b)
   }
-  return filePath
+  return a === b
+}
+
+const pruneExpiredStaleReopens = (now: number): void => {
+  for (const [entryPath, ts] of staleReopenAttemptedAt.entries()) {
+    if (now - ts >= STALE_REOPEN_RETRY_MS) {
+      staleReopenAttemptedAt.delete(entryPath)
+    }
+  }
+}
+
+const hasRecentStaleReopen = (filePath: string, now: number): boolean => {
+  pruneExpiredStaleReopens(now)
+  for (const entryPath of staleReopenAttemptedAt.keys()) {
+    if (isSameEditorPath(entryPath, filePath)) return true
+  }
+  return false
+}
+
+const clearStaleReopen = (filePath: string): void => {
+  for (const entryPath of staleReopenAttemptedAt.keys()) {
+    if (isSameEditorPath(entryPath, filePath)) {
+      staleReopenAttemptedAt.delete(entryPath)
+    }
+  }
 }
 
 const flushBufferedStateBeforeClose = async(
@@ -1520,6 +1550,12 @@ export const useEditorStore = defineStore('editor', {
         }
         if (anchorElement) {
           bus.emit('scroll-to-anchor-element', anchorElement)
+        } else if (this.currentFile?.pathname && this.currentFile?.id) {
+          bus.emit('navigate-document-fragment', {
+            pathname: this.currentFile.pathname,
+            documentId: this.currentFile.id,
+            fragment: anchorSlug
+          })
         }
 
         return
@@ -4463,28 +4499,26 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      const isSamePath = (a?: string, b?: string): boolean => {
-        if (!a || !b) return false
-        if (typeof window !== 'undefined' && typeof window.fileUtils?.isSamePathSync === 'function') {
-          return window.fileUtils.isSamePathSync(a, b)
-        }
-        return a === b
-      }
-      const nextTabIndex = tabs.findIndex((t) => isSamePath(t.pathname, filePath))
+      const nextTabIndex = tabs.findIndex((t) => isSameEditorPath(t.pathname, filePath))
       if (nextTabIndex === -1) {
-        const key = getSwitchPathKey(filePath)
-        if (!staleReopenAttemptedPaths.has(key)) {
-          staleReopenAttemptedPaths.add(key)
+        const now = Date.now()
+        if (!hasRecentStaleReopen(filePath, now)) {
+          staleReopenAttemptedAt.set(filePath, now)
           window.electron.ipcRenderer.send('mt::reopen-missing-tab', {
             pathname: filePath,
-            ...(navigationFragment ? { navigationFragment } : {})
+            ...(navigationFragment ? { navigationFragment } : {}),
+            ...(typeof navigationSourceId === 'string' && navigationSourceId ? { navigationSourceId } : {}),
+            ...(typeof navigationSourceRevision === 'number' ? { navigationSourceRevision } : {}),
+            ...(typeof navigationSourceInteractionRevision === 'number'
+              ? { navigationSourceInteractionRevision }
+              : {})
           })
         } else {
           console.error('Cannot find tab with pathname:', filePath)
         }
         return
       }
-      staleReopenAttemptedPaths.delete(getSwitchPathKey(filePath))
+      clearStaleReopen(filePath)
       const next = tabs[nextTabIndex]
       if (next) {
         this.UPDATE_CURRENT_FILE(next)
@@ -4671,7 +4705,7 @@ export const useEditorStore = defineStore('editor', {
       const { id, cursor } = docState
       const openedBaseFileVersion = (markdownDocument as { baseFileVersion?: number }).baseFileVersion
       if (pathname) {
-        staleReopenAttemptedPaths.delete(getSwitchPathKey(pathname))
+        clearStaleReopen(pathname)
       }
       const openedDiskDigest = (markdownDocument as { diskDigest?: string }).diskDigest
       if (pathname && (typeof openedBaseFileVersion === 'number' || typeof openedDiskDigest === 'string')) {

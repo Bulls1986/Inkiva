@@ -197,11 +197,99 @@ describe('Problem 2B: pure empty <a id/name> anchors hidden (AC-1 to AC-6)', () 
     expect(afterUp?.focus.line).toBe(0)
   })
 
-  it('AC-6: real sequence-diagrams.md keeps all 6 anchors hidden and bytes intact', async() => {
-    const fixturePath = path.resolve(
-      '/Users/bulls/.openmausbot/attachments/f3f8298d-75f1-472c-b485-b34515a61223.md'
+  it('P1-1: ArrowDown, ArrowUp, ArrowRight, and typing never land inside or corrupt hidden empty anchors', async() => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+    })
+
+    // Case A: ArrowDown across standalone empty anchor into inline-anchor paragraph
+    const mdDown = 'ABC\n\n<a id="b"></a>\n\nx<a id="q"></a>y\n'
+    await adapter.mount(container, mdDown, {})
+    adapter.setCursorByOffset({ anchor: { line: 0, ch: 2 }, focus: { line: 0, ch: 2 } })
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Z', bubbles: true, cancelable: true }))
+    const afterDown = readMarkdown(adapter)
+    expect(afterDown).toContain('<a id="q"></a>')
+    expect(afterDown).not.toContain('<Za id="q"></a>')
+
+    // Case B: ArrowUp across standalone empty anchor into inline-anchor paragraph
+    const mdUp = 'x<a id="q"></a>y\n\n<a id="b"></a>\n\nABC\n'
+    await adapter.mount(container, mdUp, {})
+    adapter.setCursorByOffset({ anchor: { line: 4, ch: 2 }, focus: { line: 4, ch: 2 } })
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Z', bubbles: true, cancelable: true }))
+    const afterUp = readMarkdown(adapter)
+    expect(afterUp).toContain('<a id="q"></a>')
+    expect(afterUp).not.toContain('<Za id="q"></a>')
+
+    // Case C: Inline ArrowRight skips over hidden empty anchor
+    const mdInline = 'x<a id="q"></a>y\n'
+    await adapter.mount(container, mdInline, {})
+    adapter.setCursorByOffset({ anchor: { line: 0, ch: 1 }, focus: { line: 0, ch: 1 } })
+    container.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    container.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Z', bubbles: true, cancelable: true }))
+    const afterRight = readMarkdown(adapter)
+    expect(afterRight).toContain('<a id="q"></a>')
+    expect(afterRight).not.toContain('<Za id="q"></a>')
+  })
+
+  it('P1-2: editor.vue listens to scroll-to-anchor-element and InkivayaHostAdapter reveals unmounted virtualized anchor', async() => {
+    const editorVuePath = path.resolve(__dirname, '../../../src/renderer/src/components/editorWithTabs/editor.vue')
+    const editorVueSrc = fs.readFileSync(editorVuePath, 'utf8')
+    expect(editorVueSrc).toContain("registerBusHandler('scroll-to-anchor-element'")
+
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    cleanups.push(() => {
+      adapter.destroy()
+      container.remove()
+    })
+
+    // Long virtualized document with anchor far below the initial viewport
+    const filler = Array.from({ length: 260 }, (_, i) => `Paragraph line number ${i} with enough content to push anchors far below viewport.`).join('\n\n')
+    const longMd = `# Start\n\n[Jump](#sd-06)\n\n${filler}\n\n<a id="sd-06"></a>\n\n## End SD-06\n`
+    await adapter.mount(container, longMd, {})
+
+    expect(container.querySelector('[data-anchor-id="sd-06"]')).toBeNull()
+    expect(typeof adapter.revealAnchorById).toBe('function')
+    expect(adapter.revealAnchorById!('sd-06')).toBe(true)
+    expect(container.querySelector('[data-anchor-id="sd-06"]')).not.toBeNull()
+  })
+
+  it('AC-6: self-contained portable sequence-diagrams sample hides all 6 anchors (sd-01..sd-06) and preserves bytes', async() => {
+    const sections = ['sd-01', 'sd-02', 'sd-03', 'sd-04', 'sd-05', 'sd-06'].map(
+      (id, idx) => [
+        `<a id="${id}"></a>`,
+        '',
+        `## SD-0${idx + 1} Step ${idx + 1}`,
+        '',
+        '```mermaid',
+        'sequenceDiagram',
+        `    participant A as Client${idx + 1}`,
+        `    participant B as Server${idx + 1}`,
+        `    A->>B: request ${id}`,
+        `    B-->>A: response ${id}`,
+        '```',
+        ''
+      ].join('\n')
     )
-    const markdown = fs.readFileSync(fixturePath, 'utf8')
+    const markdown = [
+      '# Portable Sequence Diagrams Fixture',
+      '',
+      'Jump: [SD-03](#sd-03) [SD-06](#sd-06)',
+      '',
+      ...sections
+    ].join('\n')
+
     const style = mountEditorStyles()
     const container = document.createElement('div')
     container.className = 'editor-component'
@@ -216,9 +304,16 @@ describe('Problem 2B: pure empty <a id/name> anchors hidden (AC-1 to AC-6)', () 
 
     await adapter.mount(container, markdown, {})
 
-    const hiddenAnchors = [...container.querySelectorAll('figure.mu-html-block.mu-empty-anchor-block')]
-    expect(hiddenAnchors.length).toBeGreaterThanOrEqual(1)
-    expect(container.querySelector('[data-anchor-id="sd-01"]')).not.toBeNull()
+    for (const id of ['sd-01', 'sd-02', 'sd-03', 'sd-04', 'sd-05', 'sd-06']) {
+      if (typeof adapter.revealAnchorById === 'function') {
+        expect(adapter.revealAnchorById(id)).toBe(true)
+      }
+      const el = container.querySelector(`figure.mu-html-block.mu-empty-anchor-block[data-anchor-id="${id}"]`) as HTMLElement | null
+      expect(el).not.toBeNull()
+      expect(el!.querySelector('a')).toBeNull()
+      expect(window.getComputedStyle(el!).height).toBe('0px')
+      expect(window.getComputedStyle(el!).visibility).toBe('hidden')
+    }
     expect(readMarkdown(adapter)).toBe(markdown)
   })
 

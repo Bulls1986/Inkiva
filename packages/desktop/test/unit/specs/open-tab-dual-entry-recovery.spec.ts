@@ -148,18 +148,87 @@ describe('Problem 2A: open & drop dual-entry silent swallow recovery', () => {
     expect(sendMock).not.toHaveBeenCalledWith('mt::reopen-missing-tab', expect.anything())
   })
 
-  it('SWITCH_TAB_BY_FILEPATH reconciles stale _openedFiles via mt::reopen-missing-tab instead of silently returning', () => {
+  it('SWITCH_TAB_BY_FILEPATH reconciles stale _openedFiles via mt::reopen-missing-tab and preserves navigation origin', () => {
     const editorStore = useEditorStore()
-    editorStore.SWITCH_TAB_BY_FILEPATH('/repo/missing-stale.md', 'sd-03')
+    editorStore.NEW_TAB_WITH_CONTENT({
+      markdownDocument: {
+        pathname: '/repo/source.md',
+        filename: 'source.md',
+        markdown: '# Source\n',
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        trimTrailingNewline: 2,
+        adjustLineEndingOnSave: false,
+        isMixedLineEndings: false
+      } as never,
+      selected: true
+    })
+    const srcTab = editorStore.currentFile!
+    editorStore.SWITCH_TAB_BY_FILEPATH('/repo/missing-stale.md', 'sd-03', srcTab.id, 0, 0)
     expect(sendMock).toHaveBeenCalledWith('mt::reopen-missing-tab', {
       pathname: '/repo/missing-stale.md',
-      navigationFragment: 'sd-03'
+      navigationFragment: 'sd-03',
+      navigationSourceId: srcTab.id,
+      navigationSourceRevision: 0,
+      navigationSourceInteractionRevision: 0
     })
 
-    // Second miss for the exact same path must NOT loop indefinitely
+    // Second miss for the exact same path within retry window must NOT loop indefinitely
     sendMock.mockClear()
-    editorStore.SWITCH_TAB_BY_FILEPATH('/repo/missing-stale.md', 'sd-03')
+    editorStore.SWITCH_TAB_BY_FILEPATH('/repo/missing-stale.md', 'sd-03', srcTab.id, 0, 0)
     expect(sendMock).not.toHaveBeenCalledWith('mt::reopen-missing-tab', expect.anything())
+
+    // After user switches away to another document, late reopen origin validation must return false
+    editorStore.NEW_TAB_WITH_CONTENT({
+      markdownDocument: {
+        pathname: '/repo/switched-away.md',
+        filename: 'switched-away.md',
+        markdown: '# Away\n',
+        encoding: { encoding: 'utf8', isBom: false },
+        lineEnding: 'lf',
+        trimTrailingNewline: 2,
+        adjustLineEndingOnSave: false,
+        isMixedLineEndings: false
+      } as never,
+      selected: true
+    })
+    expect(
+      editorStore.IS_LINK_NAVIGATION_CURRENT({
+        navigationSourceId: srcTab.id,
+        navigationSourceRevision: 0,
+        navigationSourceInteractionRevision: 0
+      })
+    ).toBe(false)
+  })
+
+  it('P2-5: retry guard respects case-sensitive volumes and releases after TTL or explicit failure', () => {
+    vi.useFakeTimers()
+    try {
+      const g = globalThis as unknown as { window: { fileUtils: { isSamePathSync: (a?: string, b?: string) => boolean } } }
+      // Simulate case-sensitive volume (Linux / case-sensitive APFS)
+      g.window.fileUtils.isSamePathSync = (a?: string, b?: string) => (a ?? '') === (b ?? '')
+
+      const editorStore = useEditorStore()
+      editorStore.SWITCH_TAB_BY_FILEPATH('/repo/A.md')
+      editorStore.SWITCH_TAB_BY_FILEPATH('/repo/A.md')
+      editorStore.SWITCH_TAB_BY_FILEPATH('/repo/a.md')
+
+      const calls = sendMock.mock.calls.filter((c) => c[0] === 'mt::reopen-missing-tab')
+      expect(calls.map((c) => (c[1] as { pathname: string }).pathname)).toEqual([
+        '/repo/A.md',
+        '/repo/a.md'
+      ])
+
+      // After TTL elapses, retrying /repo/A.md is allowed again
+      sendMock.mockClear()
+      vi.advanceTimersByTime(6000)
+      editorStore.SWITCH_TAB_BY_FILEPATH('/repo/A.md')
+      expect(sendMock).toHaveBeenCalledWith('mt::reopen-missing-tab', {
+        pathname: '/repo/A.md'
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('findBestWindowToOpenIn routes already-open files to owning window instead of silently dropping (score=-1)', () => {
@@ -176,7 +245,7 @@ describe('Problem 2A: open & drop dual-entry silent swallow recovery', () => {
     ])
   })
 
-  it('main mt::reopen-missing-tab removes stale _openedFiles and reopens only when path was registered', () => {
+  it('main mt::reopen-missing-tab removes stale _openedFiles, preserves navigation origin, and reopens only when registered', () => {
     const manager = makeManager()
     const win1 = makeEditorWindow(1, ['/repo/stale.md'])
     manager.add(win1 as never)
@@ -190,15 +259,23 @@ describe('Problem 2A: open & drop dual-entry silent swallow recovery', () => {
     expect(win1.removeFromOpenedFiles).not.toHaveBeenCalled()
     expect(win1.openTab).not.toHaveBeenCalled()
 
-    // Stale registered path must be removed and reopened
+    // Stale registered path must be removed and reopened with full navigation origin metadata
     handler?.({ sender: win1.browserWindow.webContents }, {
       pathname: '/repo/stale.md',
-      navigationFragment: 'sd-02'
+      navigationFragment: 'sd-02',
+      navigationSourceId: 'origin-tab',
+      navigationSourceRevision: 4,
+      navigationSourceInteractionRevision: 9
     })
     expect(win1.removeFromOpenedFiles).toHaveBeenCalledWith('/repo/stale.md')
     expect(win1.openTab).toHaveBeenCalledWith(
       '/repo/stale.md',
-      { navigationFragment: 'sd-02' },
+      {
+        navigationFragment: 'sd-02',
+        navigationSourceId: 'origin-tab',
+        navigationSourceRevision: 4,
+        navigationSourceInteractionRevision: 9
+      },
       true
     )
   })

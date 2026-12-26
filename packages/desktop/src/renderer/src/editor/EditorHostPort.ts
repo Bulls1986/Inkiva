@@ -189,6 +189,7 @@ export interface EditorHostPort {
   getLastUserInputAt?(): number
   selectRange?(utf16Start: number, utf16End: number): boolean
   setCursorByOffset?(cursor: IndexCursor): boolean
+  revealAnchorById?(anchorId: string, options?: { viewportOffset?: number }): boolean
   getSelectedText?(): string
   formatInline?(type: string): boolean
   updateParagraph?(type: string): boolean

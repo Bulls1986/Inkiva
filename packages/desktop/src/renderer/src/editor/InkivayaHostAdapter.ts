@@ -2439,6 +2439,16 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.collapsibleDirty = true
   }
 
+  revealAnchorById(anchorId: string, options?: { viewportOffset?: number }): boolean {
+    if (this.delegated?.revealAnchorById) return this.delegated.revealAnchorById(anchorId, options)
+    const revealed = this.editor?.revealAnchorById(anchorId, options) ?? false
+    if (revealed && this.container && this.editor) {
+      this.container.scrollTop = this.editor.scrollTop
+      this.syncHeadingDomAndCollapse()
+    }
+    return revealed
+  }
+
   setCursorByOffset(cursor: { anchor: { line: number; ch: number }; focus: { line: number; ch: number } }): boolean {
     if (this.delegated?.setCursorByOffset) return this.delegated.setCursorByOffset(cursor)
     const editor = this.editor
