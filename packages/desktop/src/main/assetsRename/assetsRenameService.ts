@@ -309,6 +309,25 @@ export const rewriteDocumentAssetLinks = (options: {
   }
 }
 
+export interface AssetsRenameExecuteHooks {
+  /**
+   * Optional per-tab mutex wrapper applied strictly around the filesystem
+   * mutation and commit steps (never around read-only `inspect`) so Save As
+   * and assetsRename cannot race or deadlock each other.
+   */
+  runExclusiveCommit?: <T>(task: () => Promise<T>) => Promise<T>
+  /**
+   * Optional guard executed inside the mutation lock immediately before
+   * renaming `.assets` or `.md`. Returning a string aborts without moving.
+   */
+  beforeMutate?: () => string | null
+  /**
+   * Optional commit hook executed inside the mutation lock after `.assets`,
+   * `.md`, and link rewrites finish, before releasing the lock.
+   */
+  onCommitSuccess?: (result: AssetsRenameExecuteResult) => AssetsRenameExecuteResult | void
+}
+
 export class AssetsRenameService {
   private readonly _renamePath: (src: string, dest: string) => Promise<void>
   private readonly _readDirectory: (dirPath: string) => Promise<fs.Dirent[]>
@@ -677,7 +696,10 @@ export class AssetsRenameService {
     await this._renamePath(src, dest)
   }
 
-  async execute(request: AssetsRenameExecuteRequest): Promise<AssetsRenameExecuteResult> {
+  async execute(
+    request: AssetsRenameExecuteRequest,
+    hooks?: AssetsRenameExecuteHooks
+  ): Promise<AssetsRenameExecuteResult> {
     const fromPath = path.resolve(request.fromPath)
     const toPath = path.resolve(request.toPath)
 
@@ -699,33 +721,12 @@ export class AssetsRenameService {
       !inspection.isShared &&
       path.resolve(oldAssetsDir) !== path.resolve(newAssetsDir)
 
-    let assetsRenamed = false
-
-    // Check target document collision unless case-only rename on a case-insensitive volume
-    if (!this.isInsensitiveCaseOnlyRename(fromPath, toPath) && (await this._pathExists(toPath))) {
-      return {
-        ok: false,
-        error: `Target document already exists: "${path.basename(toPath)}"`,
-        assetsRenamed: false,
-        oldAssetsDir,
-        newAssetsDir,
-        fromPath,
-        toPath,
-        rewrittenCount: 0,
-        isShared: inspection.isShared,
-        sharedByDocuments: inspection.sharedByDocuments
-      }
-    }
-
-    // CE-05 Step 1: Rename .assets directory FIRST before touching .md
-    if (shouldRenameAssets && oldAssetsDir && newAssetsDir) {
-      if (
-        !this.isInsensitiveCaseOnlyRename(oldAssetsDir, newAssetsDir) &&
-        (await this._pathExists(newAssetsDir))
-      ) {
+    const performMutation = async(): Promise<AssetsRenameExecuteResult> => {
+      const blockedError = hooks?.beforeMutate?.() ?? null
+      if (blockedError) {
         return {
           ok: false,
-          error: `Target assets directory already exists: "${path.basename(newAssetsDir)}"`,
+          error: blockedError,
           assetsRenamed: false,
           oldAssetsDir,
           newAssetsDir,
@@ -737,10 +738,75 @@ export class AssetsRenameService {
         }
       }
 
+      let assetsRenamed = false
+
+      // Check target document collision unless case-only rename on a case-insensitive volume
+      if (!this.isInsensitiveCaseOnlyRename(fromPath, toPath) && (await this._pathExists(toPath))) {
+        return {
+          ok: false,
+          error: `Target document already exists: "${path.basename(toPath)}"`,
+          assetsRenamed: false,
+          oldAssetsDir,
+          newAssetsDir,
+          fromPath,
+          toPath,
+          rewrittenCount: 0,
+          isShared: inspection.isShared,
+          sharedByDocuments: inspection.sharedByDocuments
+        }
+      }
+
+      // CE-05 Step 1: Rename .assets directory FIRST before touching .md
+      if (shouldRenameAssets && oldAssetsDir && newAssetsDir) {
+        if (
+          !this.isInsensitiveCaseOnlyRename(oldAssetsDir, newAssetsDir) &&
+          (await this._pathExists(newAssetsDir))
+        ) {
+          return {
+            ok: false,
+            error: `Target assets directory already exists: "${path.basename(newAssetsDir)}"`,
+            assetsRenamed: false,
+            oldAssetsDir,
+            newAssetsDir,
+            fromPath,
+            toPath,
+            rewrittenCount: 0,
+            isShared: inspection.isShared,
+            sharedByDocuments: inspection.sharedByDocuments
+          }
+        }
+
+        try {
+          await this.renameWithCaseSupport(oldAssetsDir, newAssetsDir)
+          assetsRenamed = true
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            assetsRenamed: false,
+            oldAssetsDir,
+            newAssetsDir,
+            fromPath,
+            toPath,
+            rewrittenCount: 0,
+            isShared: inspection.isShared,
+            sharedByDocuments: inspection.sharedByDocuments
+          }
+        }
+      }
+
+      // CE-05 Step 2: Rename .md file
       try {
-        await this.renameWithCaseSupport(oldAssetsDir, newAssetsDir)
-        assetsRenamed = true
+        await this.renameWithCaseSupport(fromPath, toPath)
       } catch (error) {
+        if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+          try {
+            await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+            assetsRenamed = false
+          } catch {
+            // Best-effort rollback
+          }
+        }
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),
@@ -754,122 +820,100 @@ export class AssetsRenameService {
           sharedByDocuments: inspection.sharedByDocuments
         }
       }
-    }
 
-    // CE-05 Step 2: Rename .md file
-    try {
-      await this.renameWithCaseSupport(fromPath, toPath)
-    } catch (error) {
-      if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+      // CE-05 Step 3: Atomically update relative image references inside moved .md
+      let rewrittenMarkdown: string | undefined
+      let rewrittenCount = 0
+
+      if (
+        inspection.hasAssetsDir &&
+        oldAssetsDir &&
+        !documentEncryptionSessions.isEncryptedPath(fromPath) &&
+        !documentEncryptionSessions.isEncryptedPath(toPath)
+      ) {
+        const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
         try {
-          await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
-          assetsRenamed = false
-        } catch {
-          // Best-effort rollback
-        }
-      }
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-        assetsRenamed: false,
-        oldAssetsDir,
-        newAssetsDir,
-        fromPath,
-        toPath,
-        rewrittenCount: 0,
-        isShared: inspection.isShared,
-        sharedByDocuments: inspection.sharedByDocuments
-      }
-    }
-
-    // CE-05 Step 3: Atomically update relative image references inside moved .md
-    let rewrittenMarkdown: string | undefined
-    let rewrittenCount = 0
-
-    if (
-      inspection.hasAssetsDir &&
-      oldAssetsDir &&
-      !documentEncryptionSessions.isEncryptedPath(fromPath) &&
-      !documentEncryptionSessions.isEncryptedPath(toPath)
-    ) {
-      const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
-      try {
-        const diskRewrite = this._rewriteDiskFile
-          ? await this._rewriteDiskFile(toPath, (diskContent) =>
-            isEncryptedDocumentContent(diskContent)
-              ? { markdown: diskContent, rewrittenCount: 0 }
-              : rewriteDocumentAssetLinks({
+          const diskRewrite = this._rewriteDiskFile
+            ? await this._rewriteDiskFile(toPath, (diskContent) =>
+              isEncryptedDocumentContent(diskContent)
+                ? { markdown: diskContent, rewrittenCount: 0 }
+                : rewriteDocumentAssetLinks({
+                  markdown: diskContent,
+                  fromDocPath: fromPath,
+                  toDocPath: toPath,
+                  oldAssetsDir,
+                  targetAssetsDir
+                })
+            )
+            : await (async() => {
+              const diskContent = await this._readTextFile(toPath)
+              if (isEncryptedDocumentContent(diskContent)) {
+                return { markdown: diskContent, rewrittenCount: 0 }
+              }
+              const rewritten = rewriteDocumentAssetLinks({
                 markdown: diskContent,
                 fromDocPath: fromPath,
                 toDocPath: toPath,
                 oldAssetsDir,
                 targetAssetsDir
               })
+              if (rewritten.rewrittenCount > 0) {
+                await this._writeTextFile(toPath, rewritten.markdown)
+              }
+              return rewritten
+            })()
+
+          const fromKey = normalizeComparePath(fromPath)
+          const activeTab = request.openTabs?.find(
+            (tab) => tab.pathname && normalizeComparePath(tab.pathname) === fromKey
           )
-          : await (async() => {
-            const diskContent = await this._readTextFile(toPath)
-            if (isEncryptedDocumentContent(diskContent)) {
-              return { markdown: diskContent, rewrittenCount: 0 }
-            }
-            const rewritten = rewriteDocumentAssetLinks({
-              markdown: diskContent,
+          if (activeTab && !activeTab.isSaved && !isEncryptedDocumentContent(activeTab.markdown)) {
+            const bufferRewrite = rewriteDocumentAssetLinks({
+              markdown: activeTab.markdown,
               fromDocPath: fromPath,
               toDocPath: toPath,
               oldAssetsDir,
               targetAssetsDir
             })
-            if (rewritten.rewrittenCount > 0) {
-              await this._writeTextFile(toPath, rewritten.markdown)
-            }
-            return rewritten
-          })()
-
-        const fromKey = normalizeComparePath(fromPath)
-        const activeTab = request.openTabs?.find(
-          (tab) => tab.pathname && normalizeComparePath(tab.pathname) === fromKey
-        )
-        if (activeTab && !activeTab.isSaved && !isEncryptedDocumentContent(activeTab.markdown)) {
-          const bufferRewrite = rewriteDocumentAssetLinks({
-            markdown: activeTab.markdown,
-            fromDocPath: fromPath,
-            toDocPath: toPath,
+            rewrittenMarkdown = bufferRewrite.markdown
+            rewrittenCount = bufferRewrite.rewrittenCount
+          } else {
+            rewrittenMarkdown = diskRewrite.markdown
+            rewrittenCount = diskRewrite.rewrittenCount
+          }
+        } catch (err) {
+          const partialResult: AssetsRenameExecuteResult = {
+            ok: true,
+            error: err instanceof Error ? err.message : String(err),
+            assetsRenamed,
             oldAssetsDir,
-            targetAssetsDir
-          })
-          rewrittenMarkdown = bufferRewrite.markdown
-          rewrittenCount = bufferRewrite.rewrittenCount
-        } else {
-          rewrittenMarkdown = diskRewrite.markdown
-          rewrittenCount = diskRewrite.rewrittenCount
-        }
-      } catch (err) {
-        return {
-          ok: true,
-          error: err instanceof Error ? err.message : String(err),
-          assetsRenamed,
-          oldAssetsDir,
-          newAssetsDir,
-          fromPath,
-          toPath,
-          rewrittenMarkdown,
-          rewrittenCount,
-          isShared: inspection.isShared,
-          sharedByDocuments: inspection.sharedByDocuments
+            newAssetsDir,
+            fromPath,
+            toPath,
+            rewrittenMarkdown,
+            rewrittenCount,
+            isShared: inspection.isShared,
+            sharedByDocuments: inspection.sharedByDocuments
+          }
+          return hooks?.onCommitSuccess?.(partialResult) ?? partialResult
         }
       }
+
+      const finalResult: AssetsRenameExecuteResult = {
+        ok: true,
+        assetsRenamed,
+        oldAssetsDir,
+        newAssetsDir,
+        fromPath,
+        toPath,
+        rewrittenMarkdown,
+        rewrittenCount,
+        isShared: inspection.isShared,
+        sharedByDocuments: inspection.sharedByDocuments
+      }
+      return hooks?.onCommitSuccess?.(finalResult) ?? finalResult
     }
 
-    return {
-      ok: true,
-      assetsRenamed,
-      oldAssetsDir,
-      newAssetsDir,
-      fromPath,
-      toPath,
-      rewrittenMarkdown,
-      rewrittenCount,
-      isShared: inspection.isShared,
-      sharedByDocuments: inspection.sharedByDocuments
-    }
+    return hooks?.runExclusiveCommit ? hooks.runExclusiveCommit(performMutation) : performMutation()
   }
 }

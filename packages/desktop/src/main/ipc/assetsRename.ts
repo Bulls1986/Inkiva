@@ -41,6 +41,7 @@ import {
   getCommittedDocumentPath,
   isDocumentPathOpStale,
   isDocumentWriteGenerationActive,
+  runExclusiveDocumentPathMutation,
   tryCommitDocumentPathOp
 } from '../filesystem'
 import { loadMarkdownFile, writeMarkdownFile } from '../filesystem/markdown'
@@ -220,15 +221,15 @@ export const registerAssetsRenameHandlers = (
           sharedByDocuments: []
         }
       }
-      const result = await service.execute({ ...request, rootPath: trustedRoot })
-      if (result.ok) {
+      let committedInsideHook = false
+      const commitSuccess = (res: Awaited<ReturnType<typeof service.execute>>) => {
         const win = BrowserWindow.fromWebContents(event.sender)
         const previousCommittedPath =
           win && !win.isDestroyed() && request.tabId
             ? getCommittedDocumentPath(win.id, request.tabId, writeMeta)
             : undefined
         const sourceMismatch =
-          Boolean(win && !win.isDestroyed() && isSourceStale(win.id, request.tabId, result.fromPath))
+          Boolean(win && !win.isDestroyed() && isSourceStale(win.id, request.tabId, res.fromPath))
         const canCommit =
           !sourceMismatch &&
           (!win ||
@@ -236,7 +237,7 @@ export const registerAssetsRenameHandlers = (
             !request.tabId ||
             writeMeta === undefined ||
             (isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration) &&
-              tryCommitDocumentPathOp(win.id, request.tabId, writeMeta, result.toPath)))
+              tryCommitDocumentPathOp(win.id, request.tabId, writeMeta, res.toPath)))
         if (!canCommit) {
           if (win && !win.isDestroyed() && request.tabId && writeMeta) {
             event.sender.send(
@@ -248,32 +249,72 @@ export const registerAssetsRenameHandlers = (
             )
           }
           return {
-            ...result,
+            ...res,
             ok: !sourceMismatch,
             ...(sourceMismatch ? { error: 'Document rename source no longer matches active file path' } : {}),
             rewrittenMarkdown: undefined,
             rewrittenCount: 0
           }
         }
-        const effectiveOldPathname = previousCommittedPath || result.fromPath
-        documentEncryptionSessions.movePath(effectiveOldPathname, result.toPath)
+        const effectiveOldPathname = previousCommittedPath || res.fromPath
+        documentEncryptionSessions.movePath(effectiveOldPathname, res.toPath)
         if (win && !win.isDestroyed()) {
-          if (effectiveOldPathname !== result.toPath) {
-            ipcMain.emit('window-change-file-path', win.id, result.toPath, effectiveOldPathname)
+          if (effectiveOldPathname !== res.toPath) {
+            ipcMain.emit('window-change-file-path', win.id, res.toPath, effectiveOldPathname)
           }
           if (request.tabId) {
             event.sender.send('mt::set-pathname', {
               id: request.tabId,
-              pathname: result.toPath,
-              filename: path.basename(result.toPath),
+              pathname: res.toPath,
+              filename: path.basename(res.toPath),
               ...(writeMeta ? { writeMeta } : {}),
               identityMove: {
-                fromPath: result.fromPath,
+                fromPath: res.fromPath,
                 pathKind: 'file'
               }
             })
           }
         }
+        return res
+      }
+
+      const result = await service.execute(
+        { ...request, rootPath: trustedRoot },
+        {
+          runExclusiveCommit: senderWin && request.tabId
+            ? (task) => runExclusiveDocumentPathMutation(senderWin.id, request.tabId!, writeMeta, task)
+            : undefined,
+          beforeMutate: () => {
+            const win = BrowserWindow.fromWebContents(event.sender)
+            if (!win || win.isDestroyed() || !request.tabId) return null
+            if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, writeMeta.windowGeneration)) {
+              return 'Document rename cancelled because the window reloaded'
+            }
+            if (writeMeta !== undefined && isDocumentPathOpStale(win.id, request.tabId, writeMeta)) {
+              event.sender.send('mt::tab-save-skipped', request.tabId, undefined, 'superseded', writeMeta)
+              return 'Document rename cancelled because a newer file operation completed'
+            }
+            if (isSourceStale(win.id, request.tabId, request.fromPath)) {
+              if (writeMeta) {
+                event.sender.send('mt::tab-save-skipped', request.tabId, undefined, 'superseded', writeMeta)
+              }
+              return 'Document rename source no longer matches active file path'
+            }
+            return null
+          },
+          onCommitSuccess: (res) => {
+            committedInsideHook = true
+            return commitSuccess(res)
+          }
+        }
+      )
+      if (result.ok && !committedInsideHook) {
+        if (senderWin && request.tabId) {
+          return runExclusiveDocumentPathMutation(senderWin.id, request.tabId, writeMeta, async() =>
+            commitSuccess(result)
+          )
+        }
+        return commitSuccess(result)
       }
       return result
     }

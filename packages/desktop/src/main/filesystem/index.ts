@@ -139,6 +139,42 @@ export const getDocumentWriteScopeStats = () => {
   return documentWriteScopeRegistry.getStats()
 }
 
+const activeTabPathMutations = new Map<string, Promise<void>>()
+
+/**
+ * Serialize path-mutating commits (Save As, untitled save-to-path, ordinary
+ * rename, move-to, and assetsRename) for the same window + tab instance so a
+ * paused rename can never race past a newer Save As commit (or vice versa)
+ * and clobber the new draft or move the old source / assets directory.
+ */
+export const runExclusiveDocumentPathMutation = async<T>(
+  windowId: number,
+  tabId: string,
+  writeMeta: WriteScopeIdentity | undefined,
+  task: () => Promise<T>
+): Promise<T> => {
+  const scopeKey =
+    typeof writeMeta?.tabInstanceId === 'string' && writeMeta.tabInstanceId
+      ? `win:${windowId}:inst:${writeMeta.tabInstanceId}`
+      : `win:${windowId}:tab:${tabId}`
+  const prev = activeTabPathMutations.get(scopeKey) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const chained = prev.then(() => current)
+  activeTabPathMutations.set(scopeKey, chained)
+  await prev
+  try {
+    return await task()
+  } finally {
+    release()
+    if (activeTabPathMutations.get(scopeKey) === chained) {
+      activeTabPathMutations.delete(scopeKey)
+    }
+  }
+}
+
 export const retireDocumentWriteScope = (
   pathname: string,
   revisionScopeOrTabId: string,

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 const mocks = vi.hoisted(() => {
   const mainListeners = new Map<string, (...args: unknown[]) => unknown>()
+  const mainInvokeHandlers = new Map<string, (...args: unknown[]) => unknown>()
   const rendererHandlers = new Map<string, (...args: unknown[]) => unknown>()
   const emitSpy = vi.fn()
   const mainSendSpy = vi.fn()
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => {
   const rendererInvokeSpy = vi.fn()
   const showSaveDialogSpy = vi.fn()
   const showMessageBoxSpy = vi.fn()
+  const existsSpy = vi.fn(async() => false)
   const fsRenameSpy = vi.fn(
     (src: string, dest: string, cb?: (err: NodeJS.ErrnoException | null) => void) => {
       void src
@@ -86,6 +88,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     mainListeners,
+    mainInvokeHandlers,
     rendererHandlers,
     emitSpy,
     mainSendSpy,
@@ -94,6 +97,7 @@ const mocks = vi.hoisted(() => {
     rendererInvokeSpy,
     showSaveDialogSpy,
     showMessageBoxSpy,
+    existsSpy,
     fsRenameSpy,
     moveHistoryPathSpy,
     recordFileSpy,
@@ -126,7 +130,9 @@ vi.mock('electron', () => ({
       mocks.mainListeners.set(channel, handler)
     },
     emit: mocks.emitSpy,
-    handle: vi.fn()
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
+      mocks.mainInvokeHandlers.set(channel, handler)
+    }
   }
 }))
 
@@ -139,7 +145,7 @@ vi.mock('fs-extra', () => ({
 vi.mock('common/filesystem', () => ({
   isDirectory: vi.fn(() => false),
   isFile: vi.fn(() => true),
-  exists: vi.fn(async() => false)
+  exists: (...args: unknown[]) => mocks.existsSpy(...(args as []))
 }))
 
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
@@ -253,6 +259,8 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     vi.clearAllMocks()
     mocks.showSaveDialogSpy.mockReset()
     mocks.showMessageBoxSpy.mockReset()
+    mocks.existsSpy.mockReset()
+    mocks.existsSpy.mockResolvedValue(false)
     mocks.fsRenameSpy.mockReset()
     mocks.fsRenameSpy.mockImplementation(
       (src: string, dest: string, cb?: (err: NodeJS.ErrnoException | null) => void) => {
@@ -935,9 +943,15 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
       mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: twoPath, canceled: false })
       editor.FILE_SAVE_AS(tab.id)
-      await flushAsync(12)
-
-      expect(tab.pathname, 'R6-01: Save As receipt must not be dropped by in-flight ordinary save').toBe(twoPath)
+      await vi.waitFor(() => {
+        expect(tab.pathname, 'R6-01: Save As receipt must not be dropped by in-flight ordinary save').toBe(twoPath)
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === twoPath
+          )
+        ).toBe(true)
+        expect(existsSync(twoPath)).toBe(true)
+      }, { timeout: 2000 })
 
       // Subsequent ordinary save C must write ONLY to two.md, not orig.md
       const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
@@ -945,18 +959,31 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       tab.markdown = '# C\n'
       tab.isSaved = false
       editor.FILE_SAVE(tab.id)
-      await flushAsync(12)
+      await vi.waitFor(() => {
+        expect(tab.isSaved).toBe(true)
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, id, rev]) => ch === 'mt::tab-saved' && id === tab.id && rev === rev2
+          )
+        ).toBe(true)
+        expect(readFileSync(twoPath, 'utf8'), 'R6-01: save C must land in two.md').toBe('# C\n')
+      }, { timeout: 2000 })
 
-      expect(readFileSync(twoPath, 'utf8'), 'R6-01: save C must land in two.md').toBe('# C\n')
       expect(readFileSync(origPath, 'utf8'), 'R6-01: orig.md must remain untouched').toBe('# orig\n')
 
       // Deliver the held ordinary save to main now; must be skipped and not regress state
       const held = heldSaves[0]
       await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...held.slice(1))
-      await flushAsync(10)
+      await vi.waitFor(() => {
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, id, , reason]) => ch === 'mt::tab-save-skipped' && id === tab.id && reason === 'superseded'
+          )
+        ).toBe(true)
+        expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+      }, { timeout: 2000 })
       expect(tab.pathname).toBe(twoPath)
       expect(readFileSync(origPath, 'utf8')).toBe('# orig\n')
-      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
     } finally {
       window.electron.ipcRenderer.send = origSend
     }
@@ -1315,18 +1342,31 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     // Older Save As A succeeds late at the SAME rev1
     dOld.resolve({ filePath: onePath, canceled: false })
-    await flushAsync(12)
+    await vi.waitFor(() => {
+      expect(existsSync(onePath)).toBe(true)
+      expect(readFileSync(onePath, 'utf8')).toBe('# v1\n')
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === onePath
+        )
+      ).toBe(true)
+    }, { timeout: 2000 })
 
     expect(
       editor.saveFailureByTabId[tab.id],
       'R6-05: older Save As success must not clear failure state of newer same-revision Save As'
     ).toBeTruthy()
     expect(tab.isSaved, 'R6-05: tab must stay dirty when newer Save As failure is active').toBe(false)
-    expect(readFileSync(onePath, 'utf8')).toBe('# v1\n')
 
     // Clean up dNew
     dNew.resolve({ filePath: '', canceled: true })
-    await flushAsync(4)
+    await vi.waitFor(() => {
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, id, , reason]) => ch === 'mt::tab-save-skipped' && id === tab.id && reason === 'canceled'
+        )
+      ).toBe(true)
+    }, { timeout: 2000 })
     expect(twoPath).toBeTruthy()
   })
 
@@ -1761,6 +1801,326 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       await flushAsync(4)
     } finally {
       window.electron.ipcRenderer.send = origSend
+    }
+  })
+
+  it('SAVEAS-R8-01 (P1-02 #2056): rename paused after source check and before actual move cannot overwrite new draft A or move old file/assets after Save As commits (plaintext & encrypted, same & different target)', async() => {
+    const dir = makeTempDir()
+    const { renameSync } = await import('node:fs')
+
+    const runOrdinaryPause = async(mode: 'plaintext' | 'encrypted', targetKind: 'same' | 'different') => {
+      const origPath = path.join(dir, `r801-${mode}-${targetKind}-orig.md`)
+      const targetA = path.join(dir, `r801-${mode}-${targetKind}-A.md`)
+      const renameDest = targetKind === 'same' ? targetA : path.join(dir, `r801-${mode}-${targetKind}-two.md`)
+      const origText = '# OLD ORIG\n'
+      const newDraftA = '# NEW DRAFT A\n'
+      const tabId = `tab-r801-${mode}-${targetKind}`
+      const password = `pw-r801-${mode}-${targetKind}`
+
+      if (mode === 'encrypted') {
+        const enc = await encryptDocumentEnvelope(origText, password)
+        writeFileSync(origPath, enc.envelope, 'utf8')
+        documentEncryptionSessions.setSession({
+          tabId,
+          windowId: 42,
+          pathname: origPath,
+          derivedKey: enc.derivedKey,
+          salt: enc.salt,
+          scrypt: enc.scrypt
+        })
+      } else {
+        writeFileSync(origPath, origText, 'utf8')
+      }
+
+      const { editor } = setupWindowAndEditor()
+      const tab = makeTab(tabId, {
+        pathname: origPath,
+        filename: path.basename(origPath),
+        markdown: newDraftA,
+        isSaved: false,
+        isEncrypted: mode === 'encrypted'
+      })
+      editor.tabs = [tab]
+      editor.currentFile = tab
+      editor.updateTabIdToIndex()
+      const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev1, newDraftA)
+
+      // Pause ordinary rename AFTER source check passed (inside exists(newPathname)), right before fsRename
+      const renamePaused = makeDeferred<boolean>()
+      const renameEntered = makeDeferred<void>()
+      mocks.existsSpy.mockImplementationOnce(async() => {
+        renameEntered.resolve()
+        return renamePaused.promise
+      })
+      mocks.fsRenameSpy.mockImplementation((src: string, dest: string) => {
+        renameSync(src, dest)
+        return Promise.resolve()
+      })
+
+      const tabMeta = editor.GET_UNSAVED_FILES().find((f) => f.id === tab.id)?.writeMeta
+      const renamePromise = mocks.mainListeners.get('mt::rename')?.(
+        { sender: mocks.fakeWin.webContents },
+        {
+          id: tab.id,
+          pathname: origPath,
+          newPathname: renameDest,
+          writeMeta: {
+            windowGeneration: tabMeta!.windowGeneration,
+            tabInstanceId: tabMeta!.tabInstanceId,
+            requestId: `ren-paused-${mode}-${targetKind}`,
+            opSeq: 1
+          }
+        }
+      )
+      await vi.waitFor(() => renameEntered.promise, { timeout: 2000 })
+
+      // While rename is paused, Save As writes NEW DRAFT A and commits
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: targetA, canceled: false })
+      editor.FILE_SAVE_AS(tab.id)
+      await vi.waitFor(() => {
+        expect(tab.pathname).toBe(targetA)
+        expect(tab.isSaved).toBe(true)
+        expect(existsSync(targetA)).toBe(true)
+      }, { timeout: 2000 })
+
+      // Resume paused rename -> MUST NOT overwrite A or move origPath!
+      mocks.fsRenameSpy.mockClear()
+      mocks.emitSpy.mockClear()
+      renamePaused.resolve(false)
+      await renamePromise
+      await flushAsync(4)
+
+      expect(mocks.fsRenameSpy, `P1-02 #2056 (${mode}/${targetKind}): paused rename must not move disk file after Save As committed`).not.toHaveBeenCalled()
+      expect(existsSync(origPath)).toBe(true)
+      if (targetKind === 'different') {
+        expect(existsSync(renameDest)).toBe(false)
+      }
+      if (mode === 'encrypted') {
+        const decA = await decryptDocumentEnvelope(readFileSync(targetA, 'utf8'), password)
+        expect(decA.ok && decA.plaintext).toBe(newDraftA)
+        const decOrig = await decryptDocumentEnvelope(readFileSync(origPath, 'utf8'), password)
+        expect(decOrig.ok && decOrig.plaintext).toBe(origText)
+        expect(documentEncryptionSessions.getSession(tab.id)?.pathname).toBe(targetA)
+      } else {
+        expect(readFileSync(targetA, 'utf8')).toBe(newDraftA)
+        expect(readFileSync(origPath, 'utf8')).toBe(origText)
+      }
+      expect(tab.pathname).toBe(targetA)
+      expect(tab.isSaved).toBe(true)
+      expect(mocks.emitSpy.mock.calls.filter(([ch, , next]) => ch === 'window-change-file-path' && next === renameDest)).toHaveLength(0)
+    }
+
+    await runOrdinaryPause('plaintext', 'same')
+    await runOrdinaryPause('plaintext', 'different')
+    await runOrdinaryPause('encrypted', 'same')
+    await runOrdinaryPause('encrypted', 'different')
+
+    // Failure recovery: failed rename releases mutex so subsequent Save As succeeds cleanly
+    {
+      const failOrig = path.join(dir, 'r801-fail-orig.md')
+      const failDest = path.join(dir, 'r801-fail-dest.md')
+      const recoverDest = path.join(dir, 'r801-recover.md')
+      writeFileSync(failOrig, '# fail-orig\n', 'utf8')
+      const { editor } = setupWindowAndEditor()
+      const tab = makeTab('tab-r801-fail', {
+        pathname: failOrig,
+        filename: 'r801-fail-orig.md',
+        markdown: '# recovered\n',
+        isSaved: false
+      })
+      editor.tabs = [tab]
+      editor.currentFile = tab
+      editor.updateTabIdToIndex()
+      const rev = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev, '# recovered\n')
+
+      mocks.fsRenameSpy.mockRejectedValueOnce(Object.assign(new Error('EACCES: denied'), { code: 'EACCES' }))
+      await editor.RENAME(path.basename(failDest))
+      await flushAsync(4)
+      expect(tab.pathname).toBe(failOrig)
+
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: recoverDest, canceled: false })
+      editor.FILE_SAVE_AS(tab.id)
+      await vi.waitFor(() => {
+        expect(tab.pathname).toBe(recoverDest)
+        expect(readFileSync(recoverDest, 'utf8')).toBe('# recovered\n')
+      }, { timeout: 2000 })
+    }
+
+    // Real AssetsRenameService: pause after source check inside inspect, complete Save As new draft A, resume -> neither .md nor .assets moves!
+    {
+      const { registerAssetsRenameHandlers } = await import('main_renderer/ipc/assetsRename')
+      const { registerWorkspaceReadHandlers } = await import('main_renderer/ipc/workspaceRead')
+      const { ASSETS_RENAME_CHANNELS } = await import('@shared/types/assetsRename')
+      const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+
+      registerWorkspaceReadHandlers()
+      registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+      mocks.mainListeners.get('watcher-watch-directory')?.({ id: 42, once: vi.fn() }, dir)
+
+      const aOrig = path.join(dir, 'asset-orig.md')
+      const aOrigDir = path.join(dir, 'asset-orig.assets')
+      const aPic = path.join(aOrigDir, 'pic.png')
+      const aSaveAs = path.join(dir, 'asset-saveas-A.md')
+      const aDest = path.join(dir, 'asset-renamed-two.md')
+      const aDestDir = path.join(dir, 'asset-renamed-two.assets')
+      mkdirSync(aOrigDir, { recursive: true })
+      writeFileSync(aPic, 'PNGDATA', 'utf8')
+      writeFileSync(aOrig, '![pic](./asset-orig.assets/pic.png)\n# OLD\n', 'utf8')
+
+      const { editor } = setupWindowAndEditor()
+      const tab = makeTab('tab-r801-assets', {
+        pathname: aOrig,
+        filename: 'asset-orig.md',
+        markdown: '![pic](./asset-orig.assets/pic.png)\n# NEW A\n',
+        isSaved: false
+      })
+      editor.tabs = [tab]
+      editor.currentFile = tab
+      editor.updateTabIdToIndex()
+      const rev = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev, tab.markdown)
+
+      const inspectEntered = makeDeferred<void>()
+      const inspectRelease = makeDeferred<void>()
+      const origInspect = AssetsRenameService.prototype.inspect
+      let pausedOnce = false
+      const inspectSpy = vi.spyOn(AssetsRenameService.prototype, 'inspect').mockImplementation(async function(this: InstanceType<typeof AssetsRenameService>, req) {
+        const res = await origInspect.call(this, req)
+        if (!pausedOnce) {
+          pausedOnce = true
+          inspectEntered.resolve()
+          await inspectRelease.promise
+        }
+        return res
+      })
+
+      try {
+        const tabMeta = editor.GET_UNSAVED_FILES().find((f) => f.id === tab.id)?.writeMeta
+        const assetsPromise = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)?.(
+          { sender: mocks.fakeWin.webContents },
+          {
+            tabId: tab.id,
+            fromPath: aOrig,
+            toPath: aDest,
+            rootPath: dir,
+            renameAssetsDir: true,
+            openTabs: [],
+            writeMeta: {
+              windowGeneration: tabMeta!.windowGeneration,
+              tabInstanceId: tabMeta!.tabInstanceId,
+              requestId: 'assets-paused-1',
+              opSeq: 1
+            }
+          }
+        ) as Promise<{ ok: boolean; assetsRenamed: boolean; rewrittenCount: number }>
+
+        await vi.waitFor(() => inspectEntered.promise, { timeout: 2000 })
+
+        // Complete Save As A while assetsRename is paused right before moving .assets/.md
+        mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: aSaveAs, canceled: false })
+        editor.FILE_SAVE_AS(tab.id)
+        await vi.waitFor(() => {
+          expect(tab.pathname).toBe(aSaveAs)
+          expect(tab.isSaved).toBe(true)
+          expect(existsSync(aSaveAs)).toBe(true)
+        }, { timeout: 2000 })
+
+        // Resume paused assetsRename -> MUST NOT move .assets or .md!
+        inspectRelease.resolve()
+        const assetsRes = await assetsPromise
+        expect(assetsRes.ok, 'P1-02 #2056: stale assetsRename must fail closed').toBe(false)
+        expect(assetsRes.assetsRenamed).toBe(false)
+        expect(existsSync(aPic), 'P1-02 #2056: original .assets/pic.png must not move').toBe(true)
+        expect(existsSync(aDestDir)).toBe(false)
+        expect(existsSync(aDest)).toBe(false)
+        expect(existsSync(aOrig)).toBe(true)
+        expect(readFileSync(aSaveAs, 'utf8')).toContain('# NEW A')
+      } finally {
+        inspectRelease.resolve()
+        inspectSpy.mockRestore()
+        mocks.mainListeners.get('watcher-unwatch-all-by-id')?.(42)
+      }
+    }
+  })
+
+  it('SAVEAS-R8-02 (#523): ordinary save IPC emits exactly one failure receipt, keeps dirty, and causes zero unhandled rejections on chown ENOENT and real ENOTDIR', async() => {
+    const fsPromises = await import('node:fs/promises')
+    const dir = makeTempDir()
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      // Case 1: chown ENOENT during ordinary save IPC
+      const chownPath = path.join(dir, 'r802-chown.md')
+      writeFileSync(chownPath, '# orig\n', 'utf8')
+      const { editor } = setupWindowAndEditor()
+      const tab = makeTab('tab-r802-chown', {
+        pathname: chownPath,
+        filename: 'r802-chown.md',
+        markdown: '# unsaved chown\n',
+        isSaved: false
+      })
+      editor.tabs = [tab]
+      editor.currentFile = tab
+      editor.updateTabIdToIndex()
+      const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# unsaved chown\n')
+
+      const chownSpy = vi.spyOn(fsPromises.default, 'chown').mockRejectedValueOnce(
+        Object.assign(new Error('ENOENT: no such file or directory, chown'), { code: 'ENOENT' })
+      )
+      try {
+        mocks.mainSendSpy.mockClear()
+        editor.FILE_SAVE(tab.id)
+        await vi.waitFor(() => {
+          expect(editor.saveFailureByTabId[tab.id]).toBeTruthy()
+        }, { timeout: 2000 })
+        await flushAsync(6)
+        const failureReceipts = mocks.mainSendSpy.mock.calls.filter(
+          ([ch, id]) => ch === 'mt::tab-save-failure' && id === tab.id
+        )
+        expect(failureReceipts, '#523: chown ENOENT must emit failure receipt exactly once').toHaveLength(1)
+        expect(tab.isSaved).toBe(false)
+        expect(unhandled, '#523: chown ENOENT must not trigger unhandledRejection').toHaveLength(0)
+      } finally {
+        chownSpy.mockRestore()
+      }
+
+      // Case 2: real ENOTDIR (parent directory is actually a regular file)
+      const blockingFile = path.join(dir, 'not-a-dir')
+      writeFileSync(blockingFile, 'blocker', 'utf8')
+      const enotdirPath = path.join(blockingFile, 'child.md')
+      const tab2 = makeTab('tab-r802-enotdir', {
+        pathname: enotdirPath,
+        filename: 'child.md',
+        markdown: '# unsaved enotdir\n',
+        isSaved: false
+      })
+      editor.tabs.push(tab2)
+      editor.currentFile = tab2
+      editor.updateTabIdToIndex()
+      const rev2 = documentRevisionSnapshots.advanceContentRevision(tab2.id)
+      documentRevisionSnapshots.seedMarkdown(tab2.id, rev2, '# unsaved enotdir\n')
+
+      mocks.mainSendSpy.mockClear()
+      editor.FILE_SAVE(tab2.id)
+      await vi.waitFor(() => {
+        expect(editor.saveFailureByTabId[tab2.id]).toBeTruthy()
+      }, { timeout: 2000 })
+      await flushAsync(6)
+      const enotdirFailures = mocks.mainSendSpy.mock.calls.filter(
+        ([ch, id]) => ch === 'mt::tab-save-failure' && id === tab2.id
+      )
+      expect(enotdirFailures, '#523: real ENOTDIR must emit failure receipt exactly once').toHaveLength(1)
+      expect(tab2.isSaved).toBe(false)
+      expect(unhandled, '#523: real ENOTDIR must not trigger unhandledRejection').toHaveLength(0)
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
     }
   })
 })
