@@ -382,17 +382,31 @@ const flushBufferedStateBeforeClose = async(
   getTabs: () => readonly IFileState[]
 ): Promise<void> => {
   const snapshot = captureCloseGuardSnapshot(getTabs())
+  const deadline = Date.now() + CLOSE_FLUSH_TIMEOUT_MS
   let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      timedOut = true
+      reject(new Error(`Timed out flushing buffered state after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
+    }, CLOSE_FLUSH_TIMEOUT_MS)
+  })
+  timeoutPromise.catch(() => undefined)
   try {
-    const flushPromise = sendBufferedState()
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timeoutId = setTimeout(() => {
-        reject(new Error(`Timed out flushing buffered state after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
-      }, CLOSE_FLUSH_TIMEOUT_MS)
-    })
-    await Promise.race([flushPromise, timeoutPromise])
+    const result = await Promise.race([sendBufferedState(), timeoutPromise])
+    if (result === false && !timedOut && Date.now() < deadline) {
+      await Promise.race([sendBufferedState(), timeoutPromise])
+    }
   } catch (err) {
-    console.error('Failed to update buffered state before closing', err)
+    if (!timedOut && Date.now() < deadline) {
+      try {
+        await Promise.race([sendBufferedState(), timeoutPromise])
+      } catch (retryErr) {
+        console.error('Failed to update buffered state before closing', retryErr ?? err)
+      }
+    } else {
+      console.error('Failed to update buffered state before closing', err)
+    }
   } finally {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId)
@@ -2605,12 +2619,19 @@ export const useEditorStore = defineStore('editor', {
 
           if (closingWithoutConfirm) return
           closingWithoutConfirm = true
+          const hotExitDeadline = Date.now() + CLOSE_FLUSH_TIMEOUT_MS
           const withHotExitTimeout = <T>(promise: Promise<T>, label: string): Promise<T> => {
+            const remainingMs = hotExitDeadline - Date.now()
+            if (remainingMs <= 0) {
+              return Promise.reject(
+                new Error(`Timed out during Hot Exit ${label} after ${CLOSE_FLUSH_TIMEOUT_MS}ms`)
+              )
+            }
             let timeoutId: ReturnType<typeof setTimeout> | undefined
             const timeoutPromise = new Promise<never>((_resolve, reject) => {
               timeoutId = setTimeout(() => {
                 reject(new Error(`Timed out during Hot Exit ${label} after ${CLOSE_FLUSH_TIMEOUT_MS}ms`))
-              }, CLOSE_FLUSH_TIMEOUT_MS)
+              }, remainingMs)
             })
             return Promise.race([promise, timeoutPromise]).finally(() => {
               if (timeoutId !== undefined) clearTimeout(timeoutId)
@@ -2638,6 +2659,24 @@ export const useEditorStore = defineStore('editor', {
                 if (remainingUnsaved.length > 0) {
                   sendCloseWindowConfirm(remainingUnsaved)
                 } else {
+                  try {
+                    await withHotExitTimeout(sendBufferedState(), 'buffer state retry')
+                  } catch (retryErr) {
+                    console.error('Retry failed for Hot Exit buffer state', retryErr)
+                  }
+                  if (activeWindowGeneration !== closeSnapshot.windowGeneration) return
+                  if (
+                    hasCloseGuardChanged(this.tabs, closeSnapshot, { allowUnsaved: true }) ||
+                    hasNewUnsavedEncrypted()
+                  ) {
+                    const postRetryUnsaved = this.GET_UNSAVED_FILES()
+                    if (postRetryUnsaved.length > 0) {
+                      sendCloseWindowConfirm(postRetryUnsaved)
+                    } else {
+                      debouncedSendBufferedState()
+                    }
+                    return
+                  }
                   sendCloseWindow()
                 }
                 return
@@ -4221,6 +4260,11 @@ export const useEditorStore = defineStore('editor', {
         restored.markdown = ''
         restored.isSaved = true
       }
+      window.electron?.ipcRenderer?.send?.(
+        'mt::window-tab-reopened',
+        restored.pathname || '',
+        restored.id
+      )
       this.UPDATE_CURRENT_FILE(restored)
       if (closedTab.pinned) {
         this.pinnedTabIds = [...this.pinnedTabIds, restored.id]

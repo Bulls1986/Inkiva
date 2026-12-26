@@ -602,6 +602,18 @@ class App {
               )
             }
             const hotExitEnabled = preferences.getItem<boolean>('hotExitEnabled') === true
+            if (
+              !hotExitEnabled &&
+              !useSafeRestore &&
+              restorePlan.kind === 'restore' &&
+              restorePlan.pendingTabs.length > 0 &&
+              restoreEditor.bufferStoreInfo?.id
+            ) {
+              restorePlan = await editorBufferStore.decouplePendingRecoveryState(
+                restorePlan,
+                restoreEditor.bufferStoreInfo.id
+              )
+            }
             recoveryCenterSession.setRestorePlan(
               resolveRecoveryCenterRestorePlan(restorePlan, { hotExitEnabled, useSafeRestore }),
               {
@@ -1572,6 +1584,10 @@ class App {
       } else {
         const editor = this._windowManager.get(windowId) as EditorWindow | undefined
         if (editor) {
+          this._windowManager.editorBufferStore.clearClosedTab?.(
+            (editor.browserWindow as unknown as { restoreBufferId?: string })?.restoreBufferId,
+            resolvedPath
+          )
           editor.openTab(resolvedPath, {}, true)
         }
       }

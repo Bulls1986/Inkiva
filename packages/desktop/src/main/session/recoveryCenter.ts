@@ -344,7 +344,12 @@ export class RecoveryCenterSession {
       this._state = null
       return
     }
-    await this._bufferStore.writeBufferStoreFile(this._primarySource.filePath, this._state)
+    await this._bufferStore.writeBufferStoreFile(
+      this._primarySource.filePath,
+      this._state,
+      undefined,
+      { preserveExistingUnsavedDrafts: true }
+    )
   }
 }
 

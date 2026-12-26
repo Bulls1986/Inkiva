@@ -101,6 +101,86 @@ describe('editor store — unsaved close confirmation', () => {
     resolveBufferedState?.()
   })
 
+  it('P1: aborts Hot Exit auto-close and confirms when user edits during buffer-state retry', async() => {
+    let callCount = 0
+    let resolveRetry!: (value: boolean) => void
+    let markRetryStarted!: () => void
+    const retryStarted = new Promise<void>((resolve) => {
+      markRetryStarted = resolve
+    })
+    mocks.sendBufferedState.mockImplementation(() => {
+      callCount += 1
+      if (callCount === 1) return Promise.resolve(false)
+      markRetryStarted()
+      return new Promise<boolean>((resolve) => {
+        resolveRetry = resolve
+      })
+    })
+
+    const editorStore = useEditorStore()
+    const preferencesStore = usePreferencesStore()
+    preferencesStore.hotExitEnabled = true
+    const tab = {
+      ...makeDirtyTab(),
+      isSaved: true
+    }
+    editorStore.tabs = [tab] as typeof editorStore.tabs
+
+    editorStore.LISTEN_FOR_CLOSE()
+    const closeListener = mocks.on.mock.calls.find(
+      ([channel]) => channel === 'mt::ask-for-close'
+    )?.[1] as (() => void) | undefined
+
+    closeListener?.()
+    await retryStarted
+
+    // User makes a new edit while the Hot Exit retry is in flight.
+    tab.isSaved = false
+    tab.markdown = '# Edited during retry'
+    documentRevisionSnapshots.advanceContentRevision(tab.id)
+
+    resolveRetry(true)
+    await vi.runOnlyPendingTimersAsync()
+
+    expect(mocks.send.mock.calls.find(([channel]) => channel === 'mt::close-window')).toBeUndefined()
+    expect(
+      mocks.send.mock.calls.find(([channel]) => channel === 'mt::close-window-confirm')
+    ).toBeDefined()
+  })
+
+  it('P2: bounds normal quit exception retry by the original flush timeout budget', async() => {
+    let callCount = 0
+    mocks.sendBufferedState.mockImplementation(() => {
+      callCount += 1
+      if (callCount === 1) return Promise.reject(new Error('transient write failure'))
+      return new Promise<boolean>(() => {})
+    })
+
+    const editorStore = useEditorStore()
+    const preferencesStore = usePreferencesStore()
+    preferencesStore.hotExitEnabled = false
+    const tab = {
+      ...makeDirtyTab(),
+      isSaved: true
+    }
+    editorStore.tabs = [tab] as typeof editorStore.tabs
+
+    editorStore.LISTEN_FOR_CLOSE()
+    const closeListener = mocks.on.mock.calls.find(
+      ([channel]) => channel === 'mt::ask-for-close'
+    )?.[1] as (() => void) | undefined
+
+    closeListener?.()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // Advance exactly past the 2000ms close flush budget.
+    await vi.advanceTimersByTimeAsync(2050)
+
+    expect(callCount).toBe(2)
+    expect(mocks.send.mock.calls.find(([channel]) => channel === 'mt::close-window')).toBeDefined()
+  })
+
   it('requires explicit close confirmation for dirty documents even when startup restores all', () => {
     const editorStore = useEditorStore()
     const preferencesStore = usePreferencesStore()
