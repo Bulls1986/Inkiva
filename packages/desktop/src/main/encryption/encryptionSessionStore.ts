@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { ScryptParams } from '@shared/encryption/documentEncryptionFormat'
-import { encryptWithDerivedKey } from './documentEncryption'
+import { decryptWithDerivedKey, encryptWithDerivedKey } from './documentEncryption'
 
 export interface EncryptedTabSession {
   tabId: string
@@ -72,6 +72,24 @@ export class EncryptedDocumentSessionStore {
 
   getSession(tabId: string): EncryptedTabSession | undefined {
     return this.sessions.get(tabId)
+  }
+
+  getSessionForWindow(tabId: string, windowId: number): EncryptedTabSession | undefined {
+    const session = this.sessions.get(tabId)
+    if (!session || session.windowId !== windowId) return undefined
+    return session
+  }
+
+  findSessionTabIdByPath(filePath: string, windowId?: number): string | undefined {
+    if (!filePath || this.sessions.size === 0) return undefined
+    const targetKey = normalizePathKey(filePath)
+    for (const [tabId, session] of this.sessions.entries()) {
+      if (windowId !== undefined && session.windowId !== windowId) continue
+      if (normalizePathKey(session.pathname) === targetKey) {
+        return tabId
+      }
+    }
+    return undefined
   }
 
   hasActiveSession(tabId: string): boolean {
@@ -154,6 +172,15 @@ export class EncryptedDocumentSessionStore {
     const session = this.sessions.get(tabId)
     if (!session) return null
     return encryptWithDerivedKey(plaintextBytes, session.derivedKey, session.salt, session.scrypt)
+  }
+
+  decryptForTab(
+    tabId: string,
+    envelope: string
+  ): { ok: true; plaintext: string; plaintextBytes: Buffer } | { ok: false; reason: string } {
+    const session = this.sessions.get(tabId)
+    if (!session) return { ok: false, reason: 'no-session' }
+    return decryptWithDerivedKey(envelope, session.derivedKey)
   }
 
   lockTab(tabId: string): boolean {

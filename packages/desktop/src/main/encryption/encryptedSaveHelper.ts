@@ -39,6 +39,10 @@ export const writeTabMarkdownToDisk = async(input: {
    * paused older save can never overwrite or recreate a superseded path.
    */
   beforeCommit?: () => void
+  /**
+   * Optional monotonic file commit version observed when this write started.
+   */
+  baseFileVersion?: number
 }): Promise<EncryptedAwareSaveResult> => {
   const {
     tabId,
@@ -48,7 +52,8 @@ export const writeTabMarkdownToDisk = async(input: {
     options,
     revision,
     onBeforePathnameUpdate,
-    beforeCommit
+    beforeCommit,
+    baseFileVersion
   } = input
   const extension = path.extname(filePath) || '.md'
 
@@ -70,7 +75,8 @@ export const writeTabMarkdownToDisk = async(input: {
       undefined,
       revision,
       revisionScope,
-      beforeCommit
+      beforeCommit,
+      baseFileVersion
     )
     if (!writeResult || writeResult.written) {
       if (onBeforePathnameUpdate ? onBeforePathnameUpdate() : true) {
@@ -97,7 +103,8 @@ export const writeTabMarkdownToDisk = async(input: {
     options,
     revision,
     revisionScope,
-    beforeCommit
+    beforeCommit,
+    baseFileVersion
   )
   return {
     isEncrypted: false,

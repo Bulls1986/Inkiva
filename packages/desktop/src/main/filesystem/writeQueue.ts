@@ -9,6 +9,11 @@ export interface DocumentWriteRequest {
    * reopened tab or Save As overwrite from another tab never skips writing.
    */
   revisionScope?: string
+  /**
+   * Optional monotonic file commit version observed when this write started.
+   * Used for cross-window stale write rejection on registry-bound scopes.
+   */
+  baseFileVersion?: number
   write: () => Promise<void>
 }
 
@@ -18,6 +23,19 @@ export interface DocumentWriteResult {
   revision?: number
   superseded?: boolean
   retired?: boolean
+  conflict?: boolean
+}
+
+export class WriteFileConflictError extends Error {
+  readonly pathname: string
+  readonly revisionScope: string
+
+  constructor(pathname: string, revisionScope: string) {
+    super(`Document write blocked by a newer commit from another window: ${revisionScope} (${pathname})`)
+    this.name = 'WriteFileConflictError'
+    this.pathname = pathname
+    this.revisionScope = revisionScope
+  }
 }
 
 export class WriteScopeRetiredError extends Error {
@@ -506,8 +524,14 @@ interface WriteWaiter {
 interface WriteTask {
   revision?: number
   revisionScope?: string
+  baseFileVersion?: number
   write: () => Promise<void>
   waiters: WriteWaiter[]
+}
+
+interface FileCommitVersionState {
+  version: number
+  lastScope: string | undefined
 }
 
 interface WriteEntry {
@@ -521,13 +545,15 @@ const getPathKey = (pathname: string): string =>
 const skippedResult = (
   revision?: number,
   superseded = false,
-  retired = false
+  retired = false,
+  conflict = false
 ): DocumentWriteResult => ({
   written: false,
   skipped: true,
   revision,
   ...(superseded ? { superseded: true } : {}),
-  ...(retired ? { retired: true } : {})
+  ...(retired ? { retired: true } : {}),
+  ...(conflict ? { conflict: true } : {})
 })
 
 export interface DocumentWriteQueueOptions {
@@ -570,6 +596,8 @@ const addLru = <T>(set: Set<T>, value: T, maxSize: number): void => {
 export class DocumentWriteQueue {
   private readonly _entries = new Map<string, WriteEntry>()
   private readonly _lastWrittenRevisions = new Map<string, Map<string | undefined, number>>()
+  private readonly _fileCommitVersions = new Map<string, FileCommitVersionState>()
+  private readonly _scopeObservedFileVersions = new Map<string, Map<string, number>>()
   private readonly _liveFloorsByScope = new Map<string, Map<string, number>>()
   private _evictedFloorCount = 0
   private _nextExternalSweepAt: number
@@ -594,6 +622,78 @@ export class DocumentWriteQueue {
     return this._isScopeRetiredByKey(key, revisionScope)
   }
 
+  getFileCommitVersion(pathname: string): number {
+    return this._fileCommitVersions.get(getPathKey(pathname))?.version ?? 0
+  }
+
+  getFileLastWriterScope(pathname: string): string | undefined {
+    return this._fileCommitVersions.get(getPathKey(pathname))?.lastScope
+  }
+
+  observeFileVersion(pathname: string, revisionScope: string): number {
+    const key = getPathKey(pathname)
+    const version = this._fileCommitVersions.get(key)?.version ?? 0
+    if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
+      let byScope = this._scopeObservedFileVersions.get(key)
+      if (!byScope) {
+        byScope = new Map()
+        this._scopeObservedFileVersions.set(key, byScope)
+      }
+      if (!byScope.has(revisionScope)) {
+        byScope.set(revisionScope, version)
+      }
+    }
+    return version
+  }
+
+  recordFileCommit(pathname: string, revisionScope: string | undefined): number {
+    const key = getPathKey(pathname)
+    return this._bumpFileCommitVersion(key, revisionScope)
+  }
+
+  isFileVersionConflict(
+    pathname: string,
+    revisionScope: string | undefined,
+    baseFileVersion: number | undefined
+  ): boolean {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return false
+    const key = getPathKey(pathname)
+    return this._isFileVersionConflictByKey(key, revisionScope, baseFileVersion)
+  }
+
+  private _isFileVersionConflictByKey(
+    key: string,
+    revisionScope: string | undefined,
+    baseFileVersion: number | undefined
+  ): boolean {
+    if (!revisionScope || !REGISTRY_SCOPE_RE.test(revisionScope)) return false
+    const state = this._fileCommitVersions.get(key)
+    if (!state || state.version <= 0) return false
+    if (state.lastScope === revisionScope) return false
+    const observed = this._scopeObservedFileVersions.get(key)?.get(revisionScope)
+    const effectiveBase =
+      baseFileVersion !== undefined && observed !== undefined
+        ? Math.min(baseFileVersion, observed)
+        : (baseFileVersion ?? observed)
+    if (effectiveBase === undefined) return false
+    return state.version > effectiveBase
+  }
+
+  private _bumpFileCommitVersion(key: string, revisionScope: string | undefined): number {
+    const prev = this._fileCommitVersions.get(key)
+    const nextVersion = (prev?.version ?? 0) + 1
+    setLru(this._fileCommitVersions, key, { version: nextVersion, lastScope: revisionScope }, this._maxTrackedPaths)
+    if (revisionScope && REGISTRY_SCOPE_RE.test(revisionScope)) {
+      let byScope = this._scopeObservedFileVersions.get(key)
+      if (!byScope) {
+        byScope = new Map()
+        setLru(this._scopeObservedFileVersions, key, byScope, this._maxTrackedPaths)
+      }
+      byScope.set(revisionScope, nextVersion)
+    }
+    return nextVersion
+  }
+
   enqueue(request: DocumentWriteRequest): Promise<DocumentWriteResult> {
     const key = getPathKey(request.pathname)
     const { revision, revisionScope } = request
@@ -603,6 +703,27 @@ export class DocumentWriteQueue {
     ) {
       this._deleteEvictedFloor(key, revisionScope)
       return Promise.resolve(skippedResult(revision, true, true))
+    }
+
+    const isRegistryScope = revisionScope !== undefined && REGISTRY_SCOPE_RE.test(revisionScope)
+    let effectiveBaseFileVersion = request.baseFileVersion
+    if (isRegistryScope && revisionScope !== undefined) {
+      const currentVersion = this._fileCommitVersions.get(key)?.version ?? 0
+      let byScope = this._scopeObservedFileVersions.get(key)
+      const observed = byScope?.get(revisionScope)
+      if (effectiveBaseFileVersion === undefined) {
+        effectiveBaseFileVersion = observed ?? currentVersion
+      }
+      if (this._isFileVersionConflictByKey(key, revisionScope, effectiveBaseFileVersion)) {
+        return Promise.resolve(skippedResult(revision, true, false, true))
+      }
+      if (!byScope) {
+        byScope = new Map()
+        setLru(this._scopeObservedFileVersions, key, byScope, this._maxTrackedPaths)
+      }
+      if (!byScope.has(revisionScope)) {
+        byScope.set(revisionScope, effectiveBaseFileVersion)
+      }
     }
 
     const existingEntry = this._entries.get(key)
@@ -652,6 +773,7 @@ export class DocumentWriteQueue {
             const task: WriteTask = {
               revision,
               revisionScope,
+              baseFileVersion: effectiveBaseFileVersion,
               write: request.write,
               waiters: pendingTask.waiters
             }
@@ -677,6 +799,7 @@ export class DocumentWriteQueue {
     const task: WriteTask = {
       revision,
       revisionScope,
+      baseFileVersion: effectiveBaseFileVersion,
       write: request.write,
       waiters: []
     }
@@ -701,6 +824,7 @@ export class DocumentWriteQueue {
     const key = getPathKey(pathname)
     this._cancelPending(key, (scope) => scope === revisionScope)
     this._deleteLastWritten(key, (scope) => scope === revisionScope)
+    this._scopeObservedFileVersions.get(key)?.delete(revisionScope)
     this._deleteEvictedFloor(key, revisionScope)
     if (!this._externalIsScopeRetired?.(key, revisionScope)) {
       const retired = this._retiredScopes.get(key) ?? new Set<string>()
@@ -716,6 +840,9 @@ export class DocumentWriteQueue {
     }
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, (scope) => scope === revisionScope)
+    }
+    for (const byScope of this._scopeObservedFileVersions.values()) {
+      byScope.delete(revisionScope)
     }
     const floors = this._liveFloorsByScope.get(revisionScope)
     if (floors) {
@@ -734,6 +861,14 @@ export class DocumentWriteQueue {
     }
     for (const key of [...this._lastWrittenRevisions.keys()]) {
       this._deleteLastWritten(key, matchesWindow)
+    }
+    for (const [key, byScope] of [...this._scopeObservedFileVersions.entries()]) {
+      for (const scope of [...byScope.keys()]) {
+        if (matchesWindow(scope)) byScope.delete(scope)
+      }
+      if (byScope.size === 0) {
+        this._scopeObservedFileVersions.delete(key)
+      }
     }
     for (const [scope, floors] of [...this._liveFloorsByScope.entries()]) {
       if (matchesWindow(scope)) {
@@ -754,6 +889,8 @@ export class DocumentWriteQueue {
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()
+    this._fileCommitVersions.clear()
+    this._scopeObservedFileVersions.clear()
     this._liveFloorsByScope.clear()
     this._evictedFloorCount = 0
     this._nextExternalSweepAt = this._maxTrackedPaths
@@ -925,13 +1062,25 @@ export class DocumentWriteQueue {
         continue
       }
 
+      if (this._isFileVersionConflictByKey(key, task.revisionScope, task.baseFileVersion)) {
+        const result = skippedResult(task.revision, true, false, true)
+        task.waiters.forEach(({ resolve }) => resolve(result))
+        entry.running = entry.pending.shift() ?? null
+        continue
+      }
+
       try {
         await task.write()
         const retiredMidWrite =
           task.revisionScope !== undefined &&
           this._isScopeRetiredByKey(key, task.revisionScope)
-        if (task.revision !== undefined && !retiredMidWrite) {
-          this._recordLastWritten(key, task.revisionScope, task.revision)
+        if (!retiredMidWrite) {
+          if (task.revision !== undefined) {
+            this._recordLastWritten(key, task.revisionScope, task.revision)
+          }
+          if (task.revisionScope && REGISTRY_SCOPE_RE.test(task.revisionScope)) {
+            this._bumpFileCommitVersion(key, task.revisionScope)
+          }
         }
         const result: DocumentWriteResult = {
           written: true,
@@ -942,6 +1091,9 @@ export class DocumentWriteQueue {
       } catch (error) {
         if (error instanceof WriteScopeRetiredError) {
           const result = skippedResult(task.revision, true, true)
+          task.waiters.forEach(({ resolve }) => resolve(result))
+        } else if (error instanceof WriteFileConflictError) {
+          const result = skippedResult(task.revision, true, false, true)
           task.waiters.forEach(({ resolve }) => resolve(result))
         } else {
           task.waiters.forEach(({ reject }) => reject(error))

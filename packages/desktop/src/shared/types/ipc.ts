@@ -1466,6 +1466,7 @@ export interface IpcMainEventChannels {
       pathname: string
       filename: string
       revision?: number
+      rewrittenMarkdown?: string
       writeMeta?: WriteScopeMeta
       identityMove?: {
         fromPath: string

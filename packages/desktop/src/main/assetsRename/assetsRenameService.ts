@@ -53,6 +53,11 @@ export interface AssetsRenameServiceOptions {
   statFileSize?: (filePath: string) => Promise<number>
   probeOpenTabs?: () => Promise<OpenTabsProbeResult>
   isCaseInsensitive?: (targetPath: string) => boolean
+  /**
+   * When true, delegate encrypted disk rewriting to `rewriteDiskFile` instead
+   * of skipping encrypted files after moving their `.assets` directory.
+   */
+  rewriteEncryptedAssets?: boolean
 }
 
 interface ResourceSpan {
@@ -322,6 +327,15 @@ export interface AssetsRenameExecuteHooks {
    */
   beforeMutate?: () => string | null
   /**
+   * Optional async guard executed inside the mutation lock with full move context
+   * (e.g. refusing to move `.assets` for a locked encrypted document).
+   */
+  checkBeforeMutate?: (ctx: {
+    fromPath: string
+    toPath: string
+    shouldRenameAssets: boolean
+  }) => Promise<string | null> | string | null
+  /**
    * Optional commit hook executed inside the mutation lock after `.assets`,
    * `.md`, and link rewrites finish, before releasing the lock.
    */
@@ -337,6 +351,8 @@ export class AssetsRenameService {
     filePath: string,
     transform: (content: string) => { markdown: string; rewrittenCount: number }
   ) => Promise<{ markdown: string; rewrittenCount: number }>
+
+  private readonly _rewriteEncryptedAssets: boolean
 
   private readonly _pathExists: (targetPath: string) => Promise<boolean>
   private readonly _isDirectory: (targetPath: string) => Promise<boolean>
@@ -368,6 +384,7 @@ export class AssetsRenameService {
         throw lastErr
       })
     this._rewriteDiskFile = options.rewriteDiskFile
+    this._rewriteEncryptedAssets = Boolean(options.rewriteEncryptedAssets)
     this._pathExists =
       options.pathExists ??
       (async(targetPath) => {
@@ -722,12 +739,17 @@ export class AssetsRenameService {
       path.resolve(oldAssetsDir) !== path.resolve(newAssetsDir)
 
     const performMutation = async(): Promise<AssetsRenameExecuteResult> => {
-      const blockedError = hooks?.beforeMutate?.() ?? null
+      const blockedError =
+        hooks?.beforeMutate?.() ??
+        (await hooks?.checkBeforeMutate?.({ fromPath, toPath, shouldRenameAssets })) ??
+        null
       if (blockedError) {
         return {
           ok: false,
           error: blockedError,
           assetsRenamed: false,
+          actualAssetsDir: oldAssetsDir,
+          actualDocPath: fromPath,
           oldAssetsDir,
           newAssetsDir,
           fromPath,
@@ -746,6 +768,8 @@ export class AssetsRenameService {
           ok: false,
           error: `Target document already exists: "${path.basename(toPath)}"`,
           assetsRenamed: false,
+          actualAssetsDir: oldAssetsDir,
+          actualDocPath: fromPath,
           oldAssetsDir,
           newAssetsDir,
           fromPath,
@@ -766,6 +790,8 @@ export class AssetsRenameService {
             ok: false,
             error: `Target assets directory already exists: "${path.basename(newAssetsDir)}"`,
             assetsRenamed: false,
+            actualAssetsDir: oldAssetsDir,
+            actualDocPath: fromPath,
             oldAssetsDir,
             newAssetsDir,
             fromPath,
@@ -784,6 +810,8 @@ export class AssetsRenameService {
             ok: false,
             error: error instanceof Error ? error.message : String(error),
             assetsRenamed: false,
+            actualAssetsDir: oldAssetsDir,
+            actualDocPath: fromPath,
             oldAssetsDir,
             newAssetsDir,
             fromPath,
@@ -795,22 +823,66 @@ export class AssetsRenameService {
         }
       }
 
-      // CE-05 Step 2: Rename .md file
-      try {
-        await this.renameWithCaseSupport(fromPath, toPath)
-      } catch (error) {
+      // Re-verify lifecycle right before moving .md in case caller paused during Step 1.
+      const blockedBeforeDocMove = hooks?.beforeMutate?.() ?? null
+      if (blockedBeforeDocMove) {
+        let rollbackError: unknown = null
         if (assetsRenamed && oldAssetsDir && newAssetsDir) {
           try {
             await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
             assetsRenamed = false
-          } catch {
-            // Best-effort rollback
+          } catch (rbErr) {
+            rollbackError = rbErr
           }
         }
+        const rollbackFailed = rollbackError !== null
+        const actualAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
+        const errorMsg = rollbackFailed
+          ? `${blockedBeforeDocMove}; assets directory rollback also failed (${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}). Recovery: document remains at "${fromPath}", assets directory is currently at "${actualAssetsDir}".`
+          : blockedBeforeDocMove
         return {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          assetsRenamed: false,
+          error: errorMsg,
+          assetsRenamed,
+          actualAssetsDir,
+          actualDocPath: fromPath,
+          rollbackFailed,
+          oldAssetsDir,
+          newAssetsDir,
+          fromPath,
+          toPath,
+          rewrittenCount: 0,
+          isShared: inspection.isShared,
+          sharedByDocuments: inspection.sharedByDocuments
+        }
+      }
+
+      // CE-05 Step 2: Rename .md file
+      try {
+        await this.renameWithCaseSupport(fromPath, toPath)
+      } catch (error) {
+        let rollbackError: unknown = null
+        if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+          try {
+            await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+            assetsRenamed = false
+          } catch (rbErr) {
+            rollbackError = rbErr
+          }
+        }
+        const rollbackFailed = rollbackError !== null
+        const actualAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
+        const baseMsg = error instanceof Error ? error.message : String(error)
+        const errorMsg = rollbackFailed
+          ? `Document rename failed (${baseMsg}); assets directory rollback also failed (${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}). Recovery: document remains at "${fromPath}", assets directory is currently at "${actualAssetsDir}" (original: "${oldAssetsDir}").`
+          : baseMsg
+        return {
+          ok: false,
+          error: errorMsg,
+          assetsRenamed,
+          actualAssetsDir,
+          actualDocPath: fromPath,
+          rollbackFailed,
           oldAssetsDir,
           newAssetsDir,
           fromPath,
@@ -825,17 +897,19 @@ export class AssetsRenameService {
       let rewrittenMarkdown: string | undefined
       let rewrittenCount = 0
 
-      if (
+      const shouldAttemptRewrite =
         inspection.hasAssetsDir &&
         oldAssetsDir &&
-        !documentEncryptionSessions.isEncryptedPath(fromPath) &&
-        !documentEncryptionSessions.isEncryptedPath(toPath)
-      ) {
+        ((this._rewriteEncryptedAssets && Boolean(this._rewriteDiskFile)) ||
+          (!documentEncryptionSessions.isEncryptedPath(fromPath) &&
+            !documentEncryptionSessions.isEncryptedPath(toPath)))
+
+      if (shouldAttemptRewrite && oldAssetsDir) {
         const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
         try {
           const diskRewrite = this._rewriteDiskFile
             ? await this._rewriteDiskFile(toPath, (diskContent) =>
-              isEncryptedDocumentContent(diskContent)
+              !this._rewriteEncryptedAssets && isEncryptedDocumentContent(diskContent)
                 ? { markdown: diskContent, rewrittenCount: 0 }
                 : rewriteDocumentAssetLinks({
                   markdown: diskContent,
@@ -882,26 +956,57 @@ export class AssetsRenameService {
             rewrittenCount = diskRewrite.rewrittenCount
           }
         } catch (err) {
-          const partialResult: AssetsRenameExecuteResult = {
-            ok: true,
-            error: err instanceof Error ? err.message : String(err),
+          // Never report fake success when rewriting links fails: attempt clean rollback
+          // and otherwise report exact actual locations for recovery.
+          let docRolledBack = false
+          let rollbackError: unknown = null
+          try {
+            await this.renameWithCaseSupport(toPath, fromPath)
+            docRolledBack = true
+          } catch (rbDocErr) {
+            rollbackError = rbDocErr
+          }
+          if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+            try {
+              await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+              assetsRenamed = false
+            } catch (rbAssetsErr) {
+              rollbackError = rollbackError
+                ? new Error(`${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}; ${rbAssetsErr instanceof Error ? rbAssetsErr.message : String(rbAssetsErr)}`)
+                : rbAssetsErr
+            }
+          }
+          const rollbackFailed = rollbackError !== null || !docRolledBack
+          const actualDocPath = docRolledBack ? fromPath : toPath
+          const actualAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
+          const baseMsg = err instanceof Error ? err.message : String(err)
+          const errorMsg = rollbackFailed
+            ? `Asset link rewrite failed (${baseMsg}); rollback incomplete (${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}). Recovery: document is at "${actualDocPath}" (original: "${fromPath}"), assets directory is at "${actualAssetsDir}" (original: "${oldAssetsDir}").`
+            : `Asset link rewrite failed (${baseMsg}); changes were rolled back to "${fromPath}" and "${oldAssetsDir}".`
+          return {
+            ok: false,
+            error: errorMsg,
             assetsRenamed,
+            actualAssetsDir,
+            actualDocPath,
+            rollbackFailed,
+            rewriteFailed: true,
             oldAssetsDir,
             newAssetsDir,
             fromPath,
             toPath,
-            rewrittenMarkdown,
-            rewrittenCount,
+            rewrittenCount: 0,
             isShared: inspection.isShared,
             sharedByDocuments: inspection.sharedByDocuments
           }
-          return hooks?.onCommitSuccess?.(partialResult) ?? partialResult
         }
       }
 
       const finalResult: AssetsRenameExecuteResult = {
         ok: true,
         assetsRenamed,
+        actualAssetsDir: assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir,
+        actualDocPath: toPath,
         oldAssetsDir,
         newAssetsDir,
         fromPath,

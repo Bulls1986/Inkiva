@@ -76,7 +76,16 @@ vi.mock('common/filesystem', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  WriteFileConflictError: class WriteFileConflictError extends Error {},
   WritePathOpSupersededError: class WritePathOpSupersededError extends Error {},
+  applyCommittedAssetRelocations: vi.fn((input: { markdown: string }) => ({ markdown: input.markdown, rewrittenCount: 0 })),
+  getAssetRelocationVersion: vi.fn(() => 0),
+  getDocumentFileCommitVersion: vi.fn(() => 0),
+  isDocumentFileVersionConflict: vi.fn(() => false),
+  isDocumentTabWriteRetired: vi.fn(() => false),
+  recordCommittedAssetRelocation: vi.fn(() => 1),
+  recordDocumentFileCommit: vi.fn(() => 1),
+  resolveBoundDocumentWriteScope: vi.fn(() => null),
   isDocumentWriteGenerationActive: (winId: number, gen?: number) =>
     mocks.isGenerationActiveSpy(winId, gen),
   getCommittedDocumentPath: vi.fn(() => undefined),
@@ -100,6 +109,7 @@ vi.mock('main_renderer/utils', () => ({
 vi.mock('main_renderer/utils/pandoc', () => ({ default: {} }))
 vi.mock('main_renderer/i18n', () => ({ t: (k: string) => k }))
 vi.mock('main_renderer/assetsRename/assetsRenameService', () => ({
+  rewriteDocumentAssetLinks: vi.fn(({ markdown }: { markdown: string }) => ({ markdown, rewrittenCount: 0 })),
   AssetsRenameService: class {
     inspect = vi.fn()
     execute = (...args: unknown[]) => mocks.executeSpy(...args)

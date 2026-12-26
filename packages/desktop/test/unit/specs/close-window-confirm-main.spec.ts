@@ -33,7 +33,14 @@ vi.mock('electron-log', () => ({
 vi.mock('main_renderer/menu/actions/inkiva', () => ({ userSetting: vi.fn() }))
 vi.mock('main_renderer/menu/actions/view', () => ({ showTabBar: vi.fn() }))
 vi.mock('main_renderer/filesystem', () => ({
+  WriteFileConflictError: class WriteFileConflictError extends Error {},
   WritePathOpSupersededError: class WritePathOpSupersededError extends Error {},
+  applyCommittedAssetRelocations: vi.fn((input: { markdown: string }) => ({ markdown: input.markdown, rewrittenCount: 0 })),
+  getAssetRelocationVersion: vi.fn(() => 0),
+  getDocumentFileCommitVersion: vi.fn(() => 0),
+  isDocumentFileVersionConflict: vi.fn(() => false),
+  isDocumentTabWriteRetired: vi.fn(() => false),
+  recordDocumentFileCommit: vi.fn(() => 1),
   getDocumentWriteScope: vi.fn((winId: number, tabId: string) => `win:${winId}:g:1:tab:${tabId}`),
   resolveBoundDocumentWriteScope: vi.fn((winId: number, tabId: string, meta?: { windowGeneration?: number; tabInstanceId?: string }) =>
     meta?.windowGeneration && meta?.tabInstanceId

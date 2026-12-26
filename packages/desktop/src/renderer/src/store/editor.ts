@@ -2082,6 +2082,13 @@ export const useEditorStore = defineStore('editor', {
           } else {
             const savedRevision = revision ?? getDocumentRevision(id)
             if (
+              typeof fileInfo.rewrittenMarkdown === 'string' &&
+              savedRevision >= getDocumentRevision(id)
+            ) {
+              tab.markdown = fileInfo.rewrittenMarkdown
+              documentRevisionSnapshots.seedMarkdown(id, savedRevision, fileInfo.rewrittenMarkdown)
+            }
+            if (
               savedRevision >= getDocumentRevision(id) &&
               !isReceiptOlderThanSaveFailure(id, savedRevision, writeMeta, this.saveFailureByTabId[id])
             ) {

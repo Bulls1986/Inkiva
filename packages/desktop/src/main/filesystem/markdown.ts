@@ -111,12 +111,22 @@ export const writeMarkdownFile = (
   options: MarkdownDocumentOptions,
   revision?: number,
   revisionScope?: string,
-  beforeCommit?: () => void
+  beforeCommit?: () => void,
+  baseFileVersion?: number
 ): Promise<DocumentWriteResult> => {
   const extension = path.extname(pathname) || '.md'
   const buffer = encodeMarkdownBuffer(content, options)
 
-  return writeFile(pathname, buffer, extension, undefined, revision, revisionScope, beforeCommit)
+  return writeFile(
+    pathname,
+    buffer,
+    extension,
+    undefined,
+    revision,
+    revisionScope,
+    beforeCommit,
+    baseFileVersion
+  )
 }
 
 /**

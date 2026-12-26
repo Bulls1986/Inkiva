@@ -47,6 +47,10 @@ export interface AssetsRenameExecuteResult {
   ok: boolean
   error?: string
   assetsRenamed: boolean
+  actualAssetsDir?: string | null
+  actualDocPath?: string
+  rollbackFailed?: boolean
+  rewriteFailed?: boolean
   oldAssetsDir: string | null
   newAssetsDir: string | null
   fromPath: string

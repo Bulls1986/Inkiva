@@ -74,6 +74,32 @@ export const encryptWithDerivedKey = (
   return formatEncryptedEnvelope({ salt, iv, tag, ciphertext, scrypt })
 }
 
+export const decryptWithDerivedKey = (
+  envelope: string,
+  derivedKey: Buffer
+):
+  | { ok: true; plaintext: string; plaintextBytes: Buffer }
+  | { ok: false; reason: 'wrong-password' | 'invalid-envelope' | 'unsupported-version' | 'unsupported-params' | 'not-encrypted' } => {
+  const parsed = parseEncryptedEnvelope(envelope)
+  if (!parsed.ok) {
+    return { ok: false, reason: parsed.reason }
+  }
+  const { iv, tag, ciphertext } = parsed.value
+  try {
+    const decipher = crypto.createDecipheriv(INKIVA_ENCRYPTION_CIPHER, derivedKey, iv)
+    decipher.setAAD(ENVELOPE_AAD)
+    decipher.setAuthTag(tag)
+    const plaintextBytes = Buffer.concat([decipher.update(ciphertext), decipher.final()])
+    return {
+      ok: true,
+      plaintext: plaintextBytes.toString('utf8'),
+      plaintextBytes
+    }
+  } catch {
+    return { ok: false, reason: 'wrong-password' }
+  }
+}
+
 export const encryptDocumentEnvelope = async(
   plaintext: string | Buffer,
   password: string,

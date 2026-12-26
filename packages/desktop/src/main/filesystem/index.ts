@@ -8,14 +8,16 @@ import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
 import {
   DocumentWriteQueue,
   DocumentWriteScopeRegistry,
+  WriteFileConflictError,
   WritePathOpSupersededError,
   WriteScopeRetiredError,
   type DocumentWriteResult,
   type WindowWriteGeneration,
   type WriteScopeIdentity
 } from './writeQueue'
+import { canonicalizeFsPath } from './pathCaseSensitivity'
 
-export { WritePathOpSupersededError, WriteScopeRetiredError }
+export { WriteFileConflictError, WritePathOpSupersededError, WriteScopeRetiredError }
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { createSaveFailureError } from './saveError'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
@@ -110,6 +112,125 @@ export const isDocumentWriteScopeRetired = (pathname: string, revisionScope: str
   return documentWriteQueue.isScopeRetired(pathname, revisionScope)
 }
 
+export const isDocumentTabWriteRetired = (
+  windowId: number,
+  tabId: string | undefined,
+  pathname: string,
+  writeMeta?: WriteScopeIdentity
+): boolean => {
+  if (!tabId) return false
+  if (writeMeta !== undefined && !isDocumentWriteGenerationActive(windowId, writeMeta.windowGeneration)) {
+    return true
+  }
+  const boundScope = resolveBoundDocumentWriteScope(windowId, tabId, writeMeta)
+  if (boundScope) {
+    return documentWriteScopeRegistry.isScopeRetired(boundScope) ||
+      isDocumentWriteScopeRetired(pathname, boundScope)
+  }
+  if (writeMeta?.windowGeneration !== undefined) {
+    const genScope = `win:${windowId}:g:${writeMeta.windowGeneration}:tab:${tabId}`
+    return documentWriteScopeRegistry.isScopeRetired(genScope) ||
+      isDocumentWriteScopeRetired(pathname, genScope)
+  }
+  const fallbackScope = getDocumentWriteScope(windowId, tabId)
+  return documentWriteScopeRegistry.isScopeRetired(fallbackScope) ||
+    isDocumentWriteScopeRetired(pathname, fallbackScope)
+}
+
+export const getDocumentFileCommitVersion = (pathname: string): number => {
+  return documentWriteQueue.getFileCommitVersion(pathname)
+}
+
+export const observeDocumentFileVersion = (pathname: string, revisionScope: string): number => {
+  return documentWriteQueue.observeFileVersion(pathname, revisionScope)
+}
+
+export const recordDocumentFileCommit = (
+  pathname: string,
+  revisionScope: string | undefined
+): number => {
+  return documentWriteQueue.recordFileCommit(pathname, revisionScope)
+}
+
+export const isDocumentFileVersionConflict = (
+  pathname: string,
+  revisionScope: string | undefined,
+  baseFileVersion: number | undefined
+): boolean => {
+  return documentWriteQueue.isFileVersionConflict(pathname, revisionScope, baseFileVersion)
+}
+
+export interface CommittedAssetRelocation {
+  windowId: number
+  tabId: string
+  tabInstanceId?: string
+  opSeq?: number
+  fromDocPath: string
+  toDocPath: string
+  oldAssetsDir: string
+  newAssetsDir: string
+  commitVersion: number
+  rewrite: (
+    markdown: string,
+    fromDocPath: string,
+    toDocPath: string
+  ) => { markdown: string; rewrittenCount: number }
+}
+
+const MAX_COMMITTED_ASSET_RELOCATIONS = 128
+let assetRelocationSeq = 0
+const committedAssetRelocations: CommittedAssetRelocation[] = []
+
+export const getAssetRelocationVersion = (): number => assetRelocationSeq
+
+export const recordCommittedAssetRelocation = (
+  entry: Omit<CommittedAssetRelocation, 'commitVersion'>
+): number => {
+  const version = ++assetRelocationSeq
+  committedAssetRelocations.push({ ...entry, commitVersion: version })
+  if (committedAssetRelocations.length > MAX_COMMITTED_ASSET_RELOCATIONS) {
+    committedAssetRelocations.splice(0, committedAssetRelocations.length - MAX_COMMITTED_ASSET_RELOCATIONS)
+  }
+  return version
+}
+
+export const applyCommittedAssetRelocations = (input: {
+  windowId: number
+  tabId: string
+  writeMeta?: WriteScopeIdentity
+  markdown: string
+  fromDocPath: string
+  toDocPath: string
+  baseAssetRelocationVersion: number
+}): { markdown: string; rewrittenCount: number } => {
+  const { windowId, tabId, writeMeta, fromDocPath, toDocPath, baseAssetRelocationVersion } = input
+  if (committedAssetRelocations.length === 0) {
+    return { markdown: input.markdown, rewrittenCount: 0 }
+  }
+  let currentMarkdown = input.markdown
+  let totalRewritten = 0
+  let currentFromDoc = fromDocPath
+  const tabInst =
+    typeof writeMeta?.tabInstanceId === 'string' && writeMeta.tabInstanceId
+      ? writeMeta.tabInstanceId
+      : undefined
+  for (const reloc of committedAssetRelocations) {
+    if (reloc.commitVersion <= baseAssetRelocationVersion) continue
+    if (reloc.windowId !== windowId) continue
+    const sameTab = tabInst
+      ? reloc.tabInstanceId === tabInst
+      : reloc.tabId === tabId
+    if (!sameTab) continue
+    const res = reloc.rewrite(currentMarkdown, currentFromDoc || reloc.fromDocPath, toDocPath)
+    if (res.rewrittenCount > 0) {
+      currentMarkdown = res.markdown
+      totalRewritten += res.rewrittenCount
+      currentFromDoc = toDocPath
+    }
+  }
+  return { markdown: currentMarkdown, rewrittenCount: totalRewritten }
+}
+
 export const getCommittedDocumentPath = (
   windowId: number,
   tabId: string,
@@ -141,37 +262,63 @@ export const getDocumentWriteScopeStats = () => {
 
 const activeTabPathMutations = new Map<string, Promise<void>>()
 
+const acquireOrderedLockKeys = async(keys: readonly string[]): Promise<() => void> => {
+  const sorted = Array.from(new Set(keys)).sort()
+  const releases: Array<() => void> = []
+  for (const key of sorted) {
+    const prev = activeTabPathMutations.get(key) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const chained = prev.then(() => current)
+    activeTabPathMutations.set(key, chained)
+    await prev
+    releases.push(() => {
+      release()
+      if (activeTabPathMutations.get(key) === chained) {
+        activeTabPathMutations.delete(key)
+      }
+    })
+  }
+  return () => {
+    for (let i = releases.length - 1; i >= 0; i -= 1) {
+      releases[i]()
+    }
+  }
+}
+
 /**
  * Serialize path-mutating commits (Save As, untitled save-to-path, ordinary
- * rename, move-to, and assetsRename) for the same window + tab instance so a
- * paused rename can never race past a newer Save As commit (or vice versa)
- * and clobber the new draft or move the old source / assets directory.
+ * rename, move-to, and assetsRename) for the same window + tab instance AND
+ * across any canonical file paths involved so neither same-tab nor cross-window
+ * operations can race and clobber a newer draft or move the old source / assets.
  */
 export const runExclusiveDocumentPathMutation = async<T>(
   windowId: number,
   tabId: string,
   writeMeta: WriteScopeIdentity | undefined,
-  task: () => Promise<T>
+  task: () => Promise<T>,
+  paths?: readonly (string | undefined | null)[]
 ): Promise<T> => {
+  const keys: string[] = []
   const scopeKey =
     typeof writeMeta?.tabInstanceId === 'string' && writeMeta.tabInstanceId
       ? `win:${windowId}:inst:${writeMeta.tabInstanceId}`
       : `win:${windowId}:tab:${tabId}`
-  const prev = activeTabPathMutations.get(scopeKey) ?? Promise.resolve()
-  let release!: () => void
-  const current = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const chained = prev.then(() => current)
-  activeTabPathMutations.set(scopeKey, chained)
-  await prev
+  keys.push(scopeKey)
+  if (paths) {
+    for (const p of paths) {
+      if (typeof p === 'string' && p.length > 0) {
+        keys.push(`path:${canonicalizeFsPath(p)}`)
+      }
+    }
+  }
+  const releaseAll = await acquireOrderedLockKeys(keys)
   try {
     return await task()
   } finally {
-    release()
-    if (activeTabPathMutations.get(scopeKey) === chained) {
-      activeTabPathMutations.delete(scopeKey)
-    }
+    releaseAll()
   }
 }
 
@@ -263,7 +410,8 @@ export const writeFile = async(
   options: BufferEncoding | undefined = 'utf-8',
   revision?: number,
   revisionScope?: string,
-  beforeCommit?: () => void
+  beforeCommit?: () => void,
+  baseFileVersion?: number
 ): Promise<DocumentWriteResult> => {
   if (!pathname) {
     return Promise.reject(new Error('[ERROR] Cannot save file without path.'))
@@ -275,12 +423,19 @@ export const writeFile = async(
     pathname,
     revision,
     revisionScope,
+    baseFileVersion,
     write: async() => {
       const writeStartedAt = performance.now()
       const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
       const assertCanCommit = (): void => {
         if (revisionScope && documentWriteQueue.isScopeRetired(pathname, revisionScope)) {
           throw new WriteScopeRetiredError(pathname, revisionScope)
+        }
+        if (
+          revisionScope &&
+          documentWriteQueue.isFileVersionConflict(pathname, revisionScope, baseFileVersion)
+        ) {
+          throw new WriteFileConflictError(pathname, revisionScope)
         }
         beforeCommit?.()
       }

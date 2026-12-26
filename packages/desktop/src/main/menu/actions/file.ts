@@ -24,12 +24,19 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import {
+  WriteFileConflictError,
   WritePathOpSupersededError,
+  applyCommittedAssetRelocations,
+  getAssetRelocationVersion,
   getCommittedDocumentPath,
+  getDocumentFileCommitVersion,
+  isDocumentFileVersionConflict,
   isDocumentPathOpStale,
+  isDocumentTabWriteRetired,
   isDocumentWriteGenerationActive,
   isDocumentWriteScopeRetired,
   normalizeAndResolvePath,
+  recordDocumentFileCommit,
   resolveBoundDocumentWriteScope,
   runExclusiveDocumentPathMutation,
   tryCommitDocumentPathOp,
@@ -217,7 +224,7 @@ const isRenameSourceCurrent = (
   if (committedPath && path.resolve(committedPath) !== fromResolved) {
     return false
   }
-  const session = documentEncryptionSessions.getSession(tabId)
+  const session = documentEncryptionSessions.getSessionForWindow(tabId, windowId)
   if (session && path.resolve(session.pathname) !== fromResolved) {
     return false
   }
@@ -297,6 +304,8 @@ const saveFileForResponse = async(
   const resolvedTargetPath = !rawResolvedPath.endsWith(extension)
     ? `${rawResolvedPath}${extension}`
     : rawResolvedPath
+  const baseFileVersion = getDocumentFileCommitVersion(resolvedTargetPath)
+  const baseAssetRelocationVersion = getAssetRelocationVersion()
   const performSaveCommit = async(): Promise<SavedCloseTabInfo | void> => {
     if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
       return undefined
@@ -309,6 +318,27 @@ const saveFileForResponse = async(
       sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
       return undefined
     }
+    if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
+      win.webContents.send(
+        'mt::tab-save-failure',
+        id,
+        'Save blocked because the file was modified in another window.',
+        revision,
+        { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+        writeMeta
+      )
+      return undefined
+    }
+    const relocated = applyCommittedAssetRelocations({
+      windowId: win.id,
+      tabId: id,
+      writeMeta,
+      markdown,
+      fromDocPath: pathname || resolvedTargetPath,
+      toDocPath: resolvedTargetPath,
+      baseAssetRelocationVersion
+    })
+    const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
     let pathOpCommitResult: boolean | undefined
     let previousCommittedPath: string | undefined
     const assertPathOpCurrent = (): void => {
@@ -332,9 +362,10 @@ const saveFileForResponse = async(
       tabId: id,
       revisionScope,
       filePath: resolvedTargetPath,
-      markdown,
+      markdown: effectiveMarkdown,
       options: options as MarkdownDocumentOptions,
       revision,
+      baseFileVersion,
       beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
       onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
     })
@@ -343,6 +374,17 @@ const saveFileForResponse = async(
           return undefined
         }
         if (writeResult && !writeResult.written) {
+          if (writeResult.conflict) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save blocked because the file was modified in another window.',
+              revision,
+              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              writeMeta
+            )
+            return undefined
+          }
           // Skipped (superseded, retired, or duplicate) writes must never report
           // saved, clear dirty flags, update watcher state, or close tabs/windows.
           const reason = writeResult.retired
@@ -376,6 +418,7 @@ const saveFileForResponse = async(
             pathname: resolvedTargetPath,
             filename: newFilename,
             revision,
+            ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
             writeMeta
           })
           return {
@@ -402,6 +445,19 @@ const saveFileForResponse = async(
         }
       })
       .catch((err: unknown) => {
+        if (err instanceof WriteFileConflictError) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save blocked because the file was modified in another window.',
+              revision,
+              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              writeMeta
+            )
+          }
+          return undefined
+        }
         if (
           err instanceof WritePathOpSupersededError ||
           (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta))
@@ -425,7 +481,13 @@ const saveFileForResponse = async(
   // never block an explicit Save As or Rename.
   const holdsPathMutationLock = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
   return holdsPathMutationLock
-    ? runExclusiveDocumentPathMutation(win.id, id, writeMeta, performSaveCommit)
+    ? runExclusiveDocumentPathMutation(
+      win.id,
+      id,
+      writeMeta,
+      performSaveCommit,
+      [pathname, resolvedTargetPath]
+    )
     : performSaveCommit()
 }
 
@@ -761,6 +823,7 @@ ipcMain.on(
     // and execute file from filesystem watcher for a short time. The file may exists
     // on disk nevertheless but is already tracked by Inkiva.
     const alreadyExistOnDisk = !!pathname
+    const baseAssetRelocationVersion = getAssetRelocationVersion()
 
     const { filePath, canceled } = await dialog.showSaveDialog(win, {
       defaultPath:
@@ -773,6 +836,7 @@ ipcMain.on(
     }
 
     const resolvedTargetPath = path.resolve(filePath)
+    const baseFileVersion = getDocumentFileCommitVersion(resolvedTargetPath)
     await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
       if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
         return
@@ -785,6 +849,27 @@ ipcMain.on(
         sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
         return
       }
+      if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
+        win.webContents.send(
+          'mt::tab-save-failure',
+          id,
+          'Save As blocked because the target file was modified in another window.',
+          revision,
+          { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+          writeMeta
+        )
+        return
+      }
+      const relocated = applyCommittedAssetRelocations({
+        windowId: win.id,
+        tabId: id,
+        writeMeta,
+        markdown,
+        fromDocPath: pathname || resolvedTargetPath,
+        toDocPath: resolvedTargetPath,
+        baseAssetRelocationVersion
+      })
+      const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
       let pathOpCommitResult: boolean | undefined
       let previousCommittedPath: string | undefined
       const assertPathOpCurrent = (): void => {
@@ -804,9 +889,10 @@ ipcMain.on(
           tabId: id,
           revisionScope,
           filePath: resolvedTargetPath,
-          markdown,
+          markdown: effectiveMarkdown,
           options: options as MarkdownDocumentOptions,
           revision,
+          baseFileVersion,
           beforeCommit: assertPathOpCurrent,
           onBeforePathnameUpdate: commitPathOpOnce
         })
@@ -814,6 +900,17 @@ ipcMain.on(
           return
         }
         if (writeResult && !writeResult.written) {
+          if (writeResult.conflict) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save As blocked because the target file was modified in another window.',
+              revision,
+              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              writeMeta
+            )
+            return
+          }
           const reason = writeResult.retired
             ? 'retired'
             : (writeResult.superseded ? 'superseded' : 'duplicate')
@@ -843,6 +940,7 @@ ipcMain.on(
             pathname: resolvedTargetPath,
             filename: newFilename,
             revision,
+            ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
             writeMeta
           })
         } else if (
@@ -863,6 +961,7 @@ ipcMain.on(
             pathname: resolvedTargetPath,
             filename: newFilename,
             revision,
+            ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
             writeMeta
           })
         } else {
@@ -870,6 +969,19 @@ ipcMain.on(
           win.webContents.send('mt::tab-saved', id, revision, writeMeta)
         }
       } catch (err: unknown) {
+        if (err instanceof WriteFileConflictError) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              'Save As blocked because the target file was modified in another window.',
+              revision,
+              { code: 'EBUSY', summary: 'File busy: another window saved a newer version of this file.' },
+              writeMeta
+            )
+          }
+          return
+        }
         if (
           err instanceof WritePathOpSupersededError ||
           isDocumentPathOpStale(win.id, id, writeMeta)
@@ -885,7 +997,7 @@ ipcMain.on(
           win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
         }
       }
-    })
+    }, [pathname, resolvedTargetPath])
   }
 )
 
@@ -1122,7 +1234,14 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     return
   }
   const boundGeneration = writeMeta?.windowGeneration
+  const boundScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
+  const baseFromFileVersion = getDocumentFileCommitVersion(pathname)
+  const baseToFileVersion = getDocumentFileCommitVersion(newPathname)
   if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+    return
+  }
+  if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+    sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
     return
   }
   if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
@@ -1136,6 +1255,10 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
       return
     }
+    if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
+      return
+    }
     if (!isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
@@ -1145,6 +1268,8 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
       sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
       return
     }
+    recordDocumentFileCommit(pathname, boundScope ?? undefined)
+    recordDocumentFileCommit(newPathname, boundScope ?? undefined)
     const effectiveOldPathname = previousCommittedPath || pathname
     documentEncryptionSessions.movePath(effectiveOldPathname, newPathname)
     if (effectiveOldPathname !== newPathname) {
@@ -1167,8 +1292,24 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         return
       }
+      if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+        sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
+        return
+      }
       if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        return
+      }
+      if (
+        isDocumentFileVersionConflict(pathname, boundScope ?? undefined, baseFromFileVersion) ||
+        isDocumentFileVersionConflict(newPathname, boundScope ?? undefined, baseToFileVersion)
+      ) {
+        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        e.sender.send('mt::show-notification', {
+          title: 'Rename failed',
+          type: 'error',
+          message: 'Rename blocked because the file was modified in another window.'
+        })
         return
       }
       if (!isCaseOnly && !confirmedReplace && (await exists(newPathname))) {
@@ -1207,7 +1348,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname, writeMeta }: Rena
           message: errorObj.message
         })
       }
-    })
+    }, [pathname, newPathname])
   }
 
   if (isCaseOnly || !(await exists(newPathname))) {
@@ -1238,7 +1379,13 @@ ipcMain.on(
       return
     }
     const boundGeneration = writeMeta?.windowGeneration
+    const boundScope = resolveBoundDocumentWriteScope(win.id, id, writeMeta)
+    const baseFromFileVersion = getDocumentFileCommitVersion(pathname)
     if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
+      return
+    }
+    if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+      sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
       return
     }
     if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
@@ -1255,13 +1402,32 @@ ipcMain.on(
       sendTabSaveSkipped(win, id, undefined, 'canceled', writeMeta)
       return
     }
+    const baseToFileVersion = getDocumentFileCommitVersion(filePath)
     await runExclusiveDocumentPathMutation(win.id, id, writeMeta, () => new Promise<void>((resolve) => {
       if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
         resolve()
         return
       }
+      if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+        sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
+        resolve()
+        return
+      }
       if (isDocumentPathOpStale(win.id, id, writeMeta) || !isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
         sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        resolve()
+        return
+      }
+      if (
+        isDocumentFileVersionConflict(pathname, boundScope ?? undefined, baseFromFileVersion) ||
+        isDocumentFileVersionConflict(filePath, boundScope ?? undefined, baseToFileVersion)
+      ) {
+        sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
+        e.sender.send('mt::show-notification', {
+          title: 'Move failed',
+          type: 'error',
+          message: 'Move blocked because the file was modified in another window.'
+        })
         resolve()
         return
       }
@@ -1281,6 +1447,10 @@ ipcMain.on(
           if (writeMeta !== undefined && !isDocumentWriteGenerationActive(win.id, boundGeneration)) {
             return
           }
+          if (isDocumentTabWriteRetired(win.id, id, pathname, writeMeta)) {
+            sendTabSaveSkipped(win, id, undefined, 'retired', writeMeta)
+            return
+          }
           if (!isRenameSourceCurrent(win.id, id, pathname, writeMeta)) {
             sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
             return
@@ -1290,6 +1460,8 @@ ipcMain.on(
             sendTabSaveSkipped(win, id, undefined, 'superseded', writeMeta)
             return
           }
+          recordDocumentFileCommit(pathname, boundScope ?? undefined)
+          recordDocumentFileCommit(filePath, boundScope ?? undefined)
           const effectiveOldPathname = previousCommittedPath || pathname
           documentEncryptionSessions.movePath(effectiveOldPathname, filePath)
           if (effectiveOldPathname !== filePath) {
@@ -1309,7 +1481,7 @@ ipcMain.on(
           resolve()
         }
       })
-    }))
+    }), [pathname, filePath])
   }
 )
 

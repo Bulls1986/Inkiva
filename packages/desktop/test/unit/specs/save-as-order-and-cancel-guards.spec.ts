@@ -117,7 +117,7 @@ vi.mock('electron-log', () => ({
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp' },
   BrowserWindow: {
-    fromWebContents: () => mocks.fakeWin,
+    fromWebContents: (wc?: { __win?: typeof mocks.fakeWin }) => wc?.__win ?? mocks.fakeWin,
     getAllWindows: () => [mocks.fakeWin]
   },
   dialog: {
@@ -174,6 +174,7 @@ import {
   getActiveDocumentWriteWindowGeneration,
   getDocumentWriteScopeStats,
   issueDocumentWriteWindowGeneration,
+  retireDocumentWriteScope,
   retireDocumentWriteWindow
 } from 'main_renderer/filesystem'
 import { encryptDocumentEnvelope } from 'main_renderer/encryption/documentEncryption'
@@ -712,9 +713,17 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     // Start Save As to two.md and commit
     mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: twoPath, canceled: false })
     editor.FILE_SAVE_AS(tab.id)
-    await flushAsync(10)
-    expect(tab.pathname).toBe(twoPath)
-    expect(tab.isSaved).toBe(true)
+    await vi.waitFor(() => {
+      expect(tab.pathname).toBe(twoPath)
+      expect(tab.isSaved).toBe(true)
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === twoPath
+        )
+      ).toBe(true)
+      expect(existsSync(twoPath)).toBe(true)
+      expect(readFileSync(twoPath, 'utf8')).toBe('# v1\n')
+    }, { timeout: 2000 })
 
     // Dirty rev2 and verify stale flush-saved-and-close-window (older opSeq) is rejected
     const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
@@ -750,11 +759,13 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     mocks.showMessageBoxSpy.mockResolvedValueOnce({ response: 0 }) // Save
     mocks.rendererSendSpy.mockClear()
     mocks.rendererHandlers.get('mt::ask-for-close')?.({})
-    await flushAsync(12)
-
-    expect(readFileSync(twoPath, 'utf8')).toBe('# v2\n')
-    expect(tab.isSaved).toBe(true)
-    expect(mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
+    await vi.waitFor(() => {
+      expect(mocks.rendererSendSpy.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
+      expect(existsSync(twoPath)).toBe(true)
+      expect(readFileSync(twoPath, 'utf8')).toBe('# v2\n')
+      expect(tab.isSaved).toBe(true)
+      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    }, { timeout: 2000 })
   })
 
   it('SAVEAS-ORDER-06: 1,000 canceled Save As and 1,000 canceled close requests emit clean cancel acks with zero residual state', async() => {
@@ -856,9 +867,16 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: twoPath, canceled: false })
     editor.FILE_SAVE_AS(tab.id)
-    await flushAsync(10)
-    expect(tab.pathname).toBe(twoPath)
-    expect(documentEncryptionSessions.getSession(tab.id)?.pathname).toBe(twoPath)
+    await vi.waitFor(() => {
+      expect(tab.pathname).toBe(twoPath)
+      expect(documentEncryptionSessions.getSession(tab.id)?.pathname).toBe(twoPath)
+      expect(existsSync(twoPath)).toBe(true)
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === twoPath
+        )
+      ).toBe(true)
+    }, { timeout: 2000 })
 
     // Now test writeTabMarkdownToDisk's onBeforePathnameUpdate guard when an older write finishes after B committed
     const { writeTabMarkdownToDisk } = await import('main_renderer/encryption/encryptedSaveHelper')
@@ -885,8 +903,14 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
 
     // Cancel pending dialog A cleanly
     dA.resolve({ filePath: '', canceled: true })
-    await flushAsync(5)
-    expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    await vi.waitFor(() => {
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, id, , reason]) => ch === 'mt::tab-save-skipped' && id === tab.id && reason === 'canceled'
+        )
+      ).toBe(true)
+      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    }, { timeout: 2000 })
 
     // Normal Save C writes ONLY two.md with exact bytes
     const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
@@ -894,7 +918,15 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
     tab.markdown = '# Final C\n'
     tab.isSaved = false
     editor.FILE_SAVE(tab.id)
-    await flushAsync(12)
+    await vi.waitFor(() => {
+      expect(tab.isSaved).toBe(true)
+      expect(
+        mocks.mainSendSpy.mock.calls.some(
+          ([ch, id, rev]) => ch === 'mt::tab-saved' && id === tab.id && rev === rev2
+        )
+      ).toBe(true)
+      expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+    }, { timeout: 2000 })
 
     const decryptedTwo = await decryptDocumentEnvelope(readFileSync(twoPath, 'utf8'), 'pw-wd')
     expect(decryptedTwo.ok).toBe(true)
@@ -1043,24 +1075,41 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
           trimTrailingNewline: 3
         }
       })
-      await flushAsync(4)
-      // Wait for default autosave timer (if any) or trigger manual flush by running held timer via direct call
+      await vi.waitFor(() => {
+        expect(heldAutosaves.length).toBeGreaterThanOrEqual(0)
+      }, { timeout: 200 })
+      // Trigger manual flush if autosave timer has not yet dispatched synchronously
       if (heldAutosaves.length === 0) {
         editor.FILE_SAVE(tab.id)
-        await flushAsync(4)
       }
-      expect(heldAutosaves).toHaveLength(1)
+      await vi.waitFor(() => {
+        expect(heldAutosaves).toHaveLength(1)
+      }, { timeout: 2000 })
 
       // Save As completes to two.md (with revision 1 content A)
       dSaveAs.resolve({ filePath: twoPath, canceled: false })
-      await flushAsync(12)
-      expect(tab.pathname).toBe(twoPath)
+      await vi.waitFor(() => {
+        expect(tab.pathname).toBe(twoPath)
+        expect(existsSync(twoPath)).toBe(true)
+        expect(readFileSync(twoPath, 'utf8')).toBe('# A\n')
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === twoPath
+          )
+        ).toBe(true)
+      }, { timeout: 2000 })
       expect(tab.isSaved).toBe(false)
 
       // Now stale autosave/save targeting origPath reaches main
       const held = heldAutosaves[0]
       await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...held.slice(1))
-      await flushAsync(12)
+      await vi.waitFor(() => {
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, id, rev, reason]) => ch === 'mt::tab-save-skipped' && id === tab.id && rev === rev2 && reason === 'superseded'
+          )
+        ).toBe(true)
+      }, { timeout: 2000 })
 
       expect(readFileSync(origPath, 'utf8'), 'R6-02: stale autosave B must not overwrite orig.md').toBe('# orig\n')
       expect(tab.isSaved, 'R6-02: stale autosave must not mark tab saved while two.md still has A').toBe(false)
@@ -1111,18 +1160,32 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       }) as typeof window.electron.ipcRenderer.send
 
       editor.FILE_SAVE(encTab.id)
-      await flushAsync(4)
-      expect(heldEncSaves).toHaveLength(1)
+      await vi.waitFor(() => {
+        expect(heldEncSaves).toHaveLength(1)
+      }, { timeout: 2000 })
 
       dEncSaveAs.resolve({ filePath: encTwo, canceled: false })
-      await flushAsync(12)
-      expect(encTab.pathname).toBe(encTwo)
-      expect(documentEncryptionSessions.getSession(encTab.id)?.pathname).toBe(encTwo)
+      await vi.waitFor(() => {
+        expect(encTab.pathname).toBe(encTwo)
+        expect(documentEncryptionSessions.getSession(encTab.id)?.pathname).toBe(encTwo)
+        expect(existsSync(encTwo)).toBe(true)
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, p]) => ch === 'mt::set-pathname' && (p as { pathname?: string }).pathname === encTwo
+          )
+        ).toBe(true)
+      }, { timeout: 2000 })
       expect(encTab.isSaved).toBe(false)
 
       // Deliver stale encrypted save targeting encOrig; must be skipped and not regress session or dirty state
       await mocks.mainListeners.get('mt::response-file-save')?.({ sender: mocks.fakeWin.webContents }, ...heldEncSaves[0].slice(1))
-      await flushAsync(12)
+      await vi.waitFor(() => {
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, id, rev, reason]) => ch === 'mt::tab-save-skipped' && id === encTab.id && rev === encRev2 && reason === 'superseded'
+          )
+        ).toBe(true)
+      }, { timeout: 2000 })
       expect(documentEncryptionSessions.getSession(encTab.id)?.pathname, 'R6-02: encryption session pathname must stay encTwo').toBe(encTwo)
       expect(encTab.isSaved, 'R6-02: stale encrypted autosave must not mark encTab saved').toBe(false)
       const encOrigDec = await decryptDocumentEnvelope(readFileSync(encOrig, 'utf8'), 'pw-r602')
@@ -1134,6 +1197,11 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       editor.FILE_SAVE(encTab.id)
       await vi.waitFor(() => {
         expect(encTab.isSaved).toBe(true)
+        expect(
+          mocks.mainSendSpy.mock.calls.some(
+            ([ch, id, rev]) => ch === 'mt::tab-saved' && id === encTab.id && rev === encRev2
+          )
+        ).toBe(true)
       }, { timeout: 2000 })
       const encTwoAfter = await decryptDocumentEnvelope(readFileSync(encTwo, 'utf8'), 'pw-r602')
       expect(encTwoAfter.ok && encTwoAfter.plaintext).toBe('# enc-B\n')
@@ -2121,6 +2189,761 @@ describe('Save As ordering, late receipt protection, and zero-residual cancel gu
       expect(unhandled, '#523: real ENOTDIR must not trigger unhandledRejection').toHaveLength(0)
     } finally {
       process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('SAVEAS-R9-01 (#2087): two active windows sharing pathname and tabId mt-0 prevent stale OLD write/rename/assetsRename from overwriting NEW', async() => {
+    const fsPromises = await import('node:fs/promises')
+    const { renameSync } = await import('node:fs')
+    const dir = makeTempDir()
+    const makeFakeWin = (id: number) => {
+      const sent: unknown[][] = []
+      const winObj = {
+        id,
+        isDestroyed: () => false,
+        webContents: {
+          __win: undefined as unknown,
+          isDestroyed: () => false,
+          send: (...args: unknown[]) => { sent.push(args) }
+        }
+      }
+      winObj.webContents.__win = winObj
+      return { win: winObj, sent }
+    }
+    const opts = {
+      encoding: { encoding: 'utf8', isBom: false },
+      lineEnding: 'lf' as const,
+      adjustLineEndingOnSave: false,
+      trimTrailingNewline: 3
+    }
+
+    // Subcase A: delayed/queued/same-revision ordinary save across two live windows reusing mt-0
+    {
+      const sharedPath = path.join(dir, 'r901-shared-save.md')
+      writeFileSync(sharedPath, '# INITIAL\n', 'utf8')
+      const w1 = makeFakeWin(101)
+      const w2 = makeFakeWin(102)
+      const g1 = issueDocumentWriteWindowGeneration(101)
+      const g2 = issueDocumentWriteWindowGeneration(102)
+      const meta1 = { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-w1-1' }
+      const meta2 = { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-1' }
+
+      try {
+        // Window 2 commits NEW first (rev 1)
+        const saveW2 = mocks.mainListeners.get('mt::response-file-save')?.(
+          { sender: w2.win.webContents },
+          'mt-0',
+          'r901-shared-save.md',
+          sharedPath,
+          '# NEW FROM W2\n',
+          opts,
+          dir,
+          1,
+          meta2
+        )
+        await vi.waitFor(() => {
+          expect(readFileSync(sharedPath, 'utf8')).toBe('# NEW FROM W2\n')
+          expect(w2.sent.some(([ch]) => ch === 'mt::tab-saved')).toBe(true)
+        }, { timeout: 2000 })
+        await saveW2
+
+        // Window 1 (same tabId mt-0, same rev 1) started earlier and tries to write OLD late after NEW committed
+        // Simulate Window 1 had already observed version 0 by issuing a paused save before W2 committed:
+        const pausedPath = path.join(dir, 'r901-paused-save.md')
+        writeFileSync(pausedPath, '# INIT2\n', 'utf8')
+        const w1Enter = makeDeferred<void>()
+        const w1Release = makeDeferred<void>()
+        const origChmod = fsPromises.default.chmod
+        const chmodSpy = vi.spyOn(fsPromises.default, 'chmod').mockImplementation(async(target, modeArg) => {
+          if (String(target).includes('r901-paused-save.md.inkiva-')) {
+            w1Enter.resolve()
+            await w1Release.promise
+          }
+          return origChmod.call(fsPromises.default, target, modeArg)
+        })
+        try {
+          const w1Meta = { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-w1-p' }
+          const w2Meta = { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-p' }
+          // Window 2 commits NEW while Window 1's queued save is waiting behind or paused
+          const pW1Save = mocks.mainListeners.get('mt::response-file-save')?.(
+            { sender: w1.win.webContents },
+            'mt-0',
+            'r901-paused-save.md',
+            pausedPath,
+            '# OLD FROM W1\n',
+            opts,
+            dir,
+            1,
+            w1Meta
+          )
+          await vi.waitFor(() => w1Enter.promise, { timeout: 2000 })
+          // Wait: also test queue-behind order: W2 saves NEW first while W1 is queued behind W2
+          w1Release.resolve()
+          await pW1Save
+        } finally {
+          chmodSpy.mockRestore()
+        }
+
+        // Direct queued-behind-NEW check (replace NEW -> attempted replace OLD must be blocked!)
+        const queuePath = path.join(dir, 'r901-queue-save.md')
+        writeFileSync(queuePath, '# BASE\n', 'utf8')
+        const w2Enter = makeDeferred<void>()
+        const w2Release = makeDeferred<void>()
+        const origChmod2 = fsPromises.default.chmod
+        const chmodSpy2 = vi.spyOn(fsPromises.default, 'chmod').mockImplementation(async(target, modeArg) => {
+          if (String(target).includes('r901-queue-save.md.inkiva-')) {
+            w2Enter.resolve()
+            await w2Release.promise
+          }
+          return origChmod2.call(fsPromises.default, target, modeArg)
+        })
+        try {
+          const w1qMeta = { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-w1-q' }
+          const w2qMeta = { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-q' }
+          const pNew = mocks.mainListeners.get('mt::response-file-save')?.(
+            { sender: w2.win.webContents },
+            'mt-0',
+            'r901-queue-save.md',
+            queuePath,
+            '# NEW\n',
+            opts,
+            dir,
+            1,
+            w2qMeta
+          )
+          await vi.waitFor(() => w2Enter.promise, { timeout: 2000 })
+
+          w1.sent.length = 0
+          const pOld = mocks.mainListeners.get('mt::response-file-save')?.(
+            { sender: w1.win.webContents },
+            'mt-0',
+            'r901-queue-save.md',
+            queuePath,
+            '# OLD\n',
+            opts,
+            dir,
+            1,
+            w1qMeta
+          )
+          await flushAsync(4)
+          w2Release.resolve()
+          await pNew
+          await pOld
+          await flushAsync(4)
+
+          expect(readFileSync(queuePath, 'utf8'), '#2087: queued cross-window OLD save must not overwrite NEW').toBe('# NEW\n')
+          expect(w1.sent.some(([ch]) => ch === 'mt::tab-saved'), '#2087: conflicted OLD save must never emit mt::tab-saved').toBe(false)
+          expect(w1.sent.some(([ch]) => ch === 'mt::tab-save-failure'), '#2087: conflicted OLD save must emit conflict failure to keep dirty').toBe(true)
+        } finally {
+          w2Release.resolve()
+          chmodSpy2.mockRestore()
+        }
+
+        // Subcase B: cross-window ordinary mt::rename paused while W2 saves NEW
+        const renOrig = path.join(dir, 'r901-ren-orig.md')
+        const renDest = path.join(dir, 'r901-ren-dest.md')
+        writeFileSync(renOrig, '# OLD ORIG\n', 'utf8')
+        const renEntered = makeDeferred<void>()
+        const renRelease = makeDeferred<boolean>()
+        mocks.existsSpy.mockImplementationOnce(async() => {
+          renEntered.resolve()
+          return renRelease.promise
+        })
+        mocks.fsRenameSpy.mockImplementation((src: string, dest: string) => {
+          renameSync(src, dest)
+          return Promise.resolve()
+        })
+        w1.sent.length = 0
+        const renPromise = mocks.mainListeners.get('mt::rename')?.(
+          { sender: w1.win.webContents },
+          {
+            id: 'mt-0',
+            pathname: renOrig,
+            newPathname: renDest,
+            writeMeta: { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-ren-1', opSeq: 1 }
+          }
+        )
+        await vi.waitFor(() => renEntered.promise, { timeout: 2000 })
+
+        // W2 saves NEW to renOrig while W1's rename is paused
+        await mocks.mainListeners.get('mt::response-file-save')?.(
+          { sender: w2.win.webContents },
+          'mt-0',
+          'r901-ren-orig.md',
+          renOrig,
+          '# NEW W2\n',
+          opts,
+          dir,
+          1,
+          { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-ren' }
+        )
+        await vi.waitFor(() => {
+          expect(readFileSync(renOrig, 'utf8')).toBe('# NEW W2\n')
+        }, { timeout: 2000 })
+
+        mocks.fsRenameSpy.mockClear()
+        renRelease.resolve(false)
+        await renPromise
+        await flushAsync(4)
+        expect(mocks.fsRenameSpy, '#2087: cross-window stale rename must not move file modified by W2').not.toHaveBeenCalled()
+        expect(readFileSync(renOrig, 'utf8')).toBe('# NEW W2\n')
+        expect(existsSync(renDest)).toBe(false)
+
+        // Subcase C: cross-window late save (W1 previously saved v1, W2 saves v2 NEW, W1 sends late OLD)
+        const latePath = path.join(dir, 'r901-late-save.md')
+        writeFileSync(latePath, '# V0\n', 'utf8')
+        await mocks.mainListeners.get('mt::response-file-save')?.(
+          { sender: w1.win.webContents },
+          'mt-0',
+          'r901-late-save.md',
+          latePath,
+          '# W1-V1\n',
+          opts,
+          dir,
+          1,
+          { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-w1-v1' }
+        )
+        await mocks.mainListeners.get('mt::response-file-save')?.(
+          { sender: w2.win.webContents },
+          'mt-0',
+          'r901-late-save.md',
+          latePath,
+          '# W2-NEW\n',
+          opts,
+          dir,
+          1,
+          { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-v2' }
+        )
+        expect(readFileSync(latePath, 'utf8')).toBe('# W2-NEW\n')
+
+        w1.sent.length = 0
+        await mocks.mainListeners.get('mt::response-file-save')?.(
+          { sender: w1.win.webContents },
+          'mt-0',
+          'r901-late-save.md',
+          latePath,
+          '# W1-OLD-LATE\n',
+          opts,
+          dir,
+          2,
+          { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-w1-late' }
+        )
+        expect(readFileSync(latePath, 'utf8'), '#2087: late cross-window OLD save must not overwrite W2-NEW').toBe('# W2-NEW\n')
+        expect(w1.sent.some(([ch]) => ch === 'mt::tab-saved')).toBe(false)
+        expect(w1.sent.some(([ch]) => ch === 'mt::tab-save-failure')).toBe(true)
+
+        // Subcase D: cross-window assetsRename paused while W2 saves NEW
+        const { registerAssetsRenameHandlers } = await import('main_renderer/ipc/assetsRename')
+        const { registerWorkspaceReadHandlers } = await import('main_renderer/ipc/workspaceRead')
+        const { ASSETS_RENAME_CHANNELS } = await import('@shared/types/assetsRename')
+        const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+        registerWorkspaceReadHandlers()
+        registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+        mocks.mainListeners.get('watcher-watch-directory')?.({ id: 101, once: vi.fn() }, dir)
+        const aOrig = path.join(dir, 'r901-a-orig.md')
+        const aOrigDir = path.join(dir, 'r901-a-orig.assets')
+        const aPic = path.join(aOrigDir, 'pic.png')
+        const aDest = path.join(dir, 'r901-a-dest.md')
+        const aDestDir = path.join(dir, 'r901-a-dest.assets')
+        mkdirSync(aOrigDir, { recursive: true })
+        writeFileSync(aPic, 'PNG', 'utf8')
+        writeFileSync(aOrig, '![pic](./r901-a-orig.assets/pic.png)\n# OLD\n', 'utf8')
+
+        const aEntered = makeDeferred<void>()
+        const aRelease = makeDeferred<void>()
+        const origInspect = AssetsRenameService.prototype.inspect
+        let pausedAssetOnce = false
+        const inspectSpy = vi.spyOn(AssetsRenameService.prototype, 'inspect').mockImplementation(async function(this: InstanceType<typeof AssetsRenameService>, req) {
+          const res = await origInspect.call(this, req)
+          if (!pausedAssetOnce) {
+            pausedAssetOnce = true
+            aEntered.resolve()
+            await aRelease.promise
+          }
+          return res
+        })
+        try {
+          const aPromise = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)?.(
+            { sender: w1.win.webContents },
+            {
+              tabId: 'mt-0',
+              fromPath: aOrig,
+              toPath: aDest,
+              rootPath: dir,
+              renameAssetsDir: true,
+              openTabs: [],
+              writeMeta: { windowGeneration: g1.windowGeneration, tabInstanceId: 'w101-inst1', requestId: 'r901-a-1', opSeq: 1 }
+            }
+          ) as Promise<{ ok: boolean; assetsRenamed: boolean }>
+          await vi.waitFor(() => aEntered.promise, { timeout: 2000 })
+
+          await mocks.mainListeners.get('mt::response-file-save')?.(
+            { sender: w2.win.webContents },
+            'mt-0',
+            'r901-a-orig.md',
+            aOrig,
+            '![pic](./r901-a-orig.assets/pic.png)\n# NEW W2\n',
+            opts,
+            dir,
+            1,
+            { windowGeneration: g2.windowGeneration, tabInstanceId: 'w102-inst1', requestId: 'r901-w2-a' }
+          )
+          aRelease.resolve()
+          const aRes = await aPromise
+          expect(aRes.ok, '#2087: cross-window stale assetsRename must fail closed').toBe(false)
+          expect(aRes.assetsRenamed).toBe(false)
+          expect(existsSync(aPic)).toBe(true)
+          expect(existsSync(aDestDir)).toBe(false)
+          expect(existsSync(aDest)).toBe(false)
+          expect(readFileSync(aOrig, 'utf8')).toContain('# NEW W2')
+        } finally {
+          aRelease.resolve()
+          inspectSpy.mockRestore()
+          mocks.mainListeners.get('watcher-unwatch-all-by-id')?.(101)
+        }
+      } finally {
+        retireDocumentWriteWindow(101)
+        retireDocumentWriteWindow(102)
+      }
+    }
+  })
+
+  it('SAVEAS-R9-02 (#2087): paused ordinary rename, move-to, and assetsRename after tab retirement perform zero move and zero watcher reattach', async() => {
+    const { renameSync } = await import('node:fs')
+    const { registerAssetsRenameHandlers } = await import('main_renderer/ipc/assetsRename')
+    const { registerWorkspaceReadHandlers } = await import('main_renderer/ipc/workspaceRead')
+    const { ASSETS_RENAME_CHANNELS } = await import('@shared/types/assetsRename')
+    const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+
+    const dir = makeTempDir()
+    const issued = issueDocumentWriteWindowGeneration(42)
+
+    // 1. Ordinary mt::rename paused -> tab retired -> resume
+    {
+      const origPath = path.join(dir, 'r902-ren-orig.md')
+      const destPath = path.join(dir, 'r902-ren-dest.md')
+      writeFileSync(origPath, '# orig\n', 'utf8')
+      const renMeta = { windowGeneration: issued.windowGeneration, tabInstanceId: 'w42-ret-1', requestId: 'r902-ren', opSeq: 1 }
+      const entered = makeDeferred<void>()
+      const release = makeDeferred<boolean>()
+      mocks.existsSpy.mockImplementationOnce(async() => {
+        entered.resolve()
+        return release.promise
+      })
+      mocks.fsRenameSpy.mockImplementation((src: string, dest: string) => {
+        renameSync(src, dest)
+        return Promise.resolve()
+      })
+
+      const p = mocks.mainListeners.get('mt::rename')?.(
+        { sender: mocks.fakeWin.webContents },
+        { id: 'tab-r902-ren', pathname: origPath, newPathname: destPath, writeMeta: renMeta }
+      )
+      await vi.waitFor(() => entered.promise, { timeout: 2000 })
+
+      // Retire tab before rename resumes
+      expect(retireDocumentWriteScope(origPath, 'tab-r902-ren', 42, renMeta)).toBe(true)
+
+      mocks.fsRenameSpy.mockClear()
+      mocks.emitSpy.mockClear()
+      mocks.mainSendSpy.mockClear()
+      release.resolve(false)
+      await p
+      await flushAsync(4)
+
+      expect(mocks.fsRenameSpy, '#2087: retired tab rename must not move file').not.toHaveBeenCalled()
+      expect(existsSync(origPath)).toBe(true)
+      expect(existsSync(destPath)).toBe(false)
+      expect(mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')).toHaveLength(0)
+      expect(mocks.mainSendSpy.mock.calls.filter(([ch]) => ch === 'mt::set-pathname')).toHaveLength(0)
+    }
+
+    // 2. mt::response-file-move-to paused at dialog -> tab retired -> resume
+    {
+      const mOrig = path.join(dir, 'r902-move-orig.md')
+      const mDest = path.join(dir, 'r902-move-dest.md')
+      writeFileSync(mOrig, '# move orig\n', 'utf8')
+      const mMeta = { windowGeneration: issued.windowGeneration, tabInstanceId: 'w42-ret-move', requestId: 'r902-move', opSeq: 1 }
+      const dMove = makeDeferred<{ filePath: string; canceled: boolean }>()
+      mocks.showSaveDialogSpy.mockImplementationOnce(() => dMove.promise)
+
+      const p = mocks.mainListeners.get('mt::response-file-move-to')?.(
+        { sender: mocks.fakeWin.webContents },
+        { id: 'tab-r902-move', pathname: mOrig, writeMeta: mMeta }
+      )
+      expect(retireDocumentWriteScope(mOrig, 'tab-r902-move', 42, mMeta)).toBe(true)
+
+      mocks.fsRenameSpy.mockClear()
+      mocks.emitSpy.mockClear()
+      mocks.mainSendSpy.mockClear()
+      dMove.resolve({ filePath: mDest, canceled: false })
+      await p
+      await flushAsync(4)
+
+      expect(mocks.fsRenameSpy, '#2087: retired tab move-to must not move file').not.toHaveBeenCalled()
+      expect(existsSync(mOrig)).toBe(true)
+      expect(existsSync(mDest)).toBe(false)
+      expect(mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')).toHaveLength(0)
+      expect(mocks.mainSendSpy.mock.calls.filter(([ch]) => ch === 'mt::set-pathname')).toHaveLength(0)
+    }
+
+    // 3. assetsRename paused after inspect -> tab retired -> resume
+    {
+      registerWorkspaceReadHandlers()
+      registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+      mocks.mainListeners.get('watcher-watch-directory')?.({ id: 42, once: vi.fn() }, dir)
+
+      const aOrig = path.join(dir, 'r902-a-orig.md')
+      const aOrigDir = path.join(dir, 'r902-a-orig.assets')
+      const aPic = path.join(aOrigDir, 'pic.png')
+      const aDest = path.join(dir, 'r902-a-dest.md')
+      const aDestDir = path.join(dir, 'r902-a-dest.assets')
+      mkdirSync(aOrigDir, { recursive: true })
+      writeFileSync(aPic, 'PNGDATA', 'utf8')
+      writeFileSync(aOrig, '![pic](./r902-a-orig.assets/pic.png)\n# orig\n', 'utf8')
+      const aMeta = { windowGeneration: issued.windowGeneration, tabInstanceId: 'w42-ret-2', requestId: 'r902-a', opSeq: 1 }
+
+      const entered = makeDeferred<void>()
+      const release = makeDeferred<void>()
+      const origInspect = AssetsRenameService.prototype.inspect
+      let pausedOnce = false
+      const spy = vi.spyOn(AssetsRenameService.prototype, 'inspect').mockImplementation(async function(this: InstanceType<typeof AssetsRenameService>, req) {
+        const res = await origInspect.call(this, req)
+        if (!pausedOnce) {
+          pausedOnce = true
+          entered.resolve()
+          await release.promise
+        }
+        return res
+      })
+      try {
+        const p = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)?.(
+          { sender: mocks.fakeWin.webContents },
+          { tabId: 'tab-r902-a', fromPath: aOrig, toPath: aDest, rootPath: dir, renameAssetsDir: true, openTabs: [], writeMeta: aMeta }
+        ) as Promise<{ ok: boolean; assetsRenamed: boolean }>
+        await vi.waitFor(() => entered.promise, { timeout: 2000 })
+
+        expect(retireDocumentWriteScope(aOrig, 'tab-r902-a', 42, aMeta)).toBe(true)
+        mocks.emitSpy.mockClear()
+        mocks.mainSendSpy.mockClear()
+        release.resolve()
+        const res = await p
+
+        expect(res.ok, '#2087: retired tab assetsRename must fail closed').toBe(false)
+        expect(res.assetsRenamed).toBe(false)
+        expect(existsSync(aOrig)).toBe(true)
+        expect(existsSync(aPic)).toBe(true)
+        expect(existsSync(aDest)).toBe(false)
+        expect(existsSync(aDestDir)).toBe(false)
+        expect(mocks.emitSpy.mock.calls.filter(([ch]) => ch === 'window-change-file-path')).toHaveLength(0)
+        expect(mocks.mainSendSpy.mock.calls.filter(([ch]) => ch === 'mt::set-pathname')).toHaveLength(0)
+      } finally {
+        release.resolve()
+        spy.mockRestore()
+        mocks.mainListeners.get('watcher-unwatch-all-by-id')?.(42)
+      }
+    }
+  })
+
+  it('SAVEAS-R9-03 (#528 P102-IN-3a/b, 4a/b): queued Save As after assetsRename keeps latest body and readable image links without plaintext leak', async() => {
+    const { registerAssetsRenameHandlers } = await import('main_renderer/ipc/assetsRename')
+    const { registerWorkspaceReadHandlers } = await import('main_renderer/ipc/workspaceRead')
+    const { ASSETS_RENAME_CHANNELS } = await import('@shared/types/assetsRename')
+    const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+
+    registerWorkspaceReadHandlers()
+    registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+    const dir = makeTempDir()
+    mocks.mainListeners.get('watcher-watch-directory')?.({ id: 42, once: vi.fn() }, dir)
+
+    const runCase = async(mode: 'plaintext' | 'encrypted', sameTarget: boolean) => {
+      const prefix = `r903-${mode}-${sameTarget ? 'same' : 'diff'}`
+      const origPath = path.join(dir, `${prefix}-orig.md`)
+      const origAssetsDir = path.join(dir, `${prefix}-orig.assets`)
+      const picPath = path.join(origAssetsDir, 'pic.png')
+      const saveAsPath = path.join(dir, `${prefix}-${sameTarget ? 'target' : 'one'}.md`)
+      const renamePath = path.join(dir, `${prefix}-${sameTarget ? 'target' : 'two'}.md`)
+      const renameAssetsName = `${prefix}-${sameTarget ? 'target' : 'two'}.assets`
+      const renameAssetsPic = path.join(dir, renameAssetsName, 'pic.png')
+      const origMd = `# Orig\n![pic](./${prefix}-orig.assets/pic.png)\n`
+      const draftA = `# New Draft A\n![pic](./${prefix}-orig.assets/pic.png)\n`
+      const tabId = `tab-${prefix}`
+      const password = `pw-${prefix}`
+
+      mkdirSync(origAssetsDir, { recursive: true })
+      writeFileSync(picPath, 'PNG-BYTES', 'utf8')
+      if (mode === 'encrypted') {
+        const enc = await encryptDocumentEnvelope(origMd, password)
+        writeFileSync(origPath, enc.envelope, 'utf8')
+        documentEncryptionSessions.setSession({
+          tabId,
+          windowId: 42,
+          pathname: origPath,
+          derivedKey: enc.derivedKey,
+          salt: enc.salt,
+          scrypt: enc.scrypt
+        })
+      } else {
+        writeFileSync(origPath, origMd, 'utf8')
+      }
+
+      const { editor } = setupWindowAndEditor()
+      const tab = makeTab(tabId, {
+        pathname: origPath,
+        filename: path.basename(origPath),
+        markdown: draftA,
+        isSaved: false,
+        isEncrypted: mode === 'encrypted'
+      })
+      editor.tabs = [tab]
+      editor.currentFile = tab
+      editor.updateTabIdToIndex()
+      const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev1, draftA)
+
+      const entered = makeDeferred<void>()
+      const release = makeDeferred<void>()
+      const origRename = AssetsRenameService.prototype['renameWithCaseSupport' as never] as (...args: unknown[]) => Promise<void>
+      let pausedOnce = false
+      const spy = vi.spyOn(AssetsRenameService.prototype as unknown as { renameWithCaseSupport: (...args: unknown[]) => Promise<void> }, 'renameWithCaseSupport').mockImplementation(async function(this: unknown, src: unknown, dest: unknown) {
+        if (!pausedOnce && String(src) === origAssetsDir) {
+          pausedOnce = true
+          entered.resolve()
+          await release.promise
+        }
+        return origRename.call(this, src, dest)
+      })
+
+      try {
+        // Reserve opSeq=1 through the real store generator (simulating RESPONSE_FOR_RENAME)
+        // so the subsequent editor.FILE_SAVE_AS gets opSeq=2 with a tracked requestId.
+        mocks.rendererSendSpy.mockClear()
+        mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: '', canceled: true })
+        editor.FILE_SAVE_AS(tab.id)
+        const dummyMeta = mocks.rendererSendSpy.mock.calls.find(([ch]) => ch === 'mt::response-file-save-as')?.[8] as {
+          windowGeneration: number
+          tabInstanceId: string
+          opSeq: number
+        }
+        await vi.waitFor(() => {
+          expect(getDocumentWriteTrackerStats().issuedWriteRequestIdsCount).toBe(0)
+        }, { timeout: 2000 })
+
+        const assetsPromise = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)?.(
+          { sender: mocks.fakeWin.webContents },
+          {
+            tabId: tab.id,
+            fromPath: origPath,
+            toPath: renamePath,
+            rootPath: dir,
+            renameAssetsDir: true,
+            openTabs: [],
+            writeMeta: {
+              windowGeneration: dummyMeta.windowGeneration,
+              tabInstanceId: dummyMeta.tabInstanceId,
+              requestId: `${prefix}-ren-1`,
+              opSeq: dummyMeta.opSeq
+            }
+          }
+        ) as Promise<{ ok: boolean; assetsRenamed: boolean }>
+
+        await vi.waitFor(() => entered.promise, { timeout: 2000 })
+
+        // Queue Save As A while assetsRename holds the lock
+        mocks.showSaveDialogSpy.mockResolvedValueOnce({ filePath: saveAsPath, canceled: false })
+        editor.FILE_SAVE_AS(tab.id)
+        await flushAsync(4)
+        expect(existsSync(saveAsPath), `${prefix}: Save As must wait for assetsRename lock`).toBe(false)
+
+        // Release assetsRename and wait for both to finish
+        release.resolve()
+        const assetsRes = await assetsPromise
+        expect(assetsRes.ok, `${prefix}: assetsRename must succeed`).toBe(true)
+        await vi.waitFor(() => {
+          expect(tab.pathname).toBe(saveAsPath)
+          expect(existsSync(saveAsPath)).toBe(true)
+          expect(tab.isSaved).toBe(true)
+        }, { timeout: 2000 })
+
+        expect(existsSync(renameAssetsPic)).toBe(true)
+        const expectedLink = `./${renameAssetsName}/pic.png`
+        if (mode === 'encrypted') {
+          const rawSaveAs = readFileSync(saveAsPath, 'utf8')
+          expect(rawSaveAs.includes('# New Draft A'), `${prefix}: ciphertext must not leak plaintext`).toBe(false)
+          const decSaveAs = await decryptDocumentEnvelope(rawSaveAs, password)
+          expect(decSaveAs.ok && decSaveAs.plaintext).toContain('# New Draft A')
+          expect(decSaveAs.ok && decSaveAs.plaintext, `${prefix}: Save As link must resolve moved .assets`).toContain(expectedLink)
+          if (!sameTarget) {
+            const rawRen = readFileSync(renamePath, 'utf8')
+            expect(rawRen.includes('# Orig'), `${prefix}: renamed ciphertext must not leak plaintext`).toBe(false)
+            const decRen = await decryptDocumentEnvelope(rawRen, password)
+            expect(decRen.ok && decRen.plaintext).toContain('# Orig')
+            expect(decRen.ok && decRen.plaintext, `${prefix}: renamed doc link must resolve moved .assets`).toContain(expectedLink)
+          }
+        } else {
+          const saveAsText = readFileSync(saveAsPath, 'utf8')
+          expect(saveAsText).toContain('# New Draft A')
+          expect(saveAsText, `${prefix}: Save As link must resolve moved .assets`).toContain(expectedLink)
+          if (!sameTarget) {
+            const renText = readFileSync(renamePath, 'utf8')
+            expect(renText).toContain('# Orig')
+            expect(renText, `${prefix}: renamed doc link must resolve moved .assets`).toContain(expectedLink)
+          }
+        }
+      } finally {
+        release.resolve()
+        spy.mockRestore()
+      }
+    }
+
+    try {
+      await runCase('plaintext', true)
+      await runCase('encrypted', true)
+      await runCase('plaintext', false)
+      await runCase('encrypted', false)
+
+      // Locked encrypted document must refuse to move .assets directory before mutating disk
+      const lockOrig = path.join(dir, 'r903-locked-orig.md')
+      const lockAssets = path.join(dir, 'r903-locked-orig.assets')
+      const lockPic = path.join(lockAssets, 'pic.png')
+      const lockDest = path.join(dir, 'r903-locked-dest.md')
+      const lockDestAssets = path.join(dir, 'r903-locked-dest.assets')
+      mkdirSync(lockAssets, { recursive: true })
+      writeFileSync(lockPic, 'PNG', 'utf8')
+      const lockedEnv = await encryptDocumentEnvelope('# Secret\n![pic](./r903-locked-orig.assets/pic.png)\n', 'pw-lock')
+      writeFileSync(lockOrig, lockedEnv.envelope, 'utf8')
+      const lockRes = await mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)?.(
+        { sender: mocks.fakeWin.webContents },
+        { fromPath: lockOrig, toPath: lockDest, rootPath: dir, renameAssetsDir: true, openTabs: [] }
+      ) as { ok: boolean; assetsRenamed: boolean }
+      expect(lockRes.ok).toBe(false)
+      expect(lockRes.assetsRenamed).toBe(false)
+      expect(existsSync(lockOrig)).toBe(true)
+      expect(existsSync(lockPic)).toBe(true)
+      expect(existsSync(lockDest)).toBe(false)
+      expect(existsSync(lockDestAssets)).toBe(false)
+    } finally {
+      mocks.mainListeners.get('watcher-unwatch-all-by-id')?.(42)
+    }
+  })
+
+  it('SAVEAS-R9-04 (#2087): assetsRename reports actual location and never fakes success on rollback failure or link rewrite failure', async() => {
+    const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+    const dir = makeTempDir()
+
+    // Case 1: .md rename fails AND .assets rollback ALSO fails -> ok:false, assetsRenamed:true, actualAssetsDir=newAssetsDir
+    {
+      const fromPath = path.join(dir, 'r904-rb-from.md')
+      const toPath = path.join(dir, 'r904-rb-to.md')
+      const oldAssets = path.join(dir, 'r904-rb-from.assets')
+      const newAssets = path.join(dir, 'r904-rb-to.assets')
+      mkdirSync(oldAssets, { recursive: true })
+      writeFileSync(path.join(oldAssets, 'img.png'), 'IMG', 'utf8')
+      writeFileSync(fromPath, '![img](./r904-rb-from.assets/img.png)\n', 'utf8')
+
+      let calls = 0
+      const service = new AssetsRenameService({
+        probeOpenTabs: async() => ({ ok: true, tabs: [] }),
+        renamePath: async(src, dest) => {
+          calls += 1
+          if (calls === 1) {
+            // .assets rename succeeds
+            const { rename } = await import('node:fs/promises')
+            await rename(src, dest)
+            return
+          }
+          if (calls === 2) {
+            throw new Error('EACCES: md rename failed')
+          }
+          // Rollback of .assets also fails!
+          throw new Error('EIO: rollback failed')
+        }
+      })
+
+      const res = await service.execute({
+        fromPath,
+        toPath,
+        rootPath: dir,
+        renameAssetsDir: true,
+        openTabs: []
+      })
+      expect(res.ok).toBe(false)
+      expect(res.assetsRenamed, '#2087: must accurately report assets remained moved when rollback fails').toBe(true)
+      expect((res as { actualAssetsDir?: string }).actualAssetsDir).toBe(newAssets)
+      expect((res as { rollbackFailed?: boolean }).rollbackFailed).toBe(true)
+      expect(res.error).toContain(newAssets)
+      expect(existsSync(newAssets)).toBe(true)
+    }
+
+    // Case 2: Link rewrite fails after moving .assets and .md -> MUST return ok:false and never invoke onCommitSuccess
+    {
+      const fromPath = path.join(dir, 'r904-rw-from.md')
+      const toPath = path.join(dir, 'r904-rw-to.md')
+      const oldAssets = path.join(dir, 'r904-rw-from.assets')
+      mkdirSync(oldAssets, { recursive: true })
+      writeFileSync(path.join(oldAssets, 'img.png'), 'IMG', 'utf8')
+      writeFileSync(fromPath, '![img](./r904-rw-from.assets/img.png)\n', 'utf8')
+
+      const onCommitSuccess = vi.fn((r) => r)
+      const service = new AssetsRenameService({
+        probeOpenTabs: async() => ({ ok: true, tabs: [] }),
+        rewriteDiskFile: async() => {
+          throw new Error('ENOSPC: rewrite disk failed')
+        }
+      })
+      const res = await service.execute(
+        { fromPath, toPath, rootPath: dir, renameAssetsDir: true, openTabs: [] },
+        { onCommitSuccess }
+      )
+      expect(res.ok, '#2087: rewrite failure must NEVER return ok:true').toBe(false)
+      expect(onCommitSuccess, '#2087: rewrite failure must not commit success').not.toHaveBeenCalled()
+      expect((res as { rewriteFailed?: boolean }).rewriteFailed).toBe(true)
+      // Clean rollback succeeded so original files are back in place
+      expect(res.assetsRenamed).toBe(false)
+      expect(existsSync(fromPath)).toBe(true)
+      expect(existsSync(path.join(oldAssets, 'img.png'))).toBe(true)
+    }
+
+    // Case 3: Link rewrite fails AND rollback of .md + .assets ALSO fails -> reports exact recovery locations
+    {
+      const fromPath = path.join(dir, 'r904-rw-rb-from.md')
+      const toPath = path.join(dir, 'r904-rw-rb-to.md')
+      const oldAssets = path.join(dir, 'r904-rw-rb-from.assets')
+      const newAssets = path.join(dir, 'r904-rw-rb-to.assets')
+      mkdirSync(oldAssets, { recursive: true })
+      writeFileSync(path.join(oldAssets, 'img.png'), 'IMG', 'utf8')
+      writeFileSync(fromPath, '![img](./r904-rw-rb-from.assets/img.png)\n', 'utf8')
+
+      let renameCalls = 0
+      const onCommitSuccess = vi.fn((r) => r)
+      const service = new AssetsRenameService({
+        probeOpenTabs: async() => ({ ok: true, tabs: [] }),
+        renamePath: async(src, dest) => {
+          renameCalls += 1
+          if (renameCalls <= 2) {
+            const { rename } = await import('node:fs/promises')
+            await rename(src, dest)
+            return
+          }
+          throw new Error('EIO: rollback rename failed')
+        },
+        rewriteDiskFile: async() => {
+          throw new Error('ENOSPC: rewrite disk failed')
+        }
+      })
+      const res = await service.execute(
+        { fromPath, toPath, rootPath: dir, renameAssetsDir: true, openTabs: [] },
+        { onCommitSuccess }
+      )
+      expect(res.ok).toBe(false)
+      expect(onCommitSuccess).not.toHaveBeenCalled()
+      expect(res.rewriteFailed).toBe(true)
+      expect(res.rollbackFailed).toBe(true)
+      expect(res.assetsRenamed).toBe(true)
+      expect(res.actualDocPath).toBe(toPath)
+      expect(res.actualAssetsDir).toBe(newAssets)
+      expect(res.error).toContain(toPath)
+      expect(res.error).toContain(newAssets)
     }
   })
 })
