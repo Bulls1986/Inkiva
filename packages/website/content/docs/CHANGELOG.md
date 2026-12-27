@@ -1,3 +1,55 @@
+## [0.17.3] - 2026-12-27
+
+Stability and workflow refinement release covering conflicting recovery draft copies, unified plugin async write cancellation with non-intrusive feedback, in-place saving for extensionless filenames, and safe focus restoration after canceling Save As (`PR #657`, `#662`, `#663`; based on `develop@144cbfb7`).
+
+### English
+
+**Breaking Changes**
+
+- **None**: Existing Markdown files, `preferences.json`, and Session V2 recovery state require no manual migration.
+
+**Added & Changed**
+
+- **Unified plugin async write cancellation & single-action toast (PR #662, A4-14)**:
+  - Consolidated plugin and AI async write cancellations under three explicit reasons (`context_switched`, `user_edit_conflict`, and `timeout_or_aborted`) with zero silent replay.
+  - Automatically stops active streams on tab switch, tab close, and IPC timeout while isolating and clearing stale IME queues and rejecting late `streamFinish` events.
+  - Hoisted `PluginWriteCancelToast` to the outer editor container so non-focus-stealing, single-action feedback (`Switch back to document` / `Unlock document`) stays visible even when a document is encrypted-locked, degraded, or in plain-text mode, with 10-locale copy and keyboard accessibility (`focusin`/`focusout` timer pause and `Escape` dismiss).
+
+**Fixed**
+
+- **Preserve conflicting multi-window recovery drafts as copies (PR #657, A4-02)**:
+  - Prevented concurrent draft recovery across windows from overwriting existing files on disk by routing conflicting saves as copies with target-path reservation, failure recovery prompts, and 10-locale copy.
+- **In-place saving for extensionless filenames & cancel-save focus restoration (PR #663, B1)**:
+  - Preserved original paths for extensionless files (such as `README`, `CHANGELOG`, and `.gitignore`) across plaintext/encrypted saves, encryption/password-change/decryption, asset rename rewrites and rollbacks, task checkbox writebacks, and recovered-copy Save As without creating stray `.md` duplicates.
+  - Kept `.md` as the default suggestion for new files and Save As while respecting explicit extensionless targets.
+  - Restored editor focus after canceling Save As in both WYSIWYG and source modes behind strict guards (active tab, no visible modal, and window focus re-checked inside `requestAnimationFrame`).
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更**
+
+- **无**：现有 Markdown 文件、`preferences.json` 与 Session V2 会话恢复状态均无需手工迁移。
+
+**新增与变更**
+
+- **插件/AI 异步写入竞态取消收口与非抢焦点单按钮提示（PR #662，A4-14）**：
+  - 统一收口 3 类取消原因（`context_switched`、`user_edit_conflict`、`timeout_or_aborted`），严禁静默重放。
+  - 切 Tab、关 Tab 与 IPC 超时自动停流，隔离清理过期输入法队列并拦截迟到 `streamFinish` 事件。
+  - 将 `PluginWriteCancelToast` 提升至外层编辑器容器，确保加密锁定、降级及纯文本态下非抢焦点单按钮提示（「切回原文档」/「解锁文档」）稳定可见，补齐 10 种语言文案与键盘无障碍（聚焦暂停计时与 `Escape` 关闭）。
+
+**修复**
+
+- **多窗草稿恢复冲突另存为副本（PR #657，A4-02）**：
+  - 防止并发恢复覆盖磁盘已有文件，引入目标路径并发占位、保存失败恢复提示与 10 种语言文案。
+- **无扩展名文件原位保存与取消另存焦点归位（PR #663，B1）**：
+  - 全链路（明文/加密保存、加解密/改密/移除加密、资源重命名重写与回滚、任务勾选回写及恢复副本另存为）原位保留 `README`、`CHANGELOG`、`.gitignore` 等无扩展名路径，不再旁生 `.md` 副本。
+  - 新建/另存默认建议 `.md`，同时尊重用户显式去掉扩展名的目标路径。
+  - 取消另存后在当前激活 Tab、无弹窗及 `requestAnimationFrame` 帧内窗口聚焦门禁下安全归还编辑器焦点，兼顾所见即所得与源码模式。
+
+---
+
 ## [0.17.2] - 2026-12-26
 
 Stability and data-safety release bundling decoupled Session V2 persistence, write-order and Local History restore hardening, open/drop recovery and empty anchor hiding, EPUB parser termination fixes, and macOS update rollback safety (`PR #654`, `#655`, `#656`, `#659`, `#660`; based on `develop@633e3fd6`).
