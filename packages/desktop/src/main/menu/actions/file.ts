@@ -388,11 +388,7 @@ const saveFileForResponse = async(
       return Promise.resolve()
     }
 
-    const rawResolvedPath = path.resolve(filePath)
-    const extension = path.extname(rawResolvedPath) || '.md'
-    const resolvedTargetPath = !rawResolvedPath.endsWith(extension)
-      ? `${rawResolvedPath}${extension}`
-      : rawResolvedPath
+    const resolvedTargetPath = path.resolve(filePath)
     const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
     const baseAssetRelocationVersion = getAssetRelocationVersion()
     const performSaveCommit = async(): Promise<SavedCloseTabInfo | void> => {
@@ -684,9 +680,7 @@ export const saveUnsavedFilesForUpdate = async(
         filePath = result.filePath
       }
 
-      const resolvedFilePath = path.resolve(filePath)
-      const extension = path.extname(resolvedFilePath) || '.md'
-      filePath = !resolvedFilePath.endsWith(extension) ? `${resolvedFilePath}${extension}` : resolvedFilePath
+      filePath = path.resolve(filePath)
       const targetPath = filePath
 
       const revisionScope = resolveBoundDocumentWriteScope(win.id, file.id, file.writeMeta)
@@ -1107,10 +1101,7 @@ ipcMain.on(
         return
       }
 
-      let resolvedTargetPath = path.resolve(filePath)
-      if (recoveredCopy && !path.extname(resolvedTargetPath)) {
-        resolvedTargetPath += '.md'
-      }
+      const resolvedTargetPath = path.resolve(filePath)
       const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
       await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
         if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {

@@ -806,6 +806,11 @@ const handleScrollToHeader = (slug: unknown) => {
   scrollSourceEditorToLine(editor.value, line, sourceCodeContainer.value)
 }
 
+const handleEditorFocus = (): void => {
+  if (!isSourceSurface() || !editor.value) return
+  editor.value.focus()
+}
+
 const handleSourceModeExitReadiness = (
   request: {
     documentId: string
@@ -897,6 +902,7 @@ onMounted(() => {
   bus.on('flush-active-editor-for-save', flushSourceSnapshot)
   bus.on('flush-active-editor-for-tab-switch', flushSourceSnapshot)
   bus.on('source-mode-exit-readiness', handleSourceModeExitReadiness)
+  bus.on('editor-focus', handleEditorFocus)
 
   if (!container) return
   const codeMirrorInstance = codeMirror(container, codeMirrorConfig)
@@ -990,6 +996,7 @@ onBeforeUnmount(() => {
   bus.off('flush-active-editor-for-save', flushSourceSnapshot)
   bus.off('flush-active-editor-for-tab-switch', flushSourceSnapshot)
   bus.off('source-mode-exit-readiness', handleSourceModeExitReadiness)
+  bus.off('editor-focus', handleEditorFocus)
 
   const id = tabId.value
   // Flush while the component is still current; the callback is guarded by

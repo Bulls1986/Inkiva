@@ -20,6 +20,7 @@ import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import type { DraftCommitResult } from '@shared/types/ipc'
 import { defineStore } from 'pinia'
 import { confirmWithElMessageBox } from '../services/elementFeedback'
+import { hasVisibleModalDialog } from '@/components/common/inputGuards'
 import { h, markRaw } from 'vue'
 import { usePreferencesStore } from './preferences'
 import { useProjectStore } from './project'
@@ -773,6 +774,36 @@ const isReceiptCurrentForTab = (
     return false
   }
   return true
+}
+
+const restoreEditorFocusAfterSaveCancel = (
+  tabId: string,
+  writeMeta: WriteScopeMeta | undefined,
+  isActiveTab: () => boolean,
+  hasActiveSaveFailureModal: () => boolean
+): void => {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    return
+  }
+  const canRestore = (): boolean => {
+    if (!isReceiptCurrentForTab(tabId, writeMeta)) return false
+    if (!isActiveTab()) return false
+    if (hasActiveSaveFailureModal()) return false
+    if (hasVisibleModalDialog()) return false
+    if (typeof document === 'undefined' || typeof document.hasFocus !== 'function' || !document.hasFocus()) {
+      return false
+    }
+    return true
+  }
+  if (!canRestore()) {
+    return
+  }
+  window.requestAnimationFrame(() => {
+    if (!canRestore()) {
+      return
+    }
+    bus.emit('editor-focus')
+  })
 }
 
 const isRequestIdCurrentForInFlight = (
@@ -2674,16 +2705,30 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         const inFlight = autosaveQueue.peekInFlight(tabId)
-        if (!isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)) {
+        const isMatchedInFlight = isRequestIdCurrentForInFlight(tabId, inFlight, writeMeta)
+        const requestId =
+          typeof writeMeta?.requestId === 'string' && writeMeta.requestId
+            ? writeMeta.requestId
+            : undefined
+        const isIssuedNonQueuedRequest =
+          !isMatchedInFlight &&
+          activeWindowGeneration !== null &&
+          requestId !== undefined &&
+          issuedWriteRequestIdsByTab.get(tabId)?.has(requestId) === true
+        if (!isMatchedInFlight) {
           // Non-queued operations (Save As, Rename, Move, AssetsRename) can be
           // canceled or superseded while an ordinary save is in flight. Release
           // their issued requestId without disturbing the unrelated in-flight save.
-          if (
-            activeWindowGeneration !== null &&
-            writeMeta?.requestId &&
-            issuedWriteRequestIdsByTab.get(tabId)?.has(writeMeta.requestId) === true
-          ) {
-            consumeIssuedWriteRequestId(tabId, writeMeta.requestId)
+          if (isIssuedNonQueuedRequest && requestId) {
+            consumeIssuedWriteRequestId(tabId, requestId)
+          }
+          if (reason === 'canceled' && isIssuedNonQueuedRequest) {
+            restoreEditorFocusAfterSaveCancel(
+              tabId,
+              writeMeta,
+              () => this.currentFile?.id === tabId,
+              () => Boolean(this.activeSaveFailureModalTabId)
+            )
           }
           return
         }
@@ -2699,6 +2744,14 @@ export const useEditorStore = defineStore('editor', {
           )
         }
         autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta?.requestId)
+        if (reason === 'canceled') {
+          restoreEditorFocusAfterSaveCancel(
+            tabId,
+            writeMeta,
+            () => this.currentFile?.id === tabId,
+            () => Boolean(this.activeSaveFailureModalTabId)
+          )
+        }
       })
 
       window.electron.ipcRenderer.on('mt::tab-save-failure', (_, tabId, msg, revision, failure, writeMeta) => {

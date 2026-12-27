@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { writeFile } from '../filesystem'
 import type { DocumentWriteResult } from '../filesystem/writeQueue'
 import {
@@ -66,7 +65,6 @@ export const writeTabMarkdownToDisk = async(input: {
     baseFileVersion
   } = input
   const resolvedWindowId = windowId ?? extractWindowIdFromScope(revisionScope)
-  const extension = path.extname(filePath) || '.md'
 
   if (documentEncryptionSessions.hasActiveSession(tabId, resolvedWindowId)) {
     const encodedPlaintext = encodeMarkdownBuffer(markdown, options)
@@ -82,7 +80,7 @@ export const writeTabMarkdownToDisk = async(input: {
     const writeResult = await writeFile(
       filePath,
       Buffer.from(envelope, 'utf8'),
-      extension,
+      undefined,
       undefined,
       revision,
       revisionScope,

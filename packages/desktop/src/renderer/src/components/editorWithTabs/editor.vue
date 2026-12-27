@@ -6945,6 +6945,7 @@ const blurEditor = () => {
 }
 
 const focusEditor = () => {
+  if (sourceCode.value) return
   if (editor.value) {
     editor.value.focus()
   } else {
