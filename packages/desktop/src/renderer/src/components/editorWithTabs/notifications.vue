@@ -155,7 +155,7 @@ const handleActionClick = (act: FileNotificationAction) => {
   transition: background-color var(--motion-normal), border-color var(--motion-normal), color var(--motion-normal);
   &.info {
     background: var(--color-info-soft, var(--surface-elevated));
-    border-color: var(--color-info-border, var(--border-subtle));
+    border-color: var(--border-subtle);
     border-left-color: var(--color-accent);
   }
   &.warn {

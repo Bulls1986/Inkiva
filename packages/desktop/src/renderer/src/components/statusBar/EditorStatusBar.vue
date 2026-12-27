@@ -1352,7 +1352,7 @@ onBeforeUnmount(() => {
   max-width: 220px;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid var(--color-info-border, var(--border-subtle));
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--color-info-soft, var(--surface-hover));
   color: var(--color-accent);
