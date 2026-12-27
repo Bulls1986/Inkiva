@@ -3483,5 +3483,19 @@
       "epubBook": "Zu „Buch zusammenführen“ gewechselt und das aktuelle Dokument vorausgewählt (funktioniert auch für Einzeldokumente)",
       "switched": "Zurückgewechselt zu {scope} ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Plugin-Schreibvorgang abgebrochen",
+    "reasonSwitch": "Der asynchrone Schreibvorgang in \"{file}\" wurde abgebrochen, weil Sie das Dokument gewechselt haben. Wechseln Sie zurück und führen Sie das Plugin bei Bedarf manuell erneut aus (keine automatische Wiederholung).",
+    "reasonClosed": "Der asynchrone Schreibvorgang in \"{file}\" wurde abgebrochen, weil das Dokument nicht mehr geöffnet ist. Öffnen Sie es erneut und starten Sie das Plugin bei Bedarf manuell neu (keine automatische Wiederholung).",
+    "reasonEdit": "Der asynchrone Schreibvorgang in \"{file}\" wurde abgebrochen, weil sich der Dokumentinhalt geändert hat. Prüfen Sie Ihre Änderungen und führen Sie das Plugin bei Bedarf manuell erneut aus (keine automatische Wiederholung).",
+    "reasonLock": "Der asynchrone Schreibvorgang in \"{file}\" wurde abgebrochen, weil das Dokument gesperrt wurde. Entsperren Sie es zuerst und führen Sie das Plugin bei Bedarf manuell erneut aus (keine automatische Wiederholung).",
+    "reasonTimeout": "Der asynchrone Schreibvorgang in \"{file}\" wurde wegen Zeitüberschreitung oder Abbruch beendet. Führen Sie das Plugin bei Bedarf manuell erneut aus (keine automatische Wiederholung).",
+    "switchBack": "Zum Originaldokument wechseln",
+    "unlock": "Dokument entsperren",
+    "switchedToastTitle": "Zum Originaldokument wechseln",
+    "switchedToastBody": "Zurück zu \"{file}\" gewechselt. Der vorherige Plugin-Schreibvorgang wurde nicht wiederholt; führen Sie ihn bei Bedarf manuell erneut aus.",
+    "close": "Benachrichtigung schließen",
+    "foldedCount": "{count} abgebrochen"
   }
 }

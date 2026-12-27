@@ -323,6 +323,29 @@ export type BusEvents = {
   'file:new-from-template': undefined
   'encryption:open-modal': { mode: 'encrypt' | 'change' | 'decrypt' | 'unlock'; tabId?: string }
   'encryption:lock-now': string | undefined
+  'plugin-write:cancelled': {
+    readonly docPath: string
+    readonly reason: 'context_switched' | 'user_edit_conflict' | 'timeout_or_aborted'
+    readonly detail:
+      | 'tab_switched'
+      | 'tab_closed'
+      | 'host_mismatch'
+      | 'consumer_disposed'
+      | 'document_locked'
+      | 'cas_doc_mismatch'
+      | 'cas_anchor_mismatch'
+      | 'active_typing_window'
+      | 'doc_version_drift'
+      | 'idle_gc'
+      | 'ipc_timeout'
+      | 'user_abort'
+      | 'stream_abort'
+    readonly requestId?: string
+    readonly streamId?: string
+    readonly rawReason?: string
+    readonly timestamp: number
+    readonly retryable: false
+  }
   'edit:add-frontmatter': undefined
   'split-wysiwyg-scroll': {
     scrollTop: number

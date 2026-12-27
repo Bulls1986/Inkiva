@@ -580,7 +580,11 @@ import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/i
 import type { Sha256Digest, StagedProposalSummary, StructuredWriteResult } from '@inkiva/inkivaya'
 import type { ActiveStreamSummary, AiReviewHumanBridge } from '@/components/aiReview/useAiReviewState'
 import type { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
-import type { LiveTabBridgeConsumerHandle, LiveTabBridgeTransport } from '@/editor/ai/liveTabBridgeConsumer'
+import type {
+  LiveTabBridgeConsumerHandle,
+  LiveTabBridgeTransport,
+  PluginWriteCancelEvent
+} from '@/editor/ai/liveTabBridgeConsumer'
 import {
   applyHostMarkdown,
   buildInkivayaSelectionChange,
@@ -2110,6 +2114,10 @@ const aiReviewHumanBridge: AiReviewHumanBridge | undefined = windowAiBridge
     }
   : undefined
 let aiStreamSlotManager: AiStreamSlotManager | null = null
+const handlePluginWriteCancelled = (event: PluginWriteCancelEvent): void => {
+  bus.emit('plugin-write:cancelled', event)
+}
+let knownTabPathnames = new Set<string>()
 let liveTabBridgeConsumer: LiveTabBridgeConsumerHandle | null = null
 let computeDocFingerprintFn: ((markdown: string) => Sha256Digest) | null = null
 let liveTabBridgeMountSeq = 0
@@ -2204,6 +2212,20 @@ const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
   el.style.fontFamily = resolveEditorFont(editorFontFamily.value)
 }
 watch(tabs, (nextTabs) => {
+  const nextPathnames = new Set<string>()
+  for (const tab of nextTabs) {
+    if (typeof tab.pathname === 'string' && tab.pathname.length > 0) {
+      nextPathnames.add(tab.pathname)
+    }
+  }
+  if (liveTabBridgeConsumer && knownTabPathnames.size > 0) {
+    for (const prevPath of knownTabPathnames) {
+      if (!nextPathnames.has(prevPath)) {
+        liveTabBridgeConsumer.handleDocClosed(prevPath)
+      }
+    }
+  }
+  knownTabPathnames = nextPathnames
   if (inkivayaColdTabs.size === 0) return
   const aliveIds = new Set(nextTabs.map((tab) => tab.id))
   let changed = false
@@ -2215,7 +2237,7 @@ watch(tabs, (nextTabs) => {
     }
   }
   if (changed) syncColdTabBytesAttr()
-})
+}, { immediate: true })
 function disposeEditorInstances (): void {
   liveTabBridgeMountSeq += 1
   if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
@@ -2238,7 +2260,7 @@ function disposeEditorInstances (): void {
   inkivayaSearchState.index = -1
   inkivayaSearchState.value = ''
   if (liveTabBridgeConsumer) {
-    liveTabBridgeConsumer.dispose()
+    liveTabBridgeConsumer.dispose({ silent: true })
     liveTabBridgeConsumer = null
   }
   if (aiStreamSlotManager) {
@@ -2565,6 +2587,9 @@ const handleHeadingCollapseStateChange = (state: IHeadingCollapseState[]): void 
 watch(
   () => [currentFile.value?.id, currentFile.value?.pathname] as const,
   ([id, pathname], [prevId, prevPathname]) => {
+    if (pathname !== prevPathname) {
+      liveTabBridgeConsumer?.handleActiveDocChange(pathname ?? null)
+    }
     if (id !== prevId || pathname !== prevPathname) {
       inkivayaImageTools?.refresh()
     }
@@ -7298,6 +7323,12 @@ onMounted(() => {
         syncAiReviewFingerprint()
         const slotManager = new AiStreamSlotManager({
           overlayRoot: ele,
+          onIdleGc: (streamId, docId) => {
+            liveTabBridgeConsumer?.handleStreamIdleGc(streamId, docId)
+          },
+          onAbort: (streamId, docId, reason) => {
+            liveTabBridgeConsumer?.handleStreamAborted(streamId, docId, reason)
+          },
           onStateChange: () => {
             aiReviewActiveStreams.value = aiStreamSlotManager?.getActiveStreams() ?? []
           }
@@ -7311,6 +7342,7 @@ onMounted(() => {
             slotManager,
             isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
             isEncrypted: () => Boolean(currentFile.value?.isEncrypted),
+            onWriteCancelled: handlePluginWriteCancelled,
             onStagedProposal: () => {
               aiReviewRefreshToken.value += 1
             }

@@ -3483,5 +3483,19 @@
       "epubBook": "Switched to Merge Book and preselected the current document (single doc works too)",
       "switched": "Switched back to {scope} ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Plugin write cancelled",
+    "reasonSwitch": "Async write to \"{file}\" was cancelled because you switched documents. Switch back and rerun manually if needed (never auto-replayed).",
+    "reasonClosed": "Async write to \"{file}\" was cancelled because the document is no longer open. Reopen it and rerun manually if needed (never auto-replayed).",
+    "reasonEdit": "Async write to \"{file}\" was cancelled because the document content changed. Review your edits and rerun the plugin manually if needed (never auto-replayed).",
+    "reasonLock": "Async write to \"{file}\" was cancelled because the document became locked. Unlock it first, then rerun manually if needed (never auto-replayed).",
+    "reasonTimeout": "Async write to \"{file}\" was cancelled because it timed out or was stopped. Rerun the plugin manually if needed (never auto-replayed).",
+    "switchBack": "Switch to Original Document",
+    "unlock": "Unlock Document",
+    "switchedToastTitle": "Switch to Original Document",
+    "switchedToastBody": "Switched back to \"{file}\". Previous plugin write was NOT replayed; rerun manually if needed.",
+    "close": "Close notification",
+    "foldedCount": "{count} cancelled"
   }
 }

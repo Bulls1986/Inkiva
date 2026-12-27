@@ -3483,5 +3483,19 @@
       "epubBook": "Se cambió a Unir libro y se preseleccionó el documento actual (también sirve con un solo documento)",
       "switched": "Se volvió a {scope} ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Escritura del complemento cancelada",
+    "reasonSwitch": "La escritura asíncrona en \"{file}\" se canceló porque cambiaste de documento. Vuelve al documento original y vuelve a ejecutar el complemento manualmente si es necesario (nunca se repite automáticamente).",
+    "reasonClosed": "La escritura asíncrona en \"{file}\" se canceló porque el documento ya no está abierto. Ábrelo de nuevo y ejecuta el complemento manualmente si es necesario (nunca se repite automáticamente).",
+    "reasonEdit": "La escritura asíncrona en \"{file}\" se canceló porque el contenido del documento cambió. Revisa tus cambios y ejecuta el complemento manualmente si es necesario (nunca se repite automáticamente).",
+    "reasonLock": "La escritura asíncrona en \"{file}\" se canceló porque el documento se bloqueó. Desbloquéalo primero y vuelve a ejecutar el complemento manualmente si es necesario (nunca se repite automáticamente).",
+    "reasonTimeout": "La escritura asíncrona en \"{file}\" se canceló porque agotó el tiempo de espera o se detuvo. Vuelve a ejecutar el complemento manualmente si es necesario (nunca se repite automáticamente).",
+    "switchBack": "Volver al documento original",
+    "unlock": "Desbloquear documento",
+    "switchedToastTitle": "Volver al documento original",
+    "switchedToastBody": "Has vuelto a \"{file}\". La escritura anterior no se repitió automáticamente; vuelve a ejecutarla manualmente si es necesario.",
+    "close": "Cerrar aviso",
+    "foldedCount": "{count} canceladas"
   }
 }

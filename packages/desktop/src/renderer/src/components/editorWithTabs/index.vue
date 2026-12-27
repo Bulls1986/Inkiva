@@ -299,11 +299,24 @@
       data-testid="split-dropzone-preview"
       aria-hidden="true"
     />
+    <PluginWriteCancelToast
+      v-if="pluginWriteCancelToast"
+      :visible="true"
+      :doc-path="pluginWriteCancelToast.docPath"
+      :reason="pluginWriteCancelToast.reason"
+      :detail="pluginWriteCancelToast.detail"
+      :count="pluginWriteCancelToast.count"
+      :seq="pluginWriteCancelToast.seq"
+      :variant="pluginWriteCancelToast.variant"
+      @switch-back="handlePluginWriteCancelSwitchBack"
+      @unlock="handlePluginWriteCancelUnlock"
+      @dismiss="handlePluginWriteCancelDismiss"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
@@ -336,6 +349,11 @@ import {
   type TabSplitDropZoneResult
 } from './tabDrag'
 import type { IFileState } from '@shared/types/files'
+import type {
+  PluginWriteCancelDetail,
+  PluginWriteCancelEvent,
+  PluginWriteCancelReason
+} from '@/editor/ai/liveTabBridgeConsumer'
 
 // Source mode is optional and disabled by default. Keep CodeMirror and its
 // language/runtime dependencies out of the WYSIWYG first-paint path.
@@ -347,6 +365,91 @@ const FrontmatterPropertyBar = defineAsyncComponent(
 const LockedDocumentPlaceholder = defineAsyncComponent(
   () => import('../encryption/LockedDocumentPlaceholder.vue')
 )
+const PluginWriteCancelToast = defineAsyncComponent(
+  () => import('./PluginWriteCancelToast.vue')
+)
+
+interface PluginWriteCancelToastState {
+  readonly docPath: string
+  readonly reason: PluginWriteCancelReason
+  readonly detail: PluginWriteCancelDetail
+  readonly count: number
+  readonly seq: number
+  readonly variant: 'warn' | 'info'
+}
+const pluginWriteCancelToast = shallowRef<PluginWriteCancelToastState | null>(null)
+const cancelDedupCounts = new Map<string, number>()
+let pluginWriteCancelSeq = 0
+const normalizeTabPath = (pathname: string): string =>
+  pathname.replace(/\\/g, '/').replace(/\/+$/, '')
+const makeCancelDedupKey = (docPath: string, reason: PluginWriteCancelReason): string =>
+  `${normalizeTabPath(docPath)}::${reason}`
+const findOpenTabByDocPath = (docPath: string) => {
+  const target = normalizeTabPath(docPath)
+  return editorStore.tabs.find(
+    (tab) => typeof tab.pathname === 'string' && normalizeTabPath(tab.pathname) === target
+  )
+}
+const handlePluginWriteCancelled = (event: PluginWriteCancelEvent): void => {
+  const key = makeCancelDedupKey(event.docPath, event.reason)
+  const count = (cancelDedupCounts.get(key) ?? 0) + 1
+  cancelDedupCounts.set(key, count)
+  pluginWriteCancelToast.value = {
+    docPath: event.docPath,
+    reason: event.reason,
+    detail: event.detail,
+    count,
+    seq: ++pluginWriteCancelSeq,
+    variant: 'warn'
+  }
+}
+const handlePluginWriteCancelSwitchBack = (docPath: string): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    cancelDedupCounts.delete(makeCancelDedupKey(current.docPath, current.reason))
+  }
+  const target = findOpenTabByDocPath(docPath)
+  if (!target) {
+    pluginWriteCancelToast.value = {
+      docPath,
+      reason: 'context_switched',
+      detail: 'tab_closed',
+      count: 1,
+      seq: ++pluginWriteCancelSeq,
+      variant: 'warn'
+    }
+    return
+  }
+  if (currentFile.value?.id !== target.id) {
+    editorStore.UPDATE_CURRENT_FILE(target as Parameters<typeof editorStore.UPDATE_CURRENT_FILE>[0])
+  }
+  pluginWriteCancelToast.value = {
+    docPath,
+    reason: 'context_switched',
+    detail: 'tab_switched',
+    count: 1,
+    seq: ++pluginWriteCancelSeq,
+    variant: 'info'
+  }
+}
+const handlePluginWriteCancelUnlock = (docPath: string): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    cancelDedupCounts.delete(makeCancelDedupKey(current.docPath, current.reason))
+  }
+  const target = findOpenTabByDocPath(docPath) ?? currentFile.value
+  if (target?.id) {
+    bus.emit('encryption:open-modal', { mode: 'unlock', tabId: target.id })
+  }
+  pluginWriteCancelToast.value = null
+}
+const handlePluginWriteCancelDismiss = (): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    cancelDedupCounts.delete(makeCancelDedupKey(current.docPath, current.reason))
+  }
+  pluginWriteCancelToast.value = null
+}
 
 const props = defineProps<{
   markdown: string
@@ -670,6 +773,7 @@ onMounted(() => {
   bus.on('file-loaded', handleFileLoaded)
   bus.on('view:request-source-code-toggle', handleSourceModeToggleRequest)
   bus.on('TABS::drag-state', handleTabDragState)
+  bus.on('plugin-write:cancelled', handlePluginWriteCancelled)
   window.addEventListener('keydown', handleSplitDragKeydown)
   window.addEventListener('blur', cancelPendingSourceModeIntent)
   if (isExtremeDocument.value) beginDegradedEditorPerformance()
@@ -680,6 +784,9 @@ onBeforeUnmount(() => {
   bus.off('file-loaded', handleFileLoaded)
   bus.off('view:request-source-code-toggle', handleSourceModeToggleRequest)
   bus.off('TABS::drag-state', handleTabDragState)
+  bus.off('plugin-write:cancelled', handlePluginWriteCancelled)
+  cancelDedupCounts.clear()
+  pluginWriteCancelToast.value = null
   window.removeEventListener('keydown', handleSplitDragKeydown)
   window.removeEventListener('blur', cancelPendingSourceModeIntent)
   pendingSourceModeIntent = null

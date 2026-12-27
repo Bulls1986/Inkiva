@@ -82,6 +82,126 @@ export interface LiveTabBridgeTransport {
   sendResponse(payload: LiveTabBridgeResponsePayload): void
 }
 
+export type PluginWriteCancelReason =
+  | 'context_switched'
+  | 'user_edit_conflict'
+  | 'timeout_or_aborted'
+
+export type PluginWriteCancelDetail =
+  | 'tab_switched'
+  | 'tab_closed'
+  | 'host_mismatch'
+  | 'consumer_disposed'
+  | 'document_locked'
+  | 'cas_doc_mismatch'
+  | 'cas_anchor_mismatch'
+  | 'active_typing_window'
+  | 'doc_version_drift'
+  | 'idle_gc'
+  | 'ipc_timeout'
+  | 'user_abort'
+  | 'stream_abort'
+
+export interface PluginWriteCancelEvent {
+  readonly docPath: string
+  readonly reason: PluginWriteCancelReason
+  readonly detail: PluginWriteCancelDetail
+  readonly requestId?: string
+  readonly streamId?: string
+  readonly rawReason?: string
+  readonly timestamp: number
+  readonly retryable: false
+}
+
+export interface PluginWriteCancelDedupResult {
+  readonly key: string
+  readonly isDuplicate: boolean
+  readonly count: number
+  readonly event: PluginWriteCancelEvent
+}
+
+export interface PluginWriteCancelDeduplicator {
+  record(event: PluginWriteCancelEvent): PluginWriteCancelDedupResult
+  clear(docPath: string, reason: PluginWriteCancelReason): void
+  clearAll(): void
+}
+
+export function normalizePluginWriteCancelReason(rawReason?: string): {
+  readonly reason: PluginWriteCancelReason
+  readonly detail: PluginWriteCancelDetail
+} {
+  const raw = (rawReason ?? '').trim()
+  switch (raw) {
+    case 'tab_switched':
+    case 'doc_switched':
+      return { reason: 'context_switched', detail: 'tab_switched' }
+    case 'tab_closed':
+    case 'doc_closed':
+      return { reason: 'context_switched', detail: 'tab_closed' }
+    case 'host_mismatch':
+    case 'BRIDGE_OFFLINE':
+      return { reason: 'context_switched', detail: 'host_mismatch' }
+    case 'consumer_disposed':
+    case 'dispose':
+      return { reason: 'context_switched', detail: 'consumer_disposed' }
+    case 'document_locked':
+    case 'DOCUMENT_READONLY':
+      return { reason: 'context_switched', detail: 'document_locked' }
+    case 'CAS_DOC_MISMATCH':
+      return { reason: 'user_edit_conflict', detail: 'cas_doc_mismatch' }
+    case 'CAS_ANCHOR_MISMATCH':
+    case 'ANCHOR_AMBIGUOUS':
+      return { reason: 'user_edit_conflict', detail: 'cas_anchor_mismatch' }
+    case 'ACTIVE_TYPING_WINDOW':
+    case 'active_typing_window':
+      return { reason: 'user_edit_conflict', detail: 'active_typing_window' }
+    case 'doc_version_drift':
+    case 'revision_drift':
+      return { reason: 'user_edit_conflict', detail: 'doc_version_drift' }
+    case 'idle_gc':
+    case 'idle_timeout':
+      return { reason: 'timeout_or_aborted', detail: 'idle_gc' }
+    case 'ipc_timeout':
+    case 'timeout':
+      return { reason: 'timeout_or_aborted', detail: 'ipc_timeout' }
+    case 'user_abort':
+      return { reason: 'timeout_or_aborted', detail: 'user_abort' }
+    default:
+      if (/timed out/i.test(raw)) {
+        return { reason: 'timeout_or_aborted', detail: 'ipc_timeout' }
+      }
+      return { reason: 'timeout_or_aborted', detail: 'stream_abort' }
+  }
+}
+
+export function createPluginWriteCancelDeduplicator(
+  normalizePath: (pathname: string) => string = defaultNormalizePath
+): PluginWriteCancelDeduplicator {
+  const active = new Map<string, { count: number; event: PluginWriteCancelEvent }>()
+  const makeKey = (docPath: string, reason: PluginWriteCancelReason): string =>
+    `${normalizePath(docPath)}::${reason}`
+
+  return {
+    record(event: PluginWriteCancelEvent): PluginWriteCancelDedupResult {
+      const key = makeKey(event.docPath, event.reason)
+      const prev = active.get(key)
+      if (prev) {
+        const count = prev.count + 1
+        active.set(key, { count, event })
+        return { key, isDuplicate: true, count, event }
+      }
+      active.set(key, { count: 1, event })
+      return { key, isDuplicate: false, count: 1, event }
+    },
+    clear(docPath: string, reason: PluginWriteCancelReason): void {
+      active.delete(makeKey(docPath, reason))
+    },
+    clearAll(): void {
+      active.clear()
+    }
+  }
+}
+
 export interface LiveTabBridgeConsumerOptions {
   readonly transport: LiveTabBridgeTransport
   readonly getActiveDocPath: () => string | null
@@ -89,6 +209,12 @@ export interface LiveTabBridgeConsumerOptions {
   readonly slotManager: AiStreamSlotManager
   readonly stagingStore?: StagingStore
   readonly onStagedProposal?: (record: ProposalRecord) => void
+  readonly onWriteCancelled?: (event: PluginWriteCancelEvent) => void
+  readonly beforeApplyPersist?: (context: {
+    readonly docPath: string
+    readonly envelope: StructuredWriteEnvelope
+    readonly docVersion: number
+  }) => Promise<void>
   readonly isReadOnly?: () => boolean
   readonly isEncrypted?: () => boolean
   readonly activeTypingWindowMs?: number
@@ -100,7 +226,12 @@ export interface LiveTabBridgeConsumerOptions {
 
 export interface LiveTabBridgeConsumerHandle {
   flushImeQueue(): StructuredWriteResult[]
-  dispose(): void
+  handleActiveDocChange(nextDocPath: string | null): void
+  handleDocClosed(docPath: string): void
+  handleStreamIdleGc(streamId: string, docId: string): void
+  handleStreamAborted(streamId: string, docId: string, reason?: string): void
+  reportIpcTimeout(docPath: string, requestId?: string, message?: string, streamId?: string): void
+  dispose(options?: { readonly silent?: boolean }): void
 }
 
 const EMPTY_DOC_DIGEST: Sha256Digest = sha256Digest('')
@@ -165,9 +296,137 @@ export function createLiveTabBridgeConsumer(
   const activeTypingWindowMs = options.activeTypingWindowMs ?? AI_BRIDGE_ACTIVE_TYPING_WINDOW_MS
   const idempotencyCache = options.idempotencyCache ?? new IdempotencyCache()
   const imeQueue = options.imeQueue ?? new ImePendingQueue<StructuredWriteEnvelope>()
+  const envelopeDocPaths = new WeakMap<StructuredWriteEnvelope, string>()
   const ownedStreamIds = new Set<string>()
+  const cancelledStreamIds = new Set<string>()
+  const suppressedAbortEmitIds = new Set<string>()
+  const MAX_CANCELLED_STREAM_IDS = 256
+  let suppressNextDisposeEmit = false
+  let lastActiveDocPath = options.getActiveDocPath()
   let localProposalCounter = 0
   let disposed = false
+
+  const rememberCancelledStream = (streamId: string): void => {
+    if (!streamId) return
+    cancelledStreamIds.delete(streamId)
+    cancelledStreamIds.add(streamId)
+    if (cancelledStreamIds.size > MAX_CANCELLED_STREAM_IDS) {
+      const oldest = cancelledStreamIds.values().next().value
+      if (oldest !== undefined) cancelledStreamIds.delete(oldest)
+    }
+  }
+
+  const emitCancelled = (
+    docPath: string,
+    rawReason: string | undefined,
+    meta?: { readonly requestId?: string; readonly streamId?: string }
+  ): void => {
+    if (!options.onWriteCancelled) return
+    const { reason, detail } = normalizePluginWriteCancelReason(rawReason)
+    options.onWriteCancelled({
+      docPath,
+      reason,
+      detail,
+      ...(meta?.requestId ? { requestId: meta.requestId } : {}),
+      ...(meta?.streamId ? { streamId: meta.streamId } : {}),
+      ...(rawReason ? { rawReason } : {}),
+      timestamp: now(),
+      retryable: false
+    })
+  }
+
+  const filterImeQueue = (
+    shouldDrop: (ownerPath: string) => boolean,
+    cancelRawReason: 'tab_switched' | 'tab_closed',
+    silent = false
+  ): void => {
+    if (imeQueue.size === 0) return
+    const wasComposing = imeQueue.isComposing
+    const wasReflowFrozen = imeQueue.isReflowFrozen
+    imeQueue.onCancel()
+    imeQueue.onDeferredReflow()
+    const droppedDocs = new Set<string>()
+    const kept: StructuredWriteEnvelope[] = []
+    imeQueue.drain((envelope) => {
+      const ownerPath = envelopeDocPaths.get(envelope) ?? envelope.docPath
+      if (shouldDrop(ownerPath)) {
+        droppedDocs.add(ownerPath)
+      } else {
+        kept.push(envelope)
+      }
+      return undefined
+    })
+    if (kept.length > 0) {
+      if (wasComposing) imeQueue.onCompositionStart()
+      if (wasReflowFrozen) imeQueue.onReflowFreeze()
+      if (!imeQueue.isSuspended) imeQueue.onCompositionStart()
+      for (const item of kept) {
+        imeQueue.tryEnqueue(item)
+      }
+      if (!wasComposing && !wasReflowFrozen) {
+        imeQueue.onCancel()
+      }
+    } else {
+      if (wasComposing) imeQueue.onCompositionStart()
+      if (wasReflowFrozen) imeQueue.onReflowFreeze()
+    }
+    if (!silent) {
+      for (const docPath of droppedDocs) {
+        emitCancelled(docPath, cancelRawReason)
+      }
+    }
+  }
+
+  const reportIpcTimeout = (
+    docPath: string,
+    requestId?: string,
+    message?: string,
+    streamId?: string
+  ): void => {
+    if (streamId) {
+      ownedStreamIds.delete(streamId)
+      rememberCancelledStream(streamId)
+      suppressedAbortEmitIds.add(streamId)
+      try {
+        options.slotManager.abort(streamId, message ?? 'ipc_timeout')
+      } finally {
+        suppressedAbortEmitIds.delete(streamId)
+      }
+    }
+    emitCancelled(docPath, message ?? 'ipc_timeout', {
+      ...(requestId ? { requestId } : {}),
+      ...(streamId ? { streamId } : {})
+    })
+  }
+
+  const handleActiveDocChange = (nextDocPath: string | null): void => {
+    const prevNorm = lastActiveDocPath ? normalizePath(lastActiveDocPath) : null
+    const nextNorm = nextDocPath ? normalizePath(nextDocPath) : null
+    if (prevNorm === nextNorm) return
+    lastActiveDocPath = nextDocPath
+    const aborted = options.slotManager.abortExceptDoc(nextDocPath, 'tab_switched', normalizePath)
+    for (const id of aborted) {
+      ownedStreamIds.delete(id)
+      rememberCancelledStream(id)
+    }
+    filterImeQueue(
+      (ownerPath) => nextNorm === null || normalizePath(ownerPath) !== nextNorm,
+      'tab_switched'
+    )
+  }
+
+  const handleDocClosed = (docPath: string): void => {
+    const targetNorm = normalizePath(docPath)
+    const aborted = options.slotManager.abortByDoc(docPath, 'tab_closed', normalizePath)
+    for (const id of aborted) {
+      ownedStreamIds.delete(id)
+      rememberCancelledStream(id)
+    }
+    if (lastActiveDocPath && normalizePath(lastActiveDocPath) === targetNorm) {
+      lastActiveDocPath = null
+    }
+    filterImeQueue((ownerPath) => normalizePath(ownerPath) === targetNorm, 'tab_closed')
+  }
 
   const resolveMatchingHost = (
     fileReal: string,
@@ -254,7 +513,12 @@ export function createLiveTabBridgeConsumer(
     writeOptions?: LiveTabBridgeWriteOptions,
     fromImeDrain = false
   ): Promise<StructuredWriteResult> => {
+    const streamMeta = {
+      requestId: envelope.requestId,
+      ...(envelope.streamSessionId ? { streamId: envelope.streamSessionId } : {})
+    }
     if (options.isEncrypted?.()) {
+      emitCancelled(activeDocPath, 'document_locked', streamMeta)
       return makeRejectedWriteResult(
         envelope,
         'DOCUMENT_READONLY',
@@ -262,6 +526,7 @@ export function createLiveTabBridgeConsumer(
       )
     }
     if (options.isReadOnly?.()) {
+      emitCancelled(activeDocPath, 'document_locked', streamMeta)
       return makeRejectedWriteResult(envelope, 'DOCUMENT_READONLY', 'Document is read-only')
     }
 
@@ -286,6 +551,8 @@ export function createLiveTabBridgeConsumer(
     } else if (imeQueue.isSuspended) {
       imeQueue.onCommit()
     }
+
+    envelopeDocPaths.set(envelope, activeDocPath)
 
     const pendingPersist: Array<Promise<void>> = []
     const pendingProposals: ProposalRecord[] = []
@@ -315,6 +582,40 @@ export function createLiveTabBridgeConsumer(
     }
 
     if (result.status === 'applied') {
+      if (options.beforeApplyPersist) {
+        await options.beforeApplyPersist({ docPath: activeDocPath, envelope, docVersion })
+      }
+      if (disposed) {
+        emitCancelled(activeDocPath, 'consumer_disposed', streamMeta)
+        return makeRejectedWriteResult(envelope, 'BRIDGE_OFFLINE', 'Live tab bridge consumer disposed')
+      }
+      if (options.isEncrypted?.() || options.isReadOnly?.()) {
+        emitCancelled(activeDocPath, 'document_locked', streamMeta)
+        return makeRejectedWriteResult(
+          envelope,
+          'DOCUMENT_READONLY',
+          'Document became locked or read-only before write commit'
+        )
+      }
+      const currentActivePath = options.getActiveDocPath()
+      const currentHost = options.getHost()
+      if (
+        !currentActivePath ||
+        !currentHost ||
+        normalizePath(currentActivePath) !== normalizePath(activeDocPath) ||
+        currentHost !== host
+      ) {
+        emitCancelled(activeDocPath, 'tab_switched', streamMeta)
+        return makeRejectedWriteResult(envelope, 'BRIDGE_OFFLINE', 'Active document switched before write commit')
+      }
+      if (readLiveSnapshot(host).docVersion !== docVersion) {
+        emitCancelled(activeDocPath, 'doc_version_drift', streamMeta)
+        return makeRejectedWriteResult(
+          envelope,
+          'CAS_DOC_MISMATCH',
+          'Document revision changed before write commit'
+        )
+      }
       const nextMarkdown = tree.toText()
       applyHostReplaceContent(host, nextMarkdown, {
         isolate: true,
@@ -327,6 +628,21 @@ export function createLiveTabBridgeConsumer(
         ...result,
         docRevision: afterSnapshot.docVersion,
         docFingerprint: computeDocFingerprint(afterSnapshot.markdown)
+      }
+    }
+
+    if (result.status === 'staged' && result.degradedReason === 'ACTIVE_TYPING_WINDOW') {
+      emitCancelled(activeDocPath, 'ACTIVE_TYPING_WINDOW', streamMeta)
+    } else if (result.status === 'rejected' && result.error) {
+      const code = result.error.code
+      if (
+        code === 'CAS_DOC_MISMATCH' ||
+        code === 'CAS_ANCHOR_MISMATCH' ||
+        code === 'ANCHOR_AMBIGUOUS' ||
+        code === 'DOCUMENT_READONLY' ||
+        code === 'BRIDGE_OFFLINE'
+      ) {
+        emitCancelled(activeDocPath, code, streamMeta)
       }
     }
 
@@ -352,10 +668,52 @@ export function createLiveTabBridgeConsumer(
     try {
       const matched = resolveMatchingHost(payload.fileReal, payload.tabPath)
       if (!matched) {
+        if (payload.method === 'streamAbort') {
+          const params = payload.params as StreamAbortParams & { readonly timedOutRequestId?: string }
+          const rawReason = params?.reason ?? 'stream_abort'
+          const isIpcTimeout = /timed out/i.test(rawReason) || Boolean(params?.timedOutRequestId)
+          if (params?.streamSessionId) {
+            ownedStreamIds.delete(params.streamSessionId)
+            rememberCancelledStream(params.streamSessionId)
+            suppressedAbortEmitIds.add(params.streamSessionId)
+            try {
+              options.slotManager.abort(params.streamSessionId, rawReason)
+            } finally {
+              suppressedAbortEmitIds.delete(params.streamSessionId)
+            }
+          }
+          if (isIpcTimeout) {
+            reportIpcTimeout(
+              payload.tabPath || payload.fileReal,
+              params?.timedOutRequestId ?? payload.requestId,
+              rawReason
+            )
+          }
+          replyOk(undefined)
+          return
+        }
+        if (
+          payload.method === 'executeWrite' ||
+          payload.method === 'streamStart' ||
+          payload.method === 'streamChunk' ||
+          payload.method === 'streamFinish'
+        ) {
+          emitCancelled(payload.tabPath || payload.fileReal, 'host_mismatch', {
+            requestId: payload.requestId
+          })
+        }
         replyErr('BRIDGE_OFFLINE', `Live tab is not active for ${payload.fileReal}`)
         return
       }
       if (payload.method !== 'streamAbort' && options.isEncrypted?.()) {
+        if (
+          payload.method === 'executeWrite' ||
+          payload.method === 'streamStart' ||
+          payload.method === 'streamChunk' ||
+          payload.method === 'streamFinish'
+        ) {
+          emitCancelled(matched.docPath, 'document_locked', { requestId: payload.requestId })
+        }
         replyErr('DOCUMENT_READONLY', 'Encrypted document is blocked from AI bridge access')
         return
       }
@@ -424,6 +782,21 @@ export function createLiveTabBridgeConsumer(
         }
         case 'streamFinish': {
           const params = payload.params as StreamFinishParams
+          if (cancelledStreamIds.has(params.streamSessionId)) {
+            ownedStreamIds.delete(params.streamSessionId)
+            replyOk(
+              makeRejectedWriteResult(
+                {
+                  ...params.envelope,
+                  mode: params.mode,
+                  streamSessionId: params.streamSessionId
+                },
+                'BRIDGE_OFFLINE',
+                `Stream session ${params.streamSessionId} was already cancelled`
+              )
+            )
+            return
+          }
           try {
             options.slotManager.finish(params.streamSessionId)
           } catch {
@@ -440,9 +813,21 @@ export function createLiveTabBridgeConsumer(
           return
         }
         case 'streamAbort': {
-          const params = payload.params as StreamAbortParams
-          ownedStreamIds.delete(params.streamSessionId)
-          options.slotManager.abort(params.streamSessionId, params.reason)
+          const params = payload.params as StreamAbortParams & { readonly timedOutRequestId?: string }
+          const rawReason = params.reason ?? 'stream_abort'
+          const isIpcTimeout = /timed out/i.test(rawReason) || Boolean(params.timedOutRequestId)
+          if (isIpcTimeout) {
+            reportIpcTimeout(
+              docPath,
+              params.timedOutRequestId ?? payload.requestId,
+              rawReason,
+              params.streamSessionId || undefined
+            )
+          } else {
+            ownedStreamIds.delete(params.streamSessionId)
+            rememberCancelledStream(params.streamSessionId)
+            options.slotManager.abort(params.streamSessionId, params.reason)
+          }
           replyOk(undefined)
           return
         }
@@ -462,16 +847,33 @@ export function createLiveTabBridgeConsumer(
 
   return {
     flushImeQueue(): StructuredWriteResult[] {
-      if (disposed || options.isReadOnly?.() || options.isEncrypted?.()) return []
+      if (disposed) return []
       const activePath = options.getActiveDocPath()
+      if (
+        (lastActiveDocPath ? normalizePath(lastActiveDocPath) : null) !==
+        (activePath ? normalizePath(activePath) : null)
+      ) {
+        handleActiveDocChange(activePath)
+      }
+      if (options.isReadOnly?.() || options.isEncrypted?.()) return []
       const host = options.getHost()
       if (!activePath || !host || host.isImeBusy?.()) return []
+      const activeNorm = normalizePath(activePath)
       imeQueue.onCommit()
       const results: StructuredWriteResult[] = []
       const pendingPersist: Array<Promise<void>> = []
       const pendingProposals: ProposalRecord[] = []
       const onStage = createOnStageHandler(activePath, pendingPersist, pendingProposals)
       imeQueue.drain((envelope) => {
+        const ownerPath = envelopeDocPaths.get(envelope)
+        if (ownerPath && normalizePath(ownerPath) !== activeNorm) {
+          emitCancelled(ownerPath, 'tab_switched', { requestId: envelope.requestId })
+          return makeRejectedWriteResult(
+            envelope,
+            'BRIDGE_OFFLINE',
+            'Queued write discarded because active document changed'
+          )
+        }
         const { markdown, docVersion } = readLiveSnapshot(host)
         const tree = PieceBTree.fromText(markdown)
         const history = new TransactionHistory()
@@ -517,14 +919,36 @@ export function createLiveTabBridgeConsumer(
       }
       return results
     },
-    dispose(): void {
+    handleActiveDocChange,
+    handleDocClosed,
+    handleStreamIdleGc(streamId: string, docId: string): void {
+      ownedStreamIds.delete(streamId)
+      rememberCancelledStream(streamId)
+      emitCancelled(docId, 'idle_timeout', { streamId })
+    },
+    handleStreamAborted(streamId: string, docId: string, reason?: string): void {
+      ownedStreamIds.delete(streamId)
+      rememberCancelledStream(streamId)
+      if (suppressedAbortEmitIds.has(streamId) || suppressNextDisposeEmit) return
+      emitCancelled(docId, reason ?? 'stream_abort', { streamId })
+    },
+    reportIpcTimeout,
+    dispose(disposeOptions?: { readonly silent?: boolean }): void {
       if (disposed) return
       disposed = true
-      unsubscribe()
-      for (const id of ownedStreamIds) {
-        options.slotManager.abort(id, 'consumer_disposed')
+      const silent = Boolean(disposeOptions?.silent)
+      suppressNextDisposeEmit = silent
+      try {
+        unsubscribe()
+        for (const id of Array.from(ownedStreamIds)) {
+          rememberCancelledStream(id)
+          options.slotManager.abort(id, 'consumer_disposed')
+        }
+        ownedStreamIds.clear()
+        filterImeQueue(() => true, 'tab_closed', silent)
+      } finally {
+        suppressNextDisposeEmit = false
       }
-      ownedStreamIds.clear()
     }
   }
 }
