@@ -9,6 +9,9 @@
     tabindex="-1"
     @mouseenter="pauseTimer"
     @mouseleave="resumeTimer"
+    @focusin="pauseTimer"
+    @focusout="resumeTimer"
+    @keydown.esc.stop="dismiss"
   >
     <span
       class="toast-ico"
@@ -245,7 +248,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-default);
   border-left: 3px solid var(--color-warning);
   box-shadow: var(--elevation-floating);
-  z-index: var(--z-floating, 120);
+  z-index: var(--z-toast, 180);
 }
 
 .inkiva-plugin-cancel-toast.is-info {
@@ -269,6 +272,7 @@ onBeforeUnmount(() => {
 
 .toast-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
@@ -277,6 +281,8 @@ onBeforeUnmount(() => {
 }
 
 .toast-count {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -330,6 +336,9 @@ onBeforeUnmount(() => {
   height: 24px;
   padding: 0;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: var(--radius-sm, 4px);
   background: transparent;

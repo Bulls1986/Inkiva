@@ -3,10 +3,15 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   AI_BRIDGE_PROTOCOL_VERSION,
+  ImePendingQueue,
   computeBlockFingerprint,
   computeDocFingerprint,
   type StructuredWriteEnvelope
 } from '@inkiva/inkivaya'
+import {
+  AI_BRIDGE_IPC_REQUEST_CHANNEL,
+  LiveTabIpcRouter
+} from 'main_renderer/bridge/liveTabIpcRouter'
 import { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
 import {
   createLiveTabBridgeConsumer,
@@ -653,6 +658,231 @@ describe('A4-14: Plugin async write race cancellation & single-button toast', ()
     expect(editorSrc).toContain('onAbort')
     expect(editorSrc).toContain('onWriteCancelled')
     expect(editorSrc).toContain('handleActiveDocChange')
+  })
+
+  it('mounts PluginWriteCancelToast in editorWithTabs/index.vue outside editor v-else and disposes silently in editor.vue', () => {
+    const indexSrc = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/components/editorWithTabs/index.vue'),
+      'utf8'
+    )
+    const toastTagIdx = indexSrc.indexOf('<PluginWriteCancelToast')
+    const elseEndIdx = indexSrc.indexOf('</template>\n      </div>')
+    expect(toastTagIdx).toBeGreaterThan(-1)
+    expect(toastTagIdx).toBeGreaterThan(elseEndIdx)
+    expect(indexSrc).toMatch(
+      /defineAsyncComponent\(\s*\(\)\s*=>\s*import\('\.\/PluginWriteCancelToast\.vue'\)\s*\)/
+    )
+    expect(indexSrc).toContain("bus.on('plugin-write:cancelled'")
+    expect(indexSrc).toContain("bus.off('plugin-write:cancelled'")
+    // Unmatched switch-back must NOT show variant: 'info' switched confirmation
+    const switchFnMatch = indexSrc.match(/const handlePluginWriteCancelSwitchBack[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(switchFnMatch).toContain('if (!target)')
+    expect(switchFnMatch).toContain("detail: 'tab_closed'")
+    expect(switchFnMatch).toContain("variant: 'warn'")
+
+    const editorSrc = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/components/editorWithTabs/editor.vue'),
+      'utf8'
+    )
+    expect(editorSrc).not.toContain('<PluginWriteCancelToast')
+    expect(editorSrc).toContain("bus.emit('plugin-write:cancelled'")
+    expect(editorSrc).toContain('liveTabBridgeConsumer.dispose({ silent: true })')
+    expect(editorSrc).toMatch(/watch\(tabs,[\s\S]{0,900}\{\s*immediate:\s*true\s*\}\)/)
+  })
+
+  it('preserves isReflowFrozen and isComposing flags while filtering stale doc entries out of imeQueue', async() => {
+    const t = createFakeTransport()
+    let activePath: string | null = DOC_A
+    const hostA = createFakeHost(INITIAL_MD, { imeBusy: false })
+    const hostB = createFakeHost(INITIAL_MD, { imeBusy: false })
+    const sharedQueue = new ImePendingQueue<StructuredWriteEnvelope>()
+    const cancelled: PluginWriteCancelEvent[] = []
+    const consumer = createLiveTabBridgeConsumer({
+      transport: t.transport,
+      getActiveDocPath: () => activePath,
+      getHost: () => (activePath === DOC_A ? hostA.host : hostB.host),
+      slotManager: new AiStreamSlotManager(),
+      imeQueue: sharedQueue,
+      onWriteCancelled: (event) => cancelled.push(event)
+    })
+
+    // Freeze reflow (isComposing = false, isReflowFrozen = true) and queue Doc A write
+    sharedQueue.onReflowFreeze()
+    t.emit({
+      requestId: 'req-reflow-a',
+      method: 'executeWrite',
+      fileReal: DOC_A,
+      params: makeEnvelope('w-reflow-a', INITIAL_MD, hostA.getVersion())
+    })
+    await flushAsync()
+    expect(sharedQueue.size).toBe(1)
+    expect(sharedQueue.isReflowFrozen).toBe(true)
+
+    // Switch to Doc B and queue Doc B write while still reflow-frozen
+    activePath = DOC_B
+    // Keep queue directly seeded via handleDocClosed scenario: test handleDocClosed(DOC_A) after re-enqueueing
+    t.emit({
+      requestId: 'req-reflow-b',
+      method: 'executeWrite',
+      fileReal: DOC_B,
+      params: makeEnvelope('w-reflow-b', INITIAL_MD, hostB.getVersion(), { docPath: 'roadmap.md' })
+    })
+    await flushAsync()
+    expect(sharedQueue.size).toBe(2)
+
+    // Close Doc A while isReflowFrozen=true -> must drop Doc A ONLY, keep Doc B, preserve isReflowFrozen=true and isComposing=false
+    consumer.handleDocClosed(DOC_A)
+    expect(sharedQueue.size).toBe(1)
+    expect(sharedQueue.isReflowFrozen).toBe(true)
+    expect(sharedQueue.isComposing).toBe(false)
+    expect(cancelled.filter((e) => e.docPath === DOC_A && e.detail === 'tab_closed')).toHaveLength(1)
+    expect(cancelled.filter((e) => e.docPath === DOC_B)).toHaveLength(0)
+
+    // Once reflow unfreezes, flushImeQueue drains ONLY Doc B write
+    sharedQueue.onDeferredReflow()
+    const drained = consumer.flushImeQueue()
+    expect(drained).toHaveLength(1)
+    expect(drained[0].requestId).toBe('w-reflow-b')
+    expect(hostA.replaceCalls).toHaveLength(0)
+    expect(hostB.replaceCalls).toHaveLength(1)
+
+    // Silent dispose must NOT emit onWriteCancelled and must block replay
+    cancelled.length = 0
+    consumer.dispose({ silent: true })
+    expect(cancelled).toHaveLength(0)
+  })
+
+  it('forwards LiveTabIpcRouter write/stream timeouts to renderer reportIpcTimeout and blocks late streamFinish', async() => {
+    vi.useFakeTimers()
+    try {
+      const sentPayloads: Array<{ channel: string; payload: LiveTabBridgeRequestPayload }> = []
+      const t = createFakeTransport()
+      const hostA = createFakeHost(INITIAL_MD)
+      const cancelled: PluginWriteCancelEvent[] = []
+      const slots = new AiStreamSlotManager({
+        onAbort: (streamId, docId, reason) => consumer.handleStreamAborted(streamId, docId, reason)
+      })
+      const consumer = createLiveTabBridgeConsumer({
+        transport: t.transport,
+        getActiveDocPath: () => DOC_A,
+        getHost: () => hostA.host,
+        slotManager: slots,
+        onWriteCancelled: (event) => cancelled.push(event)
+      })
+
+      // Start an active stream in renderer
+      t.emit({
+        requestId: 's-ipc-start',
+        method: 'streamStart',
+        fileReal: DOC_A,
+        params: {
+          streamSessionId: 'sess-ipc-to',
+          docPath: 'release-notes.md',
+          anchor: null,
+          actor: { kind: 'mcp-client', id: 'agent-1' }
+        }
+      })
+      await flushAsync()
+      expect(slots.getActiveCount(DOC_A)).toBe(1)
+
+      const router = new LiveTabIpcRouter({
+        resolveTarget: () => ({
+          windowId: 1,
+          tabPath: DOC_A,
+          webContents: {
+            id: 42,
+            send(channel, payload) {
+              sentPayloads.push({ channel, payload: payload as LiveTabBridgeRequestPayload })
+            },
+            once: () => {},
+            removeListener: () => {}
+          }
+        }),
+        writeTimeoutMs: 50
+      })
+
+      const finishPromise = router.streamFinish(DOC_A, {
+        streamSessionId: 'sess-ipc-to',
+        mode: 'apply',
+        envelope: makeEnvelope('w-ipc-to', INITIAL_MD, hostA.getVersion())
+      })
+      await vi.advanceTimersByTimeAsync(60)
+      const routerResult = await finishPromise
+      expect(routerResult.status).toBe('rejected')
+
+      const timeoutAbort = sentPayloads.find(
+        (m) => m.channel === AI_BRIDGE_IPC_REQUEST_CHANNEL && m.payload.method === 'streamAbort'
+      )
+      expect(timeoutAbort).toBeTruthy()
+      t.emit(timeoutAbort!.payload)
+      await flushAsync()
+
+      expect(slots.getActiveCount(DOC_A)).toBe(0)
+      expect(cancelled).toHaveLength(1)
+      expect(cancelled[0]).toMatchObject({
+        docPath: DOC_A,
+        reason: 'timeout_or_aborted',
+        detail: 'ipc_timeout',
+        streamId: 'sess-ipc-to',
+        retryable: false
+      })
+
+      // Late streamFinish MUST NOT replay
+      t.emit({
+        requestId: 's-ipc-late',
+        method: 'streamFinish',
+        fileReal: DOC_A,
+        params: {
+          streamSessionId: 'sess-ipc-to',
+          mode: 'apply',
+          envelope: makeEnvelope('w-ipc-late', INITIAL_MD, hostA.getVersion())
+        }
+      })
+      await flushAsync()
+      expect(hostA.replaceCalls).toHaveLength(0)
+
+      // Also verify executeWrite timeout without streamSessionId
+      cancelled.length = 0
+      sentPayloads.length = 0
+      const execPromise = router.executeWrite(DOC_A, makeEnvelope('w-exec-to', INITIAL_MD, hostA.getVersion()))
+      await vi.advanceTimersByTimeAsync(60)
+      const execResult = await execPromise
+      expect(execResult.status).toBe('rejected')
+      const execAbort = sentPayloads.find((m) => m.payload.method === 'streamAbort')
+      expect(execAbort).toBeTruthy()
+      t.emit(execAbort!.payload)
+      await flushAsync()
+      expect(cancelled).toHaveLength(1)
+      expect(cancelled[0]).toMatchObject({
+        docPath: DOC_A,
+        reason: 'timeout_or_aborted',
+        detail: 'ipc_timeout',
+        retryable: false
+      })
+
+      router.dispose()
+      consumer.dispose({ silent: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses --z-toast token, narrow-window wrapping, centered close icon, and focus/Esc handlers in PluginWriteCancelToast.vue', () => {
+    const toastSrc = readFileSync(
+      resolve(DESKTOP_ROOT, 'src/renderer/src/components/editorWithTabs/PluginWriteCancelToast.vue'),
+      'utf8'
+    )
+    expect(toastSrc).toContain('z-index: var(--z-toast, 180);')
+    expect(toastSrc).not.toContain('var(--z-floating, 120)')
+    expect(toastSrc).toMatch(/\.toast-title\s*\{[^}]*flex-wrap:\s*wrap;/)
+    expect(toastSrc).toMatch(/\.toast-count\s*\{[^}]*flex-shrink:\s*0;/)
+    expect(toastSrc).toMatch(/\.toast-count\s*\{[^}]*white-space:\s*nowrap;/)
+    expect(toastSrc).toMatch(/\.toast-close\s*\{[^}]*display:\s*inline-flex;/)
+    expect(toastSrc).toMatch(/\.toast-close\s*\{[^}]*align-items:\s*center;/)
+    expect(toastSrc).toMatch(/\.toast-close\s*\{[^}]*justify-content:\s*center;/)
+    expect(toastSrc).toContain('@focusin="pauseTimer"')
+    expect(toastSrc).toContain('@focusout="resumeTimer"')
+    expect(toastSrc).toContain('@keydown.esc.stop="dismiss"')
   })
 
   it('ships complete pluginWriteCancel keys with matching placeholders across all 10 locales', () => {

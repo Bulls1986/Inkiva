@@ -89,6 +89,23 @@ function makeFallbackWriteResult(
   }
 }
 
+function extractStreamSessionId(params: unknown): string {
+  if (!params || typeof params !== 'object') return ''
+  const obj = params as { streamSessionId?: unknown; envelope?: { streamSessionId?: unknown } }
+  if (typeof obj.streamSessionId === 'string') return obj.streamSessionId
+  if (typeof obj.envelope?.streamSessionId === 'string') return obj.envelope.streamSessionId
+  return ''
+}
+
+function isWriteOrStreamMethod(method: LiveTabIpcMethod): boolean {
+  return (
+    method === 'executeWrite' ||
+    method === 'streamStart' ||
+    method === 'streamChunk' ||
+    method === 'streamFinish'
+  )
+}
+
 function isWriteErrorCode(value: unknown): value is WriteErrorCode {
   return (
     value === 'CAS_DOC_MISMATCH' ||
@@ -274,7 +291,28 @@ export class LiveTabIpcRouter implements LiveTabRouter {
       }
 
       const timer = setTimeout(() => {
-        rejectPending(new Error(`Live tab IPC request timed out after ${timeoutMs}ms (${method})`))
+        const message = `Live tab IPC request timed out after ${timeoutMs}ms (${method})`
+        if (!this._disposed && isWriteOrStreamMethod(method) && !wc.isDestroyed?.()) {
+          const streamSessionId = extractStreamSessionId(params)
+          try {
+            wc.send(AI_BRIDGE_IPC_REQUEST_CHANNEL, {
+              requestId: `timeout-${requestId}`,
+              method: 'streamAbort',
+              fileReal,
+              ...(typeof target.tabPath === 'string' && target.tabPath.length > 0
+                ? { tabPath: target.tabPath }
+                : {}),
+              params: {
+                streamSessionId,
+                reason: message,
+                timedOutRequestId: requestId
+              }
+            })
+          } catch {
+            // Fire-and-forget cancellation notification; never retry timed-out writes.
+          }
+        }
+        rejectPending(new Error(message))
       }, timeoutMs)
       timer.unref?.()
 
