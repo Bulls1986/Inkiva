@@ -412,6 +412,40 @@ export class AiStreamSlotManager {
     this.onAbort?.(slot.streamId, slot.docId, reason)
   }
 
+  abortByDoc(
+    docId: string,
+    reason?: string,
+    normalizeDocId: (id: string) => string = (id) => id
+  ): string[] {
+    const target = normalizeDocId(docId)
+    const aborted: string[] = []
+    for (const [streamId, slot] of Array.from(this.slots.entries())) {
+      if (slot.closed) continue
+      if (normalizeDocId(slot.docId) === target) {
+        this.abort(streamId, reason)
+        aborted.push(streamId)
+      }
+    }
+    return aborted
+  }
+
+  abortExceptDoc(
+    activeDocId: string | null,
+    reason?: string,
+    normalizeDocId: (id: string) => string = (id) => id
+  ): string[] {
+    const target = activeDocId ? normalizeDocId(activeDocId) : null
+    const aborted: string[] = []
+    for (const [streamId, slot] of Array.from(this.slots.entries())) {
+      if (slot.closed) continue
+      if (target === null || normalizeDocId(slot.docId) !== target) {
+        this.abort(streamId, reason)
+        aborted.push(streamId)
+      }
+    }
+    return aborted
+  }
+
   getActiveCount(docId?: string): number {
     if (docId !== undefined) return this.docSlots.get(docId)?.size ?? 0
     return this.slots.size

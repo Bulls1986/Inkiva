@@ -3471,5 +3471,19 @@
       "epubBook": "Basculé vers Fusion de livre avec le document actuel présélectionné (fonctionne aussi pour un document unique)",
       "switched": "Revenu à {scope} ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Écriture du greffon annulée",
+    "reasonSwitch": "L’écriture asynchrone dans « {file} » a été annulée car vous avez changé de document. Revenez au document d’origine et relancez le greffon manuellement si nécessaire (aucune relecture automatique).",
+    "reasonClosed": "L’écriture asynchrone dans « {file} » a été annulée car le document n’est plus ouvert. Rouvrez-le et relancez le greffon manuellement si nécessaire (aucune relecture automatique).",
+    "reasonEdit": "L’écriture asynchrone dans « {file} » a été annulée car le contenu du document a changé. Vérifiez vos modifications et relancez le greffon manuellement si nécessaire (aucune relecture automatique).",
+    "reasonLock": "L’écriture asynchrone dans « {file} » a été annulée car le document a été verrouillé. Déverrouillez-le d’abord puis relancez le greffon manuellement si nécessaire (aucune relecture automatique).",
+    "reasonTimeout": "L’écriture asynchrone dans « {file} » a été annulée suite à un délai dépassé ou un arrêt. Relancez le greffon manuellement si nécessaire (aucune relecture automatique).",
+    "switchBack": "Revenir au document d’origine",
+    "unlock": "Déverrouiller le document",
+    "switchedToastTitle": "Revenir au document d’origine",
+    "switchedToastBody": "Retour à « {file} ». L’écriture précédente du greffon n’a pas été relancée ; relancez-la manuellement si nécessaire.",
+    "close": "Fermer la notification",
+    "foldedCount": "{count} annulées"
   }
 }

@@ -525,6 +525,19 @@
       :refresh-token="aiReviewRefreshToken"
       :on-abort-stream="handleAbortAiStream"
     />
+    <PluginWriteCancelToast
+      v-if="pluginWriteCancelToast"
+      :visible="true"
+      :doc-path="pluginWriteCancelToast.docPath"
+      :reason="pluginWriteCancelToast.reason"
+      :detail="pluginWriteCancelToast.detail"
+      :count="pluginWriteCancelToast.count"
+      :seq="pluginWriteCancelToast.seq"
+      :variant="pluginWriteCancelToast.variant"
+      @switch-back="handlePluginWriteCancelSwitchBack"
+      @unlock="handlePluginWriteCancelUnlock"
+      @dismiss="handlePluginWriteCancelDismiss"
+    />
   </div>
 </template>
 
@@ -580,7 +593,14 @@ import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/i
 import type { Sha256Digest, StagedProposalSummary, StructuredWriteResult } from '@inkiva/inkivaya'
 import type { ActiveStreamSummary, AiReviewHumanBridge } from '@/components/aiReview/useAiReviewState'
 import type { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
-import type { LiveTabBridgeConsumerHandle, LiveTabBridgeTransport } from '@/editor/ai/liveTabBridgeConsumer'
+import type {
+  LiveTabBridgeConsumerHandle,
+  LiveTabBridgeTransport,
+  PluginWriteCancelDeduplicator,
+  PluginWriteCancelDetail,
+  PluginWriteCancelEvent,
+  PluginWriteCancelReason
+} from '@/editor/ai/liveTabBridgeConsumer'
 import {
   applyHostMarkdown,
   buildInkivayaSelectionChange,
@@ -731,6 +751,7 @@ import { pluginHost } from '@/services/pluginHost/pluginHost'
 import type { DiagramCliService } from '@/services/diagramCli/diagramCliPlugin'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
+const PluginWriteCancelToast = defineAsyncComponent(() => import('./PluginWriteCancelToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 const OcrCaptureCapsule = defineAsyncComponent(() => import('../ocr/OcrCaptureCapsule.vue'))
 import {
@@ -2110,6 +2131,74 @@ const aiReviewHumanBridge: AiReviewHumanBridge | undefined = windowAiBridge
     }
   : undefined
 let aiStreamSlotManager: AiStreamSlotManager | null = null
+interface PluginWriteCancelToastState {
+  readonly docPath: string
+  readonly reason: PluginWriteCancelReason
+  readonly detail: PluginWriteCancelDetail
+  readonly count: number
+  readonly seq: number
+  readonly variant: 'warn' | 'info'
+}
+const pluginWriteCancelToast = shallowRef<PluginWriteCancelToastState | null>(null)
+let pluginWriteCancelDeduplicator: PluginWriteCancelDeduplicator | null = null
+let pluginWriteCancelSeq = 0
+const normalizeTabPath = (pathname: string): string =>
+  pathname.replace(/\\/g, '/').replace(/\/+$/, '')
+const findOpenTabByDocPath = (docPath: string) => {
+  const target = normalizeTabPath(docPath)
+  return editorStore.tabs.find(
+    (tab) => typeof tab.pathname === 'string' && normalizeTabPath(tab.pathname) === target
+  )
+}
+const handlePluginWriteCancelled = (event: PluginWriteCancelEvent): void => {
+  const folded = pluginWriteCancelDeduplicator?.record(event)
+  const count = folded?.count ?? 1
+  pluginWriteCancelToast.value = {
+    docPath: event.docPath,
+    reason: event.reason,
+    detail: event.detail,
+    count,
+    seq: ++pluginWriteCancelSeq,
+    variant: 'warn'
+  }
+}
+const handlePluginWriteCancelSwitchBack = (docPath: string): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    pluginWriteCancelDeduplicator?.clear(current.docPath, current.reason)
+  }
+  const target = findOpenTabByDocPath(docPath)
+  if (target && currentFile.value?.id !== target.id) {
+    editorStore.UPDATE_CURRENT_FILE(target as Parameters<typeof editorStore.UPDATE_CURRENT_FILE>[0])
+  }
+  pluginWriteCancelToast.value = {
+    docPath,
+    reason: 'context_switched',
+    detail: 'tab_switched',
+    count: 1,
+    seq: ++pluginWriteCancelSeq,
+    variant: 'info'
+  }
+}
+const handlePluginWriteCancelUnlock = (docPath: string): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    pluginWriteCancelDeduplicator?.clear(current.docPath, current.reason)
+  }
+  const target = findOpenTabByDocPath(docPath) ?? currentFile.value
+  if (target?.id) {
+    bus.emit('encryption:open-modal', { mode: 'unlock', tabId: target.id })
+  }
+  pluginWriteCancelToast.value = null
+}
+const handlePluginWriteCancelDismiss = (): void => {
+  const current = pluginWriteCancelToast.value
+  if (current) {
+    pluginWriteCancelDeduplicator?.clear(current.docPath, current.reason)
+  }
+  pluginWriteCancelToast.value = null
+}
+let knownTabPathnames = new Set<string>()
 let liveTabBridgeConsumer: LiveTabBridgeConsumerHandle | null = null
 let computeDocFingerprintFn: ((markdown: string) => Sha256Digest) | null = null
 let liveTabBridgeMountSeq = 0
@@ -2204,6 +2293,20 @@ const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
   el.style.fontFamily = resolveEditorFont(editorFontFamily.value)
 }
 watch(tabs, (nextTabs) => {
+  const nextPathnames = new Set<string>()
+  for (const tab of nextTabs) {
+    if (typeof tab.pathname === 'string' && tab.pathname.length > 0) {
+      nextPathnames.add(tab.pathname)
+    }
+  }
+  if (liveTabBridgeConsumer && knownTabPathnames.size > 0) {
+    for (const prevPath of knownTabPathnames) {
+      if (!nextPathnames.has(prevPath)) {
+        liveTabBridgeConsumer.handleDocClosed(prevPath)
+      }
+    }
+  }
+  knownTabPathnames = nextPathnames
   if (inkivayaColdTabs.size === 0) return
   const aliveIds = new Set(nextTabs.map((tab) => tab.id))
   let changed = false
@@ -2245,6 +2348,8 @@ function disposeEditorInstances (): void {
     aiStreamSlotManager.dispose()
     aiStreamSlotManager = null
   }
+  pluginWriteCancelDeduplicator?.clearAll()
+  pluginWriteCancelDeduplicator = null
   computeDocFingerprintFn = null
   aiReviewDocFingerprint.value = undefined
   aiReviewActiveStreams.value = []
@@ -2565,6 +2670,9 @@ const handleHeadingCollapseStateChange = (state: IHeadingCollapseState[]): void 
 watch(
   () => [currentFile.value?.id, currentFile.value?.pathname] as const,
   ([id, pathname], [prevId, prevPathname]) => {
+    if (pathname !== prevPathname) {
+      liveTabBridgeConsumer?.handleActiveDocChange(pathname ?? null)
+    }
     if (id !== prevId || pathname !== prevPathname) {
       inkivayaImageTools?.refresh()
     }
@@ -7296,8 +7404,15 @@ onMounted(() => {
         }
         computeDocFingerprintFn = consumerMod.computeLiveTabDocFingerprint
         syncAiReviewFingerprint()
+        pluginWriteCancelDeduplicator = consumerMod.createPluginWriteCancelDeduplicator()
         const slotManager = new AiStreamSlotManager({
           overlayRoot: ele,
+          onIdleGc: (streamId, docId) => {
+            liveTabBridgeConsumer?.handleStreamIdleGc(streamId, docId)
+          },
+          onAbort: (streamId, docId, reason) => {
+            liveTabBridgeConsumer?.handleStreamAborted(streamId, docId, reason)
+          },
           onStateChange: () => {
             aiReviewActiveStreams.value = aiStreamSlotManager?.getActiveStreams() ?? []
           }
@@ -7311,6 +7426,7 @@ onMounted(() => {
             slotManager,
             isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
             isEncrypted: () => Boolean(currentFile.value?.isEncrypted),
+            onWriteCancelled: handlePluginWriteCancelled,
             onStagedProposal: () => {
               aiReviewRefreshToken.value += 1
             }

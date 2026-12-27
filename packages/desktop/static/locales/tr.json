@@ -3471,5 +3471,19 @@
       "epubBook": "Kitap Birleştir moduna geçildi ve geçerli belge önceden seçildi (tek belge de çalışır)",
       "switched": "{scope} kapsamına geri dönüldü ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Eklenti yazma işlemi iptal edildi",
+    "reasonSwitch": "Belge değiştirdiğiniz için \"{file}\" dosyasına yapılan eşzamansız yazma iptal edildi. Gerekirse orijinal belgeye dönüp eklentiyi elle yeniden çalıştırın (otomatik yeniden oynatılmaz).",
+    "reasonClosed": "Belge artık açık olmadığı için \"{file}\" dosyasına yapılan eşzamansız yazma iptal edildi. Gerekirse belgeyi yeniden açıp eklentiyi elle çalıştırın (otomatik yeniden oynatılmaz).",
+    "reasonEdit": "Yazma sırasında belge içeriği değiştiği için \"{file}\" dosyasına yapılan eşzamansız yazma iptal edildi. Değişikliklerinizi gözden geçirip gerekirse eklentiyi elle yeniden çalıştırın (otomatik yeniden oynatılmaz).",
+    "reasonLock": "Belge kilitlendiği için \"{file}\" dosyasına yapılan eşzamansız yazma iptal edildi. Önce kilidi açıp gerekirse eklentiyi elle yeniden çalıştırın (otomatik yeniden oynatılmaz).",
+    "reasonTimeout": "Zaman aşımına uğradığı veya durdurulduğu için \"{file}\" dosyasına yapılan eşzamansız yazma iptal edildi. Gerekirse eklentiyi elle yeniden çalıştırın (otomatik yeniden oynatılmaz).",
+    "switchBack": "Orijinal belgeye dön",
+    "unlock": "Belge kilidini aç",
+    "switchedToastTitle": "Orijinal belgeye dön",
+    "switchedToastBody": "\"{file}\" belgesine dönüldü. Önceki eklenti yazma işlemi otomatik olarak tekrarlanmadı; gerekirse elle yeniden çalıştırın.",
+    "close": "Bildirimi kapat",
+    "foldedCount": "{count} iptal edildi"
   }
 }

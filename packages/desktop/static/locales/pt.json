@@ -3471,5 +3471,19 @@
       "epubBook": "Alternado para Mesclar livro com o documento atual pré-selecionado (funciona também com documento único)",
       "switched": "Voltou para {scope} ({reason})"
     }
+  },
+  "pluginWriteCancel": {
+    "title": "Gravação do plugin cancelada",
+    "reasonSwitch": "A gravação assíncrona em \"{file}\" foi cancelada porque você trocou de documento. Volte ao documento original e execute o plugin manualmente se necessário (nunca é repetida automaticamente).",
+    "reasonClosed": "A gravação assíncrona em \"{file}\" foi cancelada porque o documento não está mais aberto. Reabra-o e execute o plugin manualmente se necessário (nunca é repetida automaticamente).",
+    "reasonEdit": "A gravação assíncrona em \"{file}\" foi cancelada porque o conteúdo do documento foi alterado. Revise suas edições e execute o plugin manualmente se necessário (nunca é repetida automaticamente).",
+    "reasonLock": "A gravação assíncrona em \"{file}\" foi cancelada porque o documento foi bloqueado. Desbloqueie-o primeiro e execute o plugin manualmente se necessário (nunca é repetida automaticamente).",
+    "reasonTimeout": "A gravação assíncrona em \"{file}\" foi cancelada porque atingiu o tempo limite ou foi interrompida. Execute o plugin manualmente se necessário (nunca é repetida automaticamente).",
+    "switchBack": "Voltar ao documento original",
+    "unlock": "Desbloquear documento",
+    "switchedToastTitle": "Voltar ao documento original",
+    "switchedToastBody": "Você voltou para \"{file}\". A gravação anterior não foi repetida automaticamente; execute novamente manualmente se necessário.",
+    "close": "Fechar aviso",
+    "foldedCount": "{count} canceladas"
   }
 }
