@@ -100,6 +100,120 @@ describe('mergeBufferStoreContents', () => {
     expect(merged.tabs.filter((tab) => tab.pathname === '')).toHaveLength(2)
   })
 
+  it('preserves three distinct dirty drafts from three windows with one original path', () => {
+    const pathname = '/tmp/inkiva-recovery/architecture.md'
+    const merged = mergeBufferStoreContents([
+      makeState([makeTab('original', pathname, '# Original draft', false)], 'original'),
+      makeState([{
+        ...makeTab('second', pathname, '# Second draft\n', false),
+        protectedAt: 1700000000000,
+        cursor: { line: 1 }
+      }], 'second'),
+      makeState([makeTab('third', pathname, '', false)], 'third')
+    ])
+
+    expect(merged.tabs.map(({ markdown }) => markdown)).toEqual([
+      '# Original draft', '# Second draft\n', ''
+    ])
+    expect(merged.tabs).toMatchObject([
+      { id: 'original', pathname, isSaved: false },
+      {
+        id: 'second',
+        pathname: '',
+        isSaved: false,
+        cursor: { line: 1 },
+        recoveredCopy: { pathname, ordinal: 1, protectedAt: 1700000000000 }
+      },
+      { id: 'third', pathname: '', isSaved: false, recoveredCopy: { pathname, ordinal: 2 } }
+    ])
+    expect(mergeBufferStoreContents([JSON.parse(JSON.stringify(merged))])).toEqual(merged)
+  })
+
+  it('deduplicates a repeated conflicting draft and keeps the existing copy number on restore', () => {
+    const pathname = '/tmp/inkiva-recovery/notes.md'
+    const initial = mergeBufferStoreContents([
+      makeState([makeTab('clean', pathname, 'disk')], 'clean'),
+      makeState([makeTab('original', pathname, 'draft A', false)], 'original'),
+      makeState([makeTab('copy', pathname, 'draft B', false)], 'copy')
+    ])
+    const restored = mergeBufferStoreContents([
+      initial,
+      makeState([makeTab('same', pathname, 'draft B', false)], 'same', {
+        restoreWarnings: [{ tabId: 'same', msg: 'copy warning' }]
+      }),
+      makeState([makeTab('last', pathname, 'draft C', false)], 'last')
+    ])
+
+    expect(restored.tabs.map((tab) => tab.id)).toEqual(['original', 'copy', 'last'])
+    expect(restored.tabs[2]).toMatchObject({ recoveredCopy: { pathname, ordinal: 2 } })
+    expect(restored.currentFileId).toBe('original')
+    expect(restored.restoreWarnings).toEqual([{ tabId: 'copy', msg: 'copy warning' }])
+  })
+
+  it('preserves conflicting drafts when separate windows reuse the same tab id', () => {
+    const pathname = '/tmp/inkiva-recovery/notes.md'
+    const merged = mergeBufferStoreContents([
+      makeState([makeTab('mt-0', pathname, 'draft A', false)], 'mt-0', {
+        restoreWarnings: [{ tabId: 'mt-0', msg: 'original warning' }]
+      }),
+      makeState([makeTab('mt-0', pathname, 'draft B', false)], 'mt-0', {
+        restoreWarnings: [{ tabId: 'mt-0', msg: 'copy warning' }]
+      })
+    ])
+
+    expect(merged.tabs.map((tab) => tab.markdown)).toEqual(['draft A', 'draft B'])
+    const [original, copy] = merged.tabs
+    expect(copy.id).not.toBe(original.id)
+    expect(merged.currentFileId).toBe(original.id)
+    expect(merged.restoreWarnings).toEqual([
+      { tabId: original.id, msg: 'original warning' },
+      { tabId: copy.id, msg: 'copy warning' }
+    ])
+  })
+
+  it('merges persisted copies replayed from separate snapshots without reusing a copy number', () => {
+    const pathname = '/tmp/inkiva-recovery/notes.md'
+    const copy = (id: string, markdown: string) => ({
+      ...makeTab(id, '', markdown, false),
+      recoveredCopy: { pathname, ordinal: 1 }
+    })
+    const merged = mergeBufferStoreContents([
+      makeState([copy('old', 'draft A')], 'old'),
+      makeState([copy('reopened', 'draft A')], 'reopened'),
+      makeState([copy('edited', 'draft B')], 'edited')
+    ])
+
+    expect(merged.tabs).toMatchObject([
+      { id: 'old', pathname: '', markdown: 'draft A', recoveredCopy: { ordinal: 1 } },
+      { id: 'edited', pathname: '', markdown: 'draft B', recoveredCopy: { ordinal: 2 } }
+    ])
+  })
+
+  it('reads three persisted windows and uses the source buffer time for legacy drafts', async() => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'inkiva-a402-three-windows-'))
+    temporaryDirectories.push(directory)
+    const pathname = path.join(directory, 'architecture.md')
+    const sources = ['first', 'second', 'third'].map((id) => ({
+      id,
+      filePath: path.join(directory, `${id}_editor_buffer_store.json`)
+    }))
+    for (const { id, filePath } of sources) {
+      writeFileSync(filePath, JSON.stringify(makeState([
+        makeTab('mt-0', pathname, `# ${id}`, false)
+      ], 'mt-0')), 'utf8')
+    }
+
+    const store = createStoreWithoutElectron(directory)
+    const { state } = await store.readAndMergeBufferStoreFilesAsync(sources)
+
+    expect(state.tabs).toMatchObject([
+      { markdown: '# first', pathname },
+      { markdown: '# second', pathname: '', recoveredCopy: { pathname, ordinal: 1, protectedAt: expect.any(Number) } },
+      { markdown: '# third', pathname: '', recoveredCopy: { pathname, ordinal: 2, protectedAt: expect.any(Number) } }
+    ])
+    expect(new Set(state.tabs.map((tab) => tab.id)).size).toBe(3)
+  })
+
   it('consolidates the merged state into the primary recovery file', async() => {
     const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-restore-'))
     temporaryDirectories.push(editorBufferStorePath)

@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "{count} boş olmayan hücre silinecek.",
       "resize": "Yeniden Boyutlandır"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Kurtarılan kopya)",
+      "numberedName": "{filename} (Kurtarılan kopya {ordinal})",
+      "source": "“{filename}” dosyasının kurtarılan kopyası (kaynak: {pathname}, önbelleğe alınma saati: {time}).",
+      "sourceWithoutTime": "“{filename}” dosyasının kurtarılan kopyası (kaynak: {pathname}).",
+      "description": "Aynı dosya yolundaki farklı kaydedilmemiş taslaklar, dosya yoluna bağlı olmayan ayrı sekmelerde kurtarıldı. Farkları inceleyip kopyayı yeni bir dosya olarak kaydedin veya değişiklikleri özgün belgede elle birleştirin.",
+      "saveAs": "Yeni dosya olarak kaydet",
+      "compare": "Karşılaştırmak için özgün belgeye dön",
+      "dismiss": "Kapat",
+      "unlinked": "Dosya yolu yok (kurtarılan kopya)",
+      "chooseNewPath": "Bu kurtarılan kopyayı kaydetmek için yeni bir dosya yolu seçin."
+    },
     "notifications": {
       "notificationNotFound": "Bildirim bulunamadı"
     },

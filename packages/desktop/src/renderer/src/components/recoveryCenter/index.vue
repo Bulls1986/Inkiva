@@ -79,12 +79,12 @@
               :class="{ active: item.id === selectedId }"
               @click="selectItem(item.id)"
             >
-              <strong>{{ item.title }}</strong>
+              <strong>{{ itemTitle(item) }}</strong>
               <span
-                :title="item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument')"
-              >{{ item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument') }}</span>
+                :title="itemSubtitle(item)"
+              >{{ itemSubtitle(item) }}</span>
               <small>{{ formatTime(item.savedAt) }}</small>
-              <small v-if="item.kind === 'revision' && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
+              <small v-if="item.kind === 'revision' && !item.recoveredCopy && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
             </button>
           </div>
 
@@ -208,12 +208,15 @@
           <template v-else>
             <header class="recovery-preview-header">
               <div class="recovery-preview-title">
-                <h3>{{ selectedItem.title }}</h3>
-                <p :title="selectedItem.pathname || t('recoveryCenter.untitledDocument')">
-                  {{ selectedItem.pathname || t('recoveryCenter.untitledDocument') }}
+                <h3>{{ itemTitle(selectedItem) }}</h3>
+                <p :title="itemSubtitle(selectedItem)">
+                  {{ itemSubtitle(selectedItem) }}
                 </p>
               </div>
-              <el-button-group class="recovery-preview-toggle">
+              <el-button-group
+                v-if="!selectedItem.recoveredCopy"
+                class="recovery-preview-toggle"
+              >
                 <el-button
                   size="small"
                   :type="previewMode === 'disk' ? 'primary' : 'default'"
@@ -253,7 +256,7 @@
             <div class="recovery-actions">
               <el-button
                 type="primary"
-                :disabled="selectedItem.recoveryMarkdown === null"
+                :disabled="untitledBusy || selectedItem.recoveryMarkdown === null"
                 @click="openRecoveryCopy"
               >
                 {{ t('recoveryCenter.openAsNewDocument') }}
@@ -347,6 +350,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useEditorStore, type UntitledRecoveryDraft } from '@/store/editor'
+import { getRecoveredCopyName } from '@/store/help'
 import {
   loadDismissedRecoveryIds,
   mergeDismissedRecoveryIds,
@@ -356,6 +360,15 @@ import {
 import type { RecoveryCenterItem, RecoveryCenterState } from '@shared/types/recovery'
 
 const emptyState = (): RecoveryCenterState => ({ safeMode: false, items: [] })
+const itemTitle = (item: RecoveryCenterItem): string =>
+  item.recoveredCopy ? getRecoveredCopyName(item.recoveredCopy) : item.title
+const itemSubtitle = (item: RecoveryCenterItem): string => {
+  if (item.kind === 'damaged-source') return t('recoveryCenter.damagedSourceTitle')
+  if (item.recoveredCopy) {
+    return `${item.recoveredCopy.pathname} · ${t('editor.recoveredCopy.unlinked')}`
+  }
+  return item.pathname || t('recoveryCenter.untitledDocument')
+}
 
 const editorStore = useEditorStore()
 const { t } = useI18n()
@@ -563,18 +576,36 @@ const discardSelectedUntitled = async (): Promise<void> => {
 
 const openRecoveryCopy = async (): Promise<void> => {
   const item = selectedItem.value
-  if (!item) return
-  const result = await window.electron.ipcRenderer.invoke('mt::recovery-center::open-copy', item.id)
-  if (!result) {
+  if (!item || untitledBusy.value) return
+  untitledBusy.value = true
+  try {
+    const result = await window.electron.ipcRenderer.invoke('mt::recovery-center::open-copy', item.id)
+    if (!result) {
+      actionError.value = t('recoveryCenter.openCopyError')
+      return
+    }
+    if (result.recoveredDraft) {
+      // Keep the pending snapshot until the new window has durably accepted
+      // the draft so a failed transfer can be retried from either surface.
+      if (!await editorStore.OPEN_RECOVERED_COPY(result.recoveredDraft)) {
+        actionError.value = t('recoveryCenter.openCopyError')
+        return
+      }
+      await window.electron.ipcRenderer.invoke('mt::recovery-center::discard', item.id)
+      await refresh()
+    } else {
+      editorStore.NEW_UNTITLED_TAB({
+        markdown: result.markdown,
+        selected: true,
+        recoverySourcePath: result.sourcePath
+      })
+    }
+    visible.value = false
+  } catch {
     actionError.value = t('recoveryCenter.openCopyError')
-    return
+  } finally {
+    untitledBusy.value = false
   }
-  editorStore.NEW_UNTITLED_TAB({
-    markdown: result.markdown,
-    selected: true,
-    recoverySourcePath: result.sourcePath
-  })
-  visible.value = false
 }
 
 const requestReplace = (): void => {
@@ -844,5 +875,18 @@ onBeforeUnmount(() => {
   padding: 48px 0;
   text-align: center;
   color: var(--text-secondary);
+}
+
+@media (max-width: 680px) {
+  .recovery-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 70vh;
+  }
+
+  .recovery-list {
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
 }
 </style>

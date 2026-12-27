@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "其中 {count} 个非空单元格的内容将被删除。",
       "resize": "调整大小"
     },
+    "recoveredCopy": {
+      "name": "{filename}（恢复副本）",
+      "numberedName": "{filename}（恢复副本 {ordinal}）",
+      "source": "此标签为「{filename}」的异常恢复副本（来源：{pathname}，{time} 缓存）。",
+      "sourceWithoutTime": "此标签为「{filename}」的异常恢复副本（来源：{pathname}）。",
+      "description": "因同路径下存在不同内容的未保存稿，系统已隔离为独立无路径标签。请核对差异后另存为新文件，或手动合并至原文档。",
+      "saveAs": "另存为新文件",
+      "compare": "切回原文档对照",
+      "dismiss": "知道了",
+      "unlinked": "未绑定路径（恢复副本）",
+      "chooseNewPath": "请选择新文件路径以保存恢复副本。"
+    },
     "notifications": {
       "notificationNotFound": "未找到通知"
     },

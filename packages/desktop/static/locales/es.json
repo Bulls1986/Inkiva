@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "Se eliminarán {count} celda(s) no vacía(s).",
       "resize": "Redimensionar"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Copia recuperada)",
+      "numberedName": "{filename} (Copia recuperada {ordinal})",
+      "source": "Copia recuperada de «{filename}» (origen: {pathname}; guardada en caché a las {time}).",
+      "sourceWithoutTime": "Copia recuperada de «{filename}» (origen: {pathname}).",
+      "description": "Los borradores sin guardar con contenido distinto para la misma ruta se recuperaron en pestañas independientes sin ruta asociada. Revisa las diferencias y guarda la copia como un archivo nuevo o incorpora los cambios manualmente al documento original.",
+      "saveAs": "Guardar como archivo nuevo",
+      "compare": "Volver al original para comparar",
+      "dismiss": "Cerrar",
+      "unlinked": "Sin ruta asociada (copia recuperada)",
+      "chooseNewPath": "Elige una ruta nueva para guardar esta copia recuperada."
+    },
     "notifications": {
       "notificationNotFound": "Notificación no encontrada"
     },

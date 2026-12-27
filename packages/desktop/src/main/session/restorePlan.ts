@@ -1,5 +1,6 @@
 import path from 'node:path'
-import { canonicalizePath } from './pathCanonicalizer'
+import { getRecoveredCopy } from '@shared/recoveredCopy'
+import { areSamePhysicalPathsSync, canonicalizePath, canonicalPathKey } from './pathCanonicalizer'
 import {
   mergeBufferStoreContents,
   type BufferStoreState,
@@ -213,6 +214,9 @@ const hydrateV2Tab = (
     ? canonicalizePath(tabEntry.pathname, platform).path
     : ''
   const hasDraft = Boolean(draft && draft.documentId === tabEntry.id)
+  const recoveredCopy = !normalizedPathname
+    ? getRecoveredCopy((hasDraft ? draft!.recoveredCopy : undefined) ?? tabEntry.recoveredCopy)
+    : undefined
   const hydrated: BufferStoreTab = {
     ...tabEntry,
     id: tabEntry.id,
@@ -222,17 +226,27 @@ const hydrateV2Tab = (
     // (the renderer only writes draft files when content becomes dirty).
     // Only mark a missing-draft untitled tab dirty when a corrupt draft file
     // actually exists on disk.
-    isSaved: hasDraft
-      ? (draft!.isSaved ?? false)
-      : normalizedPathname
-        ? true
-        : !hasCorruptDraft
+    isSaved: recoveredCopy
+      ? false
+      : hasDraft
+        ? (draft!.isSaved ?? false)
+        : normalizedPathname
+          ? true
+          : !hasCorruptDraft
+  }
+  if (recoveredCopy) {
+    hydrated.recoveredCopy = recoveredCopy
+  } else {
+    delete hydrated.recoveredCopy
   }
   if (hasDraft) {
     hydrated.encoding = draft!.encoding
     hydrated.lineEnding = draft!.lineEnding
     hydrated.draftGeneration = draft!.generation
     hydrated.draftRevision = draft!.revision
+    if (typeof draft!.updatedAt === 'number' && draft!.updatedAt > 0) {
+      hydrated.protectedAt = draft!.updatedAt
+    }
     if (typeof draft!.filename === 'string' && draft!.filename.length > 0) {
       hydrated.filename = draft!.filename
     }
@@ -317,15 +331,21 @@ const buildSingleV2WindowState = async(
       continue
     }
     if (!draft || draft.documentId !== retainedId) continue
+    const retainedPathname = draft.pathname ? canonicalizePath(draft.pathname, platform).path : ''
+    const retainedRecoveredCopy = !retainedPathname ? getRecoveredCopy(draft.recoveredCopy) : undefined
     retainedRecoveryTabs.push({
       id: draft.documentId,
-      pathname: draft.pathname ? canonicalizePath(draft.pathname, platform).path : '',
+      pathname: retainedPathname,
       markdown: draft.markdown,
       encoding: draft.encoding,
       lineEnding: draft.lineEnding,
       isSaved: false,
       draftGeneration: draft.generation,
       draftRevision: draft.revision,
+      ...(typeof draft.updatedAt === 'number' && draft.updatedAt > 0
+        ? { protectedAt: draft.updatedAt }
+        : {}),
+      ...(retainedRecoveredCopy ? { recoveredCopy: retainedRecoveredCopy } : {}),
       ...(typeof draft.filename === 'string' && draft.filename.length > 0
         ? { filename: draft.filename }
         : {}),
@@ -460,11 +480,117 @@ export const buildV2RestorePlan = async(
   const primarySource = validSources[0]!
   const orderedStates = validSources.map(({ id }) => windowStates[id]!)
   const mergedState = mergeBufferStoreContents(orderedStates, { platform })
-  const pendingEntries: RestorePendingEntry[] = validSources.flatMap(({ id }) =>
+
+  // Build cross-window pending recovery entries without mutating isolated
+  // `windowStates` (preserving Hot Exit ON multi-window independence).
+  // Distinct dirty drafts for the same physical path keep the first copy bound
+  // to its original path and mark subsequent distinct copies as detached
+  // `recoveredCopy` entries with monotonic ordinals.
+  interface PendingPathGroup {
+    pathname: string
+    hasOwner: boolean
+    lastOrdinal: number
+    seenMarkdowns: Set<string>
+    copiesByOrdinal: Map<number, BufferStoreTab>
+  }
+  const pendingGroupsByKey = new Map<string, PendingPathGroup[]>()
+  const findOrCreatePendingGroup = (pathname: string): PendingPathGroup => {
+    const key = canonicalPathKey(pathname, platform) ?? pathname
+    let bucket = pendingGroupsByKey.get(key)
+    if (!bucket) {
+      bucket = []
+      pendingGroupsByKey.set(key, bucket)
+    }
+    const existing = bucket.find((group) =>
+      areSamePhysicalPathsSync(group.pathname, pathname, { platform })
+    )
+    if (existing) return existing
+    const created: PendingPathGroup = {
+      pathname,
+      hasOwner: false,
+      lastOrdinal: 0,
+      seenMarkdowns: new Set(),
+      copiesByOrdinal: new Map()
+    }
+    bucket.push(created)
+    return created
+  }
+
+  // Reserve existing recoveredCopy ordinals across windows first and renumber
+  // colliding ordinals whose content differs (aligned with restore.ts).
+  const rawPendingEntries: RestorePendingEntry[] = validSources.flatMap(({ id }) =>
     windowStates[id]!.tabs
       .filter((tab) => tab.isSaved === false)
       .map((tab) => ({ windowId: id, tab }))
   )
+  const existingCopies = rawPendingEntries.flatMap(({ tab }) => {
+    if (tab.pathname || tab.isEncrypted === true) return []
+    const existingCopy = getRecoveredCopy(tab.recoveredCopy)
+    if (!existingCopy) return []
+    const group = findOrCreatePendingGroup(existingCopy.pathname)
+    group.lastOrdinal = Math.max(group.lastOrdinal, existingCopy.ordinal)
+    return [{ tab, copy: existingCopy, group }]
+  })
+  const isolatedCopies = new Map<BufferStoreTab, BufferStoreTab | null>()
+  for (const { tab, copy, group } of existingCopies) {
+    const previous = group.copiesByOrdinal.get(copy.ordinal)
+    if (previous && typeof tab.markdown === 'string' && previous.markdown === tab.markdown) {
+      isolatedCopies.set(tab, null)
+      continue
+    }
+    const ordinal = previous ? ++group.lastOrdinal : copy.ordinal
+    const isolated = previous ? { ...tab, recoveredCopy: { ...copy, ordinal } } : tab
+    isolatedCopies.set(tab, isolated)
+    group.copiesByOrdinal.set(ordinal, isolated)
+    if (typeof tab.markdown === 'string') {
+      group.seenMarkdowns.add(tab.markdown)
+    }
+  }
+
+  const pendingEntries: RestorePendingEntry[] = []
+  for (const { windowId, tab } of rawPendingEntries) {
+    const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
+    if (!pathname) {
+      const isolated = isolatedCopies.get(tab)
+      if (isolated === null) continue
+      pendingEntries.push({ windowId, tab: isolated ?? tab })
+      continue
+    }
+    if (tab.isEncrypted === true) {
+      pendingEntries.push({ windowId, tab })
+      continue
+    }
+    const group = findOrCreatePendingGroup(pathname)
+    const markdown = typeof tab.markdown === 'string' ? tab.markdown : undefined
+    if (!group.hasOwner) {
+      group.hasOwner = true
+      if (markdown !== undefined) group.seenMarkdowns.add(markdown)
+      pendingEntries.push({ windowId, tab })
+      continue
+    }
+    if (markdown !== undefined && group.seenMarkdowns.has(markdown)) {
+      continue
+    }
+    if (markdown !== undefined) {
+      group.seenMarkdowns.add(markdown)
+    }
+    const protectedAt =
+      typeof tab.protectedAt === 'number' && tab.protectedAt > 0
+        ? tab.protectedAt
+        : undefined
+    pendingEntries.push({
+      windowId,
+      tab: {
+        ...tab,
+        pathname: '',
+        recoveredCopy: {
+          pathname,
+          ordinal: ++group.lastOrdinal,
+          ...(protectedAt !== undefined ? { protectedAt } : {})
+        }
+      }
+    })
+  }
   const pendingTabs = pendingEntries.map((entry) => entry.tab)
   const primaryState = windowStates[primarySource.id]!
   const automaticTabs = primaryState.tabs.filter((tab) => tab.isSaved !== false)
@@ -549,9 +675,13 @@ export const scopeV2RestorePlanToWindow = (
 
 const toManifestTabEntry = (tab: BufferStoreTab): SessionTabEntry | null => {
   if (typeof tab.id !== 'string' || tab.id.length === 0) return null
+  const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
+  const recoveredCopy = !pathname && tab.isEncrypted !== true
+    ? getRecoveredCopy(tab.recoveredCopy)
+    : undefined
   return {
     id: tab.id,
-    pathname: typeof tab.pathname === 'string' ? tab.pathname : '',
+    pathname,
     ...(typeof tab.pinned === 'boolean' ? { pinned: tab.pinned } : {}),
     ...(typeof tab.filename === 'string' && tab.filename.length > 0 ? { filename: tab.filename } : {}),
     ...(typeof tab.sourceCodeMode === 'boolean' ? { sourceCodeMode: tab.sourceCodeMode } : {}),
@@ -565,7 +695,8 @@ const toManifestTabEntry = (tab: BufferStoreTab): SessionTabEntry | null => {
       ? { scrollTop: tab.scrollTop }
       : {}),
     ...(tab.cursor !== undefined ? { cursor: tab.cursor } : {}),
-    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {})
+    ...(tab.muyaIndexCursor !== undefined ? { muyaIndexCursor: tab.muyaIndexCursor } : {}),
+    ...(recoveredCopy ? { recoveredCopy } : {})
   }
 }
 

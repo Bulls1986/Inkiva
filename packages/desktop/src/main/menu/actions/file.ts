@@ -49,6 +49,8 @@ import {
   writeFile
 } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
+import { areSamePhysicalPathsSync, canonicalPathKey } from '../../session/pathCanonicalizer'
+import { getRecoveredCopy, type RecoveredCopy } from '@shared/recoveredCopy'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
 import { documentEncryptionSessions } from '../../encryption/encryptionSessionStore'
@@ -219,6 +221,51 @@ const sendTabSaveSkipped = (
   }
 }
 
+const recoveredCopySaves = new Set<string>()
+const recoveredCopyDestinations = new Set<string>()
+
+class RecoveredCopyTargetError extends Error {
+  constructor() {
+    super(t('editor.recoveredCopy.chooseNewPath'))
+  }
+}
+
+const getSuggestedRecoveredCopyPath = (recoveredCopy: RecoveredCopy): string => {
+  const source = path.parse(recoveredCopy.pathname)
+  const number = recoveredCopy.ordinal > 1 ? `-${recoveredCopy.ordinal}` : ''
+  return path.join(source.dir, `${source.name}-recovered${number}${source.ext || '.md'}`)
+}
+
+const reserveRecoveredCopyTarget = async(
+  targetPath: string,
+  recoveredCopy: RecoveredCopy
+): Promise<string> => {
+  const key = canonicalPathKey(targetPath) ?? path.resolve(targetPath)
+  if (
+    areSamePhysicalPathsSync(targetPath, recoveredCopy.pathname) ||
+    recoveredCopyDestinations.has(key)
+  ) {
+    throw new RecoveredCopyTargetError()
+  }
+  recoveredCopyDestinations.add(key)
+  try {
+    const existsOnDisk = await fsPromises.lstat(targetPath).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return false
+        throw error
+      }
+    )
+    if (existsOnDisk) {
+      throw new RecoveredCopyTargetError()
+    }
+    return key
+  } catch (error) {
+    recoveredCopyDestinations.delete(key)
+    throw error
+  }
+}
+
 const getEffectiveBaseFileVersion = (
   targetPath: string,
   writeMeta?: WriteScopeMeta,
@@ -293,113 +340,133 @@ const saveFileForResponse = async(
     sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
     return Promise.resolve()
   }
-  // If the file doesn't exist on disk add it to the recently used documents later
-  // and execute file from filesystem watcher for a short time. The file may exists
-  // on disk nevertheless but is already tracked by Inkiva.
-  const alreadyExistOnDisk = !!pathname
-  const enforcesPathOpOrder = !alreadyExistOnDisk || writeMeta !== undefined
-  if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
-    sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-    return Promise.resolve()
+  const recoveredCopy = getRecoveredCopy(options?.recoveredCopy)
+  const saveKey = `${win.id}:${id}`
+  if (recoveredCopy) {
+    if (recoveredCopySaves.has(saveKey)) {
+      sendTabSaveSkipped(win, id, revision, 'duplicate', writeMeta)
+      return Promise.resolve()
+    }
+    recoveredCopySaves.add(saveKey)
   }
-
-  let filePath = pathname
-
-  if (!filePath) {
-    let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
-    if (!recommendFilename) {
-      recommendFilename = filename || 'Untitled'
-    }
-    const { filePath: dialogPath, canceled } = await dialog.showSaveDialog(win, {
-      defaultPath: path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
-    })
-
-    if (dialogPath && !canceled) {
-      filePath = dialogPath
-    }
-  }
-
-  // Save dialog canceled by user - no error.
-  if (!filePath) {
-    sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
-    return Promise.resolve()
-  }
-
-  const rawResolvedPath = path.resolve(filePath)
-  const extension = path.extname(rawResolvedPath) || '.md'
-  const resolvedTargetPath = !rawResolvedPath.endsWith(extension)
-    ? `${rawResolvedPath}${extension}`
-    : rawResolvedPath
-  const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
-  const baseAssetRelocationVersion = getAssetRelocationVersion()
-  const performSaveCommit = async(): Promise<SavedCloseTabInfo | void> => {
-    if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
-      return undefined
-    }
-    if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
-      sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
-      return undefined
-    }
+  try {
+    // If the file doesn't exist on disk add it to the recently used documents later
+    // and execute file from filesystem watcher for a short time. The file may exists
+    // on disk nevertheless but is already tracked by Inkiva.
+    const alreadyExistOnDisk = !recoveredCopy && !!pathname
+    const enforcesPathOpOrder = !alreadyExistOnDisk || writeMeta !== undefined
     if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
       sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-      return undefined
+      return Promise.resolve()
     }
-    if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
-      win.webContents.send(
-        'mt::tab-save-failure',
-        id,
-        'Save blocked because the file was modified in another window.',
-        revision,
-        { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
-        writeMeta
-      )
-      return undefined
+
+    let filePath = recoveredCopy ? undefined : pathname
+
+    if (!filePath) {
+      let suggestedPath: string
+      if (recoveredCopy) {
+        suggestedPath = getSuggestedRecoveredCopyPath(recoveredCopy)
+      } else {
+        let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
+        if (!recommendFilename) {
+          recommendFilename = filename || 'Untitled'
+        }
+        suggestedPath = path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
+      }
+      const { filePath: dialogPath, canceled } = await dialog.showSaveDialog(win, {
+        defaultPath: suggestedPath
+      })
+
+      if (dialogPath && !canceled) {
+        filePath = dialogPath
+      }
     }
-    const relocated = applyCommittedAssetRelocations({
-      windowId: win.id,
-      tabId: id,
-      writeMeta,
-      markdown,
-      fromDocPath: pathname || resolvedTargetPath,
-      toDocPath: resolvedTargetPath,
-      baseAssetRelocationVersion
-    })
-    const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
-    let pathOpCommitResult: boolean | undefined
-    let previousCommittedPath: string | undefined
-    const assertPathOpCurrent = (): void => {
+
+    // Save dialog canceled by user - no error.
+    if (!filePath) {
+      sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
+      return Promise.resolve()
+    }
+
+    const rawResolvedPath = path.resolve(filePath)
+    const extension = path.extname(rawResolvedPath) || '.md'
+    const resolvedTargetPath = !rawResolvedPath.endsWith(extension)
+      ? `${rawResolvedPath}${extension}`
+      : rawResolvedPath
+    const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
+    const baseAssetRelocationVersion = getAssetRelocationVersion()
+    const performSaveCommit = async(): Promise<SavedCloseTabInfo | void> => {
+      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+        return undefined
+      }
+      if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
+        sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+        return undefined
+      }
       if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
-        throw new WritePathOpSupersededError(resolvedTargetPath, id)
+        sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+        return undefined
       }
-      if (!holdsPathMutationLock && isDocumentPathMutationActive(resolvedTargetPath)) {
-        throw new WriteFileConflictError(resolvedTargetPath, revisionScope)
-      }
-    }
-    const commitPathOpOnce = (): boolean => {
-      if (!enforcesPathOpOrder) return true
-      if (pathOpCommitResult === undefined) {
-        previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
-        pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, resolvedTargetPath)
-      }
-      return pathOpCommitResult
-    }
-    // The IPC `SaveOptions` has every field optional, but writeMarkdownFile
-    // requires the strict `MarkdownDocumentOptions` shape — the renderer always
-    // populates every field for the unsaved-file dialog payload, so the cast
-    // is safe at this seam.
-    return writeTabMarkdownToDisk({
-      tabId: id,
-      windowId: win.id,
-      revisionScope,
-      filePath: resolvedTargetPath,
-      markdown: effectiveMarkdown,
-      options: options as MarkdownDocumentOptions,
-      revision,
-      baseFileVersion,
-      beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
-      onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
-    })
-      .then(({ expectedWatcherContent, writeResult }) => {
+      let reservedDestination: string | undefined
+      try {
+        if (recoveredCopy) {
+          reservedDestination = await reserveRecoveredCopyTarget(resolvedTargetPath, recoveredCopy)
+        }
+        if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
+          win.webContents.send(
+            'mt::tab-save-failure',
+            id,
+            'Save blocked because the file was modified in another window.',
+            revision,
+            { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
+            writeMeta
+          )
+          return undefined
+        }
+        const relocated = applyCommittedAssetRelocations({
+          windowId: win.id,
+          tabId: id,
+          writeMeta,
+          markdown,
+          fromDocPath: pathname || resolvedTargetPath,
+          toDocPath: resolvedTargetPath,
+          baseAssetRelocationVersion
+        })
+        const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
+        let pathOpCommitResult: boolean | undefined
+        let previousCommittedPath: string | undefined
+        const assertPathOpCurrent = (): void => {
+          if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, id, writeMeta)) {
+            throw new WritePathOpSupersededError(resolvedTargetPath, id)
+          }
+          if (!holdsPathMutationLock && isDocumentPathMutationActive(resolvedTargetPath)) {
+            throw new WriteFileConflictError(resolvedTargetPath, revisionScope)
+          }
+        }
+        const commitPathOpOnce = (): boolean => {
+          if (!enforcesPathOpOrder) return true
+          if (pathOpCommitResult === undefined) {
+            previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+            pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, resolvedTargetPath)
+          }
+          return pathOpCommitResult
+        }
+        // The IPC `SaveOptions` has every field optional, but writeMarkdownFile
+        // requires the strict `MarkdownDocumentOptions` shape — the renderer always
+        // populates every field for the unsaved-file dialog payload, so the cast
+        // is safe at this seam.
+        const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
+          tabId: id,
+          windowId: win.id,
+          revisionScope,
+          filePath: resolvedTargetPath,
+          markdown: effectiveMarkdown,
+          options: options as MarkdownDocumentOptions,
+          revision,
+          baseFileVersion,
+          beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
+          onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
+        })
         if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
           return undefined
         }
@@ -473,8 +540,20 @@ const saveFileForResponse = async(
             opSeq: writeMeta?.opSeq
           }
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
+        if (err instanceof RecoveredCopyTargetError) {
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            win.webContents.send(
+              'mt::tab-save-failure',
+              id,
+              err.message,
+              revision,
+              { code: 'RECOVERED_COPY_TARGET', summary: err.message },
+              writeMeta
+            )
+          }
+          return undefined
+        }
         if (err instanceof WriteFileConflictError) {
           if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
             win.webContents.send(
@@ -516,23 +595,28 @@ const saveFileForResponse = async(
           win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
         }
         throw err
-      })
+      } finally {
+        if (reservedDestination) recoveredCopyDestinations.delete(reservedDestination)
+      }
+    }
+    // Path-mutating / sequenced writes hold both the tab mutex and sorted path
+    // locks; ordinary already-pathed saves wait for any active path mutation and
+    // re-check `isDocumentPathMutationActive` synchronously before `renameSync`
+    // so rename/assetsRename/rollback can never race with an ordinary save, while
+    // a stalled autosave can never deadlock an explicit Save As or Rename (R7-01).
+    const holdsPathMutationLock = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
+    return await (holdsPathMutationLock
+      ? runExclusiveDocumentPathMutation(
+        win.id,
+        id,
+        writeMeta,
+        performSaveCommit,
+        [pathname, resolvedTargetPath]
+      )
+      : waitForActiveDocumentPathMutations([resolvedTargetPath]).then(performSaveCommit))
+  } finally {
+    if (recoveredCopy) recoveredCopySaves.delete(saveKey)
   }
-  // Path-mutating / sequenced writes hold both the tab mutex and sorted path
-  // locks; ordinary already-pathed saves wait for any active path mutation and
-  // re-check `isDocumentPathMutationActive` synchronously before `renameSync`
-  // so rename/assetsRename/rollback can never race with an ordinary save, while
-  // a stalled autosave can never deadlock an explicit Save As or Rename (R7-01).
-  const holdsPathMutationLock = !alreadyExistOnDisk || typeof writeMeta?.opSeq === 'number'
-  return holdsPathMutationLock
-    ? runExclusiveDocumentPathMutation(
-      win.id,
-      id,
-      writeMeta,
-      performSaveCommit,
-      [pathname, resolvedTargetPath]
-    )
-    : waitForActiveDocumentPathMutations([resolvedTargetPath]).then(performSaveCommit)
 }
 
 const handleResponseForSave = async(
@@ -571,26 +655,42 @@ export const saveUnsavedFilesForUpdate = async(
   files: UnsavedFile[]
 ): Promise<boolean> => {
   for (const file of files) {
-    const alreadyExistOnDisk = !!file.pathname
-    let filePath = file.pathname
-
-    if (!filePath) {
-      let recommendFilename = getRecommendTitleFromMarkdownString(file.markdown)
-      if (!recommendFilename) recommendFilename = file.filename || 'Untitled'
-      const result = await dialog.showSaveDialog(win, {
-        defaultPath: path.join(file.defaultPath || getPath('documents'), `${recommendFilename}.md`)
-      })
-      if (result.canceled || !result.filePath) return false
-      filePath = result.filePath
+    const recoveredCopy = getRecoveredCopy(file.options?.recoveredCopy)
+    const saveKey = `${win.id}:${file.id}`
+    if (recoveredCopy) {
+      if (recoveredCopySaves.has(saveKey)) return false
+      recoveredCopySaves.add(saveKey)
     }
-
-    filePath = path.resolve(filePath)
-    const extension = path.extname(filePath) || '.md'
-    if (!filePath.endsWith(extension)) filePath += extension
+    const alreadyExistOnDisk = !recoveredCopy && !!file.pathname
+    let filePath = recoveredCopy ? undefined : file.pathname
 
     try {
+      if (!filePath) {
+        let suggestedPath: string
+        if (recoveredCopy) {
+          suggestedPath = getSuggestedRecoveredCopyPath(recoveredCopy)
+        } else {
+          let recommendFilename = getRecommendTitleFromMarkdownString(file.markdown)
+          if (!recommendFilename) recommendFilename = file.filename || 'Untitled'
+          suggestedPath = path.join(file.defaultPath || getPath('documents'), `${recommendFilename}.md`)
+        }
+        const result = await dialog.showSaveDialog(win, {
+          defaultPath: suggestedPath
+        })
+        if (result.canceled || !result.filePath) {
+          sendTabSaveSkipped(win, file.id, file.revision, 'canceled', file.writeMeta)
+          return false
+        }
+        filePath = result.filePath
+      }
+
+      const resolvedFilePath = path.resolve(filePath)
+      const extension = path.extname(resolvedFilePath) || '.md'
+      filePath = !resolvedFilePath.endsWith(extension) ? `${resolvedFilePath}${extension}` : resolvedFilePath
+      const targetPath = filePath
+
       const revisionScope = resolveBoundDocumentWriteScope(win.id, file.id, file.writeMeta)
-      if (!revisionScope || isDocumentWriteScopeRetired(filePath, revisionScope)) {
+      if (!revisionScope || isDocumentWriteScopeRetired(targetPath, revisionScope)) {
         sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
         return false
       }
@@ -602,12 +702,12 @@ export const saveUnsavedFilesForUpdate = async(
       // Fail fast without blocking if an exclusive rename/assetsRename/rollback
       // currently holds source or target, matching preflight abort semantics.
       if (
-        isDocumentPathMutationActive(filePath) ||
+        isDocumentPathMutationActive(targetPath) ||
         (file.pathname ? isDocumentPathMutationActive(file.pathname) : false)
       ) {
-        throw new WriteFileConflictError(filePath, revisionScope)
+        throw new WriteFileConflictError(targetPath, revisionScope)
       }
-      const baseFileVersion = getEffectiveBaseFileVersion(filePath, file.writeMeta, file.pathname)
+      const baseFileVersion = getEffectiveBaseFileVersion(targetPath, file.writeMeta, file.pathname)
       const saveOutcome = await runExclusiveDocumentPathMutation(
         win.id,
         file.id,
@@ -616,7 +716,7 @@ export const saveUnsavedFilesForUpdate = async(
           if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
             return { ok: false as const }
           }
-          if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+          if (isDocumentWriteScopeRetired(targetPath, revisionScope)) {
             sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
             return { ok: false as const }
           }
@@ -624,59 +724,67 @@ export const saveUnsavedFilesForUpdate = async(
             sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
             return { ok: false as const }
           }
-          if (isDocumentFileVersionConflict(filePath, revisionScope, baseFileVersion)) {
-            throw new WriteFileConflictError(filePath, revisionScope)
+          let reservedDestination: string | undefined
+          if (recoveredCopy) {
+            reservedDestination = await reserveRecoveredCopyTarget(targetPath, recoveredCopy)
           }
-          let pathOpCommitResult: boolean | undefined
-          const assertPathOpCurrent = (): void => {
-            if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
-              throw new WritePathOpSupersededError(filePath, file.id)
+          try {
+            if (isDocumentFileVersionConflict(targetPath, revisionScope, baseFileVersion)) {
+              throw new WriteFileConflictError(targetPath, revisionScope)
             }
-          }
-          const commitPathOpOnce = (): boolean => {
-            if (!enforcesPathOpOrder) return true
-            if (pathOpCommitResult === undefined) {
-              pathOpCommitResult = tryCommitDocumentPathOp(win.id, file.id, file.writeMeta, filePath)
+            let pathOpCommitResult: boolean | undefined
+            const assertPathOpCurrent = (): void => {
+              if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
+                throw new WritePathOpSupersededError(targetPath, file.id)
+              }
             }
-            return pathOpCommitResult
-          }
-          const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
-            tabId: file.id,
-            windowId: win.id,
-            revisionScope,
-            filePath,
-            markdown: file.markdown,
-            options: file.options as MarkdownDocumentOptions,
-            revision: file.revision,
-            baseFileVersion,
-            beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
-            onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
-          })
+            const commitPathOpOnce = (): boolean => {
+              if (!enforcesPathOpOrder) return true
+              if (pathOpCommitResult === undefined) {
+                pathOpCommitResult = tryCommitDocumentPathOp(win.id, file.id, file.writeMeta, targetPath)
+              }
+              return pathOpCommitResult
+            }
+            const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
+              tabId: file.id,
+              windowId: win.id,
+              revisionScope,
+              filePath: targetPath,
+              markdown: file.markdown,
+              options: file.options as MarkdownDocumentOptions,
+              revision: file.revision,
+              baseFileVersion,
+              beforeCommit: enforcesPathOpOrder ? assertPathOpCurrent : undefined,
+              onBeforePathnameUpdate: enforcesPathOpOrder ? commitPathOpOnce : undefined
+            })
 
-          if (writeResult && !writeResult.written) {
-            if (writeResult.conflict) {
-              throw new WriteFileConflictError(filePath, revisionScope)
+            if (writeResult && !writeResult.written) {
+              if (writeResult.conflict) {
+                throw new WriteFileConflictError(targetPath, revisionScope)
+              }
+              const reason = writeResult.retired
+                ? 'retired'
+                : (writeResult.superseded ? 'superseded' : 'duplicate')
+              sendTabSaveSkipped(win, file.id, file.revision, reason, file.writeMeta)
+              return { ok: false as const }
             }
-            const reason = writeResult.retired
-              ? 'retired'
-              : (writeResult.superseded ? 'superseded' : 'duplicate')
-            sendTabSaveSkipped(win, file.id, file.revision, reason, file.writeMeta)
-            return { ok: false as const }
-          }
 
-          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
-            return { ok: false as const }
+            if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+              return { ok: false as const }
+            }
+            if (isDocumentWriteScopeRetired(targetPath, revisionScope)) {
+              return { ok: false as const }
+            }
+            if (!commitPathOpOnce()) {
+              sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
+              return { ok: false as const }
+            }
+            return { ok: true as const, expectedWatcherContent }
+          } finally {
+            if (reservedDestination) recoveredCopyDestinations.delete(reservedDestination)
           }
-          if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
-            return { ok: false as const }
-          }
-          if (!commitPathOpOnce()) {
-            sendTabSaveSkipped(win, file.id, file.revision, 'superseded', file.writeMeta)
-            return { ok: false as const }
-          }
-          return { ok: true as const, expectedWatcherContent }
         },
-        [file.pathname, filePath]
+        [file.pathname, targetPath]
       )
       if (!saveOutcome.ok) return false
       const { expectedWatcherContent } = saveOutcome
@@ -697,6 +805,19 @@ export const saveUnsavedFilesForUpdate = async(
         win.webContents.send('mt::tab-saved', file.id, file.revision, file.writeMeta)
       }
     } catch (error) {
+      if (error instanceof RecoveredCopyTargetError) {
+        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          win.webContents.send(
+            'mt::tab-save-failure',
+            file.id,
+            error.message,
+            file.revision,
+            { code: 'RECOVERED_COPY_TARGET', summary: error.message },
+            file.writeMeta
+          )
+        }
+        return false
+      }
       if (error instanceof WriteFileConflictError) {
         if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
           win.webContents.send(
@@ -740,6 +861,8 @@ export const saveUnsavedFilesForUpdate = async(
         )
       }
       return false
+    } finally {
+      if (recoveredCopy) recoveredCopySaves.delete(saveKey)
     }
   }
 
@@ -951,94 +1074,62 @@ ipcMain.on(
       sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
       return
     }
-    let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
-    if (!recommendFilename) {
-      recommendFilename = filename || 'Untitled'
+    const recoveredCopy = getRecoveredCopy(options?.recoveredCopy)
+    const saveKey = `${win.id}:${id}`
+    if (recoveredCopy) {
+      if (recoveredCopySaves.has(saveKey)) {
+        sendTabSaveSkipped(win, id, revision, 'duplicate', writeMeta)
+        return
+      }
+      recoveredCopySaves.add(saveKey)
     }
-
-    // If the file doesn't exist on disk add it to the recently used documents later
-    // and execute file from filesystem watcher for a short time. The file may exists
-    // on disk nevertheless but is already tracked by Inkiva.
-    const alreadyExistOnDisk = !!pathname
-    const baseAssetRelocationVersion = getAssetRelocationVersion()
-
-    const { filePath, canceled } = await dialog.showSaveDialog(win, {
-      defaultPath:
-        pathname || path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
-    })
-
-    if (!filePath || canceled) {
-      sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
-      return
-    }
-
-    const resolvedTargetPath = path.resolve(filePath)
-    const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
-    await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
-      if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
-        return
+    try {
+      let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
+      if (!recommendFilename) {
+        recommendFilename = filename || 'Untitled'
       }
-      if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
-        sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
-        return
-      }
-      if (isDocumentPathOpStale(win.id, id, writeMeta)) {
-        sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-        return
-      }
-      if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
-        win.webContents.send(
-          'mt::tab-save-failure',
-          id,
-          'Save As blocked because the target file was modified in another window.',
-          revision,
-          { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
-          writeMeta
-        )
-        return
-      }
-      const relocated = applyCommittedAssetRelocations({
-        windowId: win.id,
-        tabId: id,
-        writeMeta,
-        markdown,
-        fromDocPath: pathname || resolvedTargetPath,
-        toDocPath: resolvedTargetPath,
-        baseAssetRelocationVersion
+
+      // If the file doesn't exist on disk add it to the recently used documents later
+      // and execute file from filesystem watcher for a short time. The file may exists
+      // on disk nevertheless but is already tracked by Inkiva.
+      const alreadyExistOnDisk = !recoveredCopy && !!pathname
+      const baseAssetRelocationVersion = getAssetRelocationVersion()
+
+      const suggestedPath = recoveredCopy
+        ? getSuggestedRecoveredCopyPath(recoveredCopy)
+        : (pathname || path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`))
+      const { filePath, canceled } = await dialog.showSaveDialog(win, {
+        defaultPath: suggestedPath
       })
-      const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
-      let pathOpCommitResult: boolean | undefined
-      let previousCommittedPath: string | undefined
-      const assertPathOpCurrent = (): void => {
-        if (isDocumentPathOpStale(win.id, id, writeMeta)) {
-          throw new WritePathOpSupersededError(resolvedTargetPath, id)
-        }
+
+      if (!filePath || canceled) {
+        sendTabSaveSkipped(win, id, revision, 'canceled', writeMeta)
+        return
       }
-      const commitPathOpOnce = (): boolean => {
-        if (pathOpCommitResult === undefined) {
-          previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
-          pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, resolvedTargetPath)
-        }
-        return pathOpCommitResult
+
+      let resolvedTargetPath = path.resolve(filePath)
+      if (recoveredCopy && !path.extname(resolvedTargetPath)) {
+        resolvedTargetPath += '.md'
       }
-      try {
-        const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
-          tabId: id,
-          windowId: win.id,
-          revisionScope,
-          filePath: resolvedTargetPath,
-          markdown: effectiveMarkdown,
-          options: options as MarkdownDocumentOptions,
-          revision,
-          baseFileVersion,
-          beforeCommit: assertPathOpCurrent,
-          onBeforePathnameUpdate: commitPathOpOnce
-        })
+      const baseFileVersion = getEffectiveBaseFileVersion(resolvedTargetPath, writeMeta, pathname)
+      await runExclusiveDocumentPathMutation(win.id, id, writeMeta, async() => {
         if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
           return
         }
-        if (writeResult && !writeResult.written) {
-          if (writeResult.conflict) {
+        if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
+          sendTabSaveSkipped(win, id, revision, 'retired', writeMeta)
+          return
+        }
+        if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+          return
+        }
+        let reservedDestination: string | undefined
+        try {
+          if (recoveredCopy) {
+            reservedDestination = await reserveRecoveredCopyTarget(resolvedTargetPath, recoveredCopy)
+          }
+          if (isDocumentFileVersionConflict(resolvedTargetPath, revisionScope, baseFileVersion)) {
             win.webContents.send(
               'mt::tab-save-failure',
               id,
@@ -1049,106 +1140,175 @@ ipcMain.on(
             )
             return
           }
-          const reason = writeResult.retired
-            ? 'retired'
-            : (writeResult.superseded ? 'superseded' : 'duplicate')
-          sendTabSaveSkipped(win, id, revision, reason, writeMeta)
-          return
-        }
-        if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
-          return
-        }
-        if (!commitPathOpOnce()) {
-          sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
-          return
-        }
-        if (!alreadyExistOnDisk) {
-          const effectiveOldPathname = previousCommittedPath || pathname
-          if (!effectiveOldPathname) {
-            ipcMain.emit('window-add-file-path', win.id, resolvedTargetPath)
-            ipcMain.emit('menu-add-recently-used', resolvedTargetPath)
-          } else if (effectiveOldPathname !== resolvedTargetPath) {
-            ipcMain.emit('window-change-file-path', win.id, resolvedTargetPath, effectiveOldPathname)
-          }
-          ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
-
-          const newFilename = path.basename(resolvedTargetPath)
-          win.webContents.send('mt::set-pathname', {
-            id,
-            pathname: resolvedTargetPath,
-            filename: newFilename,
-            revision,
-            ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
-            writeMeta
+          const relocated = applyCommittedAssetRelocations({
+            windowId: win.id,
+            tabId: id,
+            writeMeta,
+            markdown,
+            fromDocPath: pathname || resolvedTargetPath,
+            toDocPath: resolvedTargetPath,
+            baseAssetRelocationVersion
           })
-        } else if (
-          pathname !== resolvedTargetPath ||
-          (previousCommittedPath && previousCommittedPath !== resolvedTargetPath)
-        ) {
-          // Update window file list and watcher from the last actually-committed path
-          // so two concurrent Save As completing in order never leak the intermediate watch.
-          const effectiveOldPathname = previousCommittedPath || pathname
-          if (effectiveOldPathname && effectiveOldPathname !== resolvedTargetPath) {
-            ipcMain.emit('window-change-file-path', win.id, resolvedTargetPath, effectiveOldPathname)
+          const effectiveMarkdown = relocated.rewrittenCount > 0 ? relocated.markdown : markdown
+          let pathOpCommitResult: boolean | undefined
+          let previousCommittedPath: string | undefined
+          const assertPathOpCurrent = (): void => {
+            if (isDocumentPathOpStale(win.id, id, writeMeta)) {
+              throw new WritePathOpSupersededError(resolvedTargetPath, id)
+            }
           }
-          ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
-
-          const newFilename = path.basename(resolvedTargetPath)
-          win.webContents.send('mt::set-pathname', {
-            id,
-            pathname: resolvedTargetPath,
-            filename: newFilename,
+          const commitPathOpOnce = (): boolean => {
+            if (pathOpCommitResult === undefined) {
+              previousCommittedPath = getCommittedDocumentPath(win.id, id, writeMeta)
+              pathOpCommitResult = tryCommitDocumentPathOp(win.id, id, writeMeta, resolvedTargetPath)
+            }
+            return pathOpCommitResult
+          }
+          const { expectedWatcherContent, writeResult } = await writeTabMarkdownToDisk({
+            tabId: id,
+            windowId: win.id,
+            revisionScope,
+            filePath: resolvedTargetPath,
+            markdown: effectiveMarkdown,
+            options: options as MarkdownDocumentOptions,
             revision,
-            ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
-            writeMeta
+            baseFileVersion,
+            beforeCommit: assertPathOpCurrent,
+            onBeforePathnameUpdate: commitPathOpOnce
           })
-        } else {
-          ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
-          win.webContents.send('mt::tab-saved', id, revision, writeMeta)
-        }
-      } catch (err: unknown) {
-        if (err instanceof WriteFileConflictError) {
-          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-            win.webContents.send(
-              'mt::tab-save-failure',
-              id,
-              'Save As blocked because the target file was modified in another window.',
-              revision,
-              { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
-              writeMeta
-            )
+          if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
+            return
           }
-          return
-        }
-        if (err instanceof WriteFileExternalConflictError) {
-          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-            win.webContents.send(
-              'mt::tab-save-failure',
-              id,
-              'Save As blocked because the target file was updated externally on disk.',
-              revision,
-              { code: 'CONFLICT_EXTERNAL', summary: 'This file was updated externally on disk.' },
-              writeMeta
-            )
+          if (writeResult && !writeResult.written) {
+            if (writeResult.conflict) {
+              win.webContents.send(
+                'mt::tab-save-failure',
+                id,
+                'Save As blocked because the target file was modified in another window.',
+                revision,
+                { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
+                writeMeta
+              )
+              return
+            }
+            const reason = writeResult.retired
+              ? 'retired'
+              : (writeResult.superseded ? 'superseded' : 'duplicate')
+            sendTabSaveSkipped(win, id, revision, reason, writeMeta)
+            return
           }
-          return
-        }
-        if (
-          err instanceof WritePathOpSupersededError ||
-          isDocumentPathOpStale(win.id, id, writeMeta)
-        ) {
-          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+          if (isDocumentWriteScopeRetired(resolvedTargetPath, revisionScope)) {
+            return
+          }
+          if (!commitPathOpOnce()) {
             sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+            return
           }
-          return
+          if (!alreadyExistOnDisk) {
+            const effectiveOldPathname = previousCommittedPath || pathname
+            if (!effectiveOldPathname) {
+              ipcMain.emit('window-add-file-path', win.id, resolvedTargetPath)
+              ipcMain.emit('menu-add-recently-used', resolvedTargetPath)
+            } else if (effectiveOldPathname !== resolvedTargetPath) {
+              ipcMain.emit('window-change-file-path', win.id, resolvedTargetPath, effectiveOldPathname)
+            }
+            ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
+
+            const newFilename = path.basename(resolvedTargetPath)
+            win.webContents.send('mt::set-pathname', {
+              id,
+              pathname: resolvedTargetPath,
+              filename: newFilename,
+              revision,
+              ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
+              writeMeta
+            })
+          } else if (
+            pathname !== resolvedTargetPath ||
+            (previousCommittedPath && previousCommittedPath !== resolvedTargetPath)
+          ) {
+            // Update window file list and watcher from the last actually-committed path
+            // so two concurrent Save As completing in order never leak the intermediate watch.
+            const effectiveOldPathname = previousCommittedPath || pathname
+            if (effectiveOldPathname && effectiveOldPathname !== resolvedTargetPath) {
+              ipcMain.emit('window-change-file-path', win.id, resolvedTargetPath, effectiveOldPathname)
+            }
+            ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
+
+            const newFilename = path.basename(resolvedTargetPath)
+            win.webContents.send('mt::set-pathname', {
+              id,
+              pathname: resolvedTargetPath,
+              filename: newFilename,
+              revision,
+              ...(relocated.rewrittenCount > 0 ? { rewrittenMarkdown: effectiveMarkdown } : {}),
+              writeMeta
+            })
+          } else {
+            ipcMain.emit('window-file-saved', win.id, resolvedTargetPath, expectedWatcherContent)
+            win.webContents.send('mt::tab-saved', id, revision, writeMeta)
+          }
+        } catch (err: unknown) {
+          if (err instanceof RecoveredCopyTargetError) {
+            if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+              win.webContents.send(
+                'mt::tab-save-failure',
+                id,
+                err.message,
+                revision,
+                { code: 'RECOVERED_COPY_TARGET', summary: err.message },
+                writeMeta
+              )
+            }
+            return
+          }
+          if (err instanceof WriteFileConflictError) {
+            if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+              win.webContents.send(
+                'mt::tab-save-failure',
+                id,
+                'Save As blocked because the target file was modified in another window.',
+                revision,
+                { code: 'CONFLICT_OTHER_WINDOW', summary: 'Another window saved a newer version of this file.' },
+                writeMeta
+              )
+            }
+            return
+          }
+          if (err instanceof WriteFileExternalConflictError) {
+            if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+              win.webContents.send(
+                'mt::tab-save-failure',
+                id,
+                'Save As blocked because the target file was updated externally on disk.',
+                revision,
+                { code: 'CONFLICT_EXTERNAL', summary: 'This file was updated externally on disk.' },
+                writeMeta
+              )
+            }
+            return
+          }
+          if (
+            err instanceof WritePathOpSupersededError ||
+            isDocumentPathOpStale(win.id, id, writeMeta)
+          ) {
+            if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+              sendTabSaveSkipped(win, id, revision, 'superseded', writeMeta)
+            }
+            return
+          }
+          log.error('Error while save as:', err)
+          if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
+            const msg = err instanceof Error ? err.message : String(err)
+            win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
+          }
+        } finally {
+          if (reservedDestination) recoveredCopyDestinations.delete(reservedDestination)
         }
-        log.error('Error while save as:', err)
-        if (!win.isDestroyed?.() && !win.webContents.isDestroyed?.()) {
-          const msg = err instanceof Error ? err.message : String(err)
-          win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err), writeMeta)
-        }
-      }
-    }, [pathname, resolvedTargetPath])
+      }, [pathname, resolvedTargetPath])
+    } finally {
+      if (recoveredCopy) recoveredCopySaves.delete(saveKey)
+    }
   }
 )
 

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { isEncryptedDocumentContent } from '../../shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy } from '../../shared/recoveredCopy'
 import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
@@ -540,12 +541,14 @@ export class DraftStore {
     }
     slot.revision = input.revision
 
+    const normalizedPathname = typeof input.pathname === 'string' ? input.pathname : ''
+    const recoveredCopy = !normalizedPathname ? getRecoveredCopy(input.recoveredCopy) : undefined
     const record: DraftRecordV2 = {
       version: DRAFT_RECORD_VERSION,
       documentId: safeDoc,
       generation: input.generation,
       revision: input.revision,
-      pathname: typeof input.pathname === 'string' ? input.pathname : '',
+      pathname: normalizedPathname,
       markdown: input.markdown,
       encoding: input.encoding ?? 'utf8',
       lineEnding: input.lineEnding ?? 'lf',
@@ -557,7 +560,8 @@ export class DraftStore {
       ...(typeof input.trimTrailingNewline === 'number'
         ? { trimTrailingNewline: input.trimTrailingNewline }
         : {}),
-      ...(typeof input.isSaved === 'boolean' ? { isSaved: input.isSaved } : {})
+      ...(typeof input.isSaved === 'boolean' ? { isSaved: input.isSaved } : {}),
+      ...(recoveredCopy ? { recoveredCopy } : {})
     }
 
     // Cancel any older unstarted queued task for this document.
@@ -668,6 +672,14 @@ export class DraftStore {
       if (!isValidDraftRecord(parsed)) {
         console.error(`Invalid draft record schema: ${draftPath}`)
         return null
+      }
+      const recoveredCopy = !parsed.pathname ? getRecoveredCopy(parsed.recoveredCopy) : undefined
+      if (parsed.recoveredCopy !== undefined && !recoveredCopy) {
+        const { recoveredCopy: _dropped, ...rest } = parsed
+        return rest
+      }
+      if (recoveredCopy) {
+        return { ...parsed, recoveredCopy }
       }
       return parsed
     } catch (error) {

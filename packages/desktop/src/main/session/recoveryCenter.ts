@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access, readFile, stat, unlink } from 'node:fs/promises'
 import writeFileAtomic from 'write-file-atomic'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { getRecoveredCopy } from '@shared/recoveredCopy'
 
 import type EditorBufferStore from '../editorBufferStore'
 import {
@@ -202,6 +203,7 @@ export class RecoveryCenterSession {
     const { itemId, windowId, documentId, tab } = entry
     const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
     const recoveryMarkdown = typeof tab.markdown === 'string' ? tab.markdown : null
+    const recoveredCopy = !pathname && !tab.isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
     const sourcePath =
       this._isV2 && windowId && this._draftStore
         ? this._draftStore.getDraftPath(windowId, documentId)
@@ -230,6 +232,7 @@ export class RecoveryCenterSession {
       title,
       pathname,
       sourcePath,
+      ...(recoveredCopy ? { recoveredCopy } : {}),
       recoveryMarkdown,
       diskMarkdown,
       diskRevision: diskMarkdown === null ? null : hashContent(diskMarkdown),
@@ -264,9 +267,18 @@ export class RecoveryCenterSession {
 
   async openAsNewDocument(itemId: string): Promise<RecoveryOpenResult | null> {
     await this._ensurePlanLoaded()
-    const item = await this._getRevisionItem(itemId)
-    if (!item || item.recoveryMarkdown === null) return null
-    return { markdown: item.recoveryMarkdown, sourcePath: item.pathname }
+    const entry = this._pendingEntries.find((candidate) => candidate.itemId === itemId)
+    if (!entry || typeof entry.tab.markdown !== 'string') return null
+    const tab = entry.tab
+    const markdown = tab.markdown
+    if (typeof markdown !== 'string') return null
+    const sourcePath = typeof tab.pathname === 'string' ? tab.pathname : ''
+    const recoveredCopy = !sourcePath && !tab.isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
+    return {
+      markdown,
+      sourcePath,
+      ...(recoveredCopy ? { recoveredDraft: { ...tab, recoveredCopy } } : {})
+    }
   }
 
   async replaceFile(
@@ -275,7 +287,7 @@ export class RecoveryCenterSession {
   ): Promise<RecoveryReplaceResult> {
     await this._ensurePlanLoaded()
     const item = await this._getRevisionItem(itemId)
-    if (!item || !item.pathname || item.recoveryMarkdown === null) {
+    if (!item || !item.pathname || item.recoveredCopy || item.recoveryMarkdown === null) {
       return {
         ok: false,
         reason: 'unavailable',

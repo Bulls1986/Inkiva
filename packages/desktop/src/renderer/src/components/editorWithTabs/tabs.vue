@@ -16,7 +16,7 @@
         <li
           v-for="file of tabs"
           :key="file.id"
-          :title="file.pathname"
+          :title="file.recoveredCopy ? t('editor.recoveredCopy.unlinked') : file.pathname"
           :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved, pinned: pinnedTabIds.includes(file.id), readonly: Boolean(file.isReadOnly), 'os-readonly': Boolean(file.isReadOnly && file.readOnlySource === 'os-readonly') }"
           :data-id="file.id"
           :data-tab-lifecycle="tabLifecycles[file.id] ?? 'cold'"
@@ -52,12 +52,12 @@
               <Lock />
             </el-icon>
           </span>
-          <span class="tab-filename">{{ file.filename }}</span>
+          <span class="tab-filename">{{ tabName(file) }}</span>
           <span class="unsaved-dot" />
           <button
             type="button"
             class="close-icon"
-            :aria-label="t('contextMenu.tabs.close') + ' ' + file.filename"
+            :aria-label="t('contextMenu.tabs.close') + ' ' + tabName(file)"
             @click.stop="removeFileInTab(file)"
           >
             <el-icon :size="12">
@@ -169,6 +169,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useEditorStore } from '@/store/editor'
+import { getRecoveredCopyName } from '@/store/help'
 import { useGitStore } from '@/store/git'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
@@ -243,6 +244,9 @@ let tabDrag: ReturnType<typeof setupTabDrag> | null = null
 // Computed properties
 
 // Methods incorporated from tabsMixins
+const tabName = (file: IFileState): string =>
+  file.recoveredCopy ? getRecoveredCopyName(file.recoveredCopy) : file.filename
+
 const selectFile = (file: IFileState) => {
   if (file.id !== currentFile.value?.id) {
     editorStore.UPDATE_CURRENT_FILE(file)

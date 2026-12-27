@@ -1880,6 +1880,18 @@
       "nonEmptyCount": "{count} cellule(s) non vide(s) seront supprimées.",
       "resize": "Redimensionner"
     },
+    "recoveredCopy": {
+      "name": "{filename} (Copie récupérée)",
+      "numberedName": "{filename} (Copie récupérée {ordinal})",
+      "source": "Copie récupérée de « {filename} » (source : {pathname}, mise en cache à {time}).",
+      "sourceWithoutTime": "Copie récupérée de « {filename} » (source : {pathname}).",
+      "description": "Les brouillons non enregistrés dont le contenu différait pour un même chemin ont été récupérés dans des onglets distincts sans chemin associé. Vérifiez les différences, puis enregistrez la copie dans un nouveau fichier ou intégrez manuellement les modifications au document d’origine.",
+      "saveAs": "Enregistrer dans un nouveau fichier",
+      "compare": "Revenir à l’original pour comparer",
+      "dismiss": "Fermer",
+      "unlinked": "Sans chemin associé (copie récupérée)",
+      "chooseNewPath": "Choisissez un nouveau chemin pour enregistrer cette copie récupérée."
+    },
     "notifications": {
       "notificationNotFound": "Notification introuvable"
     },

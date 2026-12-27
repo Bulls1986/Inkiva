@@ -5,6 +5,13 @@
     role="contentinfo"
   >
     <div class="statusbar-left">
+      <span
+        v-if="currentFile?.recoveredCopy"
+        class="statusbar-recovered-copy-badge"
+        :title="t('editor.recoveredCopy.unlinked')"
+      >
+        {{ t('editor.recoveredCopy.unlinked') }}
+      </span>
       <button
         v-if="currentFile && (isReadOnly || isOsReadOnlyInMemory)"
         type="button"
@@ -1338,6 +1345,30 @@ onBeforeUnmount(() => {
 
 .statusbar-git-pill {
   cursor: pointer;
+}
+
+.statusbar-recovered-copy-badge {
+  display: inline-block;
+  max-width: 220px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-info-soft, var(--surface-hover));
+  color: var(--color-accent);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .statusbar-recovered-copy-badge {
+    max-width: 140px;
+  }
 }
 
 .statusbar-item:focus-visible,
