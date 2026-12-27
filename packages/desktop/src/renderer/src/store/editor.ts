@@ -785,21 +785,24 @@ const restoreEditorFocusAfterSaveCancel = (
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
     return
   }
-  const canRestore = (): boolean => {
+  const canRestore = (checkWindowFocus: boolean): boolean => {
     if (!isReceiptCurrentForTab(tabId, writeMeta)) return false
     if (!isActiveTab()) return false
     if (hasActiveSaveFailureModal()) return false
     if (hasVisibleModalDialog()) return false
-    if (typeof document === 'undefined' || typeof document.hasFocus !== 'function' || !document.hasFocus()) {
+    if (
+      checkWindowFocus &&
+      (typeof document === 'undefined' || typeof document.hasFocus !== 'function' || !document.hasFocus())
+    ) {
       return false
     }
     return true
   }
-  if (!canRestore()) {
+  if (!canRestore(false)) {
     return
   }
   window.requestAnimationFrame(() => {
-    if (!canRestore()) {
+    if (!canRestore(true)) {
       return
     }
     bus.emit('editor-focus')

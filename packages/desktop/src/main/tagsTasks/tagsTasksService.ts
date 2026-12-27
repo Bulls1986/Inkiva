@@ -322,7 +322,7 @@ export interface ToggleTaskDeps {
 }
 
 const defaultWriteFileBytes = async(pathname: string, buffer: Buffer): Promise<void> => {
-  await writeFile(pathname, buffer, path.extname(pathname) || '.md', undefined)
+  await writeFile(pathname, buffer, undefined, undefined)
 }
 
 export const toggleTaskInWorkspaceFile = async(

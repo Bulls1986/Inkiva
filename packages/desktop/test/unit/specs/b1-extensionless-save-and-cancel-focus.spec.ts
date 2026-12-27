@@ -1,5 +1,5 @@
 import type * as FsExtra from 'fs-extra'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,8 +22,12 @@ const mocks = vi.hoisted(() => {
   const fakeWin = {
     id: 77,
     isDestroyed: () => false,
+    once: vi.fn(),
     webContents: {
+      id: 7701,
       isDestroyed: () => false,
+      once: vi.fn(),
+      removeListener: vi.fn(),
       send: (...args: unknown[]) => {
         mainSendSpy(...args)
         const [channel, ...rest] = args
@@ -100,7 +104,7 @@ vi.mock('electron-log', () => ({
 }))
 
 vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp' },
+  app: { getPath: () => '/tmp', on: vi.fn() },
   BrowserWindow: {
     fromWebContents: (wc?: { __win?: typeof mocks.fakeWin }) => wc?.__win ?? mocks.fakeWin,
     getAllWindows: () => [mocks.fakeWin]
@@ -177,6 +181,14 @@ import {
 import { documentEncryptionSessions } from 'main_renderer/encryption/encryptionSessionStore'
 import { writeTabMarkdownToDisk } from 'main_renderer/encryption/encryptedSaveHelper'
 import { saveUnsavedFilesForUpdate } from 'main_renderer/menu/actions/file'
+import { registerEncryptionHandlers } from 'main_renderer/ipc/encryption'
+import { registerAssetsRenameHandlers } from 'main_renderer/ipc/assetsRename'
+import { registerWorkspaceReadHandlers } from 'main_renderer/ipc/workspaceRead'
+import { toggleTaskInWorkspaceFile } from 'main_renderer/tagsTasks/tagsTasksService'
+import { ENCRYPTION_CHANNELS } from '@shared/types/encryption'
+import { ASSETS_RENAME_CHANNELS } from '@shared/types/assetsRename'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import * as fsIndex from 'main_renderer/filesystem/index'
 
 const tempDirs: string[] = []
 const makeTempDir = (): string => {
@@ -661,6 +673,246 @@ describe('B1 extensionless file save & cancel save focus restoration', () => {
         tabInstanceId: 'wrong-instance',
         requestId: 'req-stale'
       })
+      flushRaf()
+      expect(focusSpy).not.toHaveBeenCalled()
+    } finally {
+      bus.off('editor-focus', focusSpy)
+    }
+  })
+
+  it('encrypt, changePassword, and removeEncryption keep extensionless README and .gitignore in place without .md copies', async() => {
+    const dir = makeTempDir()
+    const issued = issueDocumentWriteWindowGeneration(77)
+    registerEncryptionHandlers()
+
+    const encryptHandler = mocks.mainInvokeHandlers.get(ENCRYPTION_CHANNELS.encrypt)!
+    const changePasswordHandler = mocks.mainInvokeHandlers.get(ENCRYPTION_CHANNELS.changePassword)!
+    const removeEncryptionHandler = mocks.mainInvokeHandlers.get(ENCRYPTION_CHANNELS.removeEncryption)!
+
+    for (const name of ['README', '.gitignore']) {
+      const target = path.join(dir, name)
+      const tabId = `tab-ipc-${name}`
+      writeFileSync(target, `initial ${name}\n`, 'utf8')
+      const writeMeta = {
+        windowGeneration: issued.windowGeneration,
+        tabInstanceId: `inst-${name}`,
+        requestId: `req-enc-${name}`
+      }
+
+      const encRes = (await encryptHandler(
+        { sender: mocks.fakeWin.webContents },
+        {
+          tabId,
+          pathname: target,
+          filename: name,
+          markdown: `secret ${name}\n`,
+          password: 'pw-1',
+          options: defaultOptions,
+          writeMeta
+        }
+      )) as { ok: boolean; pathname?: string; filename?: string }
+      expect(encRes.ok).toBe(true)
+      expect(encRes.pathname).toBe(target)
+      expect(encRes.filename).toBe(name)
+      expect(existsSync(`${target}.md`)).toBe(false)
+      expect(isEncryptedDocumentContent(readFileSync(target, 'utf8'))).toBe(true)
+
+      const chgRes = (await changePasswordHandler(
+        { sender: mocks.fakeWin.webContents },
+        {
+          tabId,
+          pathname: target,
+          currentPassword: 'pw-1',
+          newPassword: 'pw-2',
+          markdown: `secret v2 ${name}\n`,
+          options: defaultOptions,
+          writeMeta: { ...writeMeta, requestId: `req-chg-${name}` }
+        }
+      )) as { ok: boolean }
+      expect(chgRes.ok).toBe(true)
+      expect(existsSync(`${target}.md`)).toBe(false)
+      const dec2 = await decryptDocumentEnvelope(readFileSync(target, 'utf8'), 'pw-2')
+      expect(dec2.ok).toBe(true)
+      if (dec2.ok) {
+        expect(dec2.plaintext).toBe(`secret v2 ${name}\n`)
+      }
+
+      const remRes = (await removeEncryptionHandler(
+        { sender: mocks.fakeWin.webContents },
+        {
+          tabId,
+          pathname: target,
+          currentPassword: 'pw-2',
+          markdown: `plain restored ${name}\n`,
+          options: defaultOptions,
+          writeMeta: { ...writeMeta, requestId: `req-rem-${name}` }
+        }
+      )) as { ok: boolean }
+      expect(remRes.ok).toBe(true)
+      expect(existsSync(`${target}.md`)).toBe(false)
+      expect(readFileSync(target, 'utf8')).toBe(`plain restored ${name}\n`)
+      expect(isEncryptedDocumentContent(readFileSync(target, 'utf8'))).toBe(false)
+    }
+  })
+
+  it('assetsRename encrypted rewrite and Step 3 rollback keep extensionless targets in place without .md copies', async() => {
+    const dir = makeTempDir()
+    registerWorkspaceReadHandlers()
+    registerAssetsRenameHandlers({ getEditorWindows: () => [] })
+    mocks.mainListeners.get('watcher-watch-directory')?.(mocks.fakeWin, dir)
+
+    // Case 1: successful encrypted rewrite on extensionless README -> NOTES
+    const src1 = path.join(dir, 'README')
+    const src1Assets = path.join(dir, 'README.assets')
+    const dst1 = path.join(dir, 'NOTES')
+    mkdirSync(src1Assets, { recursive: true })
+    writeFileSync(path.join(src1Assets, 'p.png'), 'PNG')
+    const g1 = issueDocumentWriteWindowGeneration(77)
+    const enc1 = await encryptDocumentEnvelope('# Doc\n![p](./README.assets/p.png)\n', 'pw-ar-1')
+    writeFileSync(src1, enc1.envelope, 'utf8')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-ar-1',
+      windowId: 77,
+      pathname: src1,
+      derivedKey: enc1.derivedKey,
+      salt: enc1.salt,
+      scrypt: enc1.scrypt
+    })
+
+    const executeHandler = mocks.mainInvokeHandlers.get(ASSETS_RENAME_CHANNELS.execute)!
+    const res1 = (await executeHandler(
+      { sender: mocks.fakeWin.webContents },
+      {
+        fromPath: src1,
+        toPath: dst1,
+        rootPath: dir,
+        renameAssetsDir: true,
+        tabId: 'tab-ar-1',
+        writeMeta: { windowGeneration: g1.windowGeneration, tabInstanceId: 'inst-ar-1', requestId: 'ar-1', opSeq: 1 }
+      }
+    )) as { ok: boolean; rewrittenCount: number; actualDocPath: string }
+    expect(res1.ok).toBe(true)
+    expect(res1.rewrittenCount).toBeGreaterThan(0)
+    expect(existsSync(`${dst1}.md`)).toBe(false)
+    const dec1 = await decryptDocumentEnvelope(readFileSync(dst1, 'utf8'), 'pw-ar-1')
+    expect(dec1.ok).toBe(true)
+    if (dec1.ok) {
+      expect(dec1.plaintext).toContain('./NOTES.assets/p.png')
+    }
+
+    // Case 2: Step 3 rollback restores extensionless file in place without creating .md
+    const src2 = path.join(dir, '.gitignore')
+    const src2Assets = path.join(dir, '.gitignore.assets')
+    const dst2 = path.join(dir, 'IGNORE')
+    mkdirSync(src2Assets, { recursive: true })
+    writeFileSync(path.join(src2Assets, 'q.png'), 'PNG')
+    const origText2 = '# Ignore\n![q](./.gitignore.assets/q.png)\n'
+    const enc2 = await encryptDocumentEnvelope(origText2, 'pw-ar-2')
+    writeFileSync(src2, enc2.envelope, 'utf8')
+    documentEncryptionSessions.setSession({
+      tabId: 'tab-ar-2',
+      windowId: 77,
+      pathname: src2,
+      derivedKey: enc2.derivedKey,
+      salt: enc2.salt,
+      scrypt: enc2.scrypt
+    })
+
+    const recordSpy = vi.spyOn(fsIndex, 'recordDocumentFileCommit').mockImplementationOnce(() => {
+      // Trigger window retirement right after Step 3 rewrote dst2 so beforeMutate forces restoreFileBytes rollback
+      retireDocumentWriteWindow(77)
+      return undefined as unknown as ReturnType<typeof fsIndex.recordDocumentFileCommit>
+    })
+
+    const res2 = (await executeHandler(
+      { sender: mocks.fakeWin.webContents },
+      {
+        fromPath: src2,
+        toPath: dst2,
+        rootPath: dir,
+        renameAssetsDir: true,
+        tabId: 'tab-ar-2',
+        writeMeta: { windowGeneration: g1.windowGeneration, tabInstanceId: 'inst-ar-2', requestId: 'ar-2', opSeq: 1 }
+      }
+    )) as { ok: boolean; actualDocPath: string; rollbackFailed?: boolean }
+    recordSpy.mockRestore()
+
+    expect(res2.ok).toBe(false)
+    expect(res2.rollbackFailed).not.toBe(true)
+    expect(existsSync(`${dst2}.md`)).toBe(false)
+    expect(existsSync(`${src2}.md`)).toBe(false)
+    expect(readFileSync(src2, 'utf8')).toBe(enc2.envelope)
+  })
+
+  it('toggleTaskInWorkspaceFile updates extensionless README and .gitignore in place without .md copies', async() => {
+    const dir = makeTempDir()
+    for (const name of ['README', '.gitignore']) {
+      const target = path.join(dir, name)
+      writeFileSync(target, '# Tasks\n- [ ] Check extensionless\n', 'utf8')
+      const res = await toggleTaskInWorkspaceFile({
+        workspaceRoot: dir,
+        filePath: target,
+        line: 2,
+        expectedChecked: false,
+        nextChecked: true
+      })
+      expect(res.ok).toBe(true)
+      expect(existsSync(`${target}.md`)).toBe(false)
+      expect(readFileSync(target, 'utf8')).toBe('# Tasks\n- [x] Check extensionless\n')
+    }
+  })
+
+  it('defers document.hasFocus check into rAF callback on canceled mt::tab-save-skipped', async() => {
+    const issued = issueDocumentWriteWindowGeneration(77)
+    const editor = useEditorStore()
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_SET_PATHNAME()
+    editor.LISTEN_FOR_SAVE_CLOSE()
+
+    mocks.rendererHandlers.get('mt::bootstrap-editor')?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: issued.windowGeneration,
+      writeWindowInstanceId: issued.windowInstanceId
+    })
+
+    const tabA = makeTab('tab-focus-defer', { filename: 'README', pathname: '/tmp/README' })
+    editor.tabs = [tabA]
+    editor.currentFile = tabA
+    editor.updateTabIdToIndex()
+
+    const focusSpy = vi.fn()
+    bus.on('editor-focus', focusSpy)
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus')
+
+    try {
+      // Case 1: IPC canceled receipt arrives while native dialog is still closing (hasFocus() === false),
+      // then window regains focus before rAF fires -> MUST restore focus.
+      hasFocusSpy.mockReturnValue(false)
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ canceled: true })
+      editor.FILE_SAVE_AS('tab-focus-defer')
+      await flushAsync()
+
+      expect(focusSpy).not.toHaveBeenCalled()
+      expect(rafQueue.length).toBe(1)
+      hasFocusSpy.mockReturnValue(true)
+      flushRaf()
+      expect(focusSpy).toHaveBeenCalledTimes(1)
+
+      // Case 2: IPC canceled receipt arrives while blurred AND stays blurred at rAF -> MUST NOT restore focus.
+      focusSpy.mockClear()
+      hasFocusSpy.mockReturnValue(false)
+      mocks.showSaveDialogSpy.mockResolvedValueOnce({ canceled: true })
+      editor.FILE_SAVE_AS('tab-focus-defer')
+      await flushAsync()
+
+      expect(rafQueue.length).toBe(1)
       flushRaf()
       expect(focusSpy).not.toHaveBeenCalled()
     } finally {

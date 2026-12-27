@@ -246,9 +246,8 @@ export const registerAssetsRenameHandlers = (
               if (!envelope) {
                 throw new Error('Encrypted document session disappeared during asset link rewrite.')
               }
-              const ext = path.extname(filePath) || '.md'
               assertCanRewrite(filePath)
-              await writeFileDirect(filePath, Buffer.from(envelope, 'utf8'), ext, undefined)
+              await writeFileDirect(filePath, Buffer.from(envelope, 'utf8'), undefined, undefined)
               recordDocumentFileCommit(filePath, ctx.boundScope ?? undefined)
             }
             return rewritten
@@ -531,8 +530,7 @@ export const registerAssetsRenameHandlers = (
               ) {
                 throw new Error('Concurrent modification detected; refusing to restore original bytes.')
               }
-              const ext = path.extname(filePath) || '.md'
-              await writeFileDirect(filePath, originalBytes, ext, undefined)
+              await writeFileDirect(filePath, originalBytes, undefined, undefined)
             })
           },
           checkBeforeMutate: async({ fromPath, shouldRenameAssets }) => {
