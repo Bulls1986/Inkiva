@@ -102,9 +102,8 @@ export const writeMarkdownFileDirect = (
   content: string,
   options: MarkdownDocumentOptions
 ): Promise<void> => {
-  const extension = path.extname(pathname) || '.md'
   const buffer = encodeMarkdownBuffer(content, options)
-  return writeFileDirect(pathname, buffer, extension, undefined)
+  return writeFileDirect(pathname, buffer, undefined, undefined)
 }
 
 /**
@@ -119,13 +118,12 @@ export const writeMarkdownFile = (
   beforeCommit?: () => void,
   baseFileVersion?: number
 ): Promise<DocumentWriteResult> => {
-  const extension = path.extname(pathname) || '.md'
   const buffer = encodeMarkdownBuffer(content, options)
 
   return writeFile(
     pathname,
     buffer,
-    extension,
+    undefined,
     undefined,
     revision,
     revisionScope,

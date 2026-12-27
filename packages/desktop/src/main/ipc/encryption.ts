@@ -180,10 +180,6 @@ export const registerEncryptionHandlers = (): void => {
       }
 
       filePath = path.resolve(filePath)
-      const extension = path.extname(filePath) || '.md'
-      if (!filePath.endsWith(extension)) {
-        filePath += extension
-      }
 
       try {
         const resolved = resolveEncryptionWriteScope(windowId, req.tabId, filePath, req.writeMeta)
@@ -215,7 +211,7 @@ export const registerEncryptionHandlers = (): void => {
           const writeResult = await writeFile(
             filePath,
             Buffer.from(encrypted.envelope, 'utf8'),
-            extension,
+            undefined,
             undefined,
             undefined,
             fresh.scope,
@@ -413,7 +409,6 @@ export const registerEncryptionHandlers = (): void => {
       try {
         const encoded = encodeMarkdownBuffer(req.markdown ?? '', toMarkdownOptions(req.options))
         const encrypted = await encryptDocumentEnvelope(encoded, req.newPassword)
-        const extension = path.extname(resolvedPath) || '.md'
         const writeOutcome = await runExclusiveDocumentPaths([resolvedPath], async() => {
           const fresh = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
           if (!isEncryptionCallerAlive(event, windowId, startGen, fresh.scope, resolvedPath)) {
@@ -425,7 +420,7 @@ export const registerEncryptionHandlers = (): void => {
           const writeResult = await writeFile(
             resolvedPath,
             Buffer.from(encrypted.envelope, 'utf8'),
-            extension,
+            undefined,
             undefined,
             undefined,
             fresh.scope,
@@ -538,7 +533,6 @@ export const registerEncryptionHandlers = (): void => {
       try {
         const markdown = req.markdown ?? ''
         const encoded = encodeMarkdownBuffer(markdown, toMarkdownOptions(req.options))
-        const extension = path.extname(resolvedPath) || '.md'
         const writeOutcome = await runExclusiveDocumentPaths([resolvedPath], async() => {
           const fresh = resolveEncryptionWriteScope(windowId, req.tabId, resolvedPath, req.writeMeta)
           if (!isEncryptionCallerAlive(event, windowId, startGen, fresh.scope, resolvedPath)) {
@@ -550,7 +544,7 @@ export const registerEncryptionHandlers = (): void => {
           const writeResult = await writeFile(
             resolvedPath,
             encoded,
-            extension,
+            undefined,
             undefined,
             undefined,
             fresh.scope,
