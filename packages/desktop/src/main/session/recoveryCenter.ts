@@ -270,10 +270,12 @@ export class RecoveryCenterSession {
     const entry = this._pendingEntries.find((candidate) => candidate.itemId === itemId)
     if (!entry || typeof entry.tab.markdown !== 'string') return null
     const tab = entry.tab
+    const markdown = tab.markdown
+    if (typeof markdown !== 'string') return null
     const sourcePath = typeof tab.pathname === 'string' ? tab.pathname : ''
     const recoveredCopy = !sourcePath && !tab.isEncrypted ? getRecoveredCopy(tab.recoveredCopy) : undefined
     return {
-      markdown: tab.markdown,
+      markdown,
       sourcePath,
       ...(recoveredCopy ? { recoveredDraft: { ...tab, recoveredCopy } } : {})
     }

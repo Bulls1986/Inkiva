@@ -691,12 +691,13 @@ export const saveUnsavedFilesForUpdate = async(
         filePath = result.filePath
       }
 
-      filePath = path.resolve(filePath)
-      const extension = path.extname(filePath) || '.md'
-      if (!filePath.endsWith(extension)) filePath += extension
+      const resolvedFilePath = path.resolve(filePath)
+      const extension = path.extname(resolvedFilePath) || '.md'
+      filePath = !resolvedFilePath.endsWith(extension) ? `${resolvedFilePath}${extension}` : resolvedFilePath
+      const targetPath = filePath
 
       const revisionScope = resolveBoundDocumentWriteScope(win.id, file.id, file.writeMeta)
-      if (!revisionScope || isDocumentWriteScopeRetired(filePath, revisionScope)) {
+      if (!revisionScope || isDocumentWriteScopeRetired(targetPath, revisionScope)) {
         sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
         return false
       }
@@ -708,12 +709,12 @@ export const saveUnsavedFilesForUpdate = async(
       // Fail fast without blocking if an exclusive rename/assetsRename/rollback
       // currently holds source or target, matching preflight abort semantics.
       if (
-        isDocumentPathMutationActive(filePath) ||
+        isDocumentPathMutationActive(targetPath) ||
         (file.pathname ? isDocumentPathMutationActive(file.pathname) : false)
       ) {
-        throw new WriteFileConflictError(filePath, revisionScope)
+        throw new WriteFileConflictError(targetPath, revisionScope)
       }
-      const baseFileVersion = getEffectiveBaseFileVersion(filePath, file.writeMeta, file.pathname)
+      const baseFileVersion = getEffectiveBaseFileVersion(targetPath, file.writeMeta, file.pathname)
       const saveOutcome = await runExclusiveDocumentPathMutation(
         win.id,
         file.id,
@@ -722,7 +723,7 @@ export const saveUnsavedFilesForUpdate = async(
           if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
             return { ok: false as const }
           }
-          if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+          if (isDocumentWriteScopeRetired(targetPath, revisionScope)) {
             sendTabSaveSkipped(win, file.id, file.revision, 'retired', file.writeMeta)
             return { ok: false as const }
           }
@@ -732,22 +733,22 @@ export const saveUnsavedFilesForUpdate = async(
           }
           let reservedDestination: string | undefined
           if (recoveredCopy) {
-            reservedDestination = await reserveRecoveredCopyTarget(filePath, recoveredCopy)
+            reservedDestination = await reserveRecoveredCopyTarget(targetPath, recoveredCopy)
           }
           try {
-            if (isDocumentFileVersionConflict(filePath, revisionScope, baseFileVersion)) {
-              throw new WriteFileConflictError(filePath, revisionScope)
+            if (isDocumentFileVersionConflict(targetPath, revisionScope, baseFileVersion)) {
+              throw new WriteFileConflictError(targetPath, revisionScope)
             }
             let pathOpCommitResult: boolean | undefined
             const assertPathOpCurrent = (): void => {
               if (enforcesPathOpOrder && isDocumentPathOpStale(win.id, file.id, file.writeMeta)) {
-                throw new WritePathOpSupersededError(filePath, file.id)
+                throw new WritePathOpSupersededError(targetPath, file.id)
               }
             }
             const commitPathOpOnce = (): boolean => {
               if (!enforcesPathOpOrder) return true
               if (pathOpCommitResult === undefined) {
-                pathOpCommitResult = tryCommitDocumentPathOp(win.id, file.id, file.writeMeta, filePath)
+                pathOpCommitResult = tryCommitDocumentPathOp(win.id, file.id, file.writeMeta, targetPath)
               }
               return pathOpCommitResult
             }
@@ -755,7 +756,7 @@ export const saveUnsavedFilesForUpdate = async(
               tabId: file.id,
               windowId: win.id,
               revisionScope,
-              filePath,
+              filePath: targetPath,
               markdown: file.markdown,
               options: file.options as MarkdownDocumentOptions,
               revision: file.revision,
@@ -766,7 +767,7 @@ export const saveUnsavedFilesForUpdate = async(
 
             if (writeResult && !writeResult.written) {
               if (writeResult.conflict) {
-                throw new WriteFileConflictError(filePath, revisionScope)
+                throw new WriteFileConflictError(targetPath, revisionScope)
               }
               const reason = writeResult.retired
                 ? 'retired'
@@ -778,7 +779,7 @@ export const saveUnsavedFilesForUpdate = async(
             if (win.isDestroyed?.() || win.webContents.isDestroyed?.()) {
               return { ok: false as const }
             }
-            if (isDocumentWriteScopeRetired(filePath, revisionScope)) {
+            if (isDocumentWriteScopeRetired(targetPath, revisionScope)) {
               return { ok: false as const }
             }
             if (!commitPathOpOnce()) {
@@ -790,7 +791,7 @@ export const saveUnsavedFilesForUpdate = async(
             if (reservedDestination) recoveredCopyDestinations.delete(reservedDestination)
           }
         },
-        [file.pathname, filePath]
+        [file.pathname, targetPath]
       )
       if (!saveOutcome.ok) return false
       const { expectedWatcherContent } = saveOutcome

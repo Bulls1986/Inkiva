@@ -2494,9 +2494,8 @@ export const useEditorStore = defineStore('editor', {
         const didChangePathOrFilename = Boolean(
           tab && (tab.pathname !== pathname || tab.filename !== filename)
         )
-        let linkedRecoveredCopy = false
         if (tab) {
-          linkedRecoveredCopy = Boolean(tab.recoveredCopy && pathname && !identityMove)
+          const linkedRecoveredCopy = Boolean(tab.recoveredCopy && pathname && !identityMove)
           if (pathname && tab.pathname && !window.fileUtils.isSamePathSync(tab.pathname, pathname)) {
             tabBaseFileVersionById.delete(id)
           }
