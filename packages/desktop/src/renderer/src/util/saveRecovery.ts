@@ -26,7 +26,7 @@ export interface SaveFailureRecord {
 
 const isFailureCode = (code: unknown): code is SaveFailureCode =>
   typeof code === 'string' &&
-  /^(EACCES|EPERM|EROFS|EBUSY|ENOSPC|CONFLICT_OTHER_WINDOW|CONFLICT_EXTERNAL|UNKNOWN)$/.test(code)
+  /^(EACCES|EPERM|EROFS|EBUSY|ENOSPC|CONFLICT_OTHER_WINDOW|CONFLICT_EXTERNAL|RECOVERED_COPY_TARGET|UNKNOWN)$/.test(code)
 
 export const isSaveConflictCode = (
   code: unknown
@@ -60,7 +60,9 @@ export const normalizeSaveFailureDetail = (
  * Map a SaveFailureCode to its localized modal description key.
  */
 export const getSaveFailureDescriptionKey = (code: SaveFailureCode): string =>
-  `saveFailure.reasons.${isFailureCode(code) ? code : 'UNKNOWN'}`
+  code === 'RECOVERED_COPY_TARGET'
+    ? 'editor.recoveredCopy.chooseNewPath'
+    : `saveFailure.reasons.${isFailureCode(code) ? code : 'UNKNOWN'}`
 
 /**
  * Map a SaveFailureCode to its localized autosave banner message key.

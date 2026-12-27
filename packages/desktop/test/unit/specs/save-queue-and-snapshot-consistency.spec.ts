@@ -814,4 +814,59 @@ describe('save queue & snapshot consistency regression tests', () => {
     expect(tab.isSaved).toBe(true)
     expect(mocks.send.mock.calls.filter(([ch]) => ch === 'mt::close-window')).toHaveLength(1)
   })
+
+  it('clears recoveredCopy and recoverySourcePath on mt::set-pathname even when user kept typing', () => {
+    const editor = useEditorStore()
+    editor.LISTEN_FOR_BOOTSTRAP_WINDOW()
+    editor.LISTEN_FOR_SET_PATHNAME()
+    mocks.handlers.get('mt::bootstrap-editor')?.({}, {
+      addBlankTab: false,
+      markdownList: [],
+      lineEnding: 'lf',
+      restoreLayoutState: false,
+      sideBarVisibility: true,
+      tabBarVisibility: true,
+      statusBarVisibility: true,
+      sourceCodeModeEnabled: false,
+      writeGeneration: 8,
+      writeWindowInstanceId: 'w1-g8'
+    })
+    const tab = makeTab('tab-rc-typing', {
+      filename: 'notes.md (Recovered Copy)',
+      pathname: '',
+      markdown: '# v1\n',
+      isSaved: false,
+      recoveredCopy: { pathname: '/tmp/original.md', ordinal: 1 },
+      recoverySourcePath: '/tmp/original.md'
+    })
+    editor.tabs = [tab]
+    editor.currentFile = tab
+    editor.updateTabIdToIndex()
+    const rev1 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev1, '# v1\n')
+
+    mocks.send.mockClear()
+    editor.FILE_SAVE_AS(tab.id)
+    const saveAsCall = mocks.send.mock.calls.find(([ch]) => ch === 'mt::response-file-save-as')
+    const saveAsMeta = saveAsCall?.[8] as { windowGeneration: number; tabInstanceId: string; requestId: string }
+    expect(saveAsMeta?.requestId).toBeTruthy()
+
+    // Simulate user typing while Save As dialog / disk write is in flight (rev2 > rev1).
+    const rev2 = documentRevisionSnapshots.advanceContentRevision(tab.id)
+    documentRevisionSnapshots.seedMarkdown(tab.id, rev2, '# v2 typed during save-as\n')
+    tab.markdown = '# v2 typed during save-as\n'
+
+    mocks.handlers.get('mt::set-pathname')?.({}, {
+      id: tab.id,
+      pathname: '/tmp/notes-recovered.md',
+      filename: 'notes-recovered.md',
+      revision: rev1,
+      writeMeta: saveAsMeta
+    })
+
+    expect(tab.pathname).toBe('/tmp/notes-recovered.md')
+    expect(tab.recoveredCopy).toBeUndefined()
+    expect(tab.recoverySourcePath).toBeUndefined()
+    expect(tab.isSaved).toBe(false)
+  })
 })

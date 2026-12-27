@@ -176,8 +176,35 @@ describe('recovered copy Save As', () => {
     expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
     expect(sendSpy).not.toHaveBeenCalledWith('mt::set-pathname', expect.anything())
     expect(sendSpy).toHaveBeenCalledWith(
-      'mt::tab-save-failure', file.id, expect.any(String), file.revision, expect.anything(), meta
+      'mt::tab-save-failure',
+      file.id,
+      expect.any(String),
+      file.revision,
+      expect.objectContaining({ code: 'RECOVERED_COPY_TARGET' }),
+      meta
     )
+  })
+
+  it('reports structured EACCES failure and does not reject when lstat throws unexpectedly', async() => {
+    const fsPromises = (await import('node:fs/promises')).default
+    const eaccesErr = Object.assign(new Error('Permission denied'), { code: 'EACCES' })
+    const lstatSpy = vi.spyOn(fsPromises, 'lstat').mockRejectedValueOnce(eaccesErr)
+    try {
+      const meta = writeMeta(5)
+      showSaveDialogSpy.mockResolvedValueOnce({ filePath: destination, canceled: false })
+      await expect(saveAs(5)).resolves.toBeUndefined()
+      await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledWith(
+        'mt::tab-save-failure',
+        file.id,
+        'Permission denied',
+        file.revision,
+        expect.objectContaining({ code: 'EACCES' }),
+        meta
+      ))
+      expect(writeMarkdownFileSpy).not.toHaveBeenCalled()
+    } finally {
+      lstatSpy.mockRestore()
+    }
   })
 
   it('binds the chosen path only after a successful retry', async() => {

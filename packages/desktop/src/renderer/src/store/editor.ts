@@ -2500,6 +2500,10 @@ export const useEditorStore = defineStore('editor', {
             tabBaseFileVersionById.delete(id)
           }
           Object.assign(tab, { filename, pathname })
+          if (!identityMove && pathname) {
+            delete tab.recoveredCopy
+            delete tab.recoverySourcePath
+          }
           if (identityMove) {
             useRecentDocumentsStore().MOVE_PATH({
               src: identityMove.fromPath,

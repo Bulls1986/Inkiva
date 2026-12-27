@@ -153,6 +153,11 @@ const handleActionClick = (act: FileNotificationAction) => {
   padding: 8px 10px;
   user-select: none;
   transition: background-color var(--motion-normal), border-color var(--motion-normal), color var(--motion-normal);
+  &.info {
+    background: var(--color-info-soft, var(--surface-elevated));
+    border-color: var(--color-info-border, var(--border-subtle));
+    border-left-color: var(--color-accent);
+  }
   &.warn {
     border-left-color: var(--color-warning);
   }
@@ -160,13 +165,22 @@ const handleActionClick = (act: FileNotificationAction) => {
     border-left-color: var(--color-danger);
   }
 }
+.is-recovered-copy {
+  flex-shrink: 0;
+}
 .msg {
   font-size: 13px;
   flex: 1;
 }
 .is-recovered-copy .msg {
+  flex: 1 1 220px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.is-recovered-copy .msg div {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .controls {
   display: flex;

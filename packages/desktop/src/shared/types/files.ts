@@ -21,6 +21,7 @@ export type SaveFailureCode =
   | 'ENOSPC'
   | 'CONFLICT_OTHER_WINDOW'
   | 'CONFLICT_EXTERNAL'
+  | 'RECOVERED_COPY_TARGET'
   | 'UNKNOWN'
 
 export interface SaveFailureDetail {

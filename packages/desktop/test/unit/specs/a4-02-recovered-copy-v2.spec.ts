@@ -220,4 +220,96 @@ describe('A4-02 recovered copy on Session V2', () => {
     expect(merged.tabs[1]).toMatchObject({ pathname: 'C:\\CaseDir\\NOTE.md', markdown: '# upper' })
     expect(merged.tabs[1]?.recoveredCopy).toBeUndefined()
   })
+
+  it('prevents duplicate owner entries in pendingEntries for 3-window same-path conflicts and renumbers colliding copy ordinals', async() => {
+    const dir = await fsPromises.realpath(await makeTempDir())
+    const manifestStore = new SessionManifestStore(dir)
+    const draftStore = new DraftStore(dir, { isEncryptedPathOnDisk: async() => false })
+    const docPath = path.join(dir, 'doc.md')
+    await fsPromises.writeFile(docPath, '# Disk', 'utf8')
+
+    // 3 windows on same path: # A, # B, # B
+    await draftStore.save('w1', {
+      documentId: 't1', generation: 1, revision: 1, pathname: docPath, markdown: '# A', isSaved: false, updatedAt: 1_700_000_001_000
+    })
+    await draftStore.save('w2', {
+      documentId: 't2', generation: 1, revision: 1, pathname: docPath, markdown: '# B', isSaved: false, updatedAt: 1_700_000_002_000
+    })
+    await draftStore.save('w3', {
+      documentId: 't3', generation: 1, revision: 1, pathname: docPath, markdown: '# B', isSaved: false, updatedAt: 1_700_000_003_000
+    })
+    // 2 existing recoveredCopy tabs colliding on ordinal 1 with different content
+    await draftStore.save('w1', {
+      documentId: 'c1',
+      generation: 1,
+      revision: 1,
+      pathname: '',
+      markdown: '# Copy 1',
+      isSaved: false,
+      updatedAt: 1_700_000_004_000,
+      recoveredCopy: { pathname: docPath, ordinal: 1 }
+    })
+    await draftStore.save('w2', {
+      documentId: 'c2',
+      generation: 1,
+      revision: 1,
+      pathname: '',
+      markdown: '# Copy 2',
+      isSaved: false,
+      updatedAt: 1_700_000_005_000,
+      recoveredCopy: { pathname: docPath, ordinal: 1 }
+    })
+    await manifestStore.commit('w1', {
+      activeId: 't1',
+      tabs: [
+        { id: 't1', pathname: docPath, filename: 'doc.md' },
+        { id: 'c1', pathname: '', filename: 'doc.md', recoveredCopy: { pathname: docPath, ordinal: 1 } }
+      ],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await manifestStore.commit('w2', {
+      activeId: 't2',
+      tabs: [
+        { id: 't2', pathname: docPath, filename: 'doc.md' },
+        { id: 'c2', pathname: '', filename: 'doc.md', recoveredCopy: { pathname: docPath, ordinal: 1 } }
+      ],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+    await manifestStore.commit('w3', {
+      activeId: 't3',
+      tabs: [{ id: 't3', pathname: docPath, filename: 'doc.md' }],
+      retainedDraftIds: [],
+      project: null,
+      layout: null
+    })
+
+    const plan = await buildV2RestorePlan({ manifestStore, draftStore })
+    const boundEntries = (plan.pendingEntries ?? []).filter((e) => e.tab.pathname === docPath)
+    expect(boundEntries).toHaveLength(1)
+    expect(boundEntries[0]?.windowId).toBe('w1')
+    expect(boundEntries[0]?.tab.id).toBe('t1')
+
+    const copyOrdinals = (plan.pendingEntries ?? [])
+      .filter((e) => e.tab.id === 'c1' || e.tab.id === 'c2')
+      .map((e) => (e.tab.recoveredCopy as { ordinal?: number } | undefined)?.ordinal)
+      .sort((a, b) => (a ?? 0) - (b ?? 0))
+    expect(copyOrdinals).toEqual([1, 2])
+
+    // Verify recovery center blocks replacing disk file from w3/t3
+    const rc = new RecoveryCenterSession()
+    rc.setRestorePlan(plan, {
+      safeMode: false, bufferStore: {} as never, userDataPath: dir, manifestStore, draftStore
+    })
+    const state = await rc.getState()
+    const w3Item = state.items.find((i) => i.id.endsWith(':t3'))
+    if (w3Item) {
+      const replaceRes = await rc.replaceFile(w3Item.id, null)
+      expect(replaceRes).toMatchObject({ ok: false, reason: 'unavailable' })
+    }
+    expect(await fsPromises.readFile(docPath, 'utf8')).toBe('# Disk')
+  })
 })

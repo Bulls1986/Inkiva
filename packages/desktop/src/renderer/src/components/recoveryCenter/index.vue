@@ -81,10 +81,10 @@
             >
               <strong>{{ itemTitle(item) }}</strong>
               <span
-                :title="item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument')"
-              >{{ item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument') }}</span>
+                :title="itemSubtitle(item)"
+              >{{ itemSubtitle(item) }}</span>
               <small>{{ formatTime(item.savedAt) }}</small>
-              <small v-if="item.kind === 'revision' && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
+              <small v-if="item.kind === 'revision' && !item.recoveredCopy && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
             </button>
           </div>
 
@@ -209,11 +209,14 @@
             <header class="recovery-preview-header">
               <div class="recovery-preview-title">
                 <h3>{{ itemTitle(selectedItem) }}</h3>
-                <p :title="selectedItem.pathname || t('recoveryCenter.untitledDocument')">
-                  {{ selectedItem.pathname || t('recoveryCenter.untitledDocument') }}
+                <p :title="itemSubtitle(selectedItem)">
+                  {{ itemSubtitle(selectedItem) }}
                 </p>
               </div>
-              <el-button-group class="recovery-preview-toggle">
+              <el-button-group
+                v-if="!selectedItem.recoveredCopy"
+                class="recovery-preview-toggle"
+              >
                 <el-button
                   size="small"
                   :type="previewMode === 'disk' ? 'primary' : 'default'"
@@ -359,6 +362,13 @@ import type { RecoveryCenterItem, RecoveryCenterState } from '@shared/types/reco
 const emptyState = (): RecoveryCenterState => ({ safeMode: false, items: [] })
 const itemTitle = (item: RecoveryCenterItem): string =>
   item.recoveredCopy ? getRecoveredCopyName(item.recoveredCopy) : item.title
+const itemSubtitle = (item: RecoveryCenterItem): string => {
+  if (item.kind === 'damaged-source') return t('recoveryCenter.damagedSourceTitle')
+  if (item.recoveredCopy) {
+    return `${item.recoveredCopy.pathname} · ${t('editor.recoveredCopy.unlinked')}`
+  }
+  return item.pathname || t('recoveryCenter.untitledDocument')
+}
 
 const editorStore = useEditorStore()
 const { t } = useI18n()
@@ -865,5 +875,18 @@ onBeforeUnmount(() => {
   padding: 48px 0;
   text-align: center;
   color: var(--text-secondary);
+}
+
+@media (max-width: 680px) {
+  .recovery-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 70vh;
+  }
+
+  .recovery-list {
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
 }
 </style>

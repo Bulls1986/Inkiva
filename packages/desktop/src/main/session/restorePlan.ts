@@ -488,9 +488,10 @@ export const buildV2RestorePlan = async(
   // `recoveredCopy` entries with monotonic ordinals.
   interface PendingPathGroup {
     pathname: string
-    ownerMarkdown: string | undefined
+    hasOwner: boolean
     lastOrdinal: number
     seenMarkdowns: Set<string>
+    copiesByOrdinal: Map<number, BufferStoreTab>
   }
   const pendingGroupsByKey = new Map<string, PendingPathGroup[]>()
   const findOrCreatePendingGroup = (pathname: string): PendingPathGroup => {
@@ -506,45 +507,69 @@ export const buildV2RestorePlan = async(
     if (existing) return existing
     const created: PendingPathGroup = {
       pathname,
-      ownerMarkdown: undefined,
+      hasOwner: false,
       lastOrdinal: 0,
-      seenMarkdowns: new Set()
+      seenMarkdowns: new Set(),
+      copiesByOrdinal: new Map()
     }
     bucket.push(created)
     return created
   }
 
-  // Reserve existing recoveredCopy ordinals across windows first.
+  // Reserve existing recoveredCopy ordinals across windows first and renumber
+  // colliding ordinals whose content differs (aligned with restore.ts).
   const rawPendingEntries: RestorePendingEntry[] = validSources.flatMap(({ id }) =>
     windowStates[id]!.tabs
       .filter((tab) => tab.isSaved === false)
       .map((tab) => ({ windowId: id, tab }))
   )
-  for (const { tab } of rawPendingEntries) {
-    if (tab.pathname || tab.isEncrypted === true) continue
+  const existingCopies = rawPendingEntries.flatMap(({ tab }) => {
+    if (tab.pathname || tab.isEncrypted === true) return []
     const existingCopy = getRecoveredCopy(tab.recoveredCopy)
-    if (!existingCopy) continue
+    if (!existingCopy) return []
     const group = findOrCreatePendingGroup(existingCopy.pathname)
     group.lastOrdinal = Math.max(group.lastOrdinal, existingCopy.ordinal)
+    return [{ tab, copy: existingCopy, group }]
+  })
+  const isolatedCopies = new Map<BufferStoreTab, BufferStoreTab | null>()
+  for (const { tab, copy, group } of existingCopies) {
+    const previous = group.copiesByOrdinal.get(copy.ordinal)
+    if (previous && typeof tab.markdown === 'string' && previous.markdown === tab.markdown) {
+      isolatedCopies.set(tab, null)
+      continue
+    }
+    const ordinal = previous ? ++group.lastOrdinal : copy.ordinal
+    const isolated = previous ? { ...tab, recoveredCopy: { ...copy, ordinal } } : tab
+    isolatedCopies.set(tab, isolated)
+    group.copiesByOrdinal.set(ordinal, isolated)
     if (typeof tab.markdown === 'string') {
       group.seenMarkdowns.add(tab.markdown)
     }
   }
 
-  const pendingEntries: RestorePendingEntry[] = rawPendingEntries.map(({ windowId, tab }) => {
+  const pendingEntries: RestorePendingEntry[] = []
+  for (const { windowId, tab } of rawPendingEntries) {
     const pathname = typeof tab.pathname === 'string' ? tab.pathname : ''
-    if (!pathname || tab.isEncrypted === true) {
-      return { windowId, tab }
+    if (!pathname) {
+      const isolated = isolatedCopies.get(tab)
+      if (isolated === null) continue
+      pendingEntries.push({ windowId, tab: isolated ?? tab })
+      continue
+    }
+    if (tab.isEncrypted === true) {
+      pendingEntries.push({ windowId, tab })
+      continue
     }
     const group = findOrCreatePendingGroup(pathname)
     const markdown = typeof tab.markdown === 'string' ? tab.markdown : undefined
-    if (group.ownerMarkdown === undefined) {
-      group.ownerMarkdown = markdown
+    if (!group.hasOwner) {
+      group.hasOwner = true
       if (markdown !== undefined) group.seenMarkdowns.add(markdown)
-      return { windowId, tab }
+      pendingEntries.push({ windowId, tab })
+      continue
     }
     if (markdown !== undefined && group.seenMarkdowns.has(markdown)) {
-      return { windowId, tab }
+      continue
     }
     if (markdown !== undefined) {
       group.seenMarkdowns.add(markdown)
@@ -553,7 +578,7 @@ export const buildV2RestorePlan = async(
       typeof tab.protectedAt === 'number' && tab.protectedAt > 0
         ? tab.protectedAt
         : undefined
-    return {
+    pendingEntries.push({
       windowId,
       tab: {
         ...tab,
@@ -564,8 +589,8 @@ export const buildV2RestorePlan = async(
           ...(protectedAt !== undefined ? { protectedAt } : {})
         }
       }
-    }
-  })
+    })
+  }
   const pendingTabs = pendingEntries.map((entry) => entry.tab)
   const primaryState = windowStates[primarySource.id]!
   const automaticTabs = primaryState.tabs.filter((tab) => tab.isSaved !== false)
