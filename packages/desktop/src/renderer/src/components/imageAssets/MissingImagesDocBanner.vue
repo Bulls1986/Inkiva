@@ -95,31 +95,33 @@ const handleDismiss = (): void => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding: 3px 12px;
+  min-height: 30px;
   border-bottom: 1px solid var(--color-warning);
   background: var(--color-warning-soft);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 .img-missing-banner__main {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
 
 .img-missing-banner__icon {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--color-warning);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -128,22 +130,26 @@ const handleDismiss = (): void => {
 
 .img-missing-banner__text {
   color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .img-missing-banner__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .img-missing-banner__btn {
-  min-height: 26px;
-  padding: 0 10px;
+  min-height: 24px;
+  padding: 0 8px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-default);
   background: var(--surface-elevated);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;

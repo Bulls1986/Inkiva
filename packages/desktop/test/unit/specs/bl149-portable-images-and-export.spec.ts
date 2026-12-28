@@ -598,6 +598,16 @@ describe('BL-149: Portable images, missing-image repair, and export feedback loo
       )
       expect(updatedMd).toBe('![A](./assets/arch.png)\n![B](./old/missing-2.png)')
     })
+
+    it('renders compact missing-image card CSS (no 104px min-height bloat) keeping all repair controls', async() => {
+      const { getImageToolsStyleText } = await import('@/editor/inkivayaImageOverlays')
+      const css = getImageToolsStyleText()
+      const cardRule = css.match(/\.img-missing-card\s*\{[^}]*\}/)?.[0] ?? ''
+      expect(cardRule).toContain('min-height: 0')
+      expect(cardRule).not.toContain('min-height: 104px')
+      expect(css).toContain('.img-missing-card__head')
+      expect(css).toContain('.img-missing-card__subrow')
+    })
   })
 
   describe('5. Export preflight missing-image guard, success/failure feedback, and 10-locale keys', () => {

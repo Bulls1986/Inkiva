@@ -1608,8 +1608,8 @@ export function attachInkivayaImageTools(
             const svgNS = 'http://www.w3.org/2000/svg'
             const icon = doc.createElementNS(svgNS, 'svg')
             icon.setAttribute('viewBox', '0 0 24 24')
-            icon.setAttribute('width', '20')
-            icon.setAttribute('height', '20')
+            icon.setAttribute('width', '16')
+            icon.setAttribute('height', '16')
             icon.setAttribute('fill', 'none')
             icon.setAttribute('stroke', 'currentColor')
             icon.setAttribute('stroke-width', '1.8')
@@ -1627,24 +1627,22 @@ export function attachInkivayaImageTools(
             const body = doc.createElement('div')
             body.className = 'img-missing-card__body'
 
-            const titleEl = doc.createElement('div')
+            const headRow = doc.createElement('div')
+            headRow.className = 'img-missing-card__head'
+
+            const titleEl = doc.createElement('span')
             titleEl.className = 'img-missing-card__title'
             titleEl.textContent = labels.title
-            body.appendChild(titleEl)
+            headRow.appendChild(titleEl)
 
             if (alt) {
-              const altEl = doc.createElement('div')
-              altEl.className = 'img-missing-card__desc'
+              const altEl = doc.createElement('span')
+              altEl.className = 'img-missing-card__alt'
               altEl.textContent = `${labels.altPrefix}${alt}`
-              body.appendChild(altEl)
+              headRow.appendChild(altEl)
             }
 
-            const reasonEl = doc.createElement('div')
-            reasonEl.className = 'img-missing-card__desc'
-            reasonEl.textContent = labels.reason
-            body.appendChild(reasonEl)
-
-            const pathRow = doc.createElement('div')
+            const pathRow = doc.createElement('span')
             pathRow.className = 'img-missing-card__path-row'
             const pathCode = doc.createElement('code')
             pathCode.className = 'img-missing-card__path'
@@ -1664,7 +1662,16 @@ export function attachInkivayaImageTools(
               }
             })
             pathRow.append(pathCode, copyBtn)
-            body.appendChild(pathRow)
+            headRow.appendChild(pathRow)
+            body.appendChild(headRow)
+
+            const subRow = doc.createElement('div')
+            subRow.className = 'img-missing-card__subrow'
+
+            const reasonEl = doc.createElement('span')
+            reasonEl.className = 'img-missing-card__desc'
+            reasonEl.textContent = labels.reason
+            subRow.appendChild(reasonEl)
 
             const actions = doc.createElement('div')
             actions.className = 'img-missing-card__actions'
@@ -1720,7 +1727,8 @@ export function attachInkivayaImageTools(
             })
 
             actions.append(relocateBtn, batchBtn, removeBtn)
-            body.appendChild(actions)
+            subRow.appendChild(actions)
+            body.appendChild(subRow)
             card.append(iconBox, body)
             inner.appendChild(card)
           }
