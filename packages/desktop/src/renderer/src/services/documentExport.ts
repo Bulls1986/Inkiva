@@ -8,6 +8,8 @@ import type {
   PandocStatusResult
 } from '@shared/types/documentExport'
 
+import type { MissingImageEntry } from './imageInsertionCoordinator'
+
 export const PANDOC_INSTALL_URL = 'https://pandoc.org/installing.html'
 
 export interface ExportActiveFile {
@@ -47,10 +49,18 @@ export interface ExportFailureModalState {
   exitCode?: number | null
 }
 
+export interface ExportPreflightModalState {
+  visible: boolean
+  format: DocumentExportFormat
+  missingImages: MissingImageEntry[]
+  pendingReuseLastPath: boolean
+}
+
 export interface DocumentExportState {
   toast: DocumentExportToastState | null
   pandocModal: PandocGuideModalState
   failureModal: ExportFailureModalState
+  preflightModal: ExportPreflightModalState
 }
 
 export interface DocumentExportControllerDeps {
@@ -60,8 +70,11 @@ export interface DocumentExportControllerDeps {
   runExport: (request: DocumentExportRequest) => Promise<DocumentExportResponse>
   checkPandoc: () => Promise<PandocStatusResult>
   showItemInFolder: (filePath: string) => void
+  openPath?: (filePath: string) => Promise<string> | string | void
   openExternal: (url: string) => Promise<unknown> | void
   writeClipboard: (text: string) => Promise<void> | void
+  checkMissingImages?: (markdown: string, pathname: string | null) => Promise<MissingImageEntry[]>
+  onLocateFirstMissing?: () => void
   onRecorded?: (tabId: string) => void
 }
 
@@ -100,6 +113,12 @@ export const createDocumentExportController = (deps: DocumentExportControllerDep
       visible: false,
       format: 'docx',
       errorCode: 'unknown'
+    },
+    preflightModal: {
+      visible: false,
+      format: 'docx',
+      missingImages: [],
+      pendingReuseLastPath: false
     }
   })
 
@@ -124,11 +143,26 @@ export const createDocumentExportController = (deps: DocumentExportControllerDep
 
   const exportDocument = async(
     format: DocumentExportFormat,
-    options?: { reuseLastPath?: boolean }
+    options?: { reuseLastPath?: boolean; skipMissingCheck?: boolean }
   ): Promise<void> => {
     const file = deps.getCurrentFile()
     if (!file?.id) return
     if (inFlightTabs.has(file.id)) return
+
+    if (!options?.skipMissingCheck && deps.checkMissingImages) {
+      deps.flushActiveEditor()
+      const currentMd = deps.readLatestMarkdown(file.id, file.markdown ?? '')
+      const missingImages = await deps.checkMissingImages(currentMd, file.pathname ?? null).catch(() => [])
+      if (missingImages.length > 0) {
+        state.preflightModal = {
+          visible: true,
+          format,
+          missingImages,
+          pendingReuseLastPath: Boolean(options?.reuseLastPath)
+        }
+        return
+      }
+    }
 
     inFlightTabs.add(file.id)
     try {
@@ -251,6 +285,39 @@ export const createDocumentExportController = (deps: DocumentExportControllerDep
     }
   }
 
+  const openExportedFile = async(): Promise<void> => {
+    if (state.toast?.kind === 'success' && state.toast.filePath && deps.openPath) {
+      await Promise.resolve(deps.openPath(state.toast.filePath))
+    }
+  }
+
+  const closePreflightModal = (): void => {
+    state.preflightModal.visible = false
+  }
+
+  const fixMissingBeforeExport = (): void => {
+    state.preflightModal.visible = false
+    deps.onLocateFirstMissing?.()
+  }
+
+  const continueExportIgnoringMissing = async(): Promise<void> => {
+    const { format, pendingReuseLastPath } = state.preflightModal
+    state.preflightModal.visible = false
+    await exportDocument(format, { reuseLastPath: pendingReuseLastPath, skipMissingCheck: true })
+  }
+
+  const retryExport = async(): Promise<void> => {
+    const format = state.failureModal.format
+    state.failureModal.visible = false
+    await exportDocument(format, { reuseLastPath: true, skipMissingCheck: true })
+  }
+
+  const chooseAnotherLocationAndExport = async(): Promise<void> => {
+    const format = state.failureModal.format
+    state.failureModal.visible = false
+    await exportDocument(format, { reuseLastPath: false, skipMissingCheck: true })
+  }
+
   const copyFailureDetails = async(): Promise<void> => {
     await Promise.resolve(deps.writeClipboard(formatExportFailureDetails(state.failureModal)))
   }
@@ -280,6 +347,12 @@ export const createDocumentExportController = (deps: DocumentExportControllerDep
     closeFailureModal,
     dismissToast,
     showExportedInFolder,
+    openExportedFile,
+    closePreflightModal,
+    fixMissingBeforeExport,
+    continueExportIgnoringMissing,
+    retryExport,
+    chooseAnotherLocationAndExport,
     copyFailureDetails,
     hasLastExport,
     clearLastExport,

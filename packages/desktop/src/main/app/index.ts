@@ -86,6 +86,7 @@ import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGua
 import { setMediaDimensionRemoteImageGuard } from '../media/mediaDimensionCache'
 import { registerLocalMediaProtocol } from '../protocol/localMediaProtocol'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
+import { cleanupStaleTempImageDirs, setImageAssetsContext } from '../ipc/imageAssets'
 import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
@@ -1392,6 +1393,17 @@ class App {
         return typeof raw === 'string' ? raw : ''
       }
     })
+    setImageAssetsContext({
+      getUserDataPath: () => this._accessor.paths.userDataPath,
+      getGlobalImageFolder: () => {
+        const raw = this._accessor.dataCenter.getItem('imageFolderPath')
+        return typeof raw === 'string' ? raw : ''
+      }
+    })
+    void cleanupStaleTempImageDirs({}, {
+      userDataPath: this._accessor.paths.userDataPath,
+      globalImageFolder: ''
+    }).catch(() => undefined)
     setWebClipperContext({
       getBlockRemoteImages: () =>
         Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),

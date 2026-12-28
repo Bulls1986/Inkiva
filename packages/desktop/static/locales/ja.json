@@ -3497,5 +3497,73 @@
     "switchedToastBody": "「{file}」へ戻りました。前回のプラグイン書き込みは自動再実行されていません。確認のうえ手動で再実行してください。",
     "close": "通知を閉じる",
     "foldedCount": "{count} 件をまとめました"
+  },
+  "imageGuide": {
+    "title": "挿入した画像の保存方法を選択",
+    "subtitle": "ドキュメントの移動・バックアップ・共有をしやすくするため、画像の保存先を選びます。",
+    "optionAssetsTitle": "ドキュメント横の assets フォルダにコピー",
+    "optionAssetsBadge": "推奨 · 移行しやすい",
+    "optionAssetsDesc": "画像を同階層の assets フォルダへコピーし、相対パスで参照します。まとめて移動しても表示されます。",
+    "optionGlobalTitle": "アプリの共通画像フォルダにコピー",
+    "optionGlobalDesc": "ローカルの Inkiva 画像フォルダに保存します。単体で共有すると画像が表示されない場合があります。",
+    "optionKeepTitle": "元の場所のまま参照（コピーしない）",
+    "optionKeepDesc": "元のファイルパスを直接参照します。元ファイルを移動・削除すると表示できなくなります。",
+    "previewSavedTo": "保存先",
+    "previewMarkdown": "Markdown リンク",
+    "collisionTitle": "同名ファイル「{name}」がすでに存在します",
+    "collisionRename": "自動で {name} にリネーム（推奨）",
+    "collisionOverwrite": "既存ファイルを上書き",
+    "rememberLabel": "選択を記憶し、次回から確認しない",
+    "rememberHint": "設定 → 画像 からいつでも変更できます",
+    "cancelBtn": "キャンセル",
+    "confirmBtn": "画像を挿入",
+    "savedUndoToast": "画像を {path} に保存しました",
+    "undoBtn": "元に戻す",
+    "untitledTempNotice": "未保存ドキュメントのため、画像は一時領域に保管されます。保存時に ./assets へ移動します。",
+    "migrateTitle": "保存時に一時画像 {count} 枚をどう処理しますか？",
+    "migrateAssetsOption": "ドキュメントと一緒に ./assets/ へ移動（推奨）",
+    "migrateGlobalOption": "共通画像フォルダに残す",
+    "migrateCancelBtn": "保存をキャンセル",
+    "migrateConfirmBtn": "保存して画像を移動"
+  },
+  "missingImage": {
+    "bannerText": "{count} 枚の画像が表示できません。ファイルが移動されたかパスが無効な可能性があります。",
+    "locateFirstBtn": "最初の画像へ",
+    "batchFixBtn": "パスを一括修復…",
+    "dismissBanner": "閉じる",
+    "cardTitle": "画像が見つかりません",
+    "altPrefix": "説明：",
+    "cardReason": "元のファイルが移動・リネーム・削除された可能性があります。",
+    "copyPath": "パスをコピー",
+    "relocateBtn": "画像を再指定…",
+    "removeRefBtn": "参照を削除",
+    "batchTitle": "欠落画像を一括修復（{count} 件）",
+    "batchSubtitle": "画像が入ったフォルダを選択すると、ファイル名で自動一致してパスを更新します。",
+    "batchPickFolderBtn": "画像フォルダを選択…",
+    "batchCopyToAssets": "見つかった画像をドキュメント横の ./assets へコピー（推奨）",
+    "colFileName": "元のファイル名",
+    "colStatus": "状態",
+    "colNewPath": "新しいパス",
+    "statusFound": "一致",
+    "statusNotFound": "未検出",
+    "batchCancelBtn": "キャンセル",
+    "batchApplyBtn": "修復を適用（{count} 件）"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "ドキュメント内に {count} 枚の欠落画像があります",
+      "subtitle": "そのまま書き出すと空白やプレースホルダーになります。",
+      "fixFirstBtn": "欠落画像を修復",
+      "continueBtn": "無視して書き出す"
+    },
+    "toast": {
+      "openFile": "ファイルを開く",
+      "revealInFolder": "フォルダで表示"
+    },
+    "failure": {
+      "retryBtn": "再試行",
+      "chooseLocationBtn": "保存先を変更…",
+      "viewIssuesBtn": "問題箇所を表示"
+    }
   }
 }

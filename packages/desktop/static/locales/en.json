@@ -3497,5 +3497,73 @@
     "switchedToastBody": "Switched back to \"{file}\". Previous plugin write was NOT replayed; rerun manually if needed.",
     "close": "Close notification",
     "foldedCount": "{count} cancelled"
+  },
+  "imageGuide": {
+    "title": "Choose how to save inserted images",
+    "subtitle": "Decide where image files are stored so this document stays easy to move, back up, or share.",
+    "optionAssetsTitle": "Copy to ./assets next to document",
+    "optionAssetsBadge": "Recommended · Portable",
+    "optionAssetsDesc": "Copies images into an assets folder beside this document using relative paths. Moving both together keeps images working.",
+    "optionGlobalTitle": "Copy to Global Image Folder",
+    "optionGlobalDesc": "Stores images in one local Inkiva folder. Good for personal notes on this computer, but links may break when shared.",
+    "optionKeepTitle": "Keep Original Location",
+    "optionKeepDesc": "References the original file path without copying. If the source file is moved or deleted, the image will stop loading.",
+    "previewSavedTo": "Image saved to",
+    "previewMarkdown": "Markdown link",
+    "collisionTitle": "A file named \"{name}\" already exists in this folder",
+    "collisionRename": "Rename automatically to {name} (Recommended)",
+    "collisionOverwrite": "Overwrite existing file",
+    "rememberLabel": "Remember my choice and do not ask again",
+    "rememberHint": "Change this anytime in Settings → Image",
+    "cancelBtn": "Cancel",
+    "confirmBtn": "Insert Image",
+    "savedUndoToast": "Saved image to {path}",
+    "undoBtn": "Undo",
+    "untitledTempNotice": "This document is unsaved. Images are temporarily staged and will move to ./assets when you save.",
+    "migrateTitle": "How should the {count} staged images be handled on save?",
+    "migrateAssetsOption": "Move with document into ./assets/ (Recommended)",
+    "migrateGlobalOption": "Keep in Global Image Folder",
+    "migrateCancelBtn": "Cancel Save",
+    "migrateConfirmBtn": "Save and Move Images"
+  },
+  "missingImage": {
+    "bannerText": "{count} image(s) cannot be displayed because their files were moved or the paths are invalid.",
+    "locateFirstBtn": "Locate First",
+    "batchFixBtn": "Batch Fix Paths…",
+    "dismissBanner": "Dismiss notice",
+    "cardTitle": "Image Not Found",
+    "altPrefix": "Description: ",
+    "cardReason": "The original file may have been moved, renamed, or deleted.",
+    "copyPath": "Copy path",
+    "relocateBtn": "Locate Image…",
+    "removeRefBtn": "Remove Reference",
+    "batchTitle": "Batch Fix Missing Images ({count})",
+    "batchSubtitle": "Choose the folder containing these images. Inkiva matches them by filename and updates paths.",
+    "batchPickFolderBtn": "Choose Image Folder…",
+    "batchCopyToAssets": "Copy matched images to ./assets beside document (Recommended)",
+    "colFileName": "Original Filename",
+    "colStatus": "Match Status",
+    "colNewPath": "New Path",
+    "statusFound": "Found",
+    "statusNotFound": "Not Found",
+    "batchCancelBtn": "Cancel",
+    "batchApplyBtn": "Apply Fixes ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "{count} missing image(s) detected in this document.",
+      "subtitle": "Exporting now will leave blank or placeholder slots where those images should appear.",
+      "fixFirstBtn": "Fix Missing Images",
+      "continueBtn": "Ignore and Export"
+    },
+    "toast": {
+      "openFile": "Open File",
+      "revealInFolder": "Reveal in Folder"
+    },
+    "failure": {
+      "retryBtn": "Retry Export",
+      "chooseLocationBtn": "Choose Another Location…",
+      "viewIssuesBtn": "View Missing Images"
+    }
   }
 }

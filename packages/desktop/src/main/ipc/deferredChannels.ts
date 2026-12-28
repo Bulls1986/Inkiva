@@ -12,6 +12,7 @@ import { ENCRYPTION_CHANNELS } from '@shared/types/encryption'
 import { GIT_CHANNELS } from '@shared/types/git'
 import { HTML_EXPORT_CHANNELS } from '@shared/types/htmlExport'
 import { IMAGE_LOCALIZE_CHANNELS } from '@shared/types/imageLocalize'
+import { IMAGE_ASSETS_CHANNELS } from '@shared/types/imageAssets'
 import { INLINE_REVIEW_CHANNELS } from '@shared/types/inlineReview'
 import { LANGUAGETOOL_CHANNELS } from '@shared/types/languagetool'
 import { LIGHTBOX_REDACT_CHANNELS } from '@shared/types/lightboxRedact'
@@ -136,6 +137,17 @@ export const DEFERRED_HANDLE_CHANNELS: readonly string[] = [
   IMAGE_LOCALIZE_CHANNELS.localizeRemote,
   IMAGE_LOCALIZE_CHANNELS.readLocalForBase64,
   IMAGE_LOCALIZE_CHANNELS.extractBase64,
+  // imageAssets
+  IMAGE_ASSETS_CHANNELS.saveToTemp,
+  IMAGE_ASSETS_CHANNELS.migrateTemp,
+  IMAGE_ASSETS_CHANNELS.cleanupTemp,
+  IMAGE_ASSETS_CHANNELS.cleanupStaleTemp,
+  IMAGE_ASSETS_CHANNELS.deleteCreatedCopy,
+  IMAGE_ASSETS_CHANNELS.checkTargetExists,
+  IMAGE_ASSETS_CHANNELS.pickFolder,
+  IMAGE_ASSETS_CHANNELS.scanFolderMatches,
+  IMAGE_ASSETS_CHANNELS.copyMatchedImage,
+  IMAGE_ASSETS_CHANNELS.checkMissingLocal,
   // templates
   'mt::templates::list',
   'mt::templates::read',

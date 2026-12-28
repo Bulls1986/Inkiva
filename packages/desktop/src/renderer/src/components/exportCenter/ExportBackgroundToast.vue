@@ -88,14 +88,52 @@
         <button
           v-if="activeToast.filePath"
           type="button"
-          class="ec-btn ec-btn--xs ec-btn--primary"
+          class="ec-btn ec-btn--xs"
           data-testid="export-bg-toast-show-folder"
           @click="handleShowInFolder"
         >
-          {{ t('exportCenter.toast.showInFolder') }}
+          {{ t('exportFeedback.toast.revealInFolder') }}
+        </button>
+        <button
+          v-if="activeToast.filePath"
+          type="button"
+          class="ec-btn ec-btn--xs ec-btn--primary"
+          data-testid="export-bg-toast-open-file"
+          @click="handleOpenFile"
+        >
+          {{ t('exportFeedback.toast.openFile') }}
         </button>
       </div>
     </div>
+
+    <InkModal
+      :open="preflightModal.visible"
+      size="sm"
+      :title="t('exportFeedback.preflight.title', { count: preflightModal.missingImages.length })"
+      :subtitle="t('exportFeedback.preflight.subtitle')"
+      :close-aria-label="t('dialog.close')"
+      data-testid="export-preflight-missing-modal"
+      @close="controller.closePreflightModal()"
+    >
+      <template #footer>
+        <button
+          type="button"
+          class="ec-btn"
+          data-testid="export-preflight-continue"
+          @click="controller.continueExportIgnoringMissing()"
+        >
+          {{ t('exportFeedback.preflight.continueBtn') }}
+        </button>
+        <button
+          type="button"
+          class="ec-btn ec-btn--primary"
+          data-testid="export-preflight-fix"
+          @click="controller.fixMissingBeforeExport()"
+        >
+          {{ t('exportFeedback.preflight.fixFirstBtn') }}
+        </button>
+      </template>
+    </InkModal>
 
     <InkModal
       :open="failureModal.visible"
@@ -129,11 +167,29 @@
           {{ copiedError ? t('documentExport.failure.copiedBtn') : t('documentExport.failure.copyBtn') }}
         </button>
         <button
+          v-if="hasMissingIssues"
+          type="button"
+          class="ec-btn"
+          data-testid="export-failure-view-issues"
+          @click="handleViewMissingIssues"
+        >
+          {{ t('exportFeedback.failure.viewIssuesBtn') }}
+        </button>
+        <button
+          type="button"
+          class="ec-btn"
+          data-testid="export-failure-choose-location"
+          @click="controller.chooseAnotherLocationAndExport()"
+        >
+          {{ t('exportFeedback.failure.chooseLocationBtn') }}
+        </button>
+        <button
           type="button"
           class="ec-btn ec-btn--primary"
-          @click="controller.closeFailureModal()"
+          data-testid="export-failure-retry"
+          @click="controller.retryExport()"
         >
-          {{ t('documentExport.failure.closeBtn') }}
+          {{ t('exportFeedback.failure.retryBtn') }}
         </button>
       </template>
     </InkModal>
@@ -146,6 +202,8 @@ import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
 import type { createDocumentExportController } from '@/services/documentExport'
+import { useEditorStore } from '@/store/editor'
+import { imageInsertionCoordinator } from '@/services/imageInsertionCoordinator'
 import { useExportBackgroundToast } from './useExportBackgroundToast'
 
 const TOAST_AUTO_DISMISS_MS = 10_000
@@ -155,6 +213,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const editorStore = useEditorStore()
 const bgToast = useExportBackgroundToast()
 const copiedError = ref(false)
 let docDismissTimer: ReturnType<typeof setTimeout> | null = null
@@ -162,6 +221,10 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const docToast = computed(() => props.controller.state.toast)
 const failureModal = computed(() => props.controller.state.failureModal)
+const preflightModal = computed(() => props.controller.state.preflightModal)
+const hasMissingIssues = computed(
+  () => imageInsertionCoordinator.getMissingImagesForTab(editorStore.currentFile?.id).length > 0
+)
 
 const formatLabel = (format: DocumentExportFormat): string =>
   t(`documentExport.formats.${format}`)
@@ -278,6 +341,21 @@ const handleShowInFolder = (): void => {
   } else {
     props.controller.showExportedInFolder()
   }
+}
+
+const handleOpenFile = (): void => {
+  if (activeToast.value?.source === 'custom') {
+    if (activeToast.value.filePath) {
+      window.electron?.shell?.openPath(activeToast.value.filePath)?.catch(() => undefined)
+    }
+  } else {
+    props.controller.openExportedFile().catch(() => undefined)
+  }
+}
+
+const handleViewMissingIssues = (): void => {
+  props.controller.closeFailureModal()
+  props.controller.fixMissingBeforeExport()
 }
 
 const failureSummaryText = computed(() => {

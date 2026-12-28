@@ -21,6 +21,7 @@ import type {
   ReadLocalImageForBase64Request,
   ReadLocalImageForBase64Result
 } from '@shared/types/imageLocalize'
+import type { ImageAssetsAPI } from '@shared/types/imageAssets'
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
@@ -749,6 +750,7 @@ declare global {
     templates: TemplatesAPI
     imageExport: ImageExportAPI
     imageLocalize: ImageLocalizeAPI
+    imageAssets?: ImageAssetsAPI
     documentExport: DocumentExportAPI
     textBundle: TextBundleAPI
     citation: CitationAPI

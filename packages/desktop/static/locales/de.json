@@ -3497,5 +3497,73 @@
     "switchedToastBody": "Zurück zu \"{file}\" gewechselt. Der vorherige Plugin-Schreibvorgang wurde nicht wiederholt; führen Sie ihn bei Bedarf manuell erneut aus.",
     "close": "Benachrichtigung schließen",
     "foldedCount": "{count} abgebrochen"
+  },
+  "imageGuide": {
+    "title": "Speicherort für eingefügte Bilder wählen",
+    "subtitle": "Legen Sie fest, wo Bilder gespeichert werden, damit dieses Dokument leicht verschoben oder geteilt werden kann.",
+    "optionAssetsTitle": "In ./assets neben dem Dokument kopieren",
+    "optionAssetsBadge": "Empfohlen · Portabel",
+    "optionAssetsDesc": "Kopiert Bilder mit relativen Pfaden in einen assets-Ordner neben dem Dokument.",
+    "optionGlobalTitle": "In globalen Bildordner kopieren",
+    "optionGlobalDesc": "Speichert Bilder zentral lokal in Inkiva. Beim Teilen einzelner Dokumente können Links brechen.",
+    "optionKeepTitle": "Originalposition beibehalten",
+    "optionKeepDesc": "Verweist ohne Kopie auf den Originalpfad. Bei Verschiebung oder Löschung fehlt das Bild.",
+    "previewSavedTo": "Gespeichert unter",
+    "previewMarkdown": "Markdown-Link",
+    "collisionTitle": "Datei „{name}“ existiert bereits in diesem Ordner",
+    "collisionRename": "Automatisch in {name} umbenennen (Empfohlen)",
+    "collisionOverwrite": "Vorhandene Datei überschreiben",
+    "rememberLabel": "Auswahl merken und nicht mehr fragen",
+    "rememberHint": "Jederzeit unter Einstellungen → Bild änderbar",
+    "cancelBtn": "Abbrechen",
+    "confirmBtn": "Bild einfügen",
+    "savedUndoToast": "Bild gespeichert unter {path}",
+    "undoBtn": "Rückgängig",
+    "untitledTempNotice": "Dokument ist ungespeichert. Bilder werden zwischengespeichert und beim Speichern nach ./assets verschoben.",
+    "migrateTitle": "Wie sollen die {count} zwischengespeicherten Bilder beim Speichern behandelt werden?",
+    "migrateAssetsOption": "Mit dem Dokument nach ./assets/ verschieben (Empfohlen)",
+    "migrateGlobalOption": "Im globalen Bildordner behalten",
+    "migrateCancelBtn": "Speichern abbrechen",
+    "migrateConfirmBtn": "Speichern und Bilder verschieben"
+  },
+  "missingImage": {
+    "bannerText": "{count} Bild(er) können nicht angezeigt werden, weil Dateien verschoben oder Pfade ungültig sind.",
+    "locateFirstBtn": "Erstes suchen",
+    "batchFixBtn": "Pfade gesammelt reparieren…",
+    "dismissBanner": "Hinweis schließen",
+    "cardTitle": "Bild nicht gefunden",
+    "altPrefix": "Beschreibung: ",
+    "cardReason": "Die Originaldatei wurde möglicherweise verschoben, umbenannt oder gelöscht.",
+    "copyPath": "Pfad kopieren",
+    "relocateBtn": "Bild neu zuordnen…",
+    "removeRefBtn": "Verweis entfernen",
+    "batchTitle": "Fehlende Bilder gesammelt reparieren ({count})",
+    "batchSubtitle": "Wählen Sie den Ordner mit diesen Bildern. Inkiva gleicht Dateinamen ab und aktualisiert Pfade.",
+    "batchPickFolderBtn": "Bildordner wählen…",
+    "batchCopyToAssets": "Gefundene Bilder nach ./assets neben dem Dokument kopieren (Empfohlen)",
+    "colFileName": "Originaldateiname",
+    "colStatus": "Status",
+    "colNewPath": "Neuer Pfad",
+    "statusFound": "Gefunden",
+    "statusNotFound": "Nicht gefunden",
+    "batchCancelBtn": "Abbrechen",
+    "batchApplyBtn": "Änderungen anwenden ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "{count} fehlende(s) Bild(er) in diesem Dokument erkannt.",
+      "subtitle": "Beim direkten Export entstehen Platzhalter oder Lücken.",
+      "fixFirstBtn": "Fehlende Bilder reparieren",
+      "continueBtn": "Ignorieren und exportieren"
+    },
+    "toast": {
+      "openFile": "Datei öffnen",
+      "revealInFolder": "Im Ordner zeigen"
+    },
+    "failure": {
+      "retryBtn": "Export wiederholen",
+      "chooseLocationBtn": "Anderen Speicherort wählen…",
+      "viewIssuesBtn": "Fehlende Bilder anzeigen"
+    }
   }
 }

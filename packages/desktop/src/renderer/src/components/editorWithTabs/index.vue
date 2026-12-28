@@ -30,6 +30,7 @@
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
         <tab-notifications recovered-copy />
+        <missing-images-doc-banner />
         <div
           v-if="autosaveFailureBanner"
           class="remote-image-banner as-fail"
@@ -326,6 +327,7 @@ import bus from '../../bus'
 import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPerformance'
 import Editor from './editor.vue'
 import TabNotifications from './notifications.vue'
+import MissingImagesDocBanner from '../imageAssets/MissingImagesDocBanner.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
 import { getAutosaveBannerKey, isSaveConflictCode } from '@/util/saveRecovery'
 import { storeToRefs } from 'pinia'

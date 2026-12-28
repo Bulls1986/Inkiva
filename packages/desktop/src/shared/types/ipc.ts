@@ -270,6 +270,27 @@ import type {
   ReadLocalImageForBase64Request,
   ReadLocalImageForBase64Result
 } from './imageLocalize'
+import type {
+  CheckImageTargetExistsRequest,
+  CheckImageTargetExistsResult,
+  CheckMissingLocalImagesRequest,
+  CheckMissingLocalImagesResult,
+  CleanupStaleTempImagesRequest,
+  CleanupStaleTempImagesResult,
+  CleanupTempImagesRequest,
+  CleanupTempImagesResult,
+  CopyMatchedImageRequest,
+  CopyMatchedImageResult,
+  DeleteCreatedAssetCopyRequest,
+  DeleteCreatedAssetCopyResult,
+  IMAGE_ASSETS_CHANNELS,
+  MigrateTempImagesRequest,
+  MigrateTempImagesResult,
+  SaveImageToTempRequest,
+  SaveImageToTempResult,
+  ScanFolderMissingImagesRequest,
+  ScanFolderMissingImagesResult
+} from './imageAssets'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -903,6 +924,46 @@ export interface IpcInvokeChannels {
   [IMAGE_LOCALIZE_CHANNELS.extractBase64]: {
     args: [request: ExtractBase64ImageRequest]
     ret: ExtractBase64ImageResult
+  }
+  [IMAGE_ASSETS_CHANNELS.saveToTemp]: {
+    args: [request: SaveImageToTempRequest]
+    ret: SaveImageToTempResult
+  }
+  [IMAGE_ASSETS_CHANNELS.migrateTemp]: {
+    args: [request: MigrateTempImagesRequest]
+    ret: MigrateTempImagesResult
+  }
+  [IMAGE_ASSETS_CHANNELS.cleanupTemp]: {
+    args: [request: CleanupTempImagesRequest]
+    ret: CleanupTempImagesResult
+  }
+  [IMAGE_ASSETS_CHANNELS.cleanupStaleTemp]: {
+    args: [request?: CleanupStaleTempImagesRequest]
+    ret: CleanupStaleTempImagesResult
+  }
+  [IMAGE_ASSETS_CHANNELS.deleteCreatedCopy]: {
+    args: [request: DeleteCreatedAssetCopyRequest]
+    ret: DeleteCreatedAssetCopyResult
+  }
+  [IMAGE_ASSETS_CHANNELS.checkTargetExists]: {
+    args: [request: CheckImageTargetExistsRequest]
+    ret: CheckImageTargetExistsResult
+  }
+  [IMAGE_ASSETS_CHANNELS.pickFolder]: {
+    args: []
+    ret: string | null
+  }
+  [IMAGE_ASSETS_CHANNELS.scanFolderMatches]: {
+    args: [request: ScanFolderMissingImagesRequest]
+    ret: ScanFolderMissingImagesResult
+  }
+  [IMAGE_ASSETS_CHANNELS.copyMatchedImage]: {
+    args: [request: CopyMatchedImageRequest]
+    ret: CopyMatchedImageResult
+  }
+  [IMAGE_ASSETS_CHANNELS.checkMissingLocal]: {
+    args: [request: CheckMissingLocalImagesRequest]
+    ret: CheckMissingLocalImagesResult
   }
   'mt::pick-move-destination': { args: [defaultPath: string]; ret: string | null }
   'mt::assets-rename::inspect': {

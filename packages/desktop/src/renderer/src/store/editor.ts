@@ -31,6 +31,7 @@ import { DEFAULT_RIGHT_COLUMN, DEFAULT_SIDE_BAR_WIDTH, useLayoutStore } from './
 import { useMainStore } from '.'
 import { t } from '../i18n'
 import { documentRevisionSnapshots } from '../services/documentRevisionSnapshot'
+import { imageInsertionCoordinator } from '../services/imageInsertionCoordinator'
 import {
   cancelDraftForTab,
   clearEncryptedDraftForTab,
@@ -2533,7 +2534,29 @@ export const useEditorStore = defineStore('editor', {
           if (pathname && tab.pathname && !window.fileUtils.isSamePathSync(tab.pathname, pathname)) {
             tabBaseFileVersionById.delete(id)
           }
+          const wasUntitled = !tab.pathname
           Object.assign(tab, { filename, pathname })
+          if (wasUntitled && pathname && !identityMove && imageInsertionCoordinator.hasTempImages(id)) {
+            void imageInsertionCoordinator.handleFirstSaveMigration({
+              tabId: id,
+              documentPath: pathname,
+              relativeDirName: usePreferencesStore().imageRelativeDirectoryName || 'assets',
+              markdown: tab.markdown,
+              autoStrategy: usePreferencesStore().imageStorageGuideCompleted
+                ? (usePreferencesStore().imagePreferRelativeDirectory ? 'assets' : 'global')
+                : null,
+              onMarkdownRewritten: (nextMarkdown, count, targetLabel) => {
+                tab.markdown = nextMarkdown
+                documentRevisionSnapshots.seedMarkdown(id, getDocumentRevision(id), nextMarkdown)
+                bus.emit('file-loaded', { id, markdown: nextMarkdown })
+                notice.notify({
+                  title: filename,
+                  type: 'primary',
+                  message: `${count} → ${targetLabel}`
+                })
+              }
+            })
+          }
           if (!identityMove && pathname) {
             delete tab.recoveredCopy
             delete tab.recoverySourcePath
@@ -4488,6 +4511,9 @@ export const useEditorStore = defineStore('editor', {
         this.CLEAR_SAVE_FAILURE_STATE(file.id)
         this.revokeRemoteImageTabSession(file.id)
         void window.lightboxRedact?.clearTab({ tabId: file.id }).catch(() => undefined)
+        void imageInsertionCoordinator.handleTabClosedCleanup(file.id, {
+          retainedInDrafts: Boolean(options?.skipDraftCancel || options?.discardDraft === false)
+        })
         codeExecutionOutputs.clearTab(file.id)
         if (file.isEncrypted) {
           void window.documentEncryption?.lockDocument({ tabId: file.id, pathname: file.pathname }).catch(() => undefined)
