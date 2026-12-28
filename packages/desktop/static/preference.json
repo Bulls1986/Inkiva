@@ -57,6 +57,7 @@
   "imagePreferRelativeDirectory": false,
   "imageRelativeDirectoryBase": "file",
   "imageRelativeDirectoryName": "assets",
+  "imageStorageGuideCompleted": false,
   "imageNamingPreset": "timestamp",
   "imageNamingTemplate": "image-${timestamp}",
   "imagePromptRenameOnPaste": false,

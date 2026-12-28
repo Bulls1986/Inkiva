@@ -577,6 +577,7 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
       if (specifier === '@/components/common/InkModal.vue') return InkModal
       if (specifier === '@/store/editor') return { useEditorStore: () => ({ currentFile: { filename: 'demo.md' } }) }
       if (specifier === '@/store/project') return { useProjectStore: () => ({ projectTree: { name: 'docs', pathname: '/tmp/docs' } }) }
+      if (specifier === '@/services/imageInsertionCoordinator') return { imageInsertionCoordinator: { getMissingImagesForTab: () => [] } }
       if (specifier === './exportFormatRegistry') return FormatRegistryRuntime
       if (specifier === './exportMatrix') return matrixMod
       if (specifier === './panes/PdfExportPane.vue') return PdfPaneStub

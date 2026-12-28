@@ -3498,6 +3498,74 @@
     "close": "Bildirimi kapat",
     "foldedCount": "{count} iptal edildi"
   },
+  "imageGuide": {
+    "title": "Eklenen görsellerin nasıl kaydedileceğini seçin",
+    "subtitle": "Belgeyi taşımak, yedeklemek veya paylaşmak için görsellerin saklanacağı yeri belirleyin.",
+    "optionAssetsTitle": "Belgenin yanındaki ./assets klasörüne kopyala",
+    "optionAssetsBadge": "Önerilen · Taşınabilir",
+    "optionAssetsDesc": "Görselleri göreli yollarla belgenin yanındaki assets klasörüne kopyalar.",
+    "optionGlobalTitle": "Genel görsel klasörüne kopyala",
+    "optionGlobalDesc": "Yerel Inkiva klasöründe saklar. Belge tek başına paylaşıldığında bağlantılar bozulabilir.",
+    "optionKeepTitle": "Orijinal konumu koru",
+    "optionKeepDesc": "Kopyalamadan orijinal dosya yoluna başvurur. Kaynak dosya taşınırsa görsel yüklenmez.",
+    "previewSavedTo": "Görsel kayıt yeri",
+    "previewMarkdown": "Markdown bağlantısı",
+    "collisionTitle": "Bu klasörde \"{name}\" adlı bir dosya zaten var",
+    "collisionRename": "Otomatik olarak {name} olarak adlandır (Önerilen)",
+    "collisionOverwrite": "Mevcut dosyanın üzerine yaz",
+    "rememberLabel": "Seçimimi hatırla ve tekrar sorma",
+    "rememberHint": "Ayarlar → Görsel bölümünden istediğiniz zaman değiştirebilirsiniz",
+    "cancelBtn": "İptal",
+    "confirmBtn": "Görseli ekle",
+    "savedUndoToast": "Görsel {path} konumuna kaydedildi",
+    "undoBtn": "Geri al",
+    "untitledTempNotice": "Belge henüz kaydedilmedi. Görseller geçici olarak saklanır ve kayıtta ./assets klasörüne taşınır.",
+    "migrateTitle": "Kaydederken {count} geçici görsel nasıl işlensin?",
+    "migrateAssetsOption": "Belgeyle birlikte ./assets/ klasörüne taşı (Önerilen)",
+    "migrateGlobalOption": "Genel görsel klasöründe tut",
+    "migrateCancelBtn": "Kaydetmeyi iptal et",
+    "migrateConfirmBtn": "Kaydet ve görselleri taşı"
+  },
+  "missingImage": {
+    "bannerText": "Dosyalar taşındığı veya yollar geçersiz olduğu için {count} görsel görüntülenemiyor.",
+    "locateFirstBtn": "İlkini bul",
+    "batchFixBtn": "Yolları toplu düzelt…",
+    "dismissBanner": "Kapat",
+    "cardTitle": "Görsel bulunamadı",
+    "altPrefix": "Açıklama: ",
+    "cardReason": "Orijinal dosya taşınmış, yeniden adlandırılmış veya silinmiş olabilir.",
+    "copyPath": "Yolu kopyala",
+    "relocateBtn": "Görseli bul…",
+    "removeRefBtn": "Referansı kaldır",
+    "batchTitle": "Eksik görselleri toplu düzelt ({count})",
+    "batchSubtitle": "Görsellerin bulunduğu klasörü seçin. Inkiva dosya adına göre eşleştirip yolları günceller.",
+    "batchPickFolderBtn": "Görsel klasörü seç…",
+    "batchCopyToAssets": "Bulunan görselleri belgenin yanındaki ./assets klasörüne kopyala (Önerilen)",
+    "colFileName": "Orijinal dosya adı",
+    "colStatus": "Durum",
+    "colNewPath": "Yeni yol",
+    "statusFound": "Bulundu",
+    "statusNotFound": "Bulunamadı",
+    "batchCancelBtn": "İptal",
+    "batchApplyBtn": "Düzeltmeleri uygula ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "Bu belgede {count} eksik görsel algılandı.",
+      "subtitle": "Şimdi dışa aktarılırsa boş veya yer tutucu alanlar görünür.",
+      "fixFirstBtn": "Eksik görselleri düzelt",
+      "continueBtn": "Yoksay ve dışa aktar"
+    },
+    "toast": {
+      "openFile": "Dosyayı aç",
+      "revealInFolder": "Klasörde göster"
+    },
+    "failure": {
+      "retryBtn": "Yeniden dene",
+      "chooseLocationBtn": "Başka konum seç…",
+      "viewIssuesBtn": "Eksik görselleri gör"
+    }
+  },
   "saveStatus": {
     "untitled": "Adsız · Diske kaydedilmedi",
     "recoveredCopy": "Kurtarılan kopya · Diske kaydedilmedi",

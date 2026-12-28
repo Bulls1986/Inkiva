@@ -129,6 +129,7 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       documentExport,
       textBundle,
       imageLocalize,
+      imageAssets,
       templates,
       citation,
       tagsTasks,
@@ -173,6 +174,7 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       import('./documentExport'),
       import('./textBundle'),
       import('./imageLocalize'),
+      import('./imageAssets'),
       import('./templates'),
       import('./citation'),
       import('./tagsTasks'),
@@ -245,6 +247,7 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       documentExport.registerDocumentExportHandlers()
       textBundle.registerTextBundleHandlers()
       imageLocalize.registerImageLocalizeHandlers()
+      imageAssets.registerImageAssetsHandlers()
       templates.registerTemplatesHandlers()
       citation.registerCitationHandlers()
       tagsTasks.registerTagsTasksHandlers()

@@ -3498,6 +3498,74 @@
     "close": "關閉提示",
     "foldedCount": "已合併 {count} 次"
   },
+  "imageGuide": {
+    "title": "選擇圖片的儲存方式",
+    "subtitle": "決定圖片檔案的存放位置，方便日後遷移、備份或分享這篇文件。",
+    "optionAssetsTitle": "複製到文件旁的 assets 資料夾",
+    "optionAssetsBadge": "推薦 · 便於遷移",
+    "optionAssetsDesc": "將圖片複製到目前文件同級的 assets 資料夾並使用相對路徑。一起移動文件與 assets 後圖片仍可正常顯示。",
+    "optionGlobalTitle": "複製到應用程式全域圖片目錄",
+    "optionGlobalDesc": "統一儲存在本機 Inkiva 圖片目錄中，適合僅在本機閱讀的筆記；單獨分享文件時圖片可能無法顯示。",
+    "optionKeepTitle": "保留圖片原位置（不複製）",
+    "optionKeepDesc": "直接引用圖片目前路徑，不佔用額外空間；若原圖被移動或刪除，圖片將失效。",
+    "previewSavedTo": "圖片儲存至",
+    "previewMarkdown": "文件內寫入",
+    "collisionTitle": "目標目錄已存在同名檔案「{name}」",
+    "collisionRename": "自動編號為 {name}（推薦）",
+    "collisionOverwrite": "覆蓋已有同名檔案",
+    "rememberLabel": "記住我的選擇，以後不再詢問",
+    "rememberHint": "可隨時在「設定 → 圖片」修改",
+    "cancelBtn": "取消",
+    "confirmBtn": "確認插入",
+    "savedUndoToast": "已將圖片儲存至 {path}",
+    "undoBtn": "復原",
+    "untitledTempNotice": "目前文件尚未儲存，圖片已暫存於臨時區；儲存文件時將一併移至文件旁的 assets 資料夾。",
+    "migrateTitle": "儲存文件時如何處理其中的 {count} 張暫存圖片？",
+    "migrateAssetsOption": "隨文件一併移至 ./assets/（推薦，便於遷移）",
+    "migrateGlobalOption": "保留在應用程式全域圖片目錄",
+    "migrateCancelBtn": "取消儲存",
+    "migrateConfirmBtn": "儲存並歸位圖片"
+  },
+  "missingImage": {
+    "bannerText": "目前文件有 {count} 張圖片無法顯示，可能因檔案移動或路徑失效。",
+    "locateFirstBtn": "定位第一處",
+    "batchFixBtn": "批次修復路徑…",
+    "dismissBanner": "關閉提示",
+    "cardTitle": "找不到此圖片",
+    "altPrefix": "圖片說明：",
+    "cardReason": "原路徑檔案可能已被移動、重新命名或刪除。",
+    "copyPath": "複製路徑",
+    "relocateBtn": "重新定位圖片…",
+    "removeRefBtn": "移除引用",
+    "batchTitle": "批次修復缺失圖片（共 {count} 處）",
+    "batchSubtitle": "選擇存放這些圖片的資料夾，Inkiva 將依檔名自動比對並更新路徑。",
+    "batchPickFolderBtn": "選擇圖片資料夾…",
+    "batchCopyToAssets": "將找到的圖片複製到文件旁的 assets 資料夾（推薦）",
+    "colFileName": "原圖片檔名",
+    "colStatus": "比對狀態",
+    "colNewPath": "新引用路徑",
+    "statusFound": "已找到",
+    "statusNotFound": "未找到",
+    "batchCancelBtn": "取消",
+    "batchApplyBtn": "套用修復（更新 {count} 處）"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "偵測到目前文件有 {count} 張圖片缺失",
+      "subtitle": "直接匯出將在成品中顯示佔位或空白，建議先修復缺失圖片。",
+      "fixFirstBtn": "先修復缺失圖片",
+      "continueBtn": "忽略並繼續匯出"
+    },
+    "toast": {
+      "openFile": "開啟檔案",
+      "revealInFolder": "在資料夾中顯示"
+    },
+    "failure": {
+      "retryBtn": "重試匯出",
+      "chooseLocationBtn": "更換儲存位置…",
+      "viewIssuesBtn": "檢視問題項目"
+    }
+  },
   "saveStatus": {
     "untitled": "未命名 · 尚未儲存至磁碟",
     "recoveredCopy": "復原副本 · 尚未儲存至磁碟",

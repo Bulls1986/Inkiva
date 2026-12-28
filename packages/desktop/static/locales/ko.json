@@ -3498,6 +3498,74 @@
     "close": "알림 닫기",
     "foldedCount": "{count}건 병합됨"
   },
+  "imageGuide": {
+    "title": "삽입한 이미지 저장 방식 선택",
+    "subtitle": "문서를 이동, 백업 또는 공유하기 쉽도록 이미지 저장 위치를 선택하세요.",
+    "optionAssetsTitle": "문서 옆 ./assets 폴더에 복사",
+    "optionAssetsBadge": "권장 · 이동 용이",
+    "optionAssetsDesc": "상대 경로를 사용해 문서와 같은 위치의 assets 폴더에 이미지를 복사합니다.",
+    "optionGlobalTitle": "전역 이미지 폴더에 복사",
+    "optionGlobalDesc": "로컬 Inkiva 이미지 폴더에 저장합니다. 문서만 단독 공유하면 링크가 깨질 수 있습니다.",
+    "optionKeepTitle": "원본 위치 유지(복사 안 함)",
+    "optionKeepDesc": "원본 파일 경로를 직접 참조합니다. 원본 파일이 이동되거나 삭제되면 이미지가 표시되지 않습니다.",
+    "previewSavedTo": "저장 위치",
+    "previewMarkdown": "Markdown 링크",
+    "collisionTitle": "이 폴더에 \"{name}\" 파일이 이미 있습니다",
+    "collisionRename": "자동으로 {name} 이름으로 변경(권장)",
+    "collisionOverwrite": "기존 파일 덮어쓰기",
+    "rememberLabel": "내 선택을 기억하고 다시 묻지 않기",
+    "rememberHint": "설정 → 이미지에서 언제든 변경 가능",
+    "cancelBtn": "취소",
+    "confirmBtn": "이미지 삽입",
+    "savedUndoToast": "이미지를 {path}에 저장했습니다",
+    "undoBtn": "실행 취소",
+    "untitledTempNotice": "저장되지 않은 문서입니다. 이미지는 임시 영역에 보관되며 저장 시 ./assets로 이동합니다.",
+    "migrateTitle": "저장 시 임시 이미지 {count}개를 어떻게 처리할까요?",
+    "migrateAssetsOption": "문서와 함께 ./assets/로 이동(권장)",
+    "migrateGlobalOption": "전역 이미지 폴더에 유지",
+    "migrateCancelBtn": "저장 취소",
+    "migrateConfirmBtn": "저장 및 이미지 이동"
+  },
+  "missingImage": {
+    "bannerText": "{count}개의 이미지를 표시할 수 없습니다. 파일이 이동되었거나 경로가 잘못되었습니다.",
+    "locateFirstBtn": "첫 항목 위치로",
+    "batchFixBtn": "경로 일괄 복구…",
+    "dismissBanner": "닫기",
+    "cardTitle": "이미지를 찾을 수 없음",
+    "altPrefix": "설명: ",
+    "cardReason": "원본 파일이 이동, 이름 변경 또는 삭제되었을 수 있습니다.",
+    "copyPath": "경로 복사",
+    "relocateBtn": "이미지 다시 지정…",
+    "removeRefBtn": "참조 제거",
+    "batchTitle": "누락된 이미지 일괄 복구 ({count})",
+    "batchSubtitle": "이미지가 있는 폴더를 선택하면 파일 이름으로 자동 매칭해 경로를 업데이트합니다.",
+    "batchPickFolderBtn": "이미지 폴더 선택…",
+    "batchCopyToAssets": "찾은 이미지를 문서 옆 ./assets 폴더로 복사(권장)",
+    "colFileName": "원본 파일명",
+    "colStatus": "상태",
+    "colNewPath": "새 경로",
+    "statusFound": "찾음",
+    "statusNotFound": "찾을 수 없음",
+    "batchCancelBtn": "취소",
+    "batchApplyBtn": "복구 적용 ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "문서에 누락된 이미지 {count}개가 감지되었습니다.",
+      "subtitle": "그대로 내보내면 빈 공간이나 자리표시자가 표시됩니다.",
+      "fixFirstBtn": "누락 이미지 복구",
+      "continueBtn": "무시하고 내보내기"
+    },
+    "toast": {
+      "openFile": "파일 열기",
+      "revealInFolder": "폴더에서 보기"
+    },
+    "failure": {
+      "retryBtn": "다시 시도",
+      "chooseLocationBtn": "다른 위치 선택…",
+      "viewIssuesBtn": "누락 이미지 보기"
+    }
+  },
   "saveStatus": {
     "untitled": "제목 없음 · 디스크에 저장되지 않음",
     "recoveredCopy": "복구 사본 · 디스크에 저장되지 않음",

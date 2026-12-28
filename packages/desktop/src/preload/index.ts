@@ -250,6 +250,18 @@ import {
   type ReadLocalImageForBase64Request
 } from '@shared/types/imageLocalize'
 import {
+  IMAGE_ASSETS_CHANNELS,
+  type CheckImageTargetExistsRequest,
+  type CheckMissingLocalImagesRequest,
+  type CleanupStaleTempImagesRequest,
+  type CleanupTempImagesRequest,
+  type CopyMatchedImageRequest,
+  type DeleteCreatedAssetCopyRequest,
+  type MigrateTempImagesRequest,
+  type SaveImageToTempRequest,
+  type ScanFolderMissingImagesRequest
+} from '@shared/types/imageAssets'
+import {
   DOCUMENT_EXPORT_CHANNELS,
   type DocumentExportProgress,
   type DocumentExportRequest
@@ -504,6 +516,16 @@ const ALLOWED_INVOKE_CHANNELS = new Set<string>([
   IMAGE_LOCALIZE_CHANNELS.localizeRemote,
   IMAGE_LOCALIZE_CHANNELS.readLocalForBase64,
   IMAGE_LOCALIZE_CHANNELS.extractBase64,
+  IMAGE_ASSETS_CHANNELS.saveToTemp,
+  IMAGE_ASSETS_CHANNELS.migrateTemp,
+  IMAGE_ASSETS_CHANNELS.cleanupTemp,
+  IMAGE_ASSETS_CHANNELS.cleanupStaleTemp,
+  IMAGE_ASSETS_CHANNELS.deleteCreatedCopy,
+  IMAGE_ASSETS_CHANNELS.checkTargetExists,
+  IMAGE_ASSETS_CHANNELS.pickFolder,
+  IMAGE_ASSETS_CHANNELS.scanFolderMatches,
+  IMAGE_ASSETS_CHANNELS.copyMatchedImage,
+  IMAGE_ASSETS_CHANNELS.checkMissingLocal,
   'mt::pick-move-destination',
   'mt::assets-rename::inspect',
   'mt::assets-rename::execute',
@@ -1231,6 +1253,28 @@ const imageLocalizeAPI = {
     invoke(IMAGE_LOCALIZE_CHANNELS.extractBase64, request)
 }
 
+const imageAssetsAPI = {
+  saveToTemp: (request: SaveImageToTempRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.saveToTemp, request),
+  migrateTemp: (request: MigrateTempImagesRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.migrateTemp, request),
+  cleanupTemp: (request: CleanupTempImagesRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.cleanupTemp, request),
+  cleanupStaleTemp: (request?: CleanupStaleTempImagesRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.cleanupStaleTemp, request),
+  deleteCreatedCopy: (request: DeleteCreatedAssetCopyRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.deleteCreatedCopy, request),
+  checkTargetExists: (request: CheckImageTargetExistsRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.checkTargetExists, request),
+  pickFolder: () => invoke(IMAGE_ASSETS_CHANNELS.pickFolder),
+  scanFolderMatches: (request: ScanFolderMissingImagesRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.scanFolderMatches, request),
+  copyMatchedImage: (request: CopyMatchedImageRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.copyMatchedImage, request),
+  checkMissingLocal: (request: CheckMissingLocalImagesRequest) =>
+    invoke(IMAGE_ASSETS_CHANNELS.checkMissingLocal, request)
+}
+
 const documentExportAPI = {
   checkPandoc: () => invoke(DOCUMENT_EXPORT_CHANNELS.checkPandoc),
   run: (request: DocumentExportRequest) => invoke(DOCUMENT_EXPORT_CHANNELS.run, request),
@@ -1637,6 +1681,7 @@ exposeBridgeEntries(
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
     ['imageLocalize', imageLocalizeAPI],
+    ['imageAssets', imageAssetsAPI],
     ['documentExport', documentExportAPI],
     ['textBundle', textBundleAPI],
     ['citation', citationAPI],

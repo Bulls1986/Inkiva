@@ -653,6 +653,13 @@ import { SpellChecker } from '@/spellchecker'
 import { isOsx, animatedScrollTo } from '@/util'
 import { getContentHash, moveImageToFolder, uploadImage } from '@/util/fileSystem'
 import {
+  imageInsertionCoordinator,
+  isRemoteOrInlineImageSrc,
+  persistGuidedLocalImage,
+  relocateSingleImage,
+  removeImageReference
+} from '@/services/imageInsertionCoordinator'
+import {
   buildFormattedImageFilename,
   DEFAULT_IMAGE_NAMING_TEMPLATE,
   IMAGE_NAMING_TOKENS,
@@ -1079,6 +1086,7 @@ const {
   imageNamingPreset,
   imageNamingTemplate,
   imagePromptRenameOnPaste,
+  imageStorageGuideCompleted,
   imageWebpCompressionEnabled,
   imageWebpCompressionQuality,
   imageWebpCompressionMaxWidth,
@@ -4327,75 +4335,168 @@ const imageAction = async (
   }
 
   let destImagePath = ''
-  switch (imageInsertAction.value) {
-    case 'upload': {
-      let uploadSource: string | File = preparedImage
-      try {
-        if (typeof uploadSource === 'string' && /^data:image\//i.test(uploadSource)) {
-          uploadSource = await dataUrlToFile(uploadSource)
-        }
-        // Pass the full preferences state object to avoid dereferencing non-existent .value
-        destImagePath = (await uploadImage(
-          currentPathname,
-          uploadSource,
-          preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
-        )) as string
-      } catch (err) {
-        notice.notify({
-          title: 'Upload Image',
-          type: 'warning',
-          message: err instanceof Error ? err.message : String(err)
-        })
-        const naming = await resolveNamingOptions(uploadSource)
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          uploadSource,
-          resolvedGlobalImageFolderPath,
-          false,
-          null,
-          naming
-        )) as string
-      }
-      break
-    }
-    case 'folder': {
-      const naming = await resolveNamingOptions(preparedImage)
-      if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
-        // `image` may be a path string (paste/drag/image-selector) — pass
-        // `currentPathname` so moveImageToFolder can resolve relative paths
-        // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          preparedImage,
-          resolvedImageRelativeFullDirectoryPath as string,
-          true,
-          currentPathname,
-          naming
-        )) as string
-      } else {
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          preparedImage,
-          resolvedGlobalImageFolderPath,
-          false,
-          null,
-          naming
-        )) as string
-      }
-      break
-    }
-    case 'path': {
-      if (typeof preparedImage === 'string') {
-        // Input is a local path.
-        destImagePath = preparedImage
-      } else {
-        // Save and move image to image folder if input is binary.
-        const naming = await resolveNamingOptions(preparedImage)
+  const isLocalInsertCandidate =
+    !(typeof preparedImage === 'string' && isRemoteOrInlineImageSrc(preparedImage)) &&
+    imageInsertAction.value !== 'upload'
 
-        // Respect user preferences if tab exists on disk.
-        if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+  if (isLocalInsertCandidate && !imageStorageGuideCompleted.value) {
+    const fileName =
+      typeof preparedImage === 'string'
+        ? window.path.basename(preparedImage)
+        : preparedImage.name || 'image.png'
+    const existingRes =
+      isTabSavedOnDisk && resolvedImageRelativeFullDirectoryPath && window.imageAssets?.checkTargetExists
+        ? await window.imageAssets
+          .checkTargetExists({
+            outputDir: resolvedImageRelativeFullDirectoryPath,
+            fileName
+          })
+          .catch(() => ({ exists: false, suggestedFileName: fileName, suggestedPath: '', existingFileNames: [] as string[] }))
+        : { exists: false, suggestedFileName: fileName, suggestedPath: '', existingFileNames: [] as string[] }
+    const choice = await imageInsertionCoordinator.requestStorageGuide({
+      fileName,
+      alt,
+      documentPath: currentPathname ?? null,
+      relativeDirName: resolvedImageRelativeDirectoryName || 'assets',
+      globalImageDir: resolvedGlobalImageFolderPath,
+      sourcePath: typeof preparedImage === 'string' ? preparedImage : fileName,
+      existingFileNames: existingRes.existingFileNames
+    })
+    if (!choice) return ''
+    if (choice.remember) {
+      const nextAction = choice.strategy === 'keep' ? 'path' : 'folder'
+      const nextPreferRel = choice.strategy === 'assets'
+      preferencesStore.SET_SINGLE_PREFERENCE({ type: 'imageStorageGuideCompleted', value: true })
+      preferencesStore.SET_SINGLE_PREFERENCE({ type: 'imageInsertAction', value: nextAction })
+      preferencesStore.SET_SINGLE_PREFERENCE({ type: 'imagePreferRelativeDirectory', value: nextPreferRel })
+    }
+    if (choice.strategy === 'keep') {
+      destImagePath =
+        typeof preparedImage === 'string'
+          ? preparedImage
+          : await moveImageToFolder(currentPathname, preparedImage, resolvedGlobalImageFolderPath, false, null)
+    } else if (choice.strategy === 'assets' && !isTabSavedOnDisk && window.imageAssets?.saveToTemp && currentFile.value?.id) {
+      const ext = window.path.extname(fileName) || '.png'
+      const baseName = fileName.slice(0, Math.max(0, fileName.length - ext.length)) || 'image'
+      const tempRes = await window.imageAssets.saveToTemp(
+        typeof preparedImage === 'string'
+          ? { tabInstanceId: currentFile.value.id, srcPath: preparedImage, baseName, ext }
+          : { tabInstanceId: currentFile.value.id, data: new Uint8Array(await preparedImage.arrayBuffer()), baseName, ext }
+      )
+      if (tempRes.ok) {
+        destImagePath = tempRes.filePath
+        imageInsertionCoordinator.recordTempImage(currentFile.value.id, tempRes.filePath, tempRes.fileName)
+        notice.notify({
+          title: t('imageGuide.title'),
+          type: 'info',
+          message: t('imageGuide.untitledTempNotice')
+        })
+      }
+    } else if (choice.strategy === 'assets' && resolvedImageRelativeFullDirectoryPath) {
+      const saved = await persistGuidedLocalImage({
+        strategy: 'assets',
+        collisionMode: choice.collisionMode,
+        finalFileName: choice.finalFileName,
+        preparedImage,
+        documentPath: currentPathname ?? null,
+        targetDir: resolvedImageRelativeFullDirectoryPath,
+        relativeDirName: resolvedImageRelativeDirectoryName || 'assets'
+      })
+      destImagePath = saved.markdownSrc
+      if (saved.createdNewCopy && currentFile.value?.id) {
+        imageInsertionCoordinator.createdAssets.registerCreatedAsset({
+          filePath: saved.filePath,
+          allowedRootDir: saved.allowedRootDir,
+          tabId: currentFile.value.id,
+          markdownSrc: saved.markdownSrc
+        })
+        imageInsertionCoordinator.showUndoToast(
+          {
+            savedLabel: saved.markdownSrc,
+            filePath: saved.filePath,
+            allowedRootDir: saved.allowedRootDir,
+            markdownSrc: saved.markdownSrc,
+            tabId: currentFile.value.id,
+            createdNewCopy: true
+          },
+          () => {
+            bus.emit('undo', 'undo')
+          }
+        )
+      }
+    } else {
+      const saved = await persistGuidedLocalImage({
+        strategy: 'global',
+        collisionMode: choice.collisionMode,
+        finalFileName: choice.finalFileName,
+        preparedImage,
+        documentPath: currentPathname ?? null,
+        targetDir: resolvedGlobalImageFolderPath,
+        relativeDirName: resolvedImageRelativeDirectoryName || 'assets'
+      })
+      destImagePath = saved.markdownSrc
+      if (saved.createdNewCopy && currentFile.value?.id) {
+        imageInsertionCoordinator.createdAssets.registerCreatedAsset({
+          filePath: saved.filePath,
+          allowedRootDir: saved.allowedRootDir,
+          tabId: currentFile.value.id,
+          markdownSrc: saved.markdownSrc
+        })
+        imageInsertionCoordinator.showUndoToast(
+          {
+            savedLabel: saved.markdownSrc,
+            filePath: saved.filePath,
+            allowedRootDir: saved.allowedRootDir,
+            markdownSrc: saved.markdownSrc,
+            tabId: currentFile.value.id,
+            createdNewCopy: true
+          },
+          () => {
+            bus.emit('undo', 'undo')
+          }
+        )
+      }
+    }
+  } else {
+    switch (imageInsertAction.value) {
+      case 'upload': {
+        let uploadSource: string | File = preparedImage
+        try {
+          if (typeof uploadSource === 'string' && /^data:image\//i.test(uploadSource)) {
+            uploadSource = await dataUrlToFile(uploadSource)
+          }
+          // Pass the full preferences state object to avoid dereferencing non-existent .value
+          destImagePath = (await uploadImage(
+            currentPathname,
+            uploadSource,
+            preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
+          )) as string
+        } catch (err) {
+          notice.notify({
+            title: 'Upload Image',
+            type: 'warning',
+            message: err instanceof Error ? err.message : String(err)
+          })
+          const naming = await resolveNamingOptions(uploadSource)
           destImagePath = (await moveImageToFolder(
-            null as unknown as string,
+            currentPathname,
+            uploadSource,
+            resolvedGlobalImageFolderPath,
+            false,
+            null,
+            naming
+          )) as string
+        }
+        break
+      }
+      case 'folder': {
+        const naming = await resolveNamingOptions(preparedImage)
+        if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+          // `image` may be a path string (paste/drag/image-selector) — pass
+          // `currentPathname` so moveImageToFolder can resolve relative paths
+          // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
+          destImagePath = (await moveImageToFolder(
+            currentPathname,
             preparedImage,
             resolvedImageRelativeFullDirectoryPath as string,
             true,
@@ -4412,8 +4513,39 @@ const imageAction = async (
             naming
           )) as string
         }
+        break
       }
-      break
+      case 'path': {
+        if (typeof preparedImage === 'string') {
+          // Input is a local path.
+          destImagePath = preparedImage
+        } else {
+          // Save and move image to image folder if input is binary.
+          const naming = await resolveNamingOptions(preparedImage)
+
+          // Respect user preferences if tab exists on disk.
+          if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+            destImagePath = (await moveImageToFolder(
+              null as unknown as string,
+              preparedImage,
+              resolvedImageRelativeFullDirectoryPath as string,
+              true,
+              currentPathname,
+              naming
+            )) as string
+          } else {
+            destImagePath = (await moveImageToFolder(
+              currentPathname,
+              preparedImage,
+              resolvedGlobalImageFolderPath,
+              false,
+              null,
+              naming
+            )) as string
+          }
+        }
+        break
+      }
     }
   }
 
@@ -7614,7 +7746,88 @@ onMounted(() => {
           type: type === 'success' ? 'primary' : type,
           message
         })
-      }
+      },
+      onMissingImagesChange: (items) => {
+        const tabId = currentFile.value?.id
+        if (tabId) imageInsertionCoordinator.setMissingImagesForTab(tabId, items)
+      },
+      onRelocateMissingImage: async (item) => {
+        const tab = currentFile.value
+        if (!tab || tab.isReadOnly) return
+        const picked = await window.electron?.commands?.askForImagePath?.()
+        if (!picked) return
+        let nextSrc = picked
+        if (tab.pathname && imagePreferRelativeDirectory.value && window.imageAssets?.copyMatchedImage) {
+          const copied = await window.imageAssets.copyMatchedImage({
+            srcPath: picked,
+            documentPath: tab.pathname,
+            relativeDirName: imageRelativeDirectoryName.value || 'assets'
+          })
+          if (copied.ok) {
+            nextSrc = copied.markdownSrc
+            if (copied.createdNewCopy) {
+              imageInsertionCoordinator.createdAssets.registerCreatedAsset({
+                filePath: copied.filePath,
+                allowedRootDir: copied.allowedRootDir,
+                tabId: tab.id,
+                markdownSrc: copied.markdownSrc
+              })
+            }
+          }
+        }
+        const snap = host.captureSnapshot()
+        let currentMd: string
+        try {
+          currentMd = snap.toMarkdownString()
+        } finally {
+          snap.release()
+        }
+        const updated = relocateSingleImage(currentMd, item.rawSrc, nextSrc)
+        if (updated !== currentMd) {
+          host.replaceContent(updated)
+          const remaining = imageInsertionCoordinator
+            .getMissingImagesForTab(tab.id)
+            .filter((entry) => entry.rawSrc !== item.rawSrc)
+          imageInsertionCoordinator.setMissingImagesForTab(tab.id, remaining)
+        }
+      },
+      onOpenBatchFixMissingImages: () => {
+        const tab = currentFile.value
+        if (!tab) return
+        imageInsertionCoordinator.openBatchFixModal({
+          tabId: tab.id,
+          documentPath: tab.pathname ?? null,
+          relativeDirName: imageRelativeDirectoryName.value || 'assets'
+        })
+      },
+      onRemoveMissingImage: (item) => {
+        const tab = currentFile.value
+        if (!tab || tab.isReadOnly) return
+        const snap = host.captureSnapshot()
+        let currentMd: string
+        try {
+          currentMd = snap.toMarkdownString()
+        } finally {
+          snap.release()
+        }
+        const updated = removeImageReference(currentMd, item.rawSrc)
+        if (updated !== currentMd) {
+          host.replaceContent(updated)
+          const remaining = imageInsertionCoordinator
+            .getMissingImagesForTab(tab.id)
+            .filter((entry) => entry.rawSrc !== item.rawSrc)
+          imageInsertionCoordinator.setMissingImagesForTab(tab.id, remaining)
+        }
+      },
+      getMissingImageLabels: () => ({
+        title: t('missingImage.cardTitle'),
+        altPrefix: t('missingImage.altPrefix'),
+        reason: t('missingImage.cardReason'),
+        copyPath: t('missingImage.copyPath'),
+        relocate: t('missingImage.relocateBtn'),
+        batchFix: t('missingImage.batchFixBtn'),
+        removeRef: t('missingImage.removeRefBtn')
+      })
     })
     inkivayaDiagramTools?.dispose()
     const disposeScrollRestoreCancel = bindScrollRestoreCancel(ele, () => {

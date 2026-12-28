@@ -3498,6 +3498,74 @@
     "close": "Fermer la notification",
     "foldedCount": "{count} annulées"
   },
+  "imageGuide": {
+    "title": "Choisir où enregistrer les images insérées",
+    "subtitle": "Définissez l’emplacement des images afin de déplacer, sauvegarder ou partager facilement ce document.",
+    "optionAssetsTitle": "Copier dans ./assets à côté du document",
+    "optionAssetsBadge": "Recommandé · Portable",
+    "optionAssetsDesc": "Copie les images dans un dossier assets adjacent avec des chemins relatifs.",
+    "optionGlobalTitle": "Copier dans le dossier d’images global",
+    "optionGlobalDesc": "Stocke les images localement dans Inkiva. Le partage du document seul peut casser les liens.",
+    "optionKeepTitle": "Conserver l’emplacement d’origine",
+    "optionKeepDesc": "Référence le chemin d’origine sans copier. Si le fichier est déplacé ou supprimé, l’image disparaît.",
+    "previewSavedTo": "Image enregistrée dans",
+    "previewMarkdown": "Lien Markdown",
+    "collisionTitle": "Un fichier nommé « {name} » existe déjà dans ce dossier",
+    "collisionRename": "Renommer automatiquement en {name} (Recommandé)",
+    "collisionOverwrite": "Remplacer le fichier existant",
+    "rememberLabel": "Mémoriser mon choix et ne plus demander",
+    "rememberHint": "Modifiable dans Paramètres → Image",
+    "cancelBtn": "Annuler",
+    "confirmBtn": "Insérer l’image",
+    "savedUndoToast": "Image enregistrée dans {path}",
+    "undoBtn": "Annuler",
+    "untitledTempNotice": "Document non enregistré. Les images sont stockées temporairement et seront déplacées vers ./assets à l’enregistrement.",
+    "migrateTitle": "Comment traiter les {count} images temporaires lors de l’enregistrement ?",
+    "migrateAssetsOption": "Déplacer avec le document vers ./assets/ (Recommandé)",
+    "migrateGlobalOption": "Conserver dans le dossier d’images global",
+    "migrateCancelBtn": "Annuler l’enregistrement",
+    "migrateConfirmBtn": "Enregistrer et déplacer"
+  },
+  "missingImage": {
+    "bannerText": "{count} image(s) ne peuvent pas s’afficher car leurs fichiers ont été déplacés ou les chemins sont invalides.",
+    "locateFirstBtn": "Localiser la première",
+    "batchFixBtn": "Réparer les chemins par lot…",
+    "dismissBanner": "Fermer",
+    "cardTitle": "Image introuvable",
+    "altPrefix": "Description : ",
+    "cardReason": "Le fichier d’origine a peut-être été déplacé, renommé ou supprimé.",
+    "copyPath": "Copier le chemin",
+    "relocateBtn": "Localiser l’image…",
+    "removeRefBtn": "Supprimer la référence",
+    "batchTitle": "Réparer les images manquantes ({count})",
+    "batchSubtitle": "Choisissez le dossier contenant ces images. Inkiva les associe par nom de fichier.",
+    "batchPickFolderBtn": "Choisir le dossier…",
+    "batchCopyToAssets": "Copier les images trouvées dans ./assets à côté du document (Recommandé)",
+    "colFileName": "Nom d’origine",
+    "colStatus": "Statut",
+    "colNewPath": "Nouveau chemin",
+    "statusFound": "Trouvée",
+    "statusNotFound": "Introuvable",
+    "batchCancelBtn": "Annuler",
+    "batchApplyBtn": "Appliquer ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "{count} image(s) manquante(s) détectée(s) dans ce document.",
+      "subtitle": "Exporter maintenant laissera des emplacements vides.",
+      "fixFirstBtn": "Réparer les images",
+      "continueBtn": "Ignorer et exporter"
+    },
+    "toast": {
+      "openFile": "Ouvrir le fichier",
+      "revealInFolder": "Afficher dans le dossier"
+    },
+    "failure": {
+      "retryBtn": "Réessayer l’export",
+      "chooseLocationBtn": "Choisir un autre emplacement…",
+      "viewIssuesBtn": "Voir les images manquantes"
+    }
+  },
   "saveStatus": {
     "untitled": "Sans titre · Non enregistré sur disque",
     "recoveredCopy": "Copie récupérée · Non enregistrée",

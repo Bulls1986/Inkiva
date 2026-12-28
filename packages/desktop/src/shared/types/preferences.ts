@@ -79,6 +79,7 @@ export interface IUserPreferences {
   imageNamingPreset?: 'timestamp' | 'filename-timestamp' | 'prompt'
   imageNamingTemplate?: string
   imagePromptRenameOnPaste?: boolean
+  imageStorageGuideCompleted?: boolean
   imageWebpCompressionEnabled?: boolean
   imageWebpCompressionQuality?: number
   imageWebpCompressionMaxWidth?: number

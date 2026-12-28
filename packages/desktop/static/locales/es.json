@@ -3498,6 +3498,74 @@
     "close": "Cerrar aviso",
     "foldedCount": "{count} canceladas"
   },
+  "imageGuide": {
+    "title": "Elegir cómo guardar las imágenes insertadas",
+    "subtitle": "Define dónde se guardarán las imágenes para mover, respaldar o compartir este documento fácilmente.",
+    "optionAssetsTitle": "Copiar a ./assets junto al documento",
+    "optionAssetsBadge": "Recomendado · Portable",
+    "optionAssetsDesc": "Copia las imágenes en una carpeta assets junto al documento usando rutas relativas.",
+    "optionGlobalTitle": "Copiar a la carpeta global de imágenes",
+    "optionGlobalDesc": "Guarda las imágenes en una carpeta local de Inkiva. Al compartir el documento solo, los enlaces pueden fallar.",
+    "optionKeepTitle": "Mantener ubicación original",
+    "optionKeepDesc": "Usa la ruta original sin copiar. Si se mueve o borra el archivo, la imagen dejará de mostrarse.",
+    "previewSavedTo": "Imagen guardada en",
+    "previewMarkdown": "Enlace Markdown",
+    "collisionTitle": "Ya existe un archivo llamado \"{name}\" en esta carpeta",
+    "collisionRename": "Renombrar automáticamente a {name} (Recomendado)",
+    "collisionOverwrite": "Sobrescribir archivo existente",
+    "rememberLabel": "Recordar mi elección y no volver a preguntar",
+    "rememberHint": "Puedes cambiarlo en Ajustes → Imagen",
+    "cancelBtn": "Cancelar",
+    "confirmBtn": "Insertar imagen",
+    "savedUndoToast": "Imagen guardada en {path}",
+    "undoBtn": "Deshacer",
+    "untitledTempNotice": "Documento sin guardar. Las imágenes se guardan temporalmente y se moverán a ./assets al guardar.",
+    "migrateTitle": "¿Cómo gestionar las {count} imágenes temporales al guardar?",
+    "migrateAssetsOption": "Mover con el documento a ./assets/ (Recomendado)",
+    "migrateGlobalOption": "Conservar en la carpeta global de imágenes",
+    "migrateCancelBtn": "Cancelar guardado",
+    "migrateConfirmBtn": "Guardar y mover imágenes"
+  },
+  "missingImage": {
+    "bannerText": "{count} imagen(es) no se pueden mostrar porque los archivos se movieron o las rutas no son válidas.",
+    "locateFirstBtn": "Localizar primera",
+    "batchFixBtn": "Reparar rutas en lote…",
+    "dismissBanner": "Cerrar aviso",
+    "cardTitle": "Imagen no encontrada",
+    "altPrefix": "Descripción: ",
+    "cardReason": "Es posible que el archivo original se haya movido, renombrado o eliminado.",
+    "copyPath": "Copiar ruta",
+    "relocateBtn": "Localizar imagen…",
+    "removeRefBtn": "Quitar referencia",
+    "batchTitle": "Reparar imágenes faltantes en lote ({count})",
+    "batchSubtitle": "Elige la carpeta que contiene estas imágenes. Inkiva las empareja por nombre y actualiza las rutas.",
+    "batchPickFolderBtn": "Elegir carpeta de imágenes…",
+    "batchCopyToAssets": "Copiar imágenes encontradas a ./assets junto al documento (Recomendado)",
+    "colFileName": "Nombre original",
+    "colStatus": "Estado",
+    "colNewPath": "Nueva ruta",
+    "statusFound": "Encontrada",
+    "statusNotFound": "No encontrada",
+    "batchCancelBtn": "Cancelar",
+    "batchApplyBtn": "Aplicar correcciones ({count})"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "Se detectaron {count} imagen(es) faltante(s) en este documento.",
+      "subtitle": "Si exportas ahora aparecerán espacios vacíos o marcadores.",
+      "fixFirstBtn": "Reparar imágenes faltantes",
+      "continueBtn": "Ignorar y exportar"
+    },
+    "toast": {
+      "openFile": "Abrir archivo",
+      "revealInFolder": "Mostrar en carpeta"
+    },
+    "failure": {
+      "retryBtn": "Reintentar exportación",
+      "chooseLocationBtn": "Elegir otra ubicación…",
+      "viewIssuesBtn": "Ver imágenes faltantes"
+    }
+  },
   "saveStatus": {
     "untitled": "Sin título · No guardado en disco",
     "recoveredCopy": "Copia recuperada · No guardado en disco",

@@ -3498,6 +3498,74 @@
     "close": "关闭提示",
     "foldedCount": "已合并 {count} 次"
   },
+  "imageGuide": {
+    "title": "选择图片的保存方式",
+    "subtitle": "决定图片文件的存放位置，便于日后迁移、备份或分享这篇文档。",
+    "optionAssetsTitle": "复制到文档旁的 assets 文件夹",
+    "optionAssetsBadge": "推荐 · 便于迁移",
+    "optionAssetsDesc": "将图片复制到当前文档同级的 assets 文件夹并使用相对路径。把文档和 assets 一起移动到其他目录或电脑，图片依然正常显示。",
+    "optionGlobalTitle": "复制到应用全局图片目录",
+    "optionGlobalDesc": "统一保存在本机 Inkiva 图片目录中，适合仅在本机阅读的个人笔记；将文档单独分享给他人时，图片可能无法显示。",
+    "optionKeepTitle": "保留图片原位置（不复制）",
+    "optionKeepDesc": "直接引用图片当前所在路径，不额外占用磁盘空间；若原图日后被移动或删除，文档中的图片将失效。",
+    "previewSavedTo": "图片保存至",
+    "previewMarkdown": "文档内写入",
+    "collisionTitle": "目标目录已存在同名文件「{name}」",
+    "collisionRename": "自动编号为 {name}（推荐）",
+    "collisionOverwrite": "覆盖已有同名文件",
+    "rememberLabel": "记住我的选择，以后不再询问",
+    "rememberHint": "可随时在「设置 → 图片」修改",
+    "cancelBtn": "取消",
+    "confirmBtn": "确认插入",
+    "savedUndoToast": "已将图片保存至 {path}",
+    "undoBtn": "撤销",
+    "untitledTempNotice": "当前文档尚未保存，图片已暂存于临时区；保存文档时将一并移至文档旁的 assets 文件夹。",
+    "migrateTitle": "保存文档时如何处理其中的 {count} 张暂存图片？",
+    "migrateAssetsOption": "随文档一并移至 ./assets/（推荐，便于迁移）",
+    "migrateGlobalOption": "保留在应用全局图片目录",
+    "migrateCancelBtn": "取消保存",
+    "migrateConfirmBtn": "保存并归位图片"
+  },
+  "missingImage": {
+    "bannerText": "当前文档有 {count} 张图片无法显示，可能因文件移动或路径失效。",
+    "locateFirstBtn": "定位第一处",
+    "batchFixBtn": "批量修复路径…",
+    "dismissBanner": "关闭提示",
+    "cardTitle": "找不到此图片",
+    "altPrefix": "图片说明：",
+    "cardReason": "原路径文件可能已被移动、重命名或删除。",
+    "copyPath": "复制路径",
+    "relocateBtn": "重新定位图片…",
+    "removeRefBtn": "移除引用",
+    "batchTitle": "批量修复缺失图片（共 {count} 处）",
+    "batchSubtitle": "选择存放这些图片的文件夹，Inkiva 将按文件名自动匹配并更新路径。",
+    "batchPickFolderBtn": "选择图片文件夹…",
+    "batchCopyToAssets": "将找到的图片复制到文档旁的 assets 文件夹（推荐）",
+    "colFileName": "原图片文件名",
+    "colStatus": "匹配状态",
+    "colNewPath": "新引用路径",
+    "statusFound": "已找到",
+    "statusNotFound": "未找到",
+    "batchCancelBtn": "取消",
+    "batchApplyBtn": "应用修复（更新 {count} 处）"
+  },
+  "exportFeedback": {
+    "preflight": {
+      "title": "检测到当前文档有 {count} 张图片缺失",
+      "subtitle": "直接导出将在成品中显示占位或空白，建议先修复缺失图片。",
+      "fixFirstBtn": "先修复缺失图片",
+      "continueBtn": "忽略并继续导出"
+    },
+    "toast": {
+      "openFile": "打开文件",
+      "revealInFolder": "在访达中显示"
+    },
+    "failure": {
+      "retryBtn": "重试导出",
+      "chooseLocationBtn": "更换保存位置…",
+      "viewIssuesBtn": "查看问题项"
+    }
+  },
   "saveStatus": {
     "untitled": "未命名 · 未保存到磁盘",
     "recoveredCopy": "恢复副本 · 未保存到磁盘",

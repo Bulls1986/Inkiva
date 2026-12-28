@@ -172,6 +172,22 @@
 
       <div class="ec-stage">
         <div
+          v-if="currentMissingImagesCount > 0 && activeScope === 'current'"
+          class="ec-missing-preflight-bar"
+          role="status"
+          data-testid="ec-missing-preflight-bar"
+        >
+          <span>{{ t('exportFeedback.preflight.title', { count: currentMissingImagesCount }) }}</span>
+          <button
+            type="button"
+            class="ec-btn ec-btn--xs ec-btn--primary"
+            data-testid="ec-missing-preflight-fix"
+            @click="handleJumpToMissingImage"
+          >
+            {{ t('exportFeedback.preflight.fixFirstBtn') }}
+          </button>
+        </div>
+        <div
           v-if="activeFormat === 'pdf' && activeScope === 'current'"
           class="ec-engine-bar"
           data-testid="ec-pdf-engine-bar"
@@ -320,6 +336,7 @@ import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import { useEditorStore } from '@/store/editor'
 import { useProjectStore } from '@/store/project'
+import { imageInsertionCoordinator } from '@/services/imageInsertionCoordinator'
 import { EXPORT_FORMAT_ADAPTERS, getExportFormatAdapter } from './exportFormatRegistry'
 import {
   EXPORT_SCOPES,
@@ -410,6 +427,16 @@ const bookTargetFormat = computed<'pdf' | 'epub'>(() =>
 
 const currentDocName = computed(() => editorStore.currentFile?.filename || '')
 const currentFolderName = computed(() => projectStore.projectTree?.name || '')
+const currentMissingImagesCount = computed(
+  () => imageInsertionCoordinator.getMissingImagesForTab(editorStore.currentFile?.id).length
+)
+
+const handleJumpToMissingImage = (): void => {
+  handleRequestClose()
+  const card = document.querySelector<HTMLElement>('[data-testid="missing-image-card"]')
+  card?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  card?.querySelector<HTMLButtonElement>('[data-missing-action="relocate"]')?.focus()
+}
 
 const docPillText = computed(() => {
   if (activeScope.value === 'current') return currentDocName.value
@@ -767,6 +794,18 @@ const handleExecutePrimary = (): void => {
   flex-direction: column;
   background: var(--surface-elevated);
   overflow: hidden;
+}
+
+.ec-missing-preflight-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-warning);
+  background: var(--color-warning-soft);
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
 .ec-footer-row {

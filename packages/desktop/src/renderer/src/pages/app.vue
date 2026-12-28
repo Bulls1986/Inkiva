@@ -158,6 +158,9 @@
       :initial-payload="exportCenterPayload"
     />
     <export-background-toast :controller="documentExportController" />
+    <image-storage-guide-modal />
+    <untitled-images-migrate-modal />
+    <missing-images-batch-fix-modal />
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
@@ -228,6 +231,10 @@ import type { SlideshowServiceApi } from '@/services/slideshow/slideshowPlugin'
 import type { FrontmatterTemplatesServiceApi } from '@/services/frontmatterTemplates/frontmatterTemplatesPlugin'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
+import { extractLocalImageRefs } from '@/services/imageInsertionCoordinator'
+import ImageStorageGuideModal from '@/components/imageAssets/ImageStorageGuideModal.vue'
+import UntitledImagesMigrateModal from '@/components/imageAssets/UntitledImagesMigrateModal.vue'
+import MissingImagesBatchFixModal from '@/components/imageAssets/MissingImagesBatchFixModal.vue'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
 import {
   formatEncryptionErrorMessage,
@@ -606,7 +613,23 @@ const documentExportController = initDocumentExportController({
   runExport: (request) => window.documentExport.run(request),
   checkPandoc: () => window.documentExport.checkPandoc(),
   showItemInFolder: (filePath) => window.electron.shell.showItemInFolder(filePath),
+  openPath: (filePath) => window.electron.shell.openPath(filePath),
   openExternal: (url) => window.electron.shell.openExternal(url),
+  checkMissingImages: async (markdown, pathname) => {
+    const refs = extractLocalImageRefs(markdown)
+    if (refs.length === 0 || !window.imageAssets?.checkMissingLocal) return []
+    const res = await window.imageAssets.checkMissingLocal({
+      documentPath: pathname,
+      rawSrcList: refs.map((r) => r.rawSrc)
+    })
+    const missingSet = new Set(res.missingRawSrcs)
+    return refs.filter((r) => missingSet.has(r.rawSrc))
+  },
+  onLocateFirstMissing: () => {
+    const card = document.querySelector<HTMLElement>('[data-testid="missing-image-card"]')
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    card?.querySelector<HTMLButtonElement>('[data-missing-action="relocate"]')?.focus()
+  },
   writeClipboard: async (text) => {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)

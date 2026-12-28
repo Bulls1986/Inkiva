@@ -495,6 +495,11 @@
     "type": "string",
     "default": "assets"
   },
+  "imageStorageGuideCompleted": {
+    "description": "Image--Whether the user completed the first-time portable image storage guide.",
+    "type": "boolean",
+    "default": false
+  },
   "imageNamingPreset": {
     "description": "Image--Default filename preset used when pasting or saving local images.",
     "enum": ["timestamp", "filename-timestamp", "prompt"],

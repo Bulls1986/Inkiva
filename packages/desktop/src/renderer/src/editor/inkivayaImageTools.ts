@@ -78,6 +78,19 @@ export interface InkivayaImageToolsOptions {
   readonly confirmBase64Bloat?: (sizeLabel: string, estimatedLabel: string) => Promise<boolean>
   readonly onOpenImageSettings?: () => void
   readonly onNotify?: (payload: { type: 'success' | 'warning' | 'error' | 'info'; message: string }) => void
+  readonly onMissingImagesChange?: (items: Array<{ rawSrc: string; fileName: string; alt?: string }>) => void
+  readonly onRelocateMissingImage?: (item: { rawSrc: string; fileName: string; alt?: string; rawMatch: string }) => void | Promise<void>
+  readonly onOpenBatchFixMissingImages?: () => void
+  readonly onRemoveMissingImage?: (item: { rawSrc: string; rawMatch: string }) => void
+  readonly getMissingImageLabels?: () => {
+    title: string
+    altPrefix: string
+    reason: string
+    copyPath: string
+    relocate: string
+    batchFix: string
+    removeRef: string
+  }
 }
 
 export interface OpenImageEditToolOptions {
@@ -362,8 +375,24 @@ export function attachInkivayaImageTools(
     confirmOfflineLocalize,
     confirmBase64Bloat,
     onOpenImageSettings,
-    onNotify
+    onNotify,
+    onMissingImagesChange,
+    onRelocateMissingImage,
+    onOpenBatchFixMissingImages,
+    onRemoveMissingImage,
+    getMissingImageLabels
   } = options
+
+  const activeMissingLocalImages = new Map<string, { rawSrc: string; fileName: string; alt?: string }>()
+  const emitMissingImages = (): void => {
+    const items = Array.from(activeMissingLocalImages.values())
+    onMissingImagesChange?.(items)
+    const count = items.length
+    const batchButtons = container.querySelectorAll<HTMLButtonElement>('[data-missing-action="batch-fix"]')
+    batchButtons.forEach((btn) => {
+      btn.style.display = count >= 2 ? 'inline-flex' : 'none'
+    })
+  }
 
   const REMOTE_DIM_LRU_LIMIT = 2000
   const rendererRemoteDimLru = new Map<string, { width: number; height: number }>()
@@ -1489,6 +1518,10 @@ export function attachInkivayaImageTools(
         wrapper.classList.add('mu-image-success')
         wrapper.removeAttribute('data-fail-text')
         inner.querySelector('.mu-image-fail-text')?.remove()
+        inner.querySelector('.img-missing-card')?.remove()
+        if (activeMissingLocalImages.delete(rawSrc)) {
+          emitMissingImages()
+        }
         clearDimensionPlaceholder(wrapper)
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
           // Layer (d): decoded dimensions write back into cache for subsequent opens.
@@ -1520,6 +1553,189 @@ export function attachInkivayaImageTools(
         wrapper.classList.remove('mu-image-loading', 'mu-image-success')
         wrapper.classList.add('mu-image-fail')
         wrapper.setAttribute('data-fail-text', failText)
+        const isLocalMissing =
+          !HTTP_SCHEME_RE.test(rawSrc.trim()) &&
+          !DATA_IMAGE_RE.test(rawSrc.trim()) &&
+          !/^blob:/i.test(rawSrc.trim())
+
+        if (isLocalMissing) {
+          const fileName = rawSrc.replace(/\\/g, '/').split(/[?#]/)[0].split('/').pop() || rawSrc
+          activeMissingLocalImages.set(rawSrc, {
+            rawSrc,
+            fileName,
+            ...(alt ? { alt } : {})
+          })
+          inner.querySelector('.mu-image-fail-text')?.remove()
+          let card = inner.querySelector('.img-missing-card') as HTMLDivElement | null
+          if (!card) {
+            const labels = getMissingImageLabels?.() ?? {
+              title: '找不到此图片',
+              altPrefix: '图片说明：',
+              reason: '原路径文件可能已被移动、重命名或删除。',
+              copyPath: '复制路径',
+              relocate: '重新定位图片…',
+              batchFix: '批量修复路径…',
+              removeRef: '移除引用'
+            }
+            card = doc.createElement('div')
+            card.className = 'img-missing-card mu-image-fail-text'
+            card.setAttribute('data-testid', 'missing-image-card')
+            card.setAttribute('data-missing-src', rawSrc)
+            card.setAttribute('role', 'group')
+            card.setAttribute('aria-label', `${labels.title}: ${rawSrc}`)
+            card.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              clearSelection()
+              selectedImageEl = wrapper
+              selectedImageUrl = resolved
+              selectedImageAlt = alt
+              wrapper.classList.add('mu-image-selected')
+              openImageEditTool({
+                src: rawSrc,
+                alt,
+                title,
+                rawMatch,
+                blockEl,
+                anchorEl: card,
+                focusField: 'src'
+              })
+            })
+
+            const iconBox = doc.createElement('div')
+            iconBox.className = 'img-missing-card__icon'
+            iconBox.setAttribute('aria-hidden', 'true')
+            const svgNS = 'http://www.w3.org/2000/svg'
+            const icon = doc.createElementNS(svgNS, 'svg')
+            icon.setAttribute('viewBox', '0 0 24 24')
+            icon.setAttribute('width', '16')
+            icon.setAttribute('height', '16')
+            icon.setAttribute('fill', 'none')
+            icon.setAttribute('stroke', 'currentColor')
+            icon.setAttribute('stroke-width', '1.8')
+            const rect = doc.createElementNS(svgNS, 'rect')
+            rect.setAttribute('x', '3')
+            rect.setAttribute('y', '4')
+            rect.setAttribute('width', '18')
+            rect.setAttribute('height', '16')
+            rect.setAttribute('rx', '2')
+            const slash = doc.createElementNS(svgNS, 'path')
+            slash.setAttribute('d', 'M4 20L20 4')
+            icon.append(rect, slash)
+            iconBox.appendChild(icon)
+
+            const body = doc.createElement('div')
+            body.className = 'img-missing-card__body'
+
+            const headRow = doc.createElement('div')
+            headRow.className = 'img-missing-card__head'
+
+            const titleEl = doc.createElement('span')
+            titleEl.className = 'img-missing-card__title'
+            titleEl.textContent = labels.title
+            headRow.appendChild(titleEl)
+
+            if (alt) {
+              const altEl = doc.createElement('span')
+              altEl.className = 'img-missing-card__alt'
+              altEl.textContent = `${labels.altPrefix}${alt}`
+              headRow.appendChild(altEl)
+            }
+
+            const pathRow = doc.createElement('span')
+            pathRow.className = 'img-missing-card__path-row'
+            const pathCode = doc.createElement('code')
+            pathCode.className = 'img-missing-card__path'
+            pathCode.textContent = rawSrc
+            pathCode.setAttribute('title', rawSrc)
+            const copyBtn = doc.createElement('button')
+            copyBtn.type = 'button'
+            copyBtn.className = 'img-missing-card__copy'
+            copyBtn.setAttribute('aria-label', labels.copyPath)
+            copyBtn.setAttribute('title', labels.copyPath)
+            copyBtn.textContent = '⧉'
+            copyBtn.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(rawSrc).catch(() => undefined)
+              }
+            })
+            pathRow.append(pathCode, copyBtn)
+            headRow.appendChild(pathRow)
+            body.appendChild(headRow)
+
+            const subRow = doc.createElement('div')
+            subRow.className = 'img-missing-card__subrow'
+
+            const reasonEl = doc.createElement('span')
+            reasonEl.className = 'img-missing-card__desc'
+            reasonEl.textContent = labels.reason
+            subRow.appendChild(reasonEl)
+
+            const actions = doc.createElement('div')
+            actions.className = 'img-missing-card__actions'
+
+            const relocateBtn = doc.createElement('button')
+            relocateBtn.type = 'button'
+            relocateBtn.className = 'img-missing-card__btn img-missing-card__btn--primary'
+            relocateBtn.setAttribute('data-missing-action', 'relocate')
+            relocateBtn.textContent = labels.relocate
+            relocateBtn.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (onRelocateMissingImage) {
+                void Promise.resolve(onRelocateMissingImage({ rawSrc, fileName, ...(alt ? { alt } : {}), rawMatch }))
+                return
+              }
+              openImageEditTool({
+                src: rawSrc,
+                alt,
+                title,
+                rawMatch,
+                blockEl,
+                anchorEl: relocateBtn,
+                focusField: 'src'
+              })
+            })
+
+            const batchBtn = doc.createElement('button')
+            batchBtn.type = 'button'
+            batchBtn.className = 'img-missing-card__btn'
+            batchBtn.setAttribute('data-missing-action', 'batch-fix')
+            batchBtn.style.display = activeMissingLocalImages.size >= 2 ? 'inline-flex' : 'none'
+            batchBtn.textContent = labels.batchFix
+            batchBtn.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onOpenBatchFixMissingImages?.()
+            })
+
+            const removeBtn = doc.createElement('button')
+            removeBtn.type = 'button'
+            removeBtn.className = 'img-missing-card__btn img-missing-card__btn--ghost'
+            removeBtn.setAttribute('data-missing-action', 'remove')
+            removeBtn.textContent = labels.removeRef
+            removeBtn.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (onRemoveMissingImage) {
+                onRemoveMissingImage({ rawSrc, rawMatch })
+              } else {
+                replaceImageRaw(rawMatch, '')
+              }
+            })
+
+            actions.append(relocateBtn, batchBtn, removeBtn)
+            subRow.appendChild(actions)
+            body.appendChild(subRow)
+            card.append(iconBox, body)
+            inner.appendChild(card)
+          }
+          emitMissingImages()
+          return
+        }
+
         let failHint = inner.querySelector('.mu-image-fail-text') as HTMLSpanElement | null
         if (!failHint) {
           failHint = doc.createElement('span')
@@ -2159,6 +2375,7 @@ export function attachInkivayaImageTools(
       toastEl = null
       decoratedBlocks.clear()
       decoratedFigures.clear()
+      activeMissingLocalImages.clear()
     }
   }
 }
