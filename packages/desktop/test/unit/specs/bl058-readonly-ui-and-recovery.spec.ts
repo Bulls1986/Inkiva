@@ -337,6 +337,8 @@ describe('BL-058 store integration: OS read-only guards & zero-data-loss save re
     tab.markdown = '# Do not drop me\n'
 
     editorStore.CLOSE_TAB(tab)
+    expect(editorStore.unsavedCloseModalState?.files.map((f) => f.id)).toEqual([tab.id])
+    editorStore.RESOLVE_UNSAVED_CLOSE_MODAL('save')
     expect(sendMock).toHaveBeenCalledWith(
       'mt::save-and-close-tabs',
       expect.arrayContaining([expect.objectContaining({ id: tab.id })])

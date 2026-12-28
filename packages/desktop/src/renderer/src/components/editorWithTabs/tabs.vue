@@ -832,8 +832,8 @@ onBeforeUnmount(() => {
 
 .tab-untitled-dot {
   flex-shrink: 0;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   border: 1px dashed var(--text-secondary);
   margin-left: 6px;

@@ -4582,7 +4582,7 @@ export const useEditorStore = defineStore('editor', {
       void commitSessionManifest()
     },
 
-    GET_TAB_SAVE_STATUS(tabId?: string): DerivedSaveStatus {
+    GET_TAB_SAVE_STATUS(tabId?: string, now?: number): DerivedSaveStatus {
       const tab = tabId ? this.tabs.find((item) => item.id === tabId) : this.currentFile
       const id = tab?.id ?? ''
       return deriveSaveStatus({
@@ -4591,7 +4591,8 @@ export const useEditorStore = defineStore('editor', {
         isUnlinked: Boolean(id && this.unlinkedTabIds[id]),
         saveFailure: id ? this.saveFailureByTabId[id] ?? null : null,
         lastSavedAt: id ? this.lastSavedAtByTabId[id] ?? null : null,
-        lastExternalReload: id ? this.lastExternalReloadByTabId[id] ?? null : null
+        lastExternalReload: id ? this.lastExternalReloadByTabId[id] ?? null : null,
+        ...(typeof now === 'number' ? { now } : {})
       })
     },
 

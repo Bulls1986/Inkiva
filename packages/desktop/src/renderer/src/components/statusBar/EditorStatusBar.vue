@@ -1038,10 +1038,9 @@ const saveStatusPopoverOpen = ref(false)
 const saveStatusNowTick = ref(Date.now())
 let justSavedTimer: ReturnType<typeof setTimeout> | null = null
 
-const currentSaveStatus = computed(() => {
-  void saveStatusNowTick.value
-  return editorStore.GET_TAB_SAVE_STATUS(currentFile.value?.id)
-})
+const currentSaveStatus = computed(() =>
+  editorStore.GET_TAB_SAVE_STATUS(currentFile.value?.id, saveStatusNowTick.value)
+)
 
 watch(
   () => [currentSaveStatus.value.lastSavedAt, currentSaveStatus.value.kind] as const,

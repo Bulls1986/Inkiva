@@ -59,7 +59,7 @@ export const deriveSaveStatus = ({
   const unlinked = Boolean(isUnlinked)
   const inConflict = Boolean(saveFailure && isSaveConflictCode(saveFailure.code))
 
-  let kind: SaveStatusKind = 'saved'
+  let kind: SaveStatusKind
   if (saveFailure) {
     kind = 'error'
   } else if (isSaving) {

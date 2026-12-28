@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   background: var(--surface-elevated);
   border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--elevation-floating);
   color: var(--text-primary);
   z-index: 40;
   display: flex;
@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
 
 .ss-popover:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring), var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--focus-ring), var(--elevation-floating);
 }
 
 .ss-header {

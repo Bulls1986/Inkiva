@@ -121,7 +121,7 @@ describe('BL-145 editor store runtime behavior', () => {
     store.currentFile = tab
     store.savingByTabId[tab.id] = true
     store.listToc = [{ slug: 'h1', content: 'Secret', lvl: 1, seen: 0, i: 0 }]
-    store.toc = [{ slug: 'h1', content: 'Secret', lvl: 1, children: [] }]
+    store.toc = [{ parent: null, lvl: 1, label: 'Secret', slug: 'h1', githubSlug: 'h1', children: [] }]
     store.activeTocSlug = 'h1'
 
     store._lockTabForExternalEncryption(tab)
