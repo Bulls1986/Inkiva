@@ -513,6 +513,19 @@ describe('BL-148: scoped search, outline navigation, and return-to-origin closur
     expect(pillSrc).toContain("is-below-banner': hasTopBanner")
     expect(pillSrc).toContain('pillVisible.value || canGoBack.value || canGoForward.value')
 
+    // Virtualized TOC must shrink inside the sidebar flex column so End scrolls the
+    // real last heading into the visible viewport, and the left outline tab must
+    // not stack a redundant duplicate header bar beneath the already-labeled tab.
+    const tocSrc = readFileSync(
+      resolve(desktopRoot, 'src/renderer/src/components/sideBar/toc.vue'),
+      'utf8'
+    )
+    expect(tocSrc).toContain('.side-bar-toc .el-tree.toc-virtualized-tree')
+    expect(tocSrc).toContain('flex: 1 1 0;')
+    expect(tocSrc).toContain(':aria-label="t(\'outlineNav.title\')"')
+    expect(tocSrc).toContain('data-testid="right-outline-header"')
+    expect(tocSrc).not.toContain('data-testid="left-outline-header"')
+
     // Current-doc regex validation guard against nested quantifiers
     const searchMod = await import('@/components/sideBar/searchState')
     const badRegex = searchMod.searchBufferText('aaaaaa', '(a+)+', { isRegexp: true })

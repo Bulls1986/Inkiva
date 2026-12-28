@@ -12,6 +12,7 @@
       }
     ]"
     :data-outline-host="pinnedRight ? 'right' : 'left'"
+    :aria-label="t('outlineNav.title')"
     @pointerdown.capture="handleOutlinePointerDown"
     @mousedown="handleOutlineMouseDown"
     @click.capture="handleOutlineClickCapture"
@@ -47,13 +48,6 @@
           <path d="M8 8v6" />
         </svg>
       </button>
-    </div>
-    <div
-      v-else
-      class="toc-pinned-header sb-nav-outline-header"
-      data-testid="left-outline-header"
-    >
-      <span class="toc-pinned-title">{{ t('outlineNav.title') }}</span>
     </div>
     <div class="toc-toolbar">
       <el-input
@@ -1701,8 +1695,16 @@ onBeforeUnmount(() => {
   margin-top: 2px;
 }
 
-.side-bar-toc .el-tree {
+.side-bar-toc .el-tree:not(.toc-virtualized-tree) {
   flex: 1 0 auto;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.side-bar-toc .el-tree.toc-virtualized-tree {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
   background: transparent;
   color: var(--text-secondary);
 }
