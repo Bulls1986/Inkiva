@@ -382,15 +382,19 @@ test.describe('editor switch rebuild performance', () => {
     const { app, page } = await launchWithMarkdown(markdown)
 
     try {
-      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, markdown.replace('Section 0', 'Section B'))
-      await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Section B')
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, markdown.replace('# Inkiva performance fixture', '# Inkiva performance fixture B'))
+      await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Inkiva performance fixture B')
       await page.waitForTimeout(200)
 
       await resetEditorMetrics(page)
       await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
-      await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Section 0')
+      await expect.poll(async() => {
+        const text = await readEditorText(page)
+        return text.includes('Inkiva performance fixture') && !text.includes('Inkiva performance fixture B')
+      }, { timeout: 10000 }).toBe(true)
+      await expect.poll(() => currentTabHasSyncedMarkdown(page, 'Section 0'), { timeout: 5000 }).toBe(true)
       await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 1)
-      await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Section B')
+      await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Inkiva performance fixture B')
 
       const metrics = await readEditorMetrics(page)
       expect(metrics.setContentCalls).toBe(2)
