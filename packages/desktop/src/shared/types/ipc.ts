@@ -446,6 +446,25 @@ export interface RipgrepSearchOptions {
   trailingContextLineCount?: number
   inclusions?: string[]
   exclusions?: string[]
+  maxMatches?: number
+}
+
+export interface RipgrepProgressPayload {
+  searchId: string
+  num: number
+  scannedFiles?: number
+  totalFiles?: number
+  excludedCount?: number
+  hasInkivaIgnore?: boolean
+  truncated?: boolean
+}
+
+export interface RipgrepDonePayload {
+  searchId: string
+  excludedCount?: number
+  hasInkivaIgnore?: boolean
+  truncated?: boolean
+  partial?: boolean
 }
 
 export interface RipgrepRequest {
@@ -1533,11 +1552,11 @@ export interface IpcMainEventChannels {
   ]
   'mt::pandoc-not-exists': [opts: Record<string, unknown>]
   'mt::print-service-clearup': []
-  'mt::rg::cancelled': [payload: unknown]
-  'mt::rg::done': [payload: unknown]
+  'mt::rg::cancelled': [payload: RipgrepDonePayload | unknown]
+  'mt::rg::done': [payload: RipgrepDonePayload | unknown]
   'mt::rg::error': [payload: unknown]
   'mt::rg::match': [payload: unknown]
-  'mt::rg::progress': [payload: unknown]
+  'mt::rg::progress': [payload: RipgrepProgressPayload | unknown]
   'mt::screenshot-captured': [filePath: string]
   'mt::spellchecker-dictionary-event': [payload: SpellcheckerDictionaryEventPayload]
   'mt::set-line-ending': [lineEnding: LineEnding]

@@ -253,6 +253,7 @@
             :text-direction="props.textDirection"
           />
         </template>
+        <NavigationBackPill v-if="currentFile && !isCurrentTabEncryptedLocked" />
       </div>
       <div
         v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
@@ -367,6 +368,9 @@ const LockedDocumentPlaceholder = defineAsyncComponent(
 )
 const PluginWriteCancelToast = defineAsyncComponent(
   () => import('./PluginWriteCancelToast.vue')
+)
+const NavigationBackPill = defineAsyncComponent(
+  () => import('./NavigationBackPill.vue')
 )
 
 interface PluginWriteCancelToastState {
@@ -1115,6 +1119,7 @@ const activateSecondary = (): void => {
 }
 
 .primary-editor-pane {
+  position: relative;
   display: flex;
   flex: 1 1 50%;
   flex-direction: column;

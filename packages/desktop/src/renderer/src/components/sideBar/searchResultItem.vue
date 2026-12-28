@@ -1,7 +1,10 @@
 <template>
-  <div class="search-result-item">
+  <div
+    class="search-result-item sb-nav-result-group"
+    :class="{ active: active }"
+  >
     <div
-      class="search-result"
+      class="search-result sb-nav-result-header"
       :title="searchResult.filePath"
       role="button"
       tabindex="0"
@@ -10,23 +13,32 @@
       @click.stop="toggleSearchMatches()"
       @keydown="handleSearchResultKeydown"
     >
-      <el-icon
-        class="icon-arrow"
-        :class="{ fold: !showSearchMatches }"
-        :size="12"
+      <span
+        class="sb-nav-chevron-box"
+        aria-hidden="true"
       >
-        <ArrowRight />
-      </el-icon>
+        <el-icon
+          class="icon-arrow"
+          :class="{ fold: !showSearchMatches }"
+          :size="12"
+        >
+          <ArrowRight />
+        </el-icon>
+      </span>
       <div class="file-info">
         <div class="title">
           <span class="filename">
-            <span class="name">{{ filename }}</span><span class="extension">{{ extension }}</span>
+            <span class="name sb-nav-filename">{{ filename }}</span><span class="extension">{{ extension }}</span>
           </span>
-          <span class="match-count">{{ matchCount }}</span>
+          <span class="match-count sb-nav-count-badge">{{ matchCount }}</span>
         </div>
-        <!-- <div class="folder-path">
-            <span>{{ dirname }}</span>
-          </div> -->
+        <div
+          v-if="relativeDirDisplay"
+          class="folder-path sb-nav-rel-path"
+          :title="relativeDirFull"
+        >
+          <span>{{ relativeDirDisplay }}</span>
+        </div>
       </div>
     </div>
     <div
@@ -37,27 +49,30 @@
         <li
           v-for="(searchMatch, index) of getMatches"
           :key="index"
-          class="text-overflow"
+          class="text-overflow sb-nav-match-row"
+          :class="{ 'is-selected': activeMatchIndex === index }"
           :title="searchMatch.lineText"
           role="button"
           tabindex="0"
+          :aria-selected="activeMatchIndex === index ? 'true' : undefined"
+          data-testid="search-match-row"
           @click="handleSearchResultClick(searchMatch)"
           @keydown="handleSearchMatchKeydown($event, searchMatch)"
         >
-          <!-- <span class="line-number">{{ searchMatch.range[0][0] }}</span> -->
-          <span>{{
-            ellipsisText(searchMatch.lineText.substring(0, searchMatch.range[0][1]))
-          }}</span>
-          <span class="highlight">{{
-            searchMatch.lineText.substring(searchMatch.range[0][1], searchMatch.range[1][1])
-          }}</span>
-          <span>{{ searchMatch.lineText.substring(searchMatch.range[1][1]) }}</span>
+          <span class="sb-nav-line-num">{{ searchMatch.range[0][0] + 1 }}</span>
+          <span class="sb-nav-snippet">
+            <span>{{
+              ellipsisText(searchMatch.lineText.substring(0, searchMatch.range[0][1]))
+            }}</span><span class="highlight sb-nav-mark">{{
+              searchMatch.lineText.substring(searchMatch.range[0][1], searchMatch.range[1][1])
+            }}</span><span>{{ searchMatch.lineText.substring(searchMatch.range[1][1]) }}</span>
+          </span>
         </li>
       </ul>
       <div v-if="!allMatchesShown">
         <button
           type="button"
-          class="button tiny"
+          class="button tiny sb-nav-show-more"
           @click="handleShowMoreMatches"
         >
           {{ t('sideBar.search.showMoreMatches') }}
@@ -68,8 +83,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
+import { buildNavigationAnchor, useNavigationHistoryStore } from '@/store/navigationHistory'
+import { activeEditorHost } from '@/editor/activeEditorHost'
+import { isImeComposing } from '@/components/common/inputGuards'
+import { formatRelativeSearchPath, middleTruncatePath } from './searchState'
 import { storeToRefs } from 'pinia'
 import bus from '../../bus'
 import { useI18n } from 'vue-i18n'
@@ -78,15 +97,37 @@ import type { SearchResult, SearchMatch } from './types'
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  searchResult: SearchResult
-}>()
+const props = withDefaults(
+  defineProps<{
+    searchResult: SearchResult
+    rootPath?: string
+    allExpanded?: boolean | null
+    activeMatchIndex?: number | null
+    active?: boolean
+  }>(),
+  {
+    rootPath: '',
+    allExpanded: null,
+    activeMatchIndex: null,
+    active: false
+  }
+)
 
 const editorStore = useEditorStore()
+const navStore = useNavigationHistoryStore()
 
 const showSearchMatches = ref(props.searchResult.matches.length <= 20)
 const allMatchesShown = ref(props.searchResult.matches.length <= 10)
 const shownMatches = ref(10)
+
+watch(
+  () => props.allExpanded,
+  (val) => {
+    if (typeof val === 'boolean') {
+      showSearchMatches.value = val
+    }
+  }
+)
 
 const { tabs, currentFile } = storeToRefs(editorStore)
 
@@ -112,18 +153,38 @@ const extension = computed<string>(() => {
   return window.path.extname(props.searchResult.filePath)
 })
 
+const relativeDirFull = computed<string>(() =>
+  props.rootPath ? formatRelativeSearchPath(props.searchResult.filePath, props.rootPath) : ''
+)
+
+const relativeDirDisplay = computed<string>(() =>
+  relativeDirFull.value ? middleTruncatePath(relativeDirFull.value, 32) : ''
+)
+
 const toggleSearchMatches = (): void => {
   showSearchMatches.value = !showSearchMatches.value
 }
 
 const handleSearchResultKeydown = (event: KeyboardEvent): void => {
+  if (isImeComposing(event)) return
   if (event.target !== event.currentTarget) return
+  if (event.key === 'ArrowLeft' && showSearchMatches.value) {
+    event.preventDefault()
+    showSearchMatches.value = false
+    return
+  }
+  if (event.key === 'ArrowRight' && !showSearchMatches.value) {
+    event.preventDefault()
+    showSearchMatches.value = true
+    return
+  }
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   toggleSearchMatches()
 }
 
 const handleSearchMatchKeydown = (event: KeyboardEvent, searchMatch: SearchMatch): void => {
+  if (isImeComposing(event)) return
   if (event.target !== event.currentTarget) return
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
@@ -139,14 +200,19 @@ const handleShowMoreMatches = (event: MouseEvent): void => {
 
 const ellipsisText = (text: string): string => {
   const len = text.length
-  const MAX_PRETEXT_LEN = 6
+  const MAX_PRETEXT_LEN = 10
   return len > MAX_PRETEXT_LEN ? `...${text.substring(len - MAX_PRETEXT_LEN)}` : text
 }
 
 const handleSearchResultClick = (searchMatch: SearchMatch): void => {
   const { range } = searchMatch
   const { filePath } = props.searchResult
+  const targetLine = range[0][0] + 1
+  const targetLabel = `${filename.value}${extension.value} · ${targetLine}`
 
+  const sourceAnchor = buildNavigationAnchor(currentFile.value, {
+    headingSlug: editorStore.activeTocSlug ?? null
+  })
   const openedTab = tabs.value.find((file) =>
     window.fileUtils.isSamePathSync(file.pathname, filePath)
   )
@@ -162,19 +228,34 @@ const handleSearchResultClick = (searchMatch: SearchMatch): void => {
     }
   }
 
+  if (sourceAnchor) {
+    navStore.recordJump(sourceAnchor, targetLabel, {
+      tabId: openedTab?.id ?? '',
+      pathname: filePath,
+      blockIndex: range[0][0],
+      headingSlug: null,
+      line: targetLine
+    })
+  }
+
   if (openedTab) {
     openedTab.cursor = cursor
     if (currentFile.value !== openedTab) {
       editorStore.UPDATE_CURRENT_FILE(openedTab)
     } else {
-      const { id, markdown, history } = currentFile.value
-      bus.emit('file-changed', {
-        id,
-        markdown,
-        cursor: currentFile.value.cursor,
-        renderCursor: true,
-        history
+      const revealed = activeEditorHost.value?.surface?.revealBlock(range[0][0], {
+        viewportOffset: 24
       })
+      if (!revealed) {
+        const { id, markdown, history } = currentFile.value
+        bus.emit('file-changed', {
+          id,
+          markdown,
+          cursor: currentFile.value.cursor,
+          renderCursor: true,
+          history
+        })
+      }
     }
   } else {
     window.electron.ipcRenderer.send('mt::open-file', filePath, {
@@ -223,13 +304,15 @@ const handleSearchResultClick = (searchMatch: SearchMatch): void => {
   list-style-type: none;
 }
 .search-result-item .matches ul li {
-  display: block;
-  padding: 2px 16px;
-  padding-right: 0;
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 8px 2px 14px;
   cursor: pointer;
   border-radius: var(--radius-sm);
-  /* Hide space between inline spans */
-  font-size: 0;
+  font-size: 12.5px;
 }
 
 .search-result-item .matches ul li:focus-visible {
@@ -237,19 +320,78 @@ const handleSearchResultClick = (searchMatch: SearchMatch): void => {
   box-shadow: var(--focus-ring);
 }
 .search-result-item .matches ul li .highlight {
-  background: var(--color-accent-selected);
-  line-height: 16px;
-  height: 16px;
-  display: inline-block;
+  background: var(--color-warning-soft);
   color: var(--text-primary);
-  border-radius: var(--radius-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 0 2px;
+  border-radius: 3px;
 }
 .search-result-item .matches ul li:hover {
   background: var(--surface-hover);
 }
+.search-result-item .matches ul li.is-selected {
+  background: var(--color-accent-selected);
+  color: var(--text-primary);
+}
+.search-result-item .matches ul li.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
 .search-result-item .matches ul li span {
-  font-size: 13px;
+  font-size: 12.5px;
   white-space: pre;
+}
+.sb-nav-chevron-box {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sb-nav-filename {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.sb-nav-rel-path {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-nav-line-num {
+  flex: 0 0 auto;
+  min-width: 24px;
+  text-align: right;
+  font-family: var(--font-family-mono);
+  font-size: 11px !important;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.sb-nav-snippet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-nav-count-badge {
+  font-variant-numeric: tabular-nums;
+}
+.sb-nav-show-more {
+  min-height: 24px;
+  padding: 2px 8px;
+  cursor: pointer;
+  color: var(--color-accent-text);
 }
 .search-result-item .matches .button {
   width: 130px;

@@ -247,6 +247,7 @@ export type BusEvents = {
   pasteAsPlainText: 'pasteAsPlainText'
   'print-service-clearup': undefined
   'project-tree-changed': ProjectTreeChangedPayload
+  'project-path-renamed': { src: string; dest: string; pathKind: 'file' | 'directory' }
   redo: 'redo'
   renumberFootnotes: 'renumberFootnotes'
   formatCjkMarkdown: 'formatCjkMarkdown'

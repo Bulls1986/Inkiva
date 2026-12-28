@@ -137,6 +137,7 @@ import { createTocRowModel, type VirtualTocRow } from '@/util/tocVirtualization'
 import { formatTocFoldedPill } from '@/util/tocOutline'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import type { EditorHostPort } from '@/editor/EditorHostPort'
+import { isImeComposing } from '@/components/common/inputGuards'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -182,7 +183,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  (event: 'node-click', data: { slug: unknown; blockIndex?: number }): void
+  (event: 'node-click', data: { slug: unknown; blockIndex?: number; label?: unknown }): void
   (event: 'node-expand', data: { key: string }): void
   (event: 'node-collapse', data: { key: string }): void
   (event: 'set-section-collapsed', data: { slug: string; collapsed: boolean }): void
@@ -329,7 +330,7 @@ const focusRow = (index: number): void => {
 const handleRowClick = (row: VirtualTocRow): void => {
   focusedKey.value = row.key
   focusViewport()
-  emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
+  emit('node-click', { slug: row.slug, blockIndex: row.blockIndex, label: row.label })
 }
 
 const setRowCollapsed = (row: VirtualTocRow, collapsed: boolean): void => {
@@ -369,6 +370,7 @@ const handlePillExpandClick = (key: string): void => {
 }
 
 const handleKeydown = (event: KeyboardEvent): void => {
+  if (isImeComposing(event)) return
   const targetNode = event.target as Node | null
   if (event.target !== viewport.value && (!targetNode || !viewport.value?.contains(targetNode))) {
     return
@@ -418,7 +420,12 @@ const handleKeydown = (event: KeyboardEvent): void => {
       next = index + 1
     }
   } else if (event.key === 'Enter' || event.key === ' ') {
-    emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
+    emit('node-click', { slug: row.slug, blockIndex: row.blockIndex, label: row.label })
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    props.editorHost?.focus?.()
+    return
   } else return
 
   event.preventDefault()
@@ -549,5 +556,26 @@ defineExpose({
 .toc-virtualized-tree .toc-node-label {
   flex: 1;
   min-width: 0;
+}
+
+.toc-virtualized-tree .toc-active-indicator {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.toc-virtualized-tree .el-tree-node__content.is-active {
+  background: var(--color-accent-soft);
+  color: var(--text-primary);
+}
+
+.toc-virtualized-tree .toc-node-label.is-active {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 </style>

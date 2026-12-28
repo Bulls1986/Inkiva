@@ -4,6 +4,11 @@ import { ipcMain, type WebContents } from 'electron'
 import log from 'electron-log'
 import { rgPath as bundledRgPath } from '@vscode/ripgrep'
 import { BatchGate, type Batch } from './ripgrepBackpressure'
+import {
+  isIgnoredByInkivaIgnore,
+  loadInkivaIgnoreRules,
+  type IgnoreRule
+} from '../tagsTasks/inkivaIgnore'
 import type { RipgrepRequest, RipgrepSearchOptions } from '@shared/types/ipc'
 
 const resolveRgPath = (): string => {
@@ -19,12 +24,42 @@ interface ActiveSearch {
 }
 
 const activeSearches = new Map<string, ActiveSearch>()
+const pendingStartTokens = new Map<string, { cancelled: boolean }>()
 const TEXT_MATCH_BATCH_SIZE = 128
 const FILE_PATH_BATCH_SIZE = 64
 const MAX_IN_FLIGHT_BATCHES = 2
 const MAX_QUEUED_BATCHES = 2
 
 const MAX_STDERR_BYTES = 64 * 1024
+
+interface DirectoryIgnoreState {
+  hasInkivaIgnore: boolean
+  rules: IgnoreRule[]
+}
+
+const toRelativePosix = (rootDir: string, targetPath: string): string => {
+  const rel = path.relative(rootDir, targetPath)
+  return rel.split(path.sep).join('/')
+}
+
+const loadIgnoreStatesForDirectories = async(
+  directories: string[],
+  noIgnore?: boolean
+): Promise<Map<string, DirectoryIgnoreState>> => {
+  const map = new Map<string, DirectoryIgnoreState>()
+  if (noIgnore) return map
+  await Promise.all(
+    directories.map(async(dir) => {
+      try {
+        const state = await loadInkivaIgnoreRules(dir)
+        map.set(dir, state)
+      } catch {
+        map.set(dir, { hasInkivaIgnore: false, rules: [] })
+      }
+    })
+  )
+  return map
+}
 
 const makeSearchKey = (sender: WebContents, searchId: string): string => `${sender.id}:${searchId}`
 
@@ -209,7 +244,8 @@ const startTextSearch = (
   searchId: string,
   directories: string[],
   pattern: string,
-  options: RipgrepSearchOptions
+  options: RipgrepSearchOptions,
+  ignoreStates: Map<string, DirectoryIgnoreState> = new Map()
 ): void => {
   const rgPath = resolveRgPath()
   const children: ChildProcess[] = []
@@ -219,6 +255,16 @@ const startTextSearch = (
   let pendingPaths = 0
   let pendingDirs = directories.length
   let finished = false
+  let excludedCount = 0
+  let totalEmittedMatches = 0
+  let truncated = false
+  const hasInkivaIgnore = Array.from(ignoreStates.values()).some((s) => s.hasInkivaIgnore)
+  const maxMatches =
+    typeof options.maxMatches === 'number' &&
+    Number.isFinite(options.maxMatches) &&
+    options.maxMatches > 0
+      ? Math.floor(options.maxMatches)
+      : Infinity
   let cancel = (): void => {}
 
   const pauseSources = (): void => {
@@ -237,9 +283,26 @@ const startTextSearch = (
   }
 
   const sendProgress = (num: number): boolean => {
-    const sent = sendIfAlive(sender, 'mt::rg::progress', { searchId, num })
+    const sent = sendIfAlive(sender, 'mt::rg::progress', {
+      searchId,
+      num,
+      scannedFiles: num,
+      excludedCount,
+      hasInkivaIgnore,
+      ...(truncated ? { truncated: true } : {})
+    })
     if (!sent) cancel()
     return sent
+  }
+
+  const finishTruncated = (): void => {
+    if (finished || cancelled) return
+    truncated = true
+    for (const child of children) terminateChild(child)
+    sources.clear()
+    drainers.clear()
+    pendingDirs = 0
+    maybeFinish()
   }
 
   const maybeFinish = (): void => {
@@ -247,7 +310,12 @@ const startTextSearch = (
     finished = true
     removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     gate.close()
-    sendIfAlive(sender, 'mt::rg::done', { searchId })
+    sendIfAlive(sender, 'mt::rg::done', {
+      searchId,
+      excludedCount,
+      hasInkivaIgnore,
+      truncated
+    })
   }
 
   const fail = (err: unknown): void => {
@@ -277,7 +345,12 @@ const startTextSearch = (
     drainers.clear()
     finished = true
     removeActiveSearch(makeSearchKey(sender, searchId), cancel)
-    sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
+    sendIfAlive(sender, 'mt::rg::cancelled', {
+      searchId,
+      excludedCount,
+      hasInkivaIgnore,
+      partial: true
+    })
   }
 
   const gate = new BatchGate<unknown>(
@@ -339,6 +412,14 @@ const startTextSearch = (
     let pendingEvent: { filePath: string; matches: RgMatch[] } | null = null
     let pendingLeadingContext: unknown[] = []
     let pendingMessage: PendingTextMessage | null = null
+    let ignoringCurrentFile = false
+    let ignoredFileCounted = false
+    const dirIgnoreRules = ignoreStates.get(directoryPath)?.rules ?? []
+    const isFileIgnored = (filePath: string): boolean => {
+      if (dirIgnoreRules.length === 0) return false
+      const relPosix = toRelativePosix(directoryPath, filePath)
+      return relPosix.length > 0 && isIgnoredByInkivaIgnore(relPosix, false, dirIgnoreRules)
+    }
     let outputEnded = !child.stdout
     let processClosed = false
     let childFinished = false
@@ -358,6 +439,14 @@ const startTextSearch = (
 
       if (pendingMessage.type === 'begin') {
         if (!flushPendingEvent()) return false
+        ignoringCurrentFile = isFileIgnored(pendingMessage.filePath)
+        ignoredFileCounted = false
+        if (ignoringCurrentFile) {
+          pendingEvent = null
+          pendingLeadingContext = []
+          pendingMessage = null
+          return true
+        }
         pendingEvent = { filePath: pendingMessage.filePath, matches: [] }
         pendingLeadingContext = []
         pendingMessage = null
@@ -365,11 +454,33 @@ const startTextSearch = (
       }
 
       if (pendingMessage.type === 'match') {
+        if (ignoringCurrentFile) {
+          if (!ignoredFileCounted) {
+            ignoredFileCounted = true
+            excludedCount++
+          }
+          pendingMessage = null
+          return true
+        }
         const { data } = pendingMessage
+        const matchFilePath = getText(data.path)
         if (!pendingEvent) {
-          pendingEvent = { filePath: getText(data.path), matches: [] }
+          if (isFileIgnored(matchFilePath)) {
+            ignoringCurrentFile = true
+            ignoredFileCounted = true
+            excludedCount++
+            pendingMessage = null
+            return true
+          }
+          pendingEvent = { filePath: matchFilePath, matches: [] }
         }
         while (pendingMessage.nextSubmatchIndex < data.submatches.length) {
+          if (totalEmittedMatches >= maxMatches) {
+            if (pendingEvent?.matches.length && !flushPendingEvent()) return false
+            pendingMessage = null
+            finishTruncated()
+            return true
+          }
           if (pendingEvent.matches.length >= TEXT_MATCH_BATCH_SIZE && !flushPendingEvent()) {
             return false
           }
@@ -387,9 +498,26 @@ const startTextSearch = (
             leadingContextLines: [...pendingLeadingContext],
             trailingContextLines: pendingMessage.trailingContextLines
           })
+          totalEmittedMatches++
           pendingMessage.nextSubmatchIndex++
         }
+        if (totalEmittedMatches >= maxMatches) {
+          if (pendingEvent?.matches.length && !flushPendingEvent()) return false
+          pendingMessage = null
+          finishTruncated()
+          return true
+        }
         pendingMessage = null
+        return true
+      }
+
+      if (ignoringCurrentFile) {
+        ignoringCurrentFile = false
+        ignoredFileCounted = false
+        pendingEvent = null
+        pendingMessage = null
+        pendingPaths++
+        if (!sendProgress(pendingPaths)) return false
         return true
       }
 
@@ -442,10 +570,11 @@ const startTextSearch = (
     }
 
     const drain = (): void => {
-      if (draining || cancelled || finished) return
+      if (draining || cancelled || finished || truncated) return
       draining = true
       try {
         while (!gate.isFull) {
+          if (truncated) break
           if (pendingMessage && !drainPendingMessage()) {
             pauseSources()
             return
@@ -509,7 +638,8 @@ const startFileSearch = (
   sender: WebContents,
   searchId: string,
   directories: string[],
-  options: RipgrepSearchOptions
+  options: RipgrepSearchOptions,
+  ignoreStates: Map<string, DirectoryIgnoreState> = new Map()
 ): void => {
   const rgPath = resolveRgPath()
   const children: ChildProcess[] = []
@@ -519,6 +649,8 @@ const startFileSearch = (
   let pendingPaths = 0
   let pendingDirs = directories.length
   let finished = false
+  let excludedCount = 0
+  const hasInkivaIgnore = Array.from(ignoreStates.values()).some((s) => s.hasInkivaIgnore)
   let cancel = (): void => {}
 
   const pauseSources = (): void => {
@@ -537,7 +669,13 @@ const startFileSearch = (
   }
 
   const sendProgress = (num: number): boolean => {
-    const sent = sendIfAlive(sender, 'mt::rg::progress', { searchId, num })
+    const sent = sendIfAlive(sender, 'mt::rg::progress', {
+      searchId,
+      num,
+      scannedFiles: num,
+      excludedCount,
+      hasInkivaIgnore
+    })
     if (!sent) cancel()
     return sent
   }
@@ -547,7 +685,11 @@ const startFileSearch = (
     finished = true
     removeActiveSearch(makeSearchKey(sender, searchId), cancel)
     gate.close()
-    sendIfAlive(sender, 'mt::rg::done', { searchId })
+    sendIfAlive(sender, 'mt::rg::done', {
+      searchId,
+      excludedCount,
+      hasInkivaIgnore
+    })
   }
 
   const fail = (err: unknown): void => {
@@ -637,9 +779,18 @@ const startFileSearch = (
       return true
     }
 
+    const dirIgnoreRules = ignoreStates.get(directoryPath)?.rules ?? []
     const processPathLine = (line: string): boolean => {
       if (!line) return true
-      pendingPathBatch.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+      const normalizedLine = line.endsWith('\r') ? line.slice(0, -1) : line
+      if (dirIgnoreRules.length > 0) {
+        const relPosix = toRelativePosix(directoryPath, normalizedLine)
+        if (relPosix.length > 0 && isIgnoredByInkivaIgnore(relPosix, false, dirIgnoreRules)) {
+          excludedCount++
+          return true
+        }
+      }
+      pendingPathBatch.push(normalizedLine)
       if (pendingPathBatch.length >= FILE_PATH_BATCH_SIZE) return flushPathBatch()
       return true
     }
@@ -716,16 +867,38 @@ const startFileSearch = (
 }
 
 export const registerRipgrepHandlers = (): void => {
-  ipcMain.handle('mt::rg::start', (event, req: RipgrepRequest) => {
+  ipcMain.handle('mt::rg::start', async(event, req: RipgrepRequest) => {
     const { searchId, mode, directories, pattern, options } = req
     const key = `${event.sender.id}:${searchId}`
+    const prevPending = pendingStartTokens.get(key)
+    if (prevPending) prevPending.cancelled = true
     activeSearches.get(key)?.cancel()
-    if (mode === 'files') startFileSearch(event.sender, searchId, directories, options || {})
-    else startTextSearch(event.sender, searchId, directories, pattern, options || {})
+
+    const token = { cancelled: false }
+    pendingStartTokens.set(key, token)
+    const ignoreStates = await loadIgnoreStatesForDirectories(directories, options?.noIgnore)
+    if (pendingStartTokens.get(key) === token) {
+      pendingStartTokens.delete(key)
+    }
+    if (token.cancelled || event.sender.isDestroyed()) {
+      sendIfAlive(event.sender, 'mt::rg::cancelled', { searchId, partial: true })
+      return { searchId }
+    }
+
+    if (mode === 'files') {
+      startFileSearch(event.sender, searchId, directories, options || {}, ignoreStates)
+    } else {
+      startTextSearch(event.sender, searchId, directories, pattern, options || {}, ignoreStates)
+    }
     return { searchId }
   })
   ipcMain.on('mt::rg::cancel', (event, searchId: string) => {
     const key = `${event.sender.id}:${searchId}`
+    const pending = pendingStartTokens.get(key)
+    if (pending) {
+      pending.cancelled = true
+      pendingStartTokens.delete(key)
+    }
     const entry = activeSearches.get(key)
     if (entry && entry.sender === event.sender) entry.cancel()
   })

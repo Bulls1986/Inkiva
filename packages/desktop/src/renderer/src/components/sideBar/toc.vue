@@ -23,7 +23,7 @@
       class="toc-pinned-header"
       data-testid="right-outline-header"
     >
-      <span class="toc-pinned-title">{{ t('sideBar.toc.pinnedTitle') }}</span>
+      <span class="toc-pinned-title">{{ t('outlineNav.title') }}</span>
       <button
         type="button"
         class="toc-toolbar-button toc-pin-btn is-pinned"
@@ -48,14 +48,21 @@
         </svg>
       </button>
     </div>
+    <div
+      v-else
+      class="toc-pinned-header sb-nav-outline-header"
+      data-testid="left-outline-header"
+    >
+      <span class="toc-pinned-title">{{ t('outlineNav.title') }}</span>
+    </div>
     <div class="toc-toolbar">
       <el-input
         v-model="searchQuery"
         data-testid="toc-search"
         size="small"
         clearable
-        :aria-label="t('sideBar.toc.search')"
-        :placeholder="t('sideBar.toc.search')"
+        :aria-label="t('outlineNav.filterPlaceholder')"
+        :placeholder="t('outlineNav.filterPlaceholder')"
       />
       <div class="toc-toolbar-actions">
         <button
@@ -263,9 +270,20 @@
     />
     <div
       v-else
-      class="toc-empty"
+      class="toc-empty sb-nav-outline-empty"
+      data-testid="toc-empty-state"
     >
-      {{ searchQuery ? t('sideBar.toc.noMatches') : t('sideBar.toc.empty') }}
+      <template v-if="searchQuery">
+        {{ t('sideBar.toc.noMatches') }}
+      </template>
+      <template v-else>
+        <div class="sb-nav-outline-empty-title">
+          {{ t('outlineNav.emptyTitle') }}
+        </div>
+        <p class="sb-nav-outline-empty-desc">
+          {{ t('outlineNav.emptyDescription') }}
+        </p>
+      </template>
     </div>
     <div
       v-if="contextMenuState"
@@ -317,6 +335,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
+import { buildNavigationAnchor, useNavigationHistoryStore } from '@/store/navigationHistory'
+import { isImeComposing } from '@/components/common/inputGuards'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { outlineHeatmapSignal } from '@/store/outlineStudioSignals'
@@ -360,6 +380,7 @@ const props = withDefaults(
 const { t } = useI18n()
 
 const editorStore = useEditorStore()
+const navStore = useNavigationHistoryStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
 
@@ -722,10 +743,30 @@ const collapseAll = (): void => {
   bus.emit('view:fold-all')
 }
 
-const handleClick = (data: { slug?: unknown; blockIndex?: unknown }): void => {
+const handleClick = (data: { slug?: unknown; blockIndex?: unknown; label?: unknown }): void => {
   if (suppressNextClick) {
     suppressNextClick = false
     return
+  }
+  const sourceAnchor = buildNavigationAnchor(currentFile.value, {
+    headingSlug: activeTocSlug.value ?? null
+  })
+  const blockIndex =
+    typeof data.blockIndex === 'number' && Number.isInteger(data.blockIndex) && data.blockIndex >= 0
+      ? data.blockIndex
+      : 0
+  const targetLabel =
+    typeof data.label === 'string' && data.label.trim().length > 0
+      ? data.label.trim()
+      : t('outlineNav.title')
+  if (sourceAnchor) {
+    navStore.recordJump(sourceAnchor, targetLabel, {
+      tabId: currentFile.value?.id ?? '',
+      pathname: currentFile.value?.pathname ?? '',
+      blockIndex,
+      headingSlug: typeof data.slug === 'string' ? data.slug : null,
+      line: blockIndex + 1
+    })
   }
   if (
     props.editorHost &&
@@ -1118,6 +1159,18 @@ const isKeyboardFocusTrigger = (event: KeyboardEvent): boolean => {
 }
 
 const handleOutlineKeydown = (event: KeyboardEvent): void => {
+  if (isImeComposing(event)) return
+  if (event.key === 'Escape' && !contextMenuState.value && !dragState.isDragging) {
+    const target = event.target as HTMLElement | null
+    if (target?.closest('input, textarea') && searchQuery.value) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    props.editorHost?.focus?.()
+    bus.emit('editor-focus')
+    return
+  }
   const target = event.target as HTMLElement | null
   const isInsideTextInput = Boolean(target?.closest('input, textarea'))
   if (event.key === 'Tab' || (!isInsideTextInput && isKeyboardFocusTrigger(event))) {
@@ -1290,6 +1343,18 @@ watch(
   { flush: 'post' }
 )
 
+watch(
+  activeNodeKey,
+  async (nextKey) => {
+    if (!nextKey || shouldVirtualize.value) return
+    await nextTick()
+    if (document.activeElement && rootRef.value?.contains(document.activeElement)) return
+    const el = rootRef.value?.querySelector(`[data-toc-key="${CSS.escape(nextKey)}"]`) as HTMLElement | null
+    el?.scrollIntoView?.({ block: 'nearest' })
+  },
+  { flush: 'post' }
+)
+
 onBeforeUnmount(() => {
   cancelDrag()
 })
@@ -1420,12 +1485,31 @@ onBeforeUnmount(() => {
 .side-bar-toc .toc-active-indicator {
   position: absolute;
   left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
   border-radius: 2px;
   background: var(--color-accent);
   pointer-events: none;
+}
+
+.side-bar-toc .sb-nav-outline-empty {
+  padding: 20px 18px;
+  opacity: 1;
+}
+
+.side-bar-toc .sb-nav-outline-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.side-bar-toc .sb-nav-outline-empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 .side-bar-toc .toc-toggle-slot {

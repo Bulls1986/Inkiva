@@ -1,9 +1,44 @@
 <template>
-  <div class="side-bar-search">
+  <div
+    ref="searchRootRef"
+    class="side-bar-search sb-nav-search"
+    @keydown="handlePanelKeydown"
+  >
     <div class="search-controls-stack">
+      <div class="sb-nav-header-row">
+        <span class="sb-nav-panel-title">{{ t('sidebarSearch.title') }}</span>
+        <div
+          class="sb-nav-segmented"
+          role="group"
+          :aria-label="t('sidebarSearch.scopeLabel')"
+          data-testid="search-scope-switch"
+        >
+          <button
+            type="button"
+            class="sb-nav-seg-btn"
+            :class="{ 'is-active': searchScope === 'currentDocument' }"
+            :aria-pressed="searchScope === 'currentDocument'"
+            data-testid="search-scope-document"
+            @click="setSearchScope('currentDocument')"
+          >
+            {{ t('sidebarSearch.scopeDocument') }}
+          </button>
+          <button
+            type="button"
+            class="sb-nav-seg-btn"
+            :class="{ 'is-active': searchScope === 'currentFolder' }"
+            :aria-pressed="searchScope === 'currentFolder'"
+            data-testid="search-scope-folder"
+            @click="setSearchScope('currentFolder')"
+          >
+            {{ t('sidebarSearch.scopeFolder') }}
+          </button>
+        </div>
+      </div>
+
       <div class="search-input-row">
         <button
-          v-if="hasOpenedFolder"
+          v-if="hasOpenedFolder && searchScope === 'currentFolder'"
           type="button"
           class="replace-expand-btn"
           :class="{ expanded: isReplaceExpanded }"
@@ -31,23 +66,35 @@
         <div class="search-inputs-col">
           <div
             class="search-wrapper"
-            :class="{ 'has-error': Boolean(patternErrorText) }"
+            :class="{ 'has-error': Boolean(patternErrorText || currentDocErrorText) }"
           >
             <input
               ref="searchEl"
               v-model="keyword"
               type="text"
               class="search-input"
-              :placeholder="t('sideBar.search.searchInFolder')"
-              :aria-label="t('sideBar.search.searchInFolder')"
+              :placeholder="dynamicPlaceholder"
+              :aria-label="dynamicPlaceholder"
               data-testid="sidebar-search-input"
               @input="handleSearchInput"
+              @keydown="handleSearchInputKeydown"
             >
+            <button
+              v-if="keyword"
+              type="button"
+              class="sb-nav-clear-btn"
+              :title="t('sidebarSearch.clearKeyword')"
+              :aria-label="t('sidebarSearch.clearKeyword')"
+              data-testid="sidebar-search-clear"
+              @click.stop="clearKeyword"
+            >
+              ×
+            </button>
             <div class="controls">
               <button
                 type="button"
-                :title="t('search.caseSensitive')"
-                :aria-label="t('search.caseSensitive')"
+                :title="t('sidebarSearch.caseSensitive')"
+                :aria-label="t('sidebarSearch.caseSensitive')"
                 :aria-pressed="isCaseSensitive"
                 class="is-case-sensitive"
                 :class="{ active: isCaseSensitive }"
@@ -57,8 +104,8 @@
               </button>
               <button
                 type="button"
-                :title="t('search.wholeWord')"
-                :aria-label="t('search.wholeWord')"
+                :title="t('sidebarSearch.wholeWord')"
+                :aria-label="t('sidebarSearch.wholeWord')"
                 :aria-pressed="isWholeWord"
                 class="is-whole-word"
                 :class="{ active: isWholeWord }"
@@ -68,8 +115,8 @@
               </button>
               <button
                 type="button"
-                :title="t('search.useRegex')"
-                :aria-label="t('search.useRegex')"
+                :title="t('sidebarSearch.useRegex')"
+                :aria-label="t('sidebarSearch.useRegex')"
                 :aria-pressed="isRegexp"
                 class="is-regex"
                 :class="{ active: isRegexp }"
@@ -81,7 +128,7 @@
           </div>
 
           <div
-            v-if="isReplaceExpanded && hasOpenedFolder"
+            v-if="isReplaceExpanded && hasOpenedFolder && searchScope === 'currentFolder'"
             class="replace-input-wrap"
           >
             <input
@@ -107,7 +154,15 @@
       </div>
 
       <div
-        v-if="isReplaceExpanded && hasOpenedFolder"
+        v-if="currentDocErrorText && !isReplaceExpanded"
+        class="batch-replace-error-inline"
+        role="alert"
+      >
+        {{ currentDocErrorText }}
+      </div>
+
+      <div
+        v-if="isReplaceExpanded && hasOpenedFolder && searchScope === 'currentFolder'"
         class="batch-replace-scope-bar tabular-nums"
         data-testid="batch-replace-scope-bar"
       >
@@ -166,7 +221,7 @@
       </div>
     </div>
 
-    <template v-if="isReplaceExpanded && hasOpenedFolder">
+    <template v-if="isReplaceExpanded && hasOpenedFolder && searchScope === 'currentFolder'">
       <div
         v-if="previewRunning"
         class="search-message-section"
@@ -305,58 +360,22 @@
 
     <template v-else>
       <div
-        v-if="showNoResultFoundMessage"
-        class="search-message-section"
+        v-if="pathSyncNoticeVisible"
+        class="sb-nav-sync-banner"
+        role="status"
+        aria-live="polite"
+        data-testid="search-path-sync-banner"
       >
-        {{ t('sideBar.search.noResultsFound') }}
-      </div>
-      <div
-        v-if="searchErrorString"
-        class="search-message-section"
-      >
-        {{ searchErrorString }}
+        {{ t('sidebarSearch.pathSyncedNotice') }}
       </div>
 
+      <!-- State 1: No folder opened guide when user switches to Current Folder -->
       <div
-        v-show="showSearchCancelArea"
-        class="cancel-area"
-      >
-        <el-button
-          type="primary"
-          size="mini"
-          @click="cancelSearcher"
-        >
-          {{ t('sideBar.search.cancel') }} <VideoPause />
-        </el-button>
-      </div>
-      <div
-        v-if="searchResult.length"
-        class="search-result-info"
-        :class="{ 'search-result-deferred-hidden': !showSearchResultTree }"
-        :aria-hidden="!showSearchResultTree"
-      >
-        {{ searchResultInfo }}
-      </div>
-      <div
-        v-if="searchResult.length"
-        class="search-result"
-        :class="{ 'search-result-deferred-hidden': !showSearchResultTree }"
-        :aria-hidden="!showSearchResultTree"
-      >
-        <search-result-item
-          v-for="(item, index) of renderedSearchResult"
-          :key="index"
-          :search-result="item"
-        />
-      </div>
-      <div
-        v-else
+        v-if="showNoFolderOpenedMessage"
         class="empty"
+        data-testid="search-no-folder-guide"
       >
-        <div
-          v-if="showNoFolderOpenedMessage"
-          class="no-data"
-        >
+        <div class="no-data">
           <svg
             class="empty-state-icon"
             viewBox="0 0 32 32"
@@ -377,48 +396,302 @@
             <path d="M19.8 19.8L26.5 26.5" />
           </svg>
           <div class="empty-state-title">
-            {{ t('sideBar.search.noFolderOpen') }}
+            {{ t('sidebarSearch.noFolderTitle') }}
           </div>
           <p class="empty-state-copy">
-            {{ t('sideBar.search.noFolderDescription') }}
+            {{ t('sidebarSearch.noFolderDescription') }}
           </p>
-          <el-button
-            text
-            bg
-            type="primary"
-            @click="openFolder"
-          >
-            {{ t('sideBar.search.openFolder') }}
-          </el-button>
-        </div>
-        <div
-          v-else-if="!showNoResultFoundMessage && !searchErrorString && !keyword"
-          class="no-data"
-        >
-          <svg
-            class="empty-state-icon"
-            viewBox="0 0 32 32"
-            width="32"
-            height="32"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle
-              cx="14"
-              cy="14"
-              r="7.5"
-            />
-            <path d="M19.8 19.8L26.5 26.5" />
-          </svg>
-          <p class="empty-state-copy">
-            {{ t('sideBar.search.emptyPrompt') }}
-          </p>
+          <div class="sb-nav-empty-actions">
+            <el-button
+              text
+              bg
+              type="primary"
+              data-testid="search-open-folder-btn"
+              @click="openFolder"
+            >
+              {{ t('sidebarSearch.openFolder') }}
+            </el-button>
+            <button
+              type="button"
+              class="sb-nav-secondary-btn"
+              data-testid="search-fallback-doc-btn"
+              @click="setSearchScope('currentDocument')"
+            >
+              {{ t('sidebarSearch.searchCurrentDoc') }}
+            </button>
+          </div>
         </div>
       </div>
+
+      <template v-else>
+        <!-- State 3: Indexing progress + cancel -->
+        <div
+          v-if="searcherRunning && searchScope === 'currentFolder'"
+          class="sb-nav-progress-bar"
+          role="status"
+          data-testid="search-indexing-bar"
+        >
+          <span class="sb-nav-progress-text tabular-nums">
+            {{
+              t('sidebarSearch.indexingProgress', {
+                folder: activeFolderName,
+                scanned: scannedFilesCount
+              })
+            }}
+          </span>
+          <button
+            type="button"
+            class="sb-nav-inline-action"
+            data-testid="search-cancel-index-btn"
+            @click="cancelSearcher"
+          >
+            {{ t('sidebarSearch.cancelIndexing') }}
+          </button>
+        </div>
+
+        <div
+          v-else-if="searchCancelledPartial && searchScope === 'currentFolder'"
+          class="sb-nav-partial-bar"
+          role="status"
+          data-testid="search-partial-banner"
+        >
+          <span class="sb-nav-progress-text">{{ t('sidebarSearch.cancelledPartialNotice') }}</span>
+          <button
+            type="button"
+            class="sb-nav-inline-action"
+            data-testid="search-reindex-btn"
+            @click="search"
+          >
+            {{ t('sidebarSearch.reindexAction') }}
+          </button>
+        </div>
+
+        <div
+          v-if="searchErrorString"
+          class="search-message-section"
+        >
+          {{ searchErrorString }}
+        </div>
+
+        <!-- Summary & controls bar -->
+        <div
+          v-if="searchScope === 'currentDocument' && currentDocResult.matches.length > 0"
+          class="sb-nav-summary-bar tabular-nums"
+          data-testid="search-doc-summary"
+        >
+          <span class="sb-nav-summary-text">
+            {{
+              t('sidebarSearch.docMatchPosition', {
+                current: activeDocMatchIndex + 1,
+                total: currentDocResult.matches.length
+              })
+            }}
+          </span>
+          <div class="sb-nav-summary-actions">
+            <button
+              type="button"
+              class="sb-nav-micro-arrow"
+              :title="t('sidebarSearch.prevMatch')"
+              :aria-label="t('sidebarSearch.prevMatch')"
+              data-testid="search-doc-prev-btn"
+              @click="stepCurrentDocMatch(-1)"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="sb-nav-micro-arrow"
+              :title="t('sidebarSearch.nextMatch')"
+              :aria-label="t('sidebarSearch.nextMatch')"
+              data-testid="search-doc-next-btn"
+              @click="stepCurrentDocMatch(1)"
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              class="sb-nav-text-link"
+              @click="clearKeyword"
+            >
+              {{ t('sidebarSearch.clearShort') }}
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-else-if="searchScope === 'currentFolder' && searchResult.length > 0"
+          class="sb-nav-summary-bar tabular-nums"
+          data-testid="search-folder-summary"
+        >
+          <span class="sb-nav-summary-text">
+            {{
+              t('sidebarSearch.folderMatchSummary', {
+                matchCount: totalFolderMatches,
+                fileCount: searchResult.length
+              })
+            }}
+          </span>
+          <div class="sb-nav-summary-actions">
+            <button
+              type="button"
+              class="sb-nav-micro-arrow"
+              :title="allGroupsExpanded ? t('sidebarSearch.collapseAll') : t('sidebarSearch.expandAll')"
+              :aria-label="allGroupsExpanded ? t('sidebarSearch.collapseAll') : t('sidebarSearch.expandAll')"
+              data-testid="search-toggle-expand-btn"
+              @click="toggleExpandAllGroups"
+            >
+              {{ allGroupsExpanded ? '−' : '+' }}
+            </button>
+            <button
+              type="button"
+              class="sb-nav-text-link"
+              @click="clearSearchAndFilters"
+            >
+              {{ t('sidebarSearch.clearFilters') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- .inkivaignore exclusion bar (only when rules exist and hits were skipped) -->
+        <div
+          v-if="showIgnoreBanner"
+          class="sb-nav-ignore-bar"
+          role="status"
+          data-testid="search-ignore-banner"
+        >
+          <span class="sb-nav-ignore-text">
+            {{ t('sidebarSearch.excludedByIgnore', { count: excludedCount }) }}
+          </span>
+          <button
+            type="button"
+            class="sb-nav-text-link"
+            data-testid="search-view-ignore-rules-btn"
+            @click="openIgnoreRulesFile"
+          >
+            {{ t('sidebarSearch.viewRules') }}
+          </button>
+        </div>
+
+        <!-- State 4: Results -->
+        <div
+          v-if="activeResultGroups.length"
+          ref="resultListRef"
+          class="search-result"
+          :class="{ 'search-result-deferred-hidden': !showSearchResultTree }"
+          :aria-hidden="!showSearchResultTree"
+        >
+          <search-result-item
+            v-for="item of renderedSearchResult"
+            :key="item.filePath"
+            :search-result="item"
+            :root-path="searchScope === 'currentFolder' ? searchRootPath : ''"
+            :all-expanded="searchScope === 'currentDocument' ? true : allGroupsExpanded"
+            :active-match-index="searchScope === 'currentDocument' ? activeDocMatchIndex : null"
+          />
+          <div
+            v-if="isResultsTruncated"
+            class="sb-nav-truncated-bar"
+            role="status"
+            data-testid="search-truncated-notice"
+          >
+            {{ t('sidebarSearch.truncatedNotice', { max: MAX_DISPLAY_MATCHES }) }}
+          </div>
+        </div>
+
+        <!-- State 5: No match empty state -->
+        <div
+          v-else-if="showNoResultFoundMessage"
+          class="empty"
+          data-testid="search-no-match-state"
+        >
+          <div class="no-data">
+            <div class="empty-state-title">
+              {{ t('sidebarSearch.noMatchTitle', { keyword }) }}
+            </div>
+            <p class="empty-state-copy">
+              {{ activeFilterSummary }}
+            </p>
+            <div class="sb-nav-empty-actions">
+              <button
+                type="button"
+                class="sb-nav-primary-btn"
+                data-testid="search-clear-all-btn"
+                @click="clearSearchAndFilters"
+              >
+                {{ t('sidebarSearch.clearSearchAndFilters') }}
+              </button>
+              <button
+                v-if="searchScope === 'currentDocument' && hasOpenedFolder"
+                type="button"
+                class="sb-nav-secondary-btn"
+                data-testid="search-switch-to-folder-btn"
+                @click="switchToFolderAndSearch"
+              >
+                {{ t('sidebarSearch.searchInFolderInstead') }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- State 2: Idle + recent 5 searches -->
+        <div
+          v-else-if="!keyword.trim() && !searchErrorString"
+          class="empty"
+          data-testid="search-idle-state"
+        >
+          <div class="no-data">
+            <svg
+              class="empty-state-icon"
+              viewBox="0 0 32 32"
+              width="32"
+              height="32"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle
+                cx="14"
+                cy="14"
+                r="7.5"
+              />
+              <path d="M19.8 19.8L26.5 26.5" />
+            </svg>
+            <p class="empty-state-copy">
+              {{ idlePromptText }}
+            </p>
+            <div
+              v-if="recentSearches.length"
+              class="sb-nav-recent-wrap"
+              data-testid="search-recent-list"
+            >
+              <div class="sb-nav-recent-head">
+                <span>{{ t('sidebarSearch.recentTitle') }}</span>
+                <button
+                  type="button"
+                  class="sb-nav-text-link"
+                  @click="clearRecentSearches"
+                >
+                  {{ t('sidebarSearch.clearRecent') }}
+                </button>
+              </div>
+              <div class="sb-nav-recent-chips">
+                <button
+                  v-for="item in recentSearches"
+                  :key="item"
+                  type="button"
+                  class="sb-nav-recent-chip"
+                  @click="applyRecentSearch(item)"
+                >
+                  {{ item }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
     </template>
   </div>
 </template>
@@ -430,6 +703,9 @@ import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { buildNavigationAnchor, useNavigationHistoryStore } from '@/store/navigationHistory'
+import { activeEditorHost } from '@/editor/activeEditorHost'
+import { isImeComposing } from '@/components/common/inputGuards'
 import { storeToRefs } from 'pinia'
 import bus from '../../bus'
 import log from 'electron-log'
@@ -440,9 +716,24 @@ import RipgrepDirectorySearcher from '../../node/ripgrepSearcher'
 import FindCaseIcon from '@/assets/icons/searchIcons/iconCase.svg'
 import FindWordIcon from '@/assets/icons/searchIcons/iconWord.svg'
 import FindRegexIcon from '@/assets/icons/searchIcons/iconRegex.svg'
-import { VideoPause } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import type { SearchResult } from './types'
+import {
+  loadLastSearchScope,
+  loadRecentSearches,
+  MAX_DISPLAY_MATCHES,
+  pushRecentSearch,
+  remapSearchResultsForPathChange,
+  resolveDefaultSearchScope,
+  saveLastSearchScope,
+  saveRecentSearches,
+  searchBufferText,
+  toSearchMatchesFromCurrentDoc,
+  truncateSearchResultsToMatchCap,
+  type CurrentDocSearchResult,
+  type PathRenameEvent,
+  type SearchScope
+} from './searchState'
 import type {
   BatchReplaceFileSummary,
   BatchReplaceMatch,
@@ -471,6 +762,7 @@ const { t } = useI18n()
 const layoutStore = useLayoutStore()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
+const navStore = useNavigationHistoryStore()
 const preferencesStore = usePreferencesStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 
@@ -480,7 +772,10 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 let searchGeneration = 0
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 let previewGeneration = 0
+let pathSyncTimer: ReturnType<typeof setTimeout> | null = null
 
+const searchRootRef = ref<HTMLElement | null>(null)
+const resultListRef = ref<HTMLElement | null>(null)
 const keyword = ref('')
 const replacementText = ref('')
 const isReplaceExpanded = ref(false)
@@ -504,6 +799,17 @@ const isRegexp = ref(false)
 const searchEl = ref<HTMLInputElement | null>(null)
 const searchNeedsRefresh = ref(false)
 
+const scannedFilesCount = ref(0)
+const excludedCount = ref(0)
+const hasInkivaIgnore = ref(false)
+const folderTruncated = ref(false)
+const searchCancelledPartial = ref(false)
+const allGroupsExpanded = ref(true)
+const pathSyncNoticeVisible = ref(false)
+const recentSearches = ref<string[]>(loadRecentSearches())
+const activeDocMatchIndex = ref(0)
+const currentDocResult = ref<CurrentDocSearchResult>({ total: 0, truncated: false, matches: [] })
+
 const { rightColumn, showSideBar } = storeToRefs(layoutStore)
 const isSearchPanelActive = computed(
   () => showSideBar.value && rightColumn.value === 'search'
@@ -511,6 +817,86 @@ const isSearchPanelActive = computed(
 const { currentFile, tabs } = storeToRefs(editorStore)
 const { projectTree } = storeToRefs(projectStore)
 const hasOpenedFolder = computed(() => Boolean(projectTree.value?.pathname))
+
+const searchScope = ref<SearchScope>(
+  resolveDefaultSearchScope(Boolean(projectTree.value?.pathname), loadLastSearchScope())
+)
+
+const activeFolderName = computed(() => {
+  if (projectTree.value?.name) return projectTree.value.name
+  if (projectTree.value?.pathname) return window.path.basename(projectTree.value.pathname)
+  return ''
+})
+
+const activeDocumentName = computed(() => {
+  if (currentFile.value?.filename) return currentFile.value.filename
+  if (currentFile.value?.pathname) return window.path.basename(currentFile.value.pathname)
+  return t('sidebarSearch.untitledDoc')
+})
+
+const dynamicPlaceholder = computed(() =>
+  searchScope.value === 'currentDocument'
+    ? t('sidebarSearch.placeholderDoc', { name: activeDocumentName.value })
+    : t('sidebarSearch.placeholderFolder', { name: activeFolderName.value || t('sidebarSearch.folderFallback') })
+)
+
+const idlePromptText = computed(() =>
+  searchScope.value === 'currentDocument'
+    ? t('sidebarSearch.idleDocPrompt', { name: activeDocumentName.value })
+    : t('sidebarSearch.idleFolderPrompt', { name: activeFolderName.value || t('sidebarSearch.folderFallback') })
+)
+
+const currentDocErrorText = computed(() => {
+  if (searchScope.value !== 'currentDocument' || !currentDocResult.value.regexError) return ''
+  return t('sidebarSearch.invalidRegex')
+})
+
+const totalFolderMatches = computed(() =>
+  searchResult.value.reduce((acc, item) => acc + item.matches.length, 0)
+)
+
+const activeResultGroups = computed<SearchResult[]>(() => {
+  if (searchScope.value === 'currentDocument') {
+    if (currentDocResult.value.matches.length === 0) return []
+    const filePath = currentFile.value?.pathname || activeDocumentName.value
+    return [
+      {
+        filePath,
+        matches: toSearchMatchesFromCurrentDoc(currentDocResult.value.matches)
+      }
+    ]
+  }
+  return searchResult.value
+})
+
+const isResultsTruncated = computed(() =>
+  searchScope.value === 'currentDocument'
+    ? currentDocResult.value.truncated
+    : folderTruncated.value
+)
+
+const showIgnoreBanner = computed(
+  () => searchScope.value === 'currentFolder' && hasInkivaIgnore.value && excludedCount.value > 0
+)
+
+const activeFilterSummary = computed(() => {
+  const scopeLabel =
+    searchScope.value === 'currentDocument'
+      ? t('sidebarSearch.scopeDocument')
+      : t('sidebarSearch.scopeFolder')
+  const flags: string[] = []
+  if (isCaseSensitive.value) flags.push(t('sidebarSearch.caseSensitive'))
+  if (isWholeWord.value) flags.push(t('sidebarSearch.wholeWord'))
+  if (isRegexp.value) flags.push(t('sidebarSearch.useRegex'))
+  const base =
+    flags.length > 0
+      ? t('sidebarSearch.noMatchScopeWithFlags', { scope: scopeLabel, flags: flags.join(' · ') })
+      : t('sidebarSearch.noMatchScopeOnly', { scope: scopeLabel })
+  if (searchScope.value === 'currentFolder' && hasInkivaIgnore.value && excludedCount.value > 0) {
+    return `${base} · ${t('sidebarSearch.noMatchIgnoreHint')}`
+  }
+  return base
+})
 
 const selectedSummary = computed(() =>
   countSelectedBatchReplace(selectionMap.value, previewResult.value?.files ?? [])
@@ -541,29 +927,22 @@ const searchMatches = computed(() => currentFile.value?.searchMatches)
 
 const searchRootPath = computed(() => {
   if (projectTree.value?.pathname) return projectTree.value.pathname
-  const currentPath = currentFile.value?.pathname
-  return currentPath ? window.path.dirname(currentPath) : ''
+  return ''
 })
 
-const renderedSearchResult = computed(() => limitSearchResults(searchResult.value))
-
-const searchResultInfo = computed(() => {
-  const fileCount = searchResult.value.length
-  const matchCount = searchResult.value.reduce((acc, item) => {
-    return acc + item.matches.length
-  }, 0)
-
-  return t('search.searchResultInfo', { matchCount, fileCount })
-})
+const renderedSearchResult = computed(() => limitSearchResults(activeResultGroups.value))
 
 const showNoFolderOpenedMessage = computed(() => {
-  return !searchRootPath.value
+  return searchScope.value === 'currentFolder' && !hasOpenedFolder.value
 })
 
 const showNoResultFoundMessage = computed(() => {
-  return (
-    searchResult.value.length === 0 && searcherRunning.value === false && keyword.value.length > 0
-  )
+  if (showNoFolderOpenedMessage.value) return false
+  if (!keyword.value.trim()) return false
+  if (searchScope.value === 'currentDocument') {
+    return currentDocResult.value.matches.length === 0 && !currentDocResult.value.regexError
+  }
+  return searchResult.value.length === 0 && searcherRunning.value === false && !searchCancelledPartial.value
 })
 
 const clearSearchTimer = (): void => {
@@ -609,34 +988,101 @@ const finishSearch = (generation: number, resultMap: Map<string, SearchResult>):
   stopShowSearchCancelAreaTimer()
 }
 
+const recordRecentQuery = (raw: string): void => {
+  const trimmed = raw.trim()
+  if (!trimmed) return
+  recentSearches.value = pushRecentSearch(recentSearches.value, trimmed)
+  saveRecentSearches(recentSearches.value)
+}
+
+const runCurrentDocumentSearch = (): void => {
+  const text = currentFile.value?.markdown ?? ''
+  if (!keyword.value.trim()) {
+    currentDocResult.value = { total: 0, truncated: false, matches: [] }
+    activeDocMatchIndex.value = 0
+    showSearchResultTree.value = false
+    return
+  }
+  const result = searchBufferText(text, keyword.value, {
+    isCaseSensitive: isCaseSensitive.value,
+    isWholeWord: isWholeWord.value,
+    isRegexp: isRegexp.value,
+    maxHits: MAX_DISPLAY_MATCHES
+  })
+  currentDocResult.value = result
+  activeDocMatchIndex.value = 0
+  showSearchResultTree.value = result.matches.length > 0
+  searcherRunning.value = false
+}
+
 const performSearch = (generation: number): void => {
   searchTimer = null
   if (generation !== searchGeneration) return
 
+  if (!keyword.value.trim()) {
+    searcherRunning.value = false
+    currentDocResult.value = { total: 0, truncated: false, matches: [] }
+    return
+  }
+
+  recordRecentQuery(keyword.value)
+
+  if (searchScope.value === 'currentDocument') {
+    runCurrentDocumentSearch()
+    return
+  }
+
   const rootDirectoryPath = searchRootPath.value
-  if (!rootDirectoryPath || !keyword.value.trim()) {
+  if (!rootDirectoryPath) {
     searcherRunning.value = false
     return
   }
 
   let canceled = false
+  let matchTotal = 0
   const resultMap = new Map<string, SearchResult>()
   searcherRunning.value = true
+  searchCancelledPartial.value = false
+  scannedFilesCount.value = 0
+  excludedCount.value = 0
+  hasInkivaIgnore.value = false
+  folderTruncated.value = false
+  searchResult.value = []
+  showSearchResultTree.value = false
   startShowSearchCancelAreaTimer()
+
+  const syncPartialResults = (): void => {
+    if (generation !== searchGeneration) return
+    const capped = truncateSearchResultsToMatchCap(Array.from(resultMap.values()), MAX_DISPLAY_MATCHES)
+    searchResult.value = capped.results
+    if (capped.truncated) folderTruncated.value = true
+    showSearchResultTree.value = searchResult.value.length > 0
+  }
 
   const appendResult = (raw: unknown): void => {
     if (!raw || typeof raw !== 'object') return
     const result = raw as Partial<SearchResult>
     if (typeof result.filePath !== 'string' || !Array.isArray(result.matches)) return
+    const remaining = MAX_DISPLAY_MATCHES - matchTotal
+    if (remaining <= 0) {
+      folderTruncated.value = true
+      return
+    }
+    const slice = result.matches.length > remaining ? result.matches.slice(0, remaining) : result.matches
+    if (result.matches.length > remaining) {
+      folderTruncated.value = true
+    }
+    matchTotal += slice.length
     const existing = resultMap.get(result.filePath)
     if (existing) {
-      existing.matches.push(...result.matches)
+      existing.matches.push(...slice)
     } else {
       resultMap.set(result.filePath, {
         filePath: result.filePath,
-        matches: [...result.matches]
+        matches: [...slice]
       })
     }
+    syncPartialResults()
   }
 
   const cancellable = ripgrepDirectorySearcher.search([rootDirectoryPath], keyword.value, {
@@ -644,18 +1090,18 @@ const performSearch = (generation: number): void => {
       if (canceled || generation !== searchGeneration) return
       appendResult(res)
     },
-    didSearchPaths: (numPathsFound: unknown) => {
-      if (
-        !canceled &&
-        generation === searchGeneration &&
-        typeof numPathsFound === 'number' &&
-        numPathsFound > 100
-      ) {
-        canceled = true
-        searchErrorString.value = t('search.searchLimited', { count: 100 })
-        cancellable.cancel()
-        finishSearch(generation, resultMap)
-      }
+    didProgressDetail: (detail) => {
+      if (canceled || generation !== searchGeneration) return
+      scannedFilesCount.value = detail.scannedFiles
+      excludedCount.value = detail.excludedCount
+      hasInkivaIgnore.value = detail.hasInkivaIgnore
+      if (detail.truncated) folderTruncated.value = true
+    },
+    didDone: (detail) => {
+      if (canceled || generation !== searchGeneration) return
+      excludedCount.value = detail.excludedCount
+      hasInkivaIgnore.value = detail.hasInkivaIgnore
+      if (detail.truncated) folderTruncated.value = true
     },
 
     isCaseSensitive: isCaseSensitive.value,
@@ -666,12 +1112,14 @@ const performSearch = (generation: number): void => {
     includeHidden: searchIncludeHidden.value,
     noIgnore: searchNoIgnore.value,
     followSymlinks: searchFollowSymlinks.value,
-    inclusions: window.fileUtils.MARKDOWN_INCLUSIONS
+    inclusions: window.fileUtils.MARKDOWN_INCLUSIONS,
+    maxMatches: MAX_DISPLAY_MATCHES
   })
 
   cancellable
     .then(() => {
-      if (canceled) return
+      if (canceled || generation !== searchGeneration) return
+      syncPartialResults()
       finishSearch(generation, resultMap)
     })
     .catch((err) => {
@@ -697,9 +1145,27 @@ const scheduleSearch = (immediate = false): void => {
   cancelActiveSearch()
   cancelSearchResultDisposal()
   searchErrorString.value = ''
-  showSearchResultTree.value = false
+  searchCancelledPartial.value = false
 
-  if (!keyword.value.trim() || !searchRootPath.value) {
+  if (!keyword.value.trim()) {
+    currentDocResult.value = { total: 0, truncated: false, matches: [] }
+    activeDocMatchIndex.value = 0
+    showSearchResultTree.value = false
+    scheduleSearchResultDisposal()
+    return
+  }
+
+  if (searchScope.value === 'currentDocument') {
+    if (immediate) {
+      performSearch(generation)
+    } else {
+      searchTimer = setTimeout(() => performSearch(generation), FOLDER_SEARCH_DEBOUNCE_MS)
+    }
+    return
+  }
+
+  if (!searchRootPath.value) {
+    showSearchResultTree.value = false
     scheduleSearchResultDisposal()
     return
   }
@@ -1117,7 +1583,185 @@ const stopShowSearchCancelAreaTimer = (): void => {
 const cancelSearcher = (): void => {
   searchGeneration++
   clearSearchTimer()
+  const hadPartial = searchResult.value.length > 0 || scannedFilesCount.value > 0
   cancelActiveSearch()
+  if (hadPartial && searchScope.value === 'currentFolder') {
+    searchCancelledPartial.value = true
+    showSearchResultTree.value = searchResult.value.length > 0
+  }
+}
+
+const setSearchScope = (scope: SearchScope): void => {
+  if (searchScope.value === scope) return
+  searchScope.value = scope
+  if (hasOpenedFolder.value) {
+    saveLastSearchScope(scope)
+  }
+  if (scope === 'currentDocument') {
+    isReplaceExpanded.value = false
+    clearBatchReplacePreview()
+    cancelSearcher()
+    searchCancelledPartial.value = false
+  }
+  if (keyword.value.trim()) {
+    scheduleSearch(true)
+  } else {
+    showSearchResultTree.value = false
+  }
+}
+
+const clearKeyword = (): void => {
+  keyword.value = ''
+  currentDocResult.value = { total: 0, truncated: false, matches: [] }
+  activeDocMatchIndex.value = 0
+  searchCancelledPartial.value = false
+  scheduleSearch(true)
+  nextTick(() => searchEl.value?.focus())
+}
+
+const clearSearchAndFilters = (): void => {
+  isCaseSensitive.value = false
+  isWholeWord.value = false
+  isRegexp.value = false
+  clearKeyword()
+}
+
+const switchToFolderAndSearch = (): void => {
+  if (!hasOpenedFolder.value) return
+  setSearchScope('currentFolder')
+}
+
+const toggleExpandAllGroups = (): void => {
+  allGroupsExpanded.value = !allGroupsExpanded.value
+}
+
+const applyRecentSearch = (query: string): void => {
+  keyword.value = query
+  search()
+}
+
+const clearRecentSearches = (): void => {
+  recentSearches.value = []
+  saveRecentSearches([])
+}
+
+const openIgnoreRulesFile = (): void => {
+  const root = projectTree.value?.pathname
+  if (!root) return
+  const ignorePath = window.path.join(root, '.inkivaignore')
+  window.electron.ipcRenderer.send('mt::open-file', ignorePath, {})
+}
+
+const stepCurrentDocMatch = (delta: 1 | -1): void => {
+  const matches = currentDocResult.value.matches
+  if (matches.length === 0) return
+  const nextIndex = (activeDocMatchIndex.value + delta + matches.length) % matches.length
+  activeDocMatchIndex.value = nextIndex
+  const match = matches[nextIndex]
+  const file = currentFile.value
+  if (!match || !file) return
+
+  const sourceAnchor = buildNavigationAnchor(file, {
+    headingSlug: editorStore.activeTocSlug ?? null
+  })
+  if (sourceAnchor) {
+    navStore.recordJump(sourceAnchor, `${activeDocumentName.value} · ${match.line}`, {
+      tabId: file.id,
+      pathname: file.pathname ?? '',
+      blockIndex: match.blockIndex,
+      headingSlug: null,
+      line: match.line
+    })
+  }
+
+  file.cursor = {
+    isCollapsed: match.chStart === match.chEnd,
+    anchor: { line: match.lineIndex, ch: match.chStart },
+    focus: { line: match.lineIndex, ch: match.chEnd }
+  }
+  const revealed = activeEditorHost.value?.surface?.revealBlock(match.blockIndex, {
+    viewportOffset: 24
+  })
+  if (!revealed) {
+    bus.emit('file-changed', {
+      id: file.id,
+      markdown: file.markdown,
+      cursor: file.cursor,
+      renderCursor: true,
+      history: file.history
+    })
+  }
+}
+
+const getFocusableResultItems = (): HTMLElement[] => {
+  const root = resultListRef.value
+  if (!root) return []
+  return Array.from(root.querySelectorAll<HTMLElement>('[role="button"][tabindex="0"]'))
+}
+
+const handleSearchInputKeydown = (event: KeyboardEvent): void => {
+  if (isImeComposing(event)) return
+  if (event.key === 'ArrowDown') {
+    const items = getFocusableResultItems()
+    if (items.length > 0) {
+      event.preventDefault()
+      items[0]?.focus()
+    }
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    if (keyword.value) {
+      clearKeyword()
+    } else {
+      activeEditorHost.value?.focus?.()
+      bus.emit('editor-focus')
+    }
+  }
+}
+
+const handlePanelKeydown = (event: KeyboardEvent): void => {
+  if (isImeComposing(event)) return
+  const target = event.target as HTMLElement | null
+  if (!target || target === searchEl.value) return
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const items = getFocusableResultItems()
+    const idx = items.indexOf(target)
+    if (idx < 0) return
+    event.preventDefault()
+    const nextIdx = event.key === 'ArrowDown'
+      ? Math.min(idx + 1, items.length - 1)
+      : Math.max(idx - 1, -1)
+    if (nextIdx === -1) {
+      searchEl.value?.focus()
+    } else {
+      items[nextIdx]?.focus()
+    }
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    searchEl.value?.focus()
+  }
+}
+
+const handleProjectPathRenamed = (payload: PathRenameEvent): void => {
+  if (!searchResult.value.length) return
+  const remapped = remapSearchResultsForPathChange(
+    searchResult.value,
+    payload,
+    searchRootPath.value
+  )
+  if (!remapped.changed) return
+  searchResult.value = remapped.results
+  pathSyncNoticeVisible.value = true
+  if (pathSyncTimer) clearTimeout(pathSyncTimer)
+  pathSyncTimer = setTimeout(() => {
+    pathSyncTimer = null
+    pathSyncNoticeVisible.value = false
+  }, 3000)
 }
 
 watch(showSideBar, (value, oldValue) => {
@@ -1148,8 +1792,18 @@ watch(hasOpenedFolder, (opened) => {
   if (!opened) {
     isReplaceExpanded.value = false
     clearBatchReplacePreview()
+    searchScope.value = 'currentDocument'
   }
 })
+
+watch(
+  () => currentFile.value?.markdown,
+  () => {
+    if (searchScope.value === 'currentDocument' && keyword.value.trim()) {
+      runCurrentDocumentSearch()
+    }
+  }
+)
 
 watch(searchRootPath, refreshSearchOrDefer)
 
@@ -1172,6 +1826,7 @@ onMounted(() => {
   }
   bus.on('findInFolder', handleFindInFolder)
   bus.on('project-tree-changed', handleProjectTreeChanged)
+  bus.on('project-path-renamed', handleProjectPathRenamed)
   if (keyword.value.length > 0 && searcherRunning.value === false) {
     search()
   }
@@ -1180,11 +1835,16 @@ onMounted(() => {
 onBeforeUnmount(() => {
   searchGeneration++
   clearSearchTimer()
+  if (pathSyncTimer) {
+    clearTimeout(pathSyncTimer)
+    pathSyncTimer = null
+  }
   cancelActiveSearch()
   clearBatchReplacePreview()
   bus.off('findInFolder', handleFindInFolder)
   cancelSearchResultDisposal()
   bus.off('project-tree-changed', handleProjectTreeChanged)
+  bus.off('project-path-renamed', handleProjectPathRenamed)
 })
 </script>
 
@@ -1652,5 +2312,266 @@ onBeforeUnmount(() => {
 }
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.sb-nav-header-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sb-nav-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sb-nav-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-subtle);
+}
+
+.sb-nav-seg-btn {
+  appearance: none;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.sb-nav-seg-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.sb-nav-seg-btn.is-active {
+  background: var(--surface-elevated);
+  border-color: var(--border-focus);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.sb-nav-seg-btn:focus-visible,
+.sb-nav-clear-btn:focus-visible,
+.sb-nav-micro-arrow:focus-visible,
+.sb-nav-inline-action:focus-visible,
+.sb-nav-text-link:focus-visible,
+.sb-nav-primary-btn:focus-visible,
+.sb-nav-secondary-btn:focus-visible,
+.sb-nav-recent-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.sb-nav-clear-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sb-nav-clear-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.sb-nav-sync-banner,
+.sb-nav-progress-bar,
+.sb-nav-partial-bar,
+.sb-nav-ignore-bar,
+.sb-nav-truncated-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.sb-nav-sync-banner {
+  background: var(--color-info-soft);
+  color: var(--color-info-text);
+}
+
+.sb-nav-partial-bar,
+.sb-nav-truncated-bar {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.sb-nav-progress-text,
+.sb-nav-ignore-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.sb-nav-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sb-nav-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-nav-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.sb-nav-micro-arrow {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sb-nav-micro-arrow:hover {
+  background: var(--surface-hover);
+}
+
+.sb-nav-inline-action,
+.sb-nav-text-link {
+  appearance: none;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sb-nav-inline-action:hover,
+.sb-nav-text-link:hover {
+  background: var(--color-accent-soft);
+}
+
+.sb-nav-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sb-nav-primary-btn,
+.sb-nav-secondary-btn {
+  appearance: none;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sb-nav-primary-btn {
+  border: 1px solid var(--color-accent-solid);
+  background: var(--color-accent-solid);
+  color: var(--text-on-accent);
+}
+
+.sb-nav-secondary-btn {
+  border: 1px solid var(--border-default);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+}
+
+.sb-nav-secondary-btn:hover {
+  background: var(--surface-hover);
+}
+
+.sb-nav-recent-wrap {
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.sb-nav-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sb-nav-recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sb-nav-recent-chip {
+  appearance: none;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sb-nav-recent-chip:hover {
+  background: var(--surface-hover);
 }
 </style>
