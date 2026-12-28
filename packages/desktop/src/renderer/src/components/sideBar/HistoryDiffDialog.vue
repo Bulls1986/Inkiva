@@ -247,27 +247,65 @@
         </span>
         <div
           v-if="mode === 'dirty-conflict'"
-          class="history-diff-dialog__actions"
+          class="history-diff-dialog__actions history-diff-dialog__actions--conflict"
         >
           <button
             type="button"
             class="history-diff-dialog__btn"
-            data-testid="history-diff-keep-local"
-            @click="$emit('keep-local')"
+            data-testid="history-diff-cancel"
+            @click="$emit('close')"
           >
-            {{ t('sideBar.documentIntelligence.keepLocalVersion') }}
+            {{ t('externalConflict.cancel') }}
           </button>
           <button
             type="button"
-            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            class="history-diff-dialog__btn"
             data-testid="history-diff-adopt-disk"
             @click="onAdoptDiskClick"
           >
             {{
               requireDiscardConfirm
                 ? t('saveFailure.discardConfirm.trigger')
-                : t('sideBar.documentIntelligence.adoptDiskVersion')
+                : t('externalConflict.adoptExternal')
             }}
+          </button>
+          <button
+            type="button"
+            class="history-diff-dialog__btn"
+            data-testid="history-diff-keep-local"
+            @click="$emit('keep-local')"
+          >
+            {{ t('externalConflict.keepLocal') }}
+          </button>
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            autofocus
+            data-testid="history-diff-save-as-copy"
+            @click="$emit('save-as-copy')"
+          >
+            {{ t('externalConflict.saveAsCopy') }}
+          </button>
+        </div>
+        <div
+          v-else-if="mode === 'readonly-reload'"
+          class="history-diff-dialog__actions"
+        >
+          <button
+            type="button"
+            class="history-diff-dialog__btn"
+            data-testid="history-diff-restore-previous"
+            @click="$emit('restore-previous')"
+          >
+            {{ t('externalConflict.restorePrevious') }}
+          </button>
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            data-testid="history-diff-close-btn"
+            @click="$emit('close')"
+          >
+            {{ t('common.close') }}
           </button>
         </div>
         <div
@@ -388,7 +426,7 @@ import {
 import { DiffWorkerClient } from '@/services/diff/diffWorkerClient'
 
 const props = defineProps<{
-  mode?: 'history' | 'external-sync' | 'dirty-conflict' | 'git-head' | 'compare-file'
+  mode?: 'history' | 'external-sync' | 'readonly-reload' | 'dirty-conflict' | 'git-head' | 'compare-file'
   leftTitle?: string
   rightTitle?: string
   isReadOnly?: boolean
@@ -409,6 +447,8 @@ const emit = defineEmits<{
   restore: []
   'adopt-disk': []
   'keep-local': []
+  'save-as-copy': []
+  'restore-previous': []
 }>()
 
 const { t } = useI18n()
@@ -440,6 +480,12 @@ let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
 const workerClient = new DiffWorkerClient()
 
 const headingText = computed(() => {
+  if (props.mode === 'readonly-reload') {
+    return t('externalConflict.readonlyReloadTitle')
+  }
+  if (props.mode === 'dirty-conflict') {
+    return t('externalConflict.dialogTitle')
+  }
   if (props.mode === 'git-head') {
     return `${t('git.diff.compareHead')} — ${props.documentTitle}`
   }

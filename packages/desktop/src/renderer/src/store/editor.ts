@@ -73,6 +73,13 @@ import {
   ExternalReloadCoordinator,
   normalizeLineEndingsToLf
 } from './externalReloadCoordinator'
+import {
+  deriveSaveStatus,
+  isEncryptedExternalChange,
+  type DerivedSaveStatus,
+  type ExternalReloadRecord,
+  type UnsavedCloseModalState
+} from './saveStatus'
 
 let activeReloadCoordinator: ExternalReloadCoordinator<FileChangePayload> | null = null
 let readOnlyBlockedHintTimer: ReturnType<typeof setTimeout> | null = null
@@ -305,6 +312,11 @@ export interface EditorState {
   readOnlyBlockedHintTabId: string | null
   saveFailureByTabId: Record<string, SaveFailureRecord>
   autosavePausedByTabId: Record<string, boolean>
+  savingByTabId: Record<string, boolean>
+  lastSavedAtByTabId: Record<string, number>
+  unlinkedTabIds: Record<string, boolean>
+  lastExternalReloadByTabId: Record<string, ExternalReloadRecord>
+  unsavedCloseModalState: UnsavedCloseModalState | null
   activeSaveFailureModalTabId: string | null
   saveFailureModalFocusTick: number
   activeCloseGuardTabId: string | null
@@ -317,6 +329,8 @@ export interface EditorState {
     pathname: string
     filename: string
     snapshotId: string | null
+    baselineMarkdown?: string
+    reloadedAt?: number
   } | null
 }
 
@@ -1000,6 +1014,11 @@ export const useEditorStore = defineStore('editor', {
     readOnlyBlockedHintTabId: null,
     saveFailureByTabId: {},
     autosavePausedByTabId: {},
+    savingByTabId: {},
+    lastSavedAtByTabId: {},
+    unlinkedTabIds: {},
+    lastExternalReloadByTabId: {},
+    unsavedCloseModalState: null,
     activeSaveFailureModalTabId: null,
     saveFailureModalFocusTick: 0,
     activeCloseGuardTabId: null,
@@ -2165,6 +2184,7 @@ export const useEditorStore = defineStore('editor', {
         this.OPEN_SAVE_FAILURE_MODAL(id)
         return
       }
+      this.savingByTabId[id] = true
       const options = deepClone(getOptionsFromState(target))
       const defaultPath = getRootFolderFromState(useProjectStore())
       const revision = getDocumentRevision(id)
@@ -2257,6 +2277,7 @@ export const useEditorStore = defineStore('editor', {
     CLEAR_SAVE_FAILURE_STATE(tabId: string): void {
       delete this.saveFailureByTabId[tabId]
       delete this.autosavePausedByTabId[tabId]
+      delete this.savingByTabId[tabId]
       lastSaveFailureByTab.delete(tabId)
       if (this.activeCloseGuardTabId === tabId) {
         this.activeCloseGuardTabId = null
@@ -2383,7 +2404,10 @@ export const useEditorStore = defineStore('editor', {
         diskMarkdown: compareResult.content,
         requireDiscardConfirm: true,
         onAdoptDisk: adoptDiskVersion,
-        onKeepLocal: keepLocalVersion
+        onKeepLocal: keepLocalVersion,
+        onSaveAsCopy: () => {
+          this.FILE_SAVE_AS(tab.id)
+        }
       })
     },
 
@@ -2681,6 +2705,9 @@ export const useEditorStore = defineStore('editor', {
           savedRevision >= getDocumentRevision(tabId) &&
           !isReceiptOlderThanSaveFailure(tabId, savedRevision, writeMeta, this.saveFailureByTabId[tabId])
         ) {
+          delete this.savingByTabId[tabId]
+          delete this.unlinkedTabIds[tabId]
+          this.lastSavedAtByTabId[tabId] = Date.now()
           this.durabilityByTabId[tabId] = markFileSaved(
             this.ENSURE_DOCUMENT_DURABILITY(tabId),
             savedRevision
@@ -4483,6 +4510,8 @@ export const useEditorStore = defineStore('editor', {
 
       if (file.id) {
         autosaveQueue.cancel(file.id)
+        delete this.savingByTabId[file.id]
+        delete this.unlinkedTabIds[file.id]
         documentRevisionSnapshots.release(file.id)
         delete this.durabilityByTabId[file.id]
         this.CLEAR_SAVE_FAILURE_STATE(file.id)
@@ -4549,23 +4578,81 @@ export const useEditorStore = defineStore('editor', {
       void commitSessionManifest()
     },
 
+    GET_TAB_SAVE_STATUS(tabId?: string): DerivedSaveStatus {
+      const tab = tabId ? this.tabs.find((item) => item.id === tabId) : this.currentFile
+      const id = tab?.id ?? ''
+      return deriveSaveStatus({
+        tab,
+        isSaving: Boolean(id && this.savingByTabId[id]),
+        isUnlinked: Boolean(id && this.unlinkedTabIds[id]),
+        saveFailure: id ? this.saveFailureByTabId[id] ?? null : null,
+        lastSavedAt: id ? this.lastSavedAtByTabId[id] ?? null : null,
+        lastExternalReload: id ? this.lastExternalReloadByTabId[id] ?? null : null
+      })
+    },
+
+    OPEN_UNSAVED_CLOSE_MODAL(files: IFileState[]): void {
+      if (!files.length) return
+      this.unsavedCloseModalState = {
+        files: files.map((file) => {
+          const failure = this.saveFailureByTabId[file.id]
+          return {
+            id: file.id,
+            filename: file.filename,
+            pathname: file.pathname || '',
+            isUntitled: !file.pathname,
+            saveFailed: Boolean(failure),
+            ...(failure?.summary ? { failureSummary: failure.summary } : {})
+          }
+        })
+      }
+    },
+
+    CLOSE_UNSAVED_CLOSE_MODAL(): void {
+      this.unsavedCloseModalState = null
+    },
+
+    RESOLVE_UNSAVED_CLOSE_MODAL(
+      action: 'save' | 'retain' | 'discard' | 'cancel',
+      selectedIds?: string[]
+    ): void {
+      const state = this.unsavedCloseModalState
+      this.unsavedCloseModalState = null
+      if (!state || action === 'cancel') return
+      const targetIds = new Set(selectedIds?.length ? selectedIds : state.files.map((item) => item.id))
+      const targets = this.tabs.filter((tab) => targetIds.has(tab.id))
+      if (targets.length === 0) return
+
+      if (action === 'retain') {
+        const ids = targets.map((tab) => tab.id)
+        for (const tab of targets) {
+          this.FORCE_CLOSE_TAB(tab, true, { skipDraftCancel: true })
+        }
+        void ids
+        return
+      }
+      if (action === 'discard') {
+        for (const tab of targets) {
+          this.FORCE_CLOSE_TAB(tab, false, { discardDraft: true })
+        }
+        return
+      }
+      // Save action: reuse existing save-as for failed/untitled, or save-and-close for bound files
+      for (const tab of targets) {
+        if (this.saveFailureByTabId[tab.id] || !tab.pathname) {
+          this.FILE_SAVE_AS(tab.id)
+        } else {
+          this._dispatchTabSave('mt::response-file-save', tab.id, false)
+        }
+      }
+    },
+
     CLOSE_UNSAVED_TAB(file: IFileState): void {
       if (this.IS_TAB_IN_SAVE_CONFLICT(file.id)) {
         this.activeCloseGuardTabId = file.id
         return
       }
-      const { id, pathname, filename } = file
-      const options = getOptionsFromState(file)
-      sendSaveAndCloseTabs([
-        {
-          id,
-          pathname,
-          filename,
-          markdown: snapshotMarkdownForFile(file),
-          options: deepClone(options),
-          revision: getDocumentRevision(id)
-        }
-      ])
+      this.OPEN_UNSAVED_CLOSE_MODAL([file])
     },
 
     CLOSE_RIGHT_TABS(file: IFileState | null = null): void {
@@ -5725,8 +5812,22 @@ export const useEditorStore = defineStore('editor', {
       pathname: string
       filename: string
       snapshotId: string | null
+      baselineMarkdown?: string
+      reloadedAt?: number
     }): void {
-      this.externalSyncNotice = payload
+      const reloadedAt = payload.reloadedAt ?? Date.now()
+      this.lastExternalReloadByTabId[payload.tabId] = {
+        tabId: payload.tabId,
+        pathname: payload.pathname,
+        filename: payload.filename,
+        snapshotId: payload.snapshotId,
+        reloadedAt,
+        baselineMarkdown: payload.baselineMarkdown
+      }
+      this.externalSyncNotice = {
+        ...payload,
+        reloadedAt
+      }
       if (externalSyncNoticeTimer) {
         clearTimeout(externalSyncNoticeTimer)
       }
@@ -5734,6 +5835,61 @@ export const useEditorStore = defineStore('editor', {
         externalSyncNoticeTimer = null
         this.externalSyncNotice = null
       }, 6000)
+    },
+
+    async OPEN_EXTERNAL_RELOAD_DIFF(tabId?: string): Promise<boolean> {
+      const id = tabId ?? this.externalSyncNotice?.tabId ?? this.currentFile?.id
+      if (!id) return false
+      const tab = this.tabs.find((item) => item.id === id)
+      const record = this.lastExternalReloadByTabId[id]
+      if (!tab || !record) return false
+      const docIntel = useDocumentIntelligenceStore()
+      let previousMarkdown = record.baselineMarkdown
+      if (typeof previousMarkdown !== 'string' && record.snapshotId) {
+        const snapshot = await docIntel.GET_SNAPSHOT(record.snapshotId)
+        previousMarkdown = snapshot?.content
+      }
+      if (typeof previousMarkdown !== 'string') return false
+      docIntel.OPEN_READONLY_RELOAD_DIFF({
+        tabId: tab.id,
+        filePath: tab.pathname,
+        documentTitle: tab.filename,
+        previousMarkdown,
+        currentMarkdown: tab.markdown,
+        reloadedAt: record.reloadedAt,
+        onRestorePrevious: () => {
+          this.RESTORE_EXTERNAL_RELOAD(tab.id)
+        }
+      })
+      this.DISMISS_EXTERNAL_SYNC_NOTICE()
+      return true
+    },
+
+    RESTORE_EXTERNAL_RELOAD(tabId?: string): boolean {
+      const id = tabId ?? this.externalSyncNotice?.tabId ?? this.currentFile?.id
+      if (!id) return false
+      const tab = this.tabs.find((item) => item.id === id)
+      const record = this.lastExternalReloadByTabId[id]
+      if (!tab || typeof record?.baselineMarkdown !== 'string') return false
+      tab.markdown = record.baselineMarkdown
+      tab.isSaved = false
+      const nextRev = nextDocumentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, nextRev, record.baselineMarkdown)
+      if (this.currentFile?.id === tab.id) {
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: tab.markdown,
+          cursor: tab.cursor,
+          muyaIndexCursor: tab.muyaIndexCursor,
+          renderCursor: false,
+          history: tab.history,
+          scrollTop: tab.scrollTop,
+          isReload: true
+        })
+      }
+      this.DISMISS_EXTERNAL_SYNC_NOTICE()
+      scheduleDraftSave(tab.id)
+      return true
     },
 
     DISMISS_EXTERNAL_SYNC_NOTICE(): void {
@@ -5825,6 +5981,20 @@ export const useEditorStore = defineStore('editor', {
         onReload: async(tabId, change, baselineMarkdown) => {
           const tab = this.tabs.find((item) => item.id === tabId)
           if (!tab) return
+          // B6 high-priority intercept: never open plain diff or snapshot plaintext
+          // when the external change marks the file as encrypted.
+          if (isEncryptedExternalChange(change)) {
+            autosaveQueue.cancel(tab.id)
+            this.autosavePausedByTabId[tab.id] = true
+            notice.notify({
+              title: tab.filename,
+              message: t('externalConflict.encryptedBlocked'),
+              type: 'warning',
+              time: 6000,
+              showConfirm: false
+            })
+            return
+          }
           const incomingMarkdown = change.data?.markdown
           if (
             typeof incomingMarkdown === 'string' &&
@@ -5923,7 +6093,10 @@ export const useEditorStore = defineStore('editor', {
                       localMarkdown: conflictTab.markdown,
                       diskMarkdown: change.data?.markdown ?? '',
                       onAdoptDisk: adoptDiskVersion,
-                      onKeepLocal: keepLocalVersion
+                      onKeepLocal: keepLocalVersion,
+                      onSaveAsCopy: () => {
+                        this.FILE_SAVE_AS(conflictTab.id)
+                      }
                     })
                   }
                 },
@@ -5978,7 +6151,8 @@ export const useEditorStore = defineStore('editor', {
                 tabId: tab.id,
                 pathname: tab.pathname,
                 filename: tab.filename,
-                snapshotId
+                snapshotId,
+                baselineMarkdown
               })
               return
             }
@@ -6012,6 +6186,7 @@ export const useEditorStore = defineStore('editor', {
           switch (type) {
             case 'unlink': {
               reloadCoordinator.markUnlinked(id)
+              this.unlinkedTabIds[id] = true
               tab.isSaved = false
               const dismissUnlinkNotification = () => {
                 const idx = tab.notifications.findIndex((n) => n.exclusiveType === 'file_changed')
@@ -6051,6 +6226,35 @@ export const useEditorStore = defineStore('editor', {
             case 'change': {
               if (type === 'add') {
                 reloadCoordinator.clearUnlinked(id)
+                delete this.unlinkedTabIds[id]
+              }
+              const fileChange = change as unknown as FileChangePayload
+              // B6 high-priority intercept: must run BEFORE equal/empty markdown
+              // short-circuit so encrypted external transitions never enter plain diff
+              // or write plaintext to Local History / recovery drafts.
+              if (isEncryptedExternalChange(fileChange)) {
+                reloadCoordinator.cancel(id)
+                autosaveQueue.cancel(id)
+                this.autosavePausedByTabId[id] = true
+                if (isSaved) {
+                  tab.isEncrypted = true
+                  tab.isLocked = true
+                  tab.markdown = ''
+                  tab.history = { stack: [], index: -1 }
+                  tab.blocks = undefined
+                  tab.cursor = null
+                  void clearEncryptedDraftForTab(id, getDraftGenerationForTab(id))
+                  this.UPDATE_ENCRYPTION_MENU()
+                } else {
+                  notice.notify({
+                    title: filename,
+                    message: t('externalConflict.encryptedBlocked'),
+                    type: 'warning',
+                    time: 6000,
+                    showConfirm: false
+                  })
+                }
+                break
               }
               // Suppress spurious external-change prompts while an active
               // batch replace writes selected clean tabs to disk.
@@ -6060,7 +6264,6 @@ export const useEditorStore = defineStore('editor', {
 
               // Only the file's metadata or line endings changed without content
               // differences — short-circuit before debounce, snapshot, or dirtying.
-              const fileChange = change as unknown as FileChangePayload
               const newMarkdown = fileChange.data?.markdown
               if (
                 typeof newMarkdown === 'string' &&

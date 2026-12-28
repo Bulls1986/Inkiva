@@ -23,6 +23,7 @@
           :data-pinned="pinnedTabIds.includes(file.id)"
           :data-readonly="Boolean(file.isReadOnly)"
           :data-readonly-source="file.readOnlySource || 'none'"
+          :data-save-state="editorStore.GET_TAB_SAVE_STATUS(file.id).kind"
           role="tab"
           :aria-selected="currentFile?.id === file.id"
           :tabindex="currentFile?.id === file.id ? 0 : -1"
@@ -53,7 +54,28 @@
             </el-icon>
           </span>
           <span class="tab-filename">{{ tabName(file) }}</span>
-          <span class="unsaved-dot" />
+          <span
+            v-if="editorStore.GET_TAB_SAVE_STATUS(file.id).kind === 'error'"
+            class="tab-save-error-indicator"
+            :title="t('saveStatus.error')"
+            :aria-label="t('saveStatus.error')"
+          >⚠</span>
+          <span
+            v-else-if="editorStore.GET_TAB_SAVE_STATUS(file.id).kind === 'saving'"
+            class="tab-saving-indicator"
+            :title="t('saveStatus.saving')"
+            aria-hidden="true"
+          >↻</span>
+          <span
+            v-else-if="!file.pathname"
+            class="tab-untitled-dot"
+            :title="t('saveStatus.untitled')"
+            aria-hidden="true"
+          />
+          <span
+            v-else
+            class="unsaved-dot"
+          />
           <button
             type="button"
             class="close-icon"
@@ -790,6 +812,31 @@ onBeforeUnmount(() => {
 .split-capsule-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.tab-save-error-indicator {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-danger-text);
+  margin-left: 4px;
+}
+
+.tab-saving-indicator {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
+
+.tab-untitled-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px dashed var(--text-secondary);
+  margin-left: 6px;
 }
 
 .split-capsule-btn:focus-visible,
