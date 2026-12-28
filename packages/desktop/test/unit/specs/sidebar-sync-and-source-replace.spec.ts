@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import sourceCodeVueRaw from '../../../src/renderer/src/components/editorWithTabs/sourceCode.vue?raw'
 import searchResultItemVueRaw from '../../../src/renderer/src/components/sideBar/searchResultItem.vue?raw'
@@ -120,7 +120,9 @@ const loadSearchResultItemBindings = (deps: Record<string, unknown>) => {
     '__deps',
     'exports',
     'module',
-    `const { _defineComponent, ref, computed, useEditorStore, storeToRefs, bus, useI18n, ArrowRight } = __deps
+    `const { _defineComponent, ref, computed, watch, useEditorStore, useNavigationHistoryStore,
+      buildNavigationAnchor, activeEditorHost, isImeComposing, formatRelativeSearchPath,
+      middleTruncatePath, storeToRefs, bus, useI18n, ArrowRight } = __deps
     ${js}`
   )
   const mod = { exports: {} as Record<string, unknown> }
@@ -467,11 +469,19 @@ describe('P2-8 searchResultItem.vue isCollapsed runtime behavior', () => {
       _defineComponent: (c: unknown) => c,
       ref,
       computed,
+      watch,
       useEditorStore: () => ({
         tabs: ref([]),
         currentFile: ref(null),
+        activeTocSlug: null,
         UPDATE_CURRENT_FILE: vi.fn()
       }),
+      useNavigationHistoryStore: () => ({ recordJump: vi.fn() }),
+      buildNavigationAnchor: () => null,
+      activeEditorHost: { value: null },
+      isImeComposing: () => false,
+      formatRelativeSearchPath: () => '',
+      middleTruncatePath: (p: string) => p,
       storeToRefs: (s: Record<string, unknown>) => s,
       bus: { emit: vi.fn() },
       useI18n: () => ({ t: (k: string) => k }),

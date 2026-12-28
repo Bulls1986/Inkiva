@@ -1,6 +1,8 @@
 <template>
   <div
+    v-if="hasVisibleControls"
     class="sb-nav-overlay"
+    :class="{ 'is-below-banner': hasTopBanner }"
     data-testid="navigation-back-pill-root"
   >
     <transition name="sb-nav-fade">
@@ -81,6 +83,15 @@ import {
 import { activeEditorHost } from '@/editor/activeEditorHost'
 import bus from '@/bus'
 
+const props = withDefaults(
+  defineProps<{
+    hasTopBanner?: boolean
+  }>(),
+  {
+    hasTopBanner: false
+  }
+)
+
 const { t } = useI18n()
 const editorStore = useEditorStore()
 const navStore = useNavigationHistoryStore()
@@ -94,6 +105,11 @@ const {
   pillTargetLabel,
   highlightTarget
 } = storeToRefs(navStore)
+
+const hasVisibleControls = computed(() =>
+  pillVisible.value || canGoBack.value || canGoForward.value
+)
+const hasTopBanner = computed(() => props.hasTopBanner)
 
 const isMac = typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
@@ -265,6 +281,10 @@ onBeforeUnmount(() => {
   align-items: flex-end;
   gap: 6px;
   pointer-events: none;
+}
+
+.sb-nav-overlay.is-below-banner {
+  top: 56px;
 }
 
 .sb-nav-pill {

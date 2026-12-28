@@ -504,6 +504,15 @@ describe('BL-148: scoped search, outline navigation, and return-to-origin closur
       expect(templateNoComments, `No internal code leak in ${rel}`).not.toMatch(/\b(B1|B6|A4-|BL-|TD-)\b/)
     }
 
+    // NavigationBackPill must stay unmounted when empty and shift below top banners.
+    const pillSrc = readFileSync(
+      resolve(desktopRoot, 'src/renderer/src/components/editorWithTabs/NavigationBackPill.vue'),
+      'utf8'
+    )
+    expect(pillSrc).toContain('v-if="hasVisibleControls"')
+    expect(pillSrc).toContain("is-below-banner': hasTopBanner")
+    expect(pillSrc).toContain('pillVisible.value || canGoBack.value || canGoForward.value')
+
     // Current-doc regex validation guard against nested quantifiers
     const searchMod = await import('@/components/sideBar/searchState')
     const badRegex = searchMod.searchBufferText('aaaaaa', '(a+)+', { isRegexp: true })

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'child_process'
+import fs from 'node:fs'
 import path from 'path'
 import { ipcMain, type WebContents } from 'electron'
 import log from 'electron-log'
@@ -6,7 +7,7 @@ import { rgPath as bundledRgPath } from '@vscode/ripgrep'
 import { BatchGate, type Batch } from './ripgrepBackpressure'
 import {
   isIgnoredByInkivaIgnore,
-  loadInkivaIgnoreRules,
+  parseInkivaIgnore,
   type IgnoreRule
 } from '../tagsTasks/inkivaIgnore'
 import type { RipgrepRequest, RipgrepSearchOptions } from '@shared/types/ipc'
@@ -24,7 +25,6 @@ interface ActiveSearch {
 }
 
 const activeSearches = new Map<string, ActiveSearch>()
-const pendingStartTokens = new Map<string, { cancelled: boolean }>()
 const TEXT_MATCH_BATCH_SIZE = 128
 const FILE_PATH_BATCH_SIZE = 64
 const MAX_IN_FLIGHT_BATCHES = 2
@@ -42,22 +42,29 @@ const toRelativePosix = (rootDir: string, targetPath: string): string => {
   return rel.split(path.sep).join('/')
 }
 
-const loadIgnoreStatesForDirectories = async(
+const loadIgnoreStatesForDirectoriesSync = (
   directories: string[],
   noIgnore?: boolean
-): Promise<Map<string, DirectoryIgnoreState>> => {
+): Map<string, DirectoryIgnoreState> => {
   const map = new Map<string, DirectoryIgnoreState>()
   if (noIgnore) return map
-  await Promise.all(
-    directories.map(async(dir) => {
-      try {
-        const state = await loadInkivaIgnoreRules(dir)
-        map.set(dir, state)
-      } catch {
+  for (const dir of directories) {
+    const ignorePath = path.join(dir, '.inkivaignore')
+    try {
+      const stat = fs.lstatSync(ignorePath)
+      if (!stat.isFile()) {
         map.set(dir, { hasInkivaIgnore: false, rules: [] })
+        continue
       }
-    })
-  )
+      const raw = fs.readFileSync(ignorePath, 'utf8')
+      map.set(dir, {
+        hasInkivaIgnore: true,
+        rules: parseInkivaIgnore(raw)
+      })
+    } catch {
+      map.set(dir, { hasInkivaIgnore: false, rules: [] })
+    }
+  }
   return map
 }
 
@@ -867,21 +874,13 @@ const startFileSearch = (
 }
 
 export const registerRipgrepHandlers = (): void => {
-  ipcMain.handle('mt::rg::start', async(event, req: RipgrepRequest) => {
+  ipcMain.handle('mt::rg::start', (event, req: RipgrepRequest) => {
     const { searchId, mode, directories, pattern, options } = req
     const key = `${event.sender.id}:${searchId}`
-    const prevPending = pendingStartTokens.get(key)
-    if (prevPending) prevPending.cancelled = true
     activeSearches.get(key)?.cancel()
 
-    const token = { cancelled: false }
-    pendingStartTokens.set(key, token)
-    const ignoreStates = await loadIgnoreStatesForDirectories(directories, options?.noIgnore)
-    if (pendingStartTokens.get(key) === token) {
-      pendingStartTokens.delete(key)
-    }
-    if (token.cancelled || event.sender.isDestroyed()) {
-      sendIfAlive(event.sender, 'mt::rg::cancelled', { searchId, partial: true })
+    const ignoreStates = loadIgnoreStatesForDirectoriesSync(directories, options?.noIgnore)
+    if (event.sender.isDestroyed()) {
       return { searchId }
     }
 
@@ -894,11 +893,6 @@ export const registerRipgrepHandlers = (): void => {
   })
   ipcMain.on('mt::rg::cancel', (event, searchId: string) => {
     const key = `${event.sender.id}:${searchId}`
-    const pending = pendingStartTokens.get(key)
-    if (pending) {
-      pending.cancelled = true
-      pendingStartTokens.delete(key)
-    }
     const entry = activeSearches.get(key)
     if (entry && entry.sender === event.sender) entry.cancel()
   })

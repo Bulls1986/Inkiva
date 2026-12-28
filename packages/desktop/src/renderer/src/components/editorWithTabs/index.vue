@@ -253,7 +253,10 @@
             :text-direction="props.textDirection"
           />
         </template>
-        <NavigationBackPill v-if="currentFile && !isCurrentTabEncryptedLocked" />
+        <NavigationBackPill
+          v-if="currentFile && !isCurrentTabEncryptedLocked"
+          :has-top-banner="hasAnyTopEditorBanner"
+        />
       </div>
       <div
         v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
@@ -524,6 +527,15 @@ const showBlockedRemoteImagesBanner = computed(
 
 const showAllowedRemoteImagesBanner = computed(
   () => isCurrentTabRemoteImagesAllowed.value && !isRemoteImageBannerDismissed.value
+)
+
+const hasAnyTopEditorBanner = computed(() =>
+  Boolean(
+    autosaveFailureBanner.value ||
+      showOsReadOnlyInterceptBar.value ||
+      showBlockedRemoteImagesBanner.value ||
+      showAllowedRemoteImagesBanner.value
+  )
 )
 
 const handleAllowRemoteImagesOnce = () => {
