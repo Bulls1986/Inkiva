@@ -121,7 +121,18 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
         externalSyncNotice: ref(null),
         blockedRemoteImagesByTab: ref({}),
         temporarilyAllowedRemoteImageTabs: ref({}),
-        dismissedRemoteImageBannerByTab: ref({})
+        dismissedRemoteImageBannerByTab: ref({}),
+        GET_TAB_SAVE_STATUS: () => ({
+          kind: 'saved',
+          recoveredCopy: false,
+          unlinked: false,
+          inConflict: false,
+          justSaved: false,
+          lastSavedAt: null,
+          lastExternalReload: null,
+          failureSummary: null,
+          failureCode: null
+        })
       }),
       useDocumentIntelligenceStore: () => ({}),
       useGitStore: () => ({ isGitRepo: false, hasActiveHeadBaseline: false, branch: 'main', activeSummary: { hunks: [] } }),
