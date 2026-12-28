@@ -462,8 +462,11 @@ export const persistGuidedLocalImage = async(
         relativeDirName: relDir,
         overwrite: isOverwrite
       })
-      if (!copied.ok || !copied.filePath || !copied.markdownSrc || !copied.allowedRootDir) {
+      if (!copied.ok) {
         throw new Error(copied.error || 'Failed to copy image to assets directory')
+      }
+      if (!copied.filePath || !copied.markdownSrc || !copied.allowedRootDir) {
+        throw new Error('Failed to copy image to assets directory')
       }
       return {
         markdownSrc: copied.markdownSrc,
