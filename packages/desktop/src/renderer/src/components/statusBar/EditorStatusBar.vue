@@ -44,6 +44,20 @@
         <span>{{ t('statusBar.readOnlyBlockedHint') }}</span>
       </button>
       <button
+        v-if="currentFile && !currentSaveFailure"
+        ref="saveStatusBtnRef"
+        type="button"
+        class="statusbar-pill statusbar-save-status-pill"
+        :class="`is-${currentSaveStatus.kind}`"
+        data-testid="statusbar-save-status"
+        :aria-expanded="saveStatusPopoverOpen"
+        :aria-haspopup="true"
+        @click="toggleSaveStatusPopover"
+      >
+        <span aria-hidden="true">{{ saveStatusGlyph }}</span>
+        <span>{{ saveStatusLabel }}</span>
+      </button>
+      <button
         v-if="currentSaveFailure"
         type="button"
         class="statusbar-pill statusbar-save-error-pill is-save-error"
@@ -51,8 +65,8 @@
         :title="currentSaveFailure.summary"
         @click="editorStore.OPEN_SAVE_FAILURE_MODAL(currentSaveFailure.tabId)"
       >
-        <span aria-hidden="true">●</span>
-        <span>{{ t('statusBar.saveBlockedBadge') }}</span>
+        <span aria-hidden="true">⚠</span>
+        <span>{{ t('saveStatus.error') }}</span>
       </button>
       <button
         v-if="showBlockedRemoteImagesPill"
@@ -78,6 +92,14 @@
           @click="openExternalSyncDiff"
         >
           {{ t('statusBar.viewDiff') }}
+        </button>
+        <button
+          type="button"
+          class="statusbar-sync-link"
+          data-testid="statusbar-external-sync-restore"
+          @click="restoreExternalSync"
+        >
+          {{ t('saveStatus.restorePrevious') }}
         </button>
         <button
           type="button"
@@ -404,11 +426,29 @@
       @toggle-eol="toggleLineEnding"
       @close="wordGoalStore.closePopover()"
     />
+    <SaveStatusPopover
+      v-if="saveStatusPopoverOpen && currentFile"
+      :open="saveStatusPopoverOpen"
+      :status="currentSaveStatus"
+      :pathname="currentFile.pathname || ''"
+      :filename="currentFile.filename"
+      :auto-save-enabled="Boolean(preferencesStore.autoSave)"
+      :is-mac="isOsx"
+      @close="closeSaveStatusPopover"
+      @recover="currentSaveFailure && (closeSaveStatusPopover(), editorStore.OPEN_SAVE_FAILURE_MODAL(currentSaveFailure.tabId))"
+      @save-now="currentFile && (closeSaveStatusPopover(), editorStore.FILE_SAVE(currentFile.id))"
+      @save-as="currentFile && (closeSaveStatusPopover(), editorStore.FILE_SAVE_AS(currentFile.id))"
+      @reveal="revealCurrentFile"
+      @copy-content="copyCurrentContent"
+      @open-settings="openSaveSettings"
+      @view-reload-diff="() => { closeSaveStatusPopover(); openExternalSyncDiff() }"
+      @restore-reload="() => { closeSaveStatusPopover(); restoreExternalSync() }"
+    />
   </footer>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
@@ -433,6 +473,7 @@ import { getLanguageName } from '@/spellchecker/languageMap'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 
 const WordGoalPopover = defineAsyncComponent(() => import('./WordGoalPopover.vue'))
+const SaveStatusPopover = defineAsyncComponent(() => import('./SaveStatusPopover.vue'))
 
 interface DictionaryItem {
   code: string
@@ -992,7 +1033,95 @@ const unlockReadOnly = (): void => {
   editorStore.SET_TAB_READ_ONLY(currentFile.value.id, false)
 }
 
+const saveStatusBtnRef = ref<HTMLButtonElement | null>(null)
+const saveStatusPopoverOpen = ref(false)
+const saveStatusNowTick = ref(Date.now())
+let justSavedTimer: ReturnType<typeof setTimeout> | null = null
+
+const currentSaveStatus = computed(() =>
+  editorStore.GET_TAB_SAVE_STATUS(currentFile.value?.id, saveStatusNowTick.value)
+)
+
+watch(
+  () => [currentSaveStatus.value.lastSavedAt, currentSaveStatus.value.kind] as const,
+  ([lastSavedAt, kind]) => {
+    if (justSavedTimer) {
+      clearTimeout(justSavedTimer)
+      justSavedTimer = null
+    }
+    if (kind !== 'saved' || typeof lastSavedAt !== 'number') return
+    const remaining = 2000 - (Date.now() - lastSavedAt)
+    if (remaining > 0) {
+      justSavedTimer = setTimeout(() => {
+        justSavedTimer = null
+        saveStatusNowTick.value = Date.now()
+      }, remaining + 20)
+    }
+  },
+  { immediate: true }
+)
+
+const saveStatusGlyph = computed(() => {
+  const s = currentSaveStatus.value
+  if (s.kind === 'error') return '⚠'
+  if (s.kind === 'saving') return '↻'
+  if (s.kind === 'untitled' || s.recoveredCopy) return '○'
+  if (s.unlinked || s.kind === 'dirty') return '●'
+  return '✓'
+})
+
+const saveStatusLabel = computed(() => {
+  const s = currentSaveStatus.value
+  if (s.recoveredCopy) return t('saveStatus.recoveredCopy')
+  if (s.unlinked) return t('saveStatus.dirtyUnlinked')
+  if (s.kind === 'error') return t('saveStatus.error')
+  if (s.kind === 'saving') return t('saveStatus.saving')
+  if (s.kind === 'untitled') return t('saveStatus.untitled')
+  if (s.kind === 'dirty') return t('saveStatus.dirty')
+  if (s.justSaved) return t('saveStatus.justSaved')
+  if (s.lastSavedAt) {
+    const time = new Date(s.lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return t('saveStatus.savedAt', { time })
+  }
+  return t('saveStatus.saved')
+})
+
+const toggleSaveStatusPopover = (): void => {
+  saveStatusPopoverOpen.value = !saveStatusPopoverOpen.value
+}
+
+const closeSaveStatusPopover = (): void => {
+  saveStatusPopoverOpen.value = false
+  nextTick(() => {
+    saveStatusBtnRef.value?.focus()
+  }).catch(() => undefined)
+}
+
+const revealCurrentFile = (): void => {
+  const pathname = currentFile.value?.pathname
+  if (!pathname) return
+  window.electron.shell.showItemInFolder(pathname)
+  closeSaveStatusPopover()
+}
+
+const copyCurrentContent = async (): Promise<void> => {
+  const text = currentFile.value?.markdown ?? ''
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text).catch(() => undefined)
+  } else {
+    window.electron.clipboard.writeText(text)
+  }
+  closeSaveStatusPopover()
+}
+
+const openSaveSettings = (): void => {
+  window.electron.ipcRenderer.send('mt::open-setting-window', 'general')
+  closeSaveStatusPopover()
+}
+
 const openExternalSyncDiff = async (): Promise<void> => {
+  const opened = await editorStore.OPEN_EXTERNAL_RELOAD_DIFF()
+  if (opened) return
   const noticePayload = externalSyncNotice.value
   if (!noticePayload?.snapshotId) {
     documentIntelligenceStore.OPEN_LOCAL_HISTORY()
@@ -1001,6 +1130,10 @@ const openExternalSyncDiff = async (): Promise<void> => {
   }
   await documentIntelligenceStore.OPEN_EXTERNAL_SYNC_DIFF(noticePayload.snapshotId)
   editorStore.DISMISS_EXTERNAL_SYNC_NOTICE()
+}
+
+const restoreExternalSync = (): void => {
+  editorStore.RESTORE_EXTERNAL_RELOAD()
 }
 
 const dismissExternalSyncNotice = (): void => {
@@ -1125,6 +1258,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (justSavedTimer) {
+    clearTimeout(justSavedTimer)
+    justSavedTimer = null
+  }
   bus.off('word-goal:open', handleBusOpenWordGoal)
 })
 </script>
@@ -1812,6 +1949,27 @@ onBeforeUnmount(() => {
 
 .statusbar-preflight-pill.is-error .preflight-health-dot {
   background: var(--color-danger);
+}
+
+.statusbar-save-status-pill {
+  gap: 5px;
+}
+
+.statusbar-save-status-pill.is-dirty {
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+}
+
+.statusbar-save-status-pill.is-saved {
+  color: var(--color-success-text);
+}
+
+.statusbar-save-status-pill.is-saving {
+  color: var(--text-secondary);
+}
+
+.statusbar-save-status-pill.is-untitled {
+  color: var(--text-secondary);
 }
 
 @media (max-width: 680px) {

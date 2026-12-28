@@ -89,6 +89,14 @@
     <batch-replace-confirm-modal />
     <save-failure-recovery-modal />
     <save-conflict-close-guard-modal />
+    <unsaved-close-modal
+      :open="Boolean(editorStore.unsavedCloseModalState)"
+      :files="editorStore.unsavedCloseModalState?.files ?? []"
+      @cancel="editorStore.CLOSE_UNSAVED_CLOSE_MODAL()"
+      @save="(ids) => editorStore.RESOLVE_UNSAVED_CLOSE_MODAL('save', ids)"
+      @retain="(ids) => editorStore.RESOLVE_UNSAVED_CLOSE_MODAL('retain', ids)"
+      @discard="(ids) => editorStore.RESOLVE_UNSAVED_CLOSE_MODAL('discard', ids)"
+    />
     <document-encryption-modal
       v-if="encryptionModalOpen"
       ref="encryptionModalRef"
@@ -120,6 +128,8 @@
       @restore="handleDiffRestore"
       @adopt-disk="handleDiffAdoptDisk"
       @keep-local="handleDiffKeepLocal"
+      @save-as-copy="handleDiffSaveAsCopy"
+      @restore-previous="handleDiffRestorePrevious"
     />
     <context-bundle-drawer
       v-if="showContextBundleDrawer"
@@ -184,6 +194,7 @@ import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import SaveFailureRecoveryModal from '@/components/editorWithTabs/SaveFailureRecoveryModal.vue'
 import SaveConflictCloseGuardModal from '@/components/editorWithTabs/SaveConflictCloseGuardModal.vue'
+import UnsavedCloseModal from '@/components/editorWithTabs/UnsavedCloseModal.vue'
 import AssetsRenameRecoveryModal from '@/components/rename/AssetsRenameRecoveryModal.vue'
 import AssetsRenameConcurrentToast from '@/components/rename/AssetsRenameConcurrentToast.vue'
 import FullWindowDropOverlay from '@/components/import/FullWindowDropOverlay.vue'
@@ -854,6 +865,18 @@ const handleDiffKeepLocal = (): void => {
   const callback = diffDialogState.value?.onKeepLocal
   documentIntelligenceStore.CLOSE_DIFF_DIALOG()
   if (callback) callback()
+}
+
+const handleDiffSaveAsCopy = async (): Promise<void> => {
+  const callback = diffDialogState.value?.onSaveAsCopy
+  documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+  if (callback) await callback()
+}
+
+const handleDiffRestorePrevious = async (): Promise<void> => {
+  const callback = diffDialogState.value?.onRestorePrevious
+  documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+  if (callback) await callback()
 }
 
 const fullWindowDropOverlayVisible = ref(false)
