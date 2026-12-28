@@ -170,6 +170,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import { useEditorStore } from '@/store/editor'
+import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import {
   buildImagePreview,
   imageInsertionCoordinator
@@ -262,12 +263,34 @@ const handleCancel = (): void => {
   imageInsertionCoordinator.cancelGuideModal()
 }
 
+const readLiveTabMarkdown = (tabId: string, fallback: string): string =>
+  documentRevisionSnapshots.readMarkdown(tabId, documentRevisionSnapshots.currentRevision(tabId)) ?? fallback
+
 const handleUndo = (): void => {
-  const file = editorStore.currentFile
-  imageInsertionCoordinator.triggerUndoLastInsertion(
-    file?.markdown ?? '',
-    file?.pathname ?? null
-  ).catch(() => undefined)
+  const toastTabId = undoToast.value?.tabId ?? editorStore.currentFile?.id ?? ''
+  imageInsertionCoordinator.triggerUndoLastInsertion({
+    afterUndoFlush: async () => {
+      await nextTick()
+      await Promise.resolve()
+      editorStore.flushActiveEditorForSave?.()
+    },
+    getCurrentMarkdown: () => {
+      const targetTab = editorStore.tabs.find((item) => item.id === toastTabId) ?? editorStore.currentFile
+      if (!targetTab) return ''
+      return readLiveTabMarkdown(targetTab.id, targetTab.markdown ?? '')
+    },
+    getDocumentPath: () => {
+      const targetTab = editorStore.tabs.find((item) => item.id === toastTabId) ?? editorStore.currentFile
+      return targetTab?.pathname ?? null
+    },
+    getOtherDocs: () =>
+      editorStore.tabs
+        .filter((item) => item.id !== toastTabId)
+        .map((item) => ({
+          markdown: readLiveTabMarkdown(item.id, item.markdown ?? ''),
+          documentPath: item.pathname ?? null
+        }))
+  }).catch(() => undefined)
 }
 </script>
 

@@ -167,7 +167,18 @@ export const saveImageToTempDir = async(
     return { ok: false, error: 'Invalid tabInstanceId or userDataPath' }
   }
   try {
+    if (await fs.pathExists(safe.tabDir)) {
+      const existingStat = await fs.lstat(safe.tabDir)
+      if (existingStat.isSymbolicLink() || !existingStat.isDirectory()) {
+        return { ok: false, error: 'Refusing symlink or non-directory temp target' }
+      }
+    }
     await fs.ensureDir(safe.tabDir)
+    const tempRootReal = await fs.realpath(safe.tempRoot)
+    const tabDirReal = await fs.realpath(safe.tabDir)
+    if (!isStrictlyInside(tempRootReal, tabDirReal)) {
+      return { ok: false, error: 'Temp directory escaped temp-images root' }
+    }
     if (request.srcPath) {
       const saved = await copyImageUniqueToDir({
         outputDir: safe.tabDir,
@@ -213,6 +224,7 @@ export const migrateTempImagesToTarget = async(
   try {
     await fs.ensureDir(targetDir)
     const tempRootReal = await fs.realpath(safe.tempRoot).catch(() => safe.tempRoot)
+    const tabDirReal = await fs.realpath(safe.tabDir).catch(() => safe.tabDir)
     const targetRootReal = await fs.realpath(targetDir)
 
     for (const rawFile of request.filePaths) {
@@ -227,8 +239,8 @@ export const migrateTempImagesToTarget = async(
           continue
         }
         const fileReal = await fs.realpath(rawFile)
-        if (!isStrictlyInside(tempRootReal, fileReal)) {
-          failed.push({ originalPath: rawFile, error: 'File is outside temp-images root' })
+        if (!isStrictlyInside(tempRootReal, fileReal) || !isStrictlyInside(tabDirReal, fileReal)) {
+          failed.push({ originalPath: rawFile, error: 'File is outside this tab temp-images directory' })
           continue
         }
         const ext = path.extname(fileReal) || '.png'

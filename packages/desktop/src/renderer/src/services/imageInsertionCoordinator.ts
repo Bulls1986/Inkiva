@@ -6,6 +6,7 @@ import type {
   MissingImageRefInput
 } from '@shared/types/imageAssets'
 import {
+  countAssetReferencesInMarkdown,
   type SessionCreatedAssetRegistry,
   sessionCreatedAssets as defaultCreatedAssets
 } from './sessionCreatedAssets'
@@ -377,6 +378,158 @@ export const removeImageReference = (markdown: string, rawSrc: string): string =
   )
 }
 
+export interface UndoLastInsertionContext {
+  getCurrentMarkdown: () => string
+  getDocumentPath: () => string | null
+  getOtherDocs?: () => Array<{ markdown: string; documentPath: string | null }>
+  afterUndoFlush?: () => Promise<void> | void
+}
+
+export interface PersistGuidedLocalImageInput {
+  strategy: 'assets' | 'global'
+  collisionMode: ImageCollisionMode
+  finalFileName: string
+  preparedImage: string | File
+  documentPath: string | null
+  targetDir: string
+  relativeDirName?: string
+  deps?: {
+    copyMatchedImage?: (req: {
+      srcPath: string
+      documentPath: string
+      relativeDirName?: string
+      overwrite?: boolean
+    }) => Promise<{
+      ok: boolean
+      filePath?: string
+      fileName?: string
+      markdownSrc?: string
+      allowedRootDir?: string
+      createdNewCopy?: boolean
+      error?: string
+    }>
+    copyImageUnique?: (input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      srcPath: string
+    }) => Promise<{ filePath: string; fileName: string }>
+    copy?: (src: string, dest: string) => Promise<void>
+    saveImageUnique?: (input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      data: unknown
+    }) => Promise<{ filePath: string; fileName: string }>
+    writeFile?: (path: string, data: Uint8Array) => Promise<void>
+    ensureDir?: (path: string) => Promise<void>
+  }
+}
+
+export interface PersistGuidedLocalImageResult {
+  markdownSrc: string
+  filePath: string
+  allowedRootDir: string
+  createdNewCopy: boolean
+}
+
+const joinPath = (dir: string, fileName: string): string => {
+  const cleanDir = (dir || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  return cleanDir ? `${cleanDir}/${fileName}` : fileName
+}
+
+export const persistGuidedLocalImage = async(
+  input: PersistGuidedLocalImageInput
+): Promise<PersistGuidedLocalImageResult> => {
+  const relDir = sanitizeRelDir(input.relativeDirName)
+  const { base, ext } = splitNameAndExt(input.finalFileName)
+  const isOverwrite = input.collisionMode === 'overwrite'
+  const copyMatchedImage = input.deps?.copyMatchedImage ?? window.imageAssets?.copyMatchedImage
+  const copyImageUnique = input.deps?.copyImageUnique ?? window.fileUtils?.copyImageUnique
+  const copyFile = input.deps?.copy ?? window.fileUtils?.copy
+  const saveImageUnique = input.deps?.saveImageUnique ?? window.fileUtils?.saveImageUnique
+  const writeFile = input.deps?.writeFile ?? window.fileUtils?.writeFile
+  const ensureDir = input.deps?.ensureDir ?? window.fileUtils?.ensureDir
+
+  const toMarkdownSrc = (savedFilePath: string, savedFileName: string): string =>
+    input.strategy === 'assets' ? `./${relDir}/${savedFileName}` : savedFilePath
+
+  if (typeof input.preparedImage === 'string') {
+    if (input.strategy === 'assets' && input.documentPath && copyMatchedImage) {
+      const copied = await copyMatchedImage({
+        srcPath: input.preparedImage,
+        documentPath: input.documentPath,
+        relativeDirName: relDir,
+        overwrite: isOverwrite
+      })
+      if (!copied.ok || !copied.filePath || !copied.markdownSrc || !copied.allowedRootDir) {
+        throw new Error(copied.error || 'Failed to copy image to assets directory')
+      }
+      return {
+        markdownSrc: copied.markdownSrc,
+        filePath: copied.filePath,
+        allowedRootDir: copied.allowedRootDir,
+        createdNewCopy: Boolean(copied.createdNewCopy)
+      }
+    }
+
+    await ensureDir?.(input.targetDir)
+    if (isOverwrite && copyFile) {
+      const destPath = joinPath(input.targetDir, input.finalFileName)
+      await copyFile(input.preparedImage, destPath)
+      return {
+        markdownSrc: toMarkdownSrc(destPath, input.finalFileName),
+        filePath: destPath,
+        allowedRootDir: input.targetDir,
+        createdNewCopy: false
+      }
+    }
+    if (!copyImageUnique) {
+      throw new Error('copyImageUnique is unavailable')
+    }
+    const saved = await copyImageUnique({
+      outputDir: input.targetDir,
+      baseName: base,
+      ext,
+      srcPath: input.preparedImage
+    })
+    return {
+      markdownSrc: toMarkdownSrc(saved.filePath, saved.fileName),
+      filePath: saved.filePath,
+      allowedRootDir: input.targetDir,
+      createdNewCopy: true
+    }
+  }
+
+  const buffer = new Uint8Array(await input.preparedImage.arrayBuffer())
+  await ensureDir?.(input.targetDir)
+  if (isOverwrite && writeFile) {
+    const destPath = joinPath(input.targetDir, input.finalFileName)
+    await writeFile(destPath, buffer)
+    return {
+      markdownSrc: toMarkdownSrc(destPath, input.finalFileName),
+      filePath: destPath,
+      allowedRootDir: input.targetDir,
+      createdNewCopy: false
+    }
+  }
+  if (!saveImageUnique) {
+    throw new Error('saveImageUnique is unavailable')
+  }
+  const saved = await saveImageUnique({
+    outputDir: input.targetDir,
+    baseName: base,
+    ext,
+    data: buffer
+  })
+  return {
+    markdownSrc: toMarkdownSrc(saved.filePath, saved.fileName),
+    filePath: saved.filePath,
+    allowedRootDir: input.targetDir,
+    createdNewCopy: true
+  }
+}
+
 export interface ImageInsertionCoordinatorDeps {
   getGuideCompleted?: () => boolean
   getCurrentStrategy?: () => ImageStorageStrategy
@@ -671,25 +824,40 @@ export const createImageInsertionCoordinator = (deps: ImageInsertionCoordinatorD
   }
 
   const triggerUndoLastInsertion = async(
-    currentMarkdown: string,
-    documentPath: string | null
+    context: UndoLastInsertionContext
   ): Promise<boolean> => {
     const toast = state.undoToast
     if (!toast) return false
     const cb = onUndoCallback
     dismissUndoToast()
     if (cb) await Promise.resolve(cb())
+    await Promise.resolve(context.afterUndoFlush?.())
 
     if (!toast.createdNewCopy) return true
-    const check = createdAssets.canSafelyDelete(toast.filePath, currentMarkdown, documentPath)
+    const latestMarkdown = context.getCurrentMarkdown()
+    const documentPath = context.getDocumentPath()
+    const otherDocs = context.getOtherDocs?.() ?? []
+    const check = createdAssets.canSafelyDelete(toast.filePath, latestMarkdown, documentPath, otherDocs)
     if (!check.allowed || !window.imageAssets?.deleteCreatedCopy) {
+      return false
+    }
+    const otherReferenceCount = otherDocs.reduce(
+      (sum, doc) => sum + countAssetReferencesInMarkdown(
+        doc.markdown,
+        toast.markdownSrc,
+        toast.filePath,
+        doc.documentPath
+      ),
+      0
+    )
+    if (otherReferenceCount > 0) {
       return false
     }
     const delRes = await window.imageAssets.deleteCreatedCopy({
       filePath: toast.filePath,
       allowedRootDir: toast.allowedRootDir,
       createdByInkiva: true,
-      otherReferenceCount: 0
+      otherReferenceCount
     })
     if (delRes.deleted) {
       createdAssets.unregister(toast.filePath)

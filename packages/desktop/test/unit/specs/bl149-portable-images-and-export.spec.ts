@@ -322,6 +322,219 @@ describe('BL-149: Portable images, missing-image repair, and export feedback loo
       )
       expect(res.ok).toBe(false)
     })
+
+    it('rejects symlink tabDir on save and blocks cross-tab temp file migration (P3 hardening)', async() => {
+      const { saveImageToTempDir, migrateTempImagesToTarget } = await import('../../../src/main/ipc/imageAssets')
+      const userDataDir = makeTempDir('bl149-p3-')
+      const outsideDir = makeTempDir('bl149-p3-out-')
+      const tempRoot = join(userDataDir, 'temp-images')
+      mkdirSync(tempRoot, { recursive: true })
+      symlinkSync(outsideDir, join(tempRoot, 'tab_sym'))
+
+      const symSave = await saveImageToTempDir(
+        { tabInstanceId: 'tab_sym', data: Buffer.from('png'), baseName: 'a', ext: '.png' },
+        { userDataPath: userDataDir, globalImageFolder: join(userDataDir, 'images') }
+      )
+      expect(symSave.ok).toBe(false)
+
+      const srcImg = join(outsideDir, 'pic.png')
+      writeFileSync(srcImg, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      const tabASaved = await saveImageToTempDir(
+        { tabInstanceId: 'tab_owner_a', srcPath: srcImg, baseName: 'pic', ext: '.png' },
+        { userDataPath: userDataDir, globalImageFolder: join(userDataDir, 'images') }
+      )
+      expect(tabASaved.ok).toBe(true)
+      if (!tabASaved.ok) throw new Error('expected ok')
+
+      const crossMig = await migrateTempImagesToTarget(
+        {
+          tabInstanceId: 'tab_other_b',
+          strategy: 'assets',
+          documentPath: join(outsideDir, 'doc.md'),
+          relativeDirName: 'assets',
+          filePaths: [tabASaved.filePath]
+        },
+        { userDataPath: userDataDir, globalImageFolder: join(userDataDir, 'images') }
+      )
+      expect(crossMig.ok).toBe(false)
+      expect(crossMig.migrated).toHaveLength(0)
+    })
+  })
+
+  describe('Round 2 P1 regressions: undo fresh-markdown/cross-tab check and preview-matched file persistence', () => {
+    it('reads updated markdown AFTER undo runs and blocks deletion if another open tab references the copy', async() => {
+      const { createImageInsertionCoordinator } = await import('@/services/imageInsertionCoordinator')
+      const deleteCreatedCopy = vi.fn().mockResolvedValue({ ok: true, deleted: true })
+      const prevImageAssets = (window as unknown as { imageAssets?: unknown }).imageAssets
+      ;(window as unknown as { imageAssets?: unknown }).imageAssets = { deleteCreatedCopy }
+
+      try {
+        const coordinator = createImageInsertionCoordinator()
+        const filePath = '/docs/assets/fresh.png'
+        const allowedRootDir = '/docs/assets'
+        const markdownSrc = './assets/fresh.png'
+
+        coordinator.createdAssets.registerCreatedAsset({
+          filePath,
+          allowedRootDir,
+          tabId: 'tab-1',
+          markdownSrc
+        })
+
+        // Case A: undo removes the only reference AFTER cb() executes -> must delete!
+        let liveMarkdown = '![fresh](./assets/fresh.png)'
+        coordinator.showUndoToast(
+          {
+            savedLabel: markdownSrc,
+            filePath,
+            allowedRootDir,
+            markdownSrc,
+            tabId: 'tab-1',
+            createdNewCopy: true
+          },
+          () => {
+            // Simulate async/deferred editor undo mutating liveMarkdown
+            liveMarkdown = 'Text only after undo'
+          }
+        )
+        const deletedA = await coordinator.triggerUndoLastInsertion({
+          getCurrentMarkdown: () => liveMarkdown,
+          getDocumentPath: () => '/docs/note.md',
+          getOtherDocs: () => []
+        })
+        expect(deletedA).toBe(true)
+        expect(deleteCreatedCopy).toHaveBeenCalledTimes(1)
+        expect(deleteCreatedCopy).toHaveBeenCalledWith({
+          filePath,
+          allowedRootDir,
+          createdByInkiva: true,
+          otherReferenceCount: 0
+        })
+
+        // Case B: current tab undo removes reference, BUT another open tab still references it -> must NOT delete!
+        deleteCreatedCopy.mockClear()
+        coordinator.createdAssets.registerCreatedAsset({
+          filePath,
+          allowedRootDir,
+          tabId: 'tab-1',
+          markdownSrc
+        })
+        liveMarkdown = '![fresh](./assets/fresh.png)'
+        coordinator.showUndoToast(
+          {
+            savedLabel: markdownSrc,
+            filePath,
+            allowedRootDir,
+            markdownSrc,
+            tabId: 'tab-1',
+            createdNewCopy: true
+          },
+          () => {
+            liveMarkdown = ''
+          }
+        )
+        const deletedB = await coordinator.triggerUndoLastInsertion({
+          getCurrentMarkdown: () => liveMarkdown,
+          getDocumentPath: () => '/docs/note.md',
+          getOtherDocs: () => [{ markdown: 'See ![again](./assets/fresh.png)', documentPath: '/docs/other.md' }]
+        })
+        expect(deletedB).toBe(false)
+        expect(deleteCreatedCopy).not.toHaveBeenCalled()
+      } finally {
+        ;(window as unknown as { imageAssets?: unknown }).imageAssets = prevImageAssets
+      }
+    })
+
+    it('persists guided assets image using exact previewed filename and collision mode (never random UUID)', async() => {
+      const { persistGuidedLocalImage, buildImagePreview } = await import('@/services/imageInsertionCoordinator')
+      const copyMatchedImage = vi.fn().mockResolvedValue({
+        ok: true,
+        filePath: '/docs/assets/photo-2.png',
+        fileName: 'photo-2.png',
+        markdownSrc: './assets/photo-2.png',
+        allowedRootDir: '/docs/assets',
+        createdNewCopy: true
+      })
+      const saveImageUnique = vi.fn().mockResolvedValue({
+        filePath: '/docs/assets/clip-2.png',
+        fileName: 'clip-2.png'
+      })
+      const writeFile = vi.fn().mockResolvedValue(undefined)
+      const ensureDir = vi.fn().mockResolvedValue(undefined)
+
+      const preview = buildImagePreview({
+        strategy: 'assets',
+        fileName: 'photo.png',
+        alt: 'photo',
+        documentPath: '/docs/guide.md',
+        relativeDirName: 'assets',
+        globalImageDir: '/global',
+        sourcePath: '/downloads/photo.png',
+        existingFileNames: ['photo.png'],
+        collisionMode: 'rename'
+      })
+
+      const pathRes = await persistGuidedLocalImage({
+        strategy: 'assets',
+        collisionMode: 'rename',
+        finalFileName: preview.finalFileName,
+        preparedImage: '/downloads/photo.png',
+        documentPath: '/docs/guide.md',
+        targetDir: '/docs/assets',
+        relativeDirName: 'assets',
+        deps: { copyMatchedImage, saveImageUnique, writeFile, ensureDir }
+      })
+      expect(pathRes.markdownSrc).toBe(preview.markdownSrc)
+      expect(pathRes.createdNewCopy).toBe(true)
+      expect(copyMatchedImage).toHaveBeenCalledWith({
+        srcPath: '/downloads/photo.png',
+        documentPath: '/docs/guide.md',
+        relativeDirName: 'assets',
+        overwrite: false
+      })
+
+      // Overwrite mode must return createdNewCopy: false so undo never deletes the existing file
+      copyMatchedImage.mockResolvedValueOnce({
+        ok: true,
+        filePath: '/docs/assets/photo.png',
+        fileName: 'photo.png',
+        markdownSrc: './assets/photo.png',
+        allowedRootDir: '/docs/assets',
+        createdNewCopy: false
+      })
+      const overwriteRes = await persistGuidedLocalImage({
+        strategy: 'assets',
+        collisionMode: 'overwrite',
+        finalFileName: 'photo.png',
+        preparedImage: '/downloads/photo.png',
+        documentPath: '/docs/guide.md',
+        targetDir: '/docs/assets',
+        relativeDirName: 'assets',
+        deps: { copyMatchedImage, saveImageUnique, writeFile, ensureDir }
+      })
+      expect(overwriteRes.markdownSrc).toBe('./assets/photo.png')
+      expect(overwriteRes.createdNewCopy).toBe(false)
+      expect(copyMatchedImage).toHaveBeenLastCalledWith(expect.objectContaining({ overwrite: true }))
+
+      // Binary File input in rename mode must use deterministic baseName (clip), NOT random UUID
+      const binaryFile = new File([new Uint8Array([1, 2, 3])], 'clip.png', { type: 'image/png' })
+      const fileRes = await persistGuidedLocalImage({
+        strategy: 'assets',
+        collisionMode: 'rename',
+        finalFileName: 'clip-2.png',
+        preparedImage: binaryFile,
+        documentPath: '/docs/guide.md',
+        targetDir: '/docs/assets',
+        relativeDirName: 'assets',
+        deps: { copyMatchedImage, saveImageUnique, writeFile, ensureDir }
+      })
+      expect(saveImageUnique).toHaveBeenCalledWith(expect.objectContaining({
+        outputDir: '/docs/assets',
+        baseName: 'clip-2',
+        ext: '.png'
+      }))
+      expect(fileRes.markdownSrc).toBe('./assets/clip-2.png')
+    })
   })
 
   describe('4. Missing-image repair cards, remote-image exclusion, and batch folder matching', () => {

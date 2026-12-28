@@ -655,6 +655,7 @@ import { getContentHash, moveImageToFolder, uploadImage } from '@/util/fileSyste
 import {
   imageInsertionCoordinator,
   isRemoteOrInlineImageSrc,
+  persistGuidedLocalImage,
   relocateSingleImage,
   removeImageReference
 } from '@/services/imageInsertionCoordinator'
@@ -4392,34 +4393,29 @@ const imageAction = async (
         })
       }
     } else if (choice.strategy === 'assets' && resolvedImageRelativeFullDirectoryPath) {
-      const naming = await resolveNamingOptions(preparedImage)
-      destImagePath = (await moveImageToFolder(
-        currentPathname,
+      const saved = await persistGuidedLocalImage({
+        strategy: 'assets',
+        collisionMode: choice.collisionMode,
+        finalFileName: choice.finalFileName,
         preparedImage,
-        resolvedImageRelativeFullDirectoryPath,
-        true,
-        currentPathname,
-        {
-          ...naming,
-          useFormattedNaming: false
-        }
-      )) as string
-      if (destImagePath && choice.collisionMode !== 'overwrite' && currentFile.value?.id) {
-        const absCreated = window.path.isAbsolute(destImagePath)
-          ? destImagePath
-          : window.path.resolve(window.path.dirname(currentPathname!), destImagePath)
+        documentPath: currentPathname ?? null,
+        targetDir: resolvedImageRelativeFullDirectoryPath,
+        relativeDirName: resolvedImageRelativeDirectoryName || 'assets'
+      })
+      destImagePath = saved.markdownSrc
+      if (saved.createdNewCopy && currentFile.value?.id) {
         imageInsertionCoordinator.createdAssets.registerCreatedAsset({
-          filePath: absCreated,
-          allowedRootDir: resolvedImageRelativeFullDirectoryPath,
+          filePath: saved.filePath,
+          allowedRootDir: saved.allowedRootDir,
           tabId: currentFile.value.id,
-          markdownSrc: destImagePath
+          markdownSrc: saved.markdownSrc
         })
         imageInsertionCoordinator.showUndoToast(
           {
-            savedLabel: destImagePath,
-            filePath: absCreated,
-            allowedRootDir: resolvedImageRelativeFullDirectoryPath,
-            markdownSrc: destImagePath,
+            savedLabel: saved.markdownSrc,
+            filePath: saved.filePath,
+            allowedRootDir: saved.allowedRootDir,
+            markdownSrc: saved.markdownSrc,
             tabId: currentFile.value.id,
             createdNewCopy: true
           },
@@ -4429,15 +4425,37 @@ const imageAction = async (
         )
       }
     } else {
-      const naming = await resolveNamingOptions(preparedImage)
-      destImagePath = (await moveImageToFolder(
-        currentPathname,
+      const saved = await persistGuidedLocalImage({
+        strategy: 'global',
+        collisionMode: choice.collisionMode,
+        finalFileName: choice.finalFileName,
         preparedImage,
-        resolvedGlobalImageFolderPath,
-        false,
-        null,
-        naming
-      )) as string
+        documentPath: currentPathname ?? null,
+        targetDir: resolvedGlobalImageFolderPath,
+        relativeDirName: resolvedImageRelativeDirectoryName || 'assets'
+      })
+      destImagePath = saved.markdownSrc
+      if (saved.createdNewCopy && currentFile.value?.id) {
+        imageInsertionCoordinator.createdAssets.registerCreatedAsset({
+          filePath: saved.filePath,
+          allowedRootDir: saved.allowedRootDir,
+          tabId: currentFile.value.id,
+          markdownSrc: saved.markdownSrc
+        })
+        imageInsertionCoordinator.showUndoToast(
+          {
+            savedLabel: saved.markdownSrc,
+            filePath: saved.filePath,
+            allowedRootDir: saved.allowedRootDir,
+            markdownSrc: saved.markdownSrc,
+            tabId: currentFile.value.id,
+            createdNewCopy: true
+          },
+          () => {
+            bus.emit('undo', 'undo')
+          }
+        )
+      }
     }
   } else {
   switch (imageInsertAction.value) {
