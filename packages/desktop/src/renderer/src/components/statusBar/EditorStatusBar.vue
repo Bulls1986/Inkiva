@@ -1035,7 +1035,32 @@ const unlockReadOnly = (): void => {
 
 const saveStatusBtnRef = ref<HTMLButtonElement | null>(null)
 const saveStatusPopoverOpen = ref(false)
-const currentSaveStatus = computed(() => editorStore.GET_TAB_SAVE_STATUS(currentFile.value?.id))
+const saveStatusNowTick = ref(Date.now())
+let justSavedTimer: ReturnType<typeof setTimeout> | null = null
+
+const currentSaveStatus = computed(() => {
+  void saveStatusNowTick.value
+  return editorStore.GET_TAB_SAVE_STATUS(currentFile.value?.id)
+})
+
+watch(
+  () => [currentSaveStatus.value.lastSavedAt, currentSaveStatus.value.kind] as const,
+  ([lastSavedAt, kind]) => {
+    if (justSavedTimer) {
+      clearTimeout(justSavedTimer)
+      justSavedTimer = null
+    }
+    if (kind !== 'saved' || typeof lastSavedAt !== 'number') return
+    const remaining = 2000 - (Date.now() - lastSavedAt)
+    if (remaining > 0) {
+      justSavedTimer = setTimeout(() => {
+        justSavedTimer = null
+        saveStatusNowTick.value = Date.now()
+      }, remaining + 20)
+    }
+  },
+  { immediate: true }
+)
 
 const saveStatusGlyph = computed(() => {
   const s = currentSaveStatus.value
@@ -1234,6 +1259,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (justSavedTimer) {
+    clearTimeout(justSavedTimer)
+    justSavedTimer = null
+  }
   bus.off('word-goal:open', handleBusOpenWordGoal)
 })
 </script>

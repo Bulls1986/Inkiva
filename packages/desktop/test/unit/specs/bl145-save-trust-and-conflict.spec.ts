@@ -171,5 +171,40 @@ describe('BL-145 save trust & external conflict', () => {
     expect(editorSrc).toContain('RESOLVE_UNSAVED_CLOSE_MODAL(')
     expect(editorSrc).toContain('RESTORE_EXTERNAL_RELOAD(')
     expect(editorSrc).toContain('OPEN_EXTERNAL_RELOAD_DIFF(')
+    expect(editorSrc).toContain('_lockTabForExternalEncryption(')
+    expect(editorSrc).toContain('_closeTabBatch(')
+    expect(editorSrc).toContain('sendSaveAndCloseTabs(')
+    expect(editorSrc).toContain('delete this.savingByTabId[tabId]')
+    expect(editorSrc).not.toMatch(/\/\/\s*B6\s+high-priority/i)
+  })
+
+  it('7. EditorStatusBar schedules 2s justSaved timer, HistoryDiffDialog focuses primary action, and 7 locales are localized', () => {
+    const statusBarSrc = readDesktopFile('src/renderer/src/components/statusBar/EditorStatusBar.vue')
+    expect(statusBarSrc).toContain('saveStatusNowTick')
+    expect(statusBarSrc).toContain('justSavedTimer')
+
+    const diffSrc = readDesktopFile('src/renderer/src/components/sideBar/HistoryDiffDialog.vue')
+    expect(diffSrc).toContain('saveAsCopyBtnRef')
+    expect(diffSrc).toContain('focusPrimaryConflictAction')
+    expect(diffSrc).toContain("event.key === 'Escape'")
+
+    const enData = JSON.parse(readDesktopFile('static/locales/en.json'))
+    for (const code of ['de', 'es', 'fr', 'ja', 'ko', 'pt', 'tr']) {
+      const data = JSON.parse(readDesktopFile(`static/locales/${code}.json`))
+      expect(data.saveStatus.untitled).not.toBe(enData.saveStatus.untitled)
+      expect(data.closeUnsaved.singleTitle).not.toBe(enData.closeUnsaved.singleTitle)
+      expect(data.externalConflict.dialogTitle).not.toBe(enData.externalConflict.dialogTitle)
+    }
+  })
+
+  it('8. B6 encryption intercept runs before unlinked cleanup in mt::update-file', () => {
+    const editorSrc = readDesktopFile('src/renderer/src/store/editor.ts')
+    const updateFileIdx = editorSrc.indexOf("window.electron.ipcRenderer.on('mt::update-file'")
+    const snippet = editorSrc.slice(updateFileIdx, updateFileIdx + 4000)
+    const encIdx = snippet.indexOf('isEncryptedExternalChange(fileChange)')
+    const unlinkClearIdx = snippet.indexOf('delete this.unlinkedTabIds[id]')
+    expect(encIdx).toBeGreaterThan(-1)
+    expect(unlinkClearIdx).toBeGreaterThan(-1)
+    expect(encIdx).toBeLessThan(unlinkClearIdx)
   })
 })

@@ -2681,6 +2681,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
+        delete this.savingByTabId[tabId]
         if (isBasePathOpSeqStale(tabId, writeMeta)) {
           if (inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
             autosaveQueue.acknowledge(tabId, revision, undefined, writeMeta.requestId)
@@ -2751,6 +2752,7 @@ export const useEditorStore = defineStore('editor', {
           // their issued requestId without disturbing the unrelated in-flight save.
           if (isIssuedNonQueuedRequest && requestId) {
             consumeIssuedWriteRequestId(tabId, requestId)
+            delete this.savingByTabId[tabId]
           }
           if (reason === 'canceled' && isIssuedNonQueuedRequest) {
             restoreEditorFocusAfterSaveCancel(
@@ -2763,6 +2765,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
+        delete this.savingByTabId[tabId]
         // Release in-flight autosave state without marking the tab saved,
         // advancing durability, clearing any save failure banner/modal,
         // or cancelling a newer queued manual save.
@@ -2804,6 +2807,7 @@ export const useEditorStore = defineStore('editor', {
           return
         }
         consumeIssuedWriteRequestId(tabId, writeMeta?.requestId)
+        delete this.savingByTabId[tabId]
         if (isBasePathOpSeqStale(tabId, writeMeta)) {
           if (isMatchedInFlight && inFlight?.requestId && writeMeta?.requestId === inFlight.requestId) {
             autosaveQueue.acknowledge(tabId, revision, msg, writeMeta.requestId)
@@ -4612,6 +4616,41 @@ export const useEditorStore = defineStore('editor', {
       this.unsavedCloseModalState = null
     },
 
+    _lockTabForExternalEncryption(tab: IFileState): void {
+      const expectedGeneration = getDraftGenerationForTab(tab.id)
+      autosaveQueue.cancel(tab.id)
+      delete this.savingByTabId[tab.id]
+      documentRevisionSnapshots.release(tab.id)
+      tab.markdown = ''
+      tab.history = { stack: [], index: -1 }
+      tab.blocks = undefined
+      tab.cursor = null
+      tab.muyaIndexCursor = null
+      tab.tocCollapsedKeys = []
+      tab.isEncrypted = true
+      tab.isLocked = true
+      tab.isSaved = true
+      this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+      if (this.currentFile?.id === tab.id) {
+        this.listToc = markRaw([])
+        this.toc = markRaw([])
+        this.activeTocSlug = null
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: '',
+          cursor: null,
+          muyaIndexCursor: null,
+          renderCursor: false,
+          history: tab.history,
+          scrollTop: 0,
+          isReload: true
+        })
+      }
+      this.UPDATE_ENCRYPTION_MENU()
+      void clearEncryptedDraftForTab(tab.id, expectedGeneration)
+      void commitSessionManifest()
+    },
+
     RESOLVE_UNSAVED_CLOSE_MODAL(
       action: 'save' | 'retain' | 'discard' | 'cancel',
       selectedIds?: string[]
@@ -4624,11 +4663,9 @@ export const useEditorStore = defineStore('editor', {
       if (targets.length === 0) return
 
       if (action === 'retain') {
-        const ids = targets.map((tab) => tab.id)
         for (const tab of targets) {
           this.FORCE_CLOSE_TAB(tab, true, { skipDraftCancel: true })
         }
-        void ids
         return
       }
       if (action === 'discard') {
@@ -4637,12 +4674,24 @@ export const useEditorStore = defineStore('editor', {
         }
         return
       }
-      // Save action: reuse existing save-as for failed/untitled, or save-and-close for bound files
+      const boundToSaveAndClose = targets.filter(
+        (tab) => Boolean(tab.pathname) && !this.saveFailureByTabId[tab.id]
+      )
+      if (boundToSaveAndClose.length > 0) {
+        sendSaveAndCloseTabs(
+          boundToSaveAndClose.map((file) => ({
+            id: file.id,
+            pathname: file.pathname,
+            filename: file.filename,
+            markdown: snapshotMarkdownForFile(file),
+            options: deepClone(getOptionsFromState(file)),
+            revision: getDocumentRevision(file.id)
+          }))
+        )
+      }
       for (const tab of targets) {
         if (this.saveFailureByTabId[tab.id] || !tab.pathname) {
           this.FILE_SAVE_AS(tab.id)
-        } else {
-          this._dispatchTabSave('mt::response-file-save', tab.id, false)
         }
       }
     },
@@ -4750,12 +4799,24 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
+    _closeTabBatch(candidates: IFileState[]): void {
+      const unsaved: IFileState[] = []
+      for (const tab of candidates) {
+        if (tab.isSaved) {
+          this.FORCE_CLOSE_TAB(tab)
+        } else if (this.IS_TAB_IN_SAVE_CONFLICT(tab.id)) {
+          this.activeCloseGuardTabId = tab.id
+        } else {
+          unsaved.push(tab)
+        }
+      }
+      if (unsaved.length > 0) {
+        this.OPEN_UNSAVED_CLOSE_MODAL(unsaved)
+      }
+    },
+
     CLOSE_OTHER_TABS(file: IFileState): void {
-      this.tabs
-        .filter((f) => f.id !== file.id)
-        .forEach((tab) => {
-          this.CLOSE_TAB(tab)
-        })
+      this._closeTabBatch(this.tabs.filter((f) => f.id !== file.id))
     },
 
     CLOSE_SAVED_TABS(): void {
@@ -4767,9 +4828,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     CLOSE_ALL_TABS(): void {
-      this.tabs.slice().forEach((tab) => {
-        this.CLOSE_TAB(tab)
-      })
+      this._closeTabBatch(this.tabs.slice())
     },
 
     CLOSE_TABS(
@@ -5981,18 +6040,22 @@ export const useEditorStore = defineStore('editor', {
         onReload: async(tabId, change, baselineMarkdown) => {
           const tab = this.tabs.find((item) => item.id === tabId)
           if (!tab) return
-          // B6 high-priority intercept: never open plain diff or snapshot plaintext
+          // High-priority encrypted intercept: never open plain diff or snapshot plaintext
           // when the external change marks the file as encrypted.
           if (isEncryptedExternalChange(change)) {
-            autosaveQueue.cancel(tab.id)
-            this.autosavePausedByTabId[tab.id] = true
-            notice.notify({
-              title: tab.filename,
-              message: t('externalConflict.encryptedBlocked'),
-              type: 'warning',
-              time: 6000,
-              showConfirm: false
-            })
+            if (tab.isSaved) {
+              this._lockTabForExternalEncryption(tab)
+            } else {
+              autosaveQueue.cancel(tab.id)
+              this.autosavePausedByTabId[tab.id] = true
+              notice.notify({
+                title: tab.filename,
+                message: t('externalConflict.encryptedBlocked'),
+                type: 'warning',
+                time: 6000,
+                showConfirm: false
+              })
+            }
             return
           }
           const incomingMarkdown = change.data?.markdown
@@ -6224,28 +6287,17 @@ export const useEditorStore = defineStore('editor', {
             }
             case 'add':
             case 'change': {
-              if (type === 'add') {
-                reloadCoordinator.clearUnlinked(id)
-                delete this.unlinkedTabIds[id]
-              }
               const fileChange = change as unknown as FileChangePayload
-              // B6 high-priority intercept: must run BEFORE equal/empty markdown
-              // short-circuit so encrypted external transitions never enter plain diff
-              // or write plaintext to Local History / recovery drafts.
+              // High-priority encrypted intercept: must run BEFORE unlinked cleanup and
+              // equal/empty markdown short-circuit so encrypted transitions never enter
+              // plain diff or write plaintext to Local History / recovery drafts.
               if (isEncryptedExternalChange(fileChange)) {
                 reloadCoordinator.cancel(id)
-                autosaveQueue.cancel(id)
-                this.autosavePausedByTabId[id] = true
                 if (isSaved) {
-                  tab.isEncrypted = true
-                  tab.isLocked = true
-                  tab.markdown = ''
-                  tab.history = { stack: [], index: -1 }
-                  tab.blocks = undefined
-                  tab.cursor = null
-                  void clearEncryptedDraftForTab(id, getDraftGenerationForTab(id))
-                  this.UPDATE_ENCRYPTION_MENU()
+                  this._lockTabForExternalEncryption(tab)
                 } else {
+                  autosaveQueue.cancel(id)
+                  this.autosavePausedByTabId[id] = true
                   notice.notify({
                     title: filename,
                     message: t('externalConflict.encryptedBlocked'),
@@ -6255,6 +6307,10 @@ export const useEditorStore = defineStore('editor', {
                   })
                 }
                 break
+              }
+              if (type === 'add') {
+                reloadCoordinator.clearUnlinked(id)
+                delete this.unlinkedTabIds[id]
               }
               // Suppress spurious external-change prompts while an active
               // batch replace writes selected clean tabs to disk.

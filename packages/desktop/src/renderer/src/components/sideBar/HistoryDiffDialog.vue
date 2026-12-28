@@ -278,6 +278,7 @@
             {{ t('externalConflict.keepLocal') }}
           </button>
           <button
+            ref="saveAsCopyBtnRef"
             type="button"
             class="history-diff-dialog__btn history-diff-dialog__btn--primary"
             autofocus
@@ -413,7 +414,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import type { LocalHistoryEntry, LocalHistorySnapshot } from '@shared/types/documentIntelligence'
@@ -474,7 +475,31 @@ const diffResult = ref<DiffResult | null>(null)
 const expandedCollapsedIds = ref(new Set<string>())
 const copiedHunkId = ref<string | null>(null)
 const viewportRef = ref<HTMLElement | null>(null)
+const saveAsCopyBtnRef = ref<HTMLButtonElement | null>(null)
 const activeHunkIndex = ref(0)
+
+const focusPrimaryConflictAction = (): void => {
+  if (props.mode !== 'dirty-conflict') return
+  nextTick(() => {
+    saveAsCopyBtnRef.value?.focus()
+  }).catch(() => undefined)
+}
+
+const handleGlobalKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape' && !confirmDiscardOpen.value) {
+    event.stopPropagation()
+    emit('close')
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown, true)
+  focusPrimaryConflictAction()
+})
+
+watch(() => props.mode, () => {
+  focusPrimaryConflictAction()
+})
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
 
 const workerClient = new DiffWorkerClient()
@@ -582,6 +607,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown, true)
   if (copiedResetTimer) clearTimeout(copiedResetTimer)
   copiedResetTimer = null
   workerClient.dispose()
