@@ -25,6 +25,7 @@ import { useProjectStore } from './project'
 export type DiffDialogMode =
   | 'history'
   | 'external-sync'
+  | 'readonly-reload'
   | 'dirty-conflict'
   | 'git-head'
   | 'compare-file'
@@ -43,6 +44,8 @@ export interface DiffDialogState {
   requireDiscardConfirm?: boolean
   onAdoptDisk?: () => Promise<void> | void
   onKeepLocal?: () => void
+  onSaveAsCopy?: () => Promise<void> | void
+  onRestorePrevious?: () => Promise<void> | void
 }
 
 const toExpectedDiskContent = (
@@ -320,6 +323,43 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     return true
   }
 
+  function OPEN_READONLY_RELOAD_DIFF(payload: {
+    tabId: string
+    filePath: string
+    documentTitle: string
+    previousMarkdown: string
+    currentMarkdown: string
+    reloadedAt?: number
+    onRestorePrevious?: () => Promise<void> | void
+  }): void {
+    const createdAt = payload.reloadedAt ?? Date.now()
+    const formattedDate = new Date(createdAt).toLocaleString()
+    const entry: LocalHistoryEntry = {
+      id: `readonly-reload-${payload.tabId}-${createdAt}`,
+      filePath: payload.filePath,
+      createdAt,
+      reason: 'external-sync',
+      size: payload.previousMarkdown.length
+    }
+    const snapshot: LocalHistorySnapshot = {
+      ...entry,
+      content: payload.previousMarkdown
+    }
+    diffDialogState.value = {
+      mode: 'readonly-reload',
+      documentTitle: payload.documentTitle,
+      formattedDate,
+      reasonLabel: t('externalConflict.readonlyReloadTitle'),
+      leftTitle: t('sideBar.documentIntelligence.externalSyncBeforeTitle', { date: formattedDate }),
+      rightTitle: t('sideBar.documentIntelligence.externalSyncAfterTitle'),
+      leftMarkdown: payload.previousMarkdown,
+      rightMarkdown: payload.currentMarkdown,
+      entry,
+      snapshot,
+      onRestorePrevious: payload.onRestorePrevious
+    }
+  }
+
   function OPEN_DIRTY_CONFLICT_DIFF(payload: {
     tabId: string
     filePath: string
@@ -329,6 +369,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     requireDiscardConfirm?: boolean
     onAdoptDisk: () => Promise<void> | void
     onKeepLocal: () => void
+    onSaveAsCopy?: () => Promise<void> | void
   }): void {
     const nowFormatted = new Date().toLocaleString()
     const syntheticEntry: LocalHistoryEntry = {
@@ -355,7 +396,8 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       snapshot: syntheticSnapshot,
       requireDiscardConfirm: Boolean(payload.requireDiscardConfirm),
       onAdoptDisk: payload.onAdoptDisk,
-      onKeepLocal: payload.onKeepLocal
+      onKeepLocal: payload.onKeepLocal,
+      onSaveAsCopy: payload.onSaveAsCopy
     }
   }
 
@@ -559,6 +601,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     GET_SNAPSHOT,
     OPEN_HISTORY_DIFF,
     OPEN_EXTERNAL_SYNC_DIFF,
+    OPEN_READONLY_RELOAD_DIFF,
     OPEN_DIRTY_CONFLICT_DIFF,
     OPEN_GIT_HEAD_DIFF,
     OPEN_COMPARE_DIFF,
