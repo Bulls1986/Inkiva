@@ -1578,11 +1578,29 @@ export function attachInkivayaImageTools(
               removeRef: '移除引用'
             }
             card = doc.createElement('div')
-            card.className = 'img-missing-card'
+            card.className = 'img-missing-card mu-image-fail-text'
             card.setAttribute('data-testid', 'missing-image-card')
             card.setAttribute('data-missing-src', rawSrc)
             card.setAttribute('role', 'group')
             card.setAttribute('aria-label', `${labels.title}: ${rawSrc}`)
+            card.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              clearSelection()
+              selectedImageEl = wrapper
+              selectedImageUrl = resolved
+              selectedImageAlt = alt
+              wrapper.classList.add('mu-image-selected')
+              openImageEditTool({
+                src: rawSrc,
+                alt,
+                title,
+                rawMatch,
+                blockEl,
+                anchorEl: card,
+                focusField: 'src'
+              })
+            })
 
             const iconBox = doc.createElement('div')
             iconBox.className = 'img-missing-card__icon'
@@ -2349,6 +2367,7 @@ export function attachInkivayaImageTools(
       toastEl = null
       decoratedBlocks.clear()
       decoratedFigures.clear()
+      activeMissingLocalImages.clear()
     }
   }
 }

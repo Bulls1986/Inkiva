@@ -151,6 +151,7 @@ export const getImageToolsStyleText = (): string => [
   '  flex-shrink: 0;',
   '  color: var(--color-danger, #d64545);',
   '}',
+  '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-fail-text.img-missing-card,',
   '.editor-component[data-inkiva-kernel="inkivaya"] .img-missing-card {',
   '  display: flex;',
   '  align-items: center;',

@@ -4458,75 +4458,45 @@ const imageAction = async (
       }
     }
   } else {
-  switch (imageInsertAction.value) {
-    case 'upload': {
-      let uploadSource: string | File = preparedImage
-      try {
-        if (typeof uploadSource === 'string' && /^data:image\//i.test(uploadSource)) {
-          uploadSource = await dataUrlToFile(uploadSource)
-        }
-        // Pass the full preferences state object to avoid dereferencing non-existent .value
-        destImagePath = (await uploadImage(
-          currentPathname,
-          uploadSource,
-          preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
-        )) as string
-      } catch (err) {
-        notice.notify({
-          title: 'Upload Image',
-          type: 'warning',
-          message: err instanceof Error ? err.message : String(err)
-        })
-        const naming = await resolveNamingOptions(uploadSource)
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          uploadSource,
-          resolvedGlobalImageFolderPath,
-          false,
-          null,
-          naming
-        )) as string
-      }
-      break
-    }
-    case 'folder': {
-      const naming = await resolveNamingOptions(preparedImage)
-      if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
-        // `image` may be a path string (paste/drag/image-selector) — pass
-        // `currentPathname` so moveImageToFolder can resolve relative paths
-        // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          preparedImage,
-          resolvedImageRelativeFullDirectoryPath as string,
-          true,
-          currentPathname,
-          naming
-        )) as string
-      } else {
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          preparedImage,
-          resolvedGlobalImageFolderPath,
-          false,
-          null,
-          naming
-        )) as string
-      }
-      break
-    }
-    case 'path': {
-      if (typeof preparedImage === 'string') {
-        // Input is a local path.
-        destImagePath = preparedImage
-      } else {
-        // Save and move image to image folder if input is binary.
-        const naming = await resolveNamingOptions(preparedImage)
-
-        // Respect user preferences if tab exists on disk.
-        if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+    switch (imageInsertAction.value) {
+      case 'upload': {
+        let uploadSource: string | File = preparedImage
+        try {
+          if (typeof uploadSource === 'string' && /^data:image\//i.test(uploadSource)) {
+            uploadSource = await dataUrlToFile(uploadSource)
+          }
+          // Pass the full preferences state object to avoid dereferencing non-existent .value
+          destImagePath = (await uploadImage(
+            currentPathname,
+            uploadSource,
+            preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
+          )) as string
+        } catch (err) {
+          notice.notify({
+            title: 'Upload Image',
+            type: 'warning',
+            message: err instanceof Error ? err.message : String(err)
+          })
+          const naming = await resolveNamingOptions(uploadSource)
           destImagePath = (await moveImageToFolder(
-            null as unknown as string,
+            currentPathname,
+            uploadSource,
+            resolvedGlobalImageFolderPath,
+            false,
+            null,
+            naming
+          )) as string
+        }
+        break
+      }
+      case 'folder': {
+        const naming = await resolveNamingOptions(preparedImage)
+        if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+          // `image` may be a path string (paste/drag/image-selector) — pass
+          // `currentPathname` so moveImageToFolder can resolve relative paths
+          // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
+          destImagePath = (await moveImageToFolder(
+            currentPathname,
             preparedImage,
             resolvedImageRelativeFullDirectoryPath as string,
             true,
@@ -4543,10 +4513,40 @@ const imageAction = async (
             naming
           )) as string
         }
+        break
       }
-      break
+      case 'path': {
+        if (typeof preparedImage === 'string') {
+          // Input is a local path.
+          destImagePath = preparedImage
+        } else {
+          // Save and move image to image folder if input is binary.
+          const naming = await resolveNamingOptions(preparedImage)
+
+          // Respect user preferences if tab exists on disk.
+          if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
+            destImagePath = (await moveImageToFolder(
+              null as unknown as string,
+              preparedImage,
+              resolvedImageRelativeFullDirectoryPath as string,
+              true,
+              currentPathname,
+              naming
+            )) as string
+          } else {
+            destImagePath = (await moveImageToFolder(
+              currentPathname,
+              preparedImage,
+              resolvedGlobalImageFolderPath,
+              false,
+              null,
+              naming
+            )) as string
+          }
+        }
+        break
+      }
     }
-  }
   }
 
   if (id && sourceCode.value) {
