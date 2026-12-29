@@ -1,3 +1,53 @@
+## [0.17.4] - 2026-12-29
+
+Writing trust and daily workflow release covering save status visibility and external conflict protection, explicit search scope and outline navigation, and portable image storage with missing-image repair and export feedback (`PR #665`, `#666`, `#667`; based on `develop@71b36d95`).
+
+### English
+
+**Breaking Changes**
+
+- **None**: Existing Markdown files, `preferences.json`, and Session V2 recovery state require no manual migration.
+
+**Added & Changed**
+
+- **Save status visibility, unified unsaved-close confirmation & external conflict guard (PR #665, BL-145)**:
+  - Added 5-state save status visibility (`untitled`, `dirty`, `saving`, `saved`, `error`) in the editor status bar with an interactive save status popover.
+  - Unified unsaved-close confirmation into a clear modal (Save / Keep Recoverable Draft / Discard, plus Cancel) across single and batch close flows.
+  - Added read-only external-reload diff preview & restore, a 4-action bidirectional conflict resolution modal (Use External Version / Keep Local Version / Save as Copy / Cancel), and external encryption priority guarding, synced across all 10 locales.
+- **Explicit search scope, five sidebar states, outline highlight & back/forward navigation (PR #667, BL-148)**:
+  - Added explicit sidebar search scope switching (`Current Document` / `Current Folder`) with five clear UI states and `.inkivaignore` exclusion counts.
+  - Added active reading heading highlight in the outline sidebar and dual-stack back/forward navigation with a non-intrusive return pill.
+  - Synced active tabs and search result paths live when files are renamed or moved, across all 10 locales.
+- **Portable image storage guide, missing-image repair & export feedback loop (PR #666, BL-149)**:
+  - Added a first-time portable image storage guide, temporary image staging for untitled documents, and automatic asset migration on first save.
+  - Added repairable placeholder cards for missing images along with a batch missing-image repair modal.
+  - Added export preflight checks with clear success/failure feedback loops, synced across all 10 locales.
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更**
+
+- **无**：现有 Markdown 文件、`preferences.json` 与 Session V2 会话恢复状态均无需手工迁移。
+
+**新增与变更**
+
+- **保存状态可视、未保存关闭确认与外部冲突护栏（PR #665，BL-145）**：
+  - 状态栏新增 5 态保存状态展示（`untitled`、`dirty`、`saving`、`saved`、`error`）与保存状态浮层，实时明确文件保存与同步状态。
+  - 统一单篇与批量关闭未保存文档的确认弹窗（保存 / 保留可恢复草稿 / 放弃修改，含取消），消除不同关闭入口行为不一致问题。
+  - 新增外部改动只读差异预览与恢复、双向冲突四选一处理弹窗（采用外部版本 / 保留本地版本 / 另存为副本 / 取消）及外部加密优先级护栏，同步补齐 10 种语言文案。
+- **侧栏搜索范围与五态、大纲阅读高亮与前进/后退导航（PR #667，BL-148）**：
+  - 侧栏搜索新增显式范围切换（「当前文档」/「当前文件夹」）、五态清晰反馈与 `.inkivaignore` 排除计数展示。
+  - 大纲侧栏新增当前阅读标题高亮，并支持双栈前进/后退跳转及轻量「返回原位」浮层。
+  - 文件重命名或移动后实时同步已打开标签页与搜索结果路径，补齐 10 种语言文案。
+- **可迁移图片存储引导、断图修复与导出反馈闭环（PR #666，BL-149）**：
+  - 新增首次插图可迁移存储路径引导、未命名文档临时图片暂存与首次保存自动迁移。
+  - 断图场景提供可修复占位卡片及批量断图修复弹窗，减少文档迁移后的图片失效问题。
+  - 导出流程新增前置检查与明确的成功/失败反馈闭环，补齐 10 种语言文案。
+
+---
+
 ## [0.17.3] - 2026-12-27
 
 Stability and workflow refinement release covering conflicting recovery draft copies, unified plugin async write cancellation with non-intrusive feedback, in-place saving for extensionless filenames, and safe focus restoration after canceling Save As (`PR #657`, `#662`, `#663`; based on `develop@144cbfb7`).

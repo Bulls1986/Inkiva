@@ -75,7 +75,7 @@ const { t, locale } = useI18n()
 const mainStore = useMainStore()
 const store = useOnboardingDiscoveryStore()
 const isZh = computed(() => locale.value.startsWith('zh'))
-const displayVersion = computed(() => (mainStore.appVersion || '0.17.3').replace(/^v/i, ''))
+const displayVersion = computed(() => (mainStore.appVersion || '0.17.4').replace(/^v/i, ''))
 
 function closeAndMarkSeen (): void {
   store.acknowledgeWhatsNew(displayVersion.value).catch(() => undefined)

@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 const desktopRoot = path.resolve(__dirname, '../../../')
 const repositoryRoot = path.resolve(desktopRoot, '../..')
-const expectedDesktopVersion = '0.17.3'
-const expectedWebsiteStableVersion = '0.17.3'
+const expectedDesktopVersion = '0.17.4'
+const expectedWebsiteStableVersion = '0.17.4'
 
 const readJson = <T>(filePath: string): T => JSON.parse(fs.readFileSync(filePath, 'utf8')) as T
 
