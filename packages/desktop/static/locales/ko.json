@@ -1738,7 +1738,10 @@
     "pillReady": "업데이트 준비됨",
     "pillError": "업데이트 실패 · 다시 시도",
     "pillAvailable": "v{version} 사용 가능",
-    "closeCard": "닫기"
+    "closeCard": "닫기",
+    "errorCheckNetwork": "업데이트 서버에 연결할 수 없습니다. 네트워크 또는 프록시 설정을 확인하고 다시 시도하거나 최신 버전을 수동으로 다운로드하세요.",
+    "errorCheckBusy": "업데이트 서비스가 일시적으로 혼잡합니다. 잠시 후 다시 시도하거나 최신 버전을 수동으로 다운로드하세요.",
+    "errorCheckGeneric": "업데이트를 확인하는 동안 문제가 발생했습니다. 나중에 다시 시도하거나 최신 버전을 수동으로 다운로드하세요."
   },
   "notifications": {
     "defaultMessage": "기본 메시지",

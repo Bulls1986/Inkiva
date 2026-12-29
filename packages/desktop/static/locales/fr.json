@@ -1738,7 +1738,10 @@
     "pillReady": "Mise à jour prête",
     "pillError": "Échec de mise à jour · Réessayer",
     "pillAvailable": "v{version} disponible",
-    "closeCard": "Fermer"
+    "closeCard": "Fermer",
+    "errorCheckNetwork": "Impossible de joindre le serveur de mise à jour. Vérifiez votre réseau ou votre proxy et réessayez, ou téléchargez la dernière version manuellement.",
+    "errorCheckBusy": "Le service de mise à jour est temporairement occupé. Veuillez réessayer dans un instant ou télécharger la dernière version manuellement.",
+    "errorCheckGeneric": "Un problème est survenu lors de la recherche de mises à jour. Veuillez réessayer plus tard ou télécharger la dernière version manuellement."
   },
   "notifications": {
     "defaultMessage": "Message par défaut",

@@ -17,7 +17,8 @@ import { isUpdateCancellationError } from './release'
 
 const execFileAsync = promisify(execFileCb)
 
-const ALLOWED_GITHUB_HOSTS = new Set([
+const ALLOWED_UPDATE_DOWNLOAD_HOSTS = new Set([
+  'dl.inkiva.net',
   'github.com',
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com'
@@ -127,7 +128,7 @@ export const assertAllowedDownloadUrl = (rawUrl: string): URL => {
     })
   }
   const hostname = parsed.hostname.toLowerCase()
-  if (!ALLOWED_GITHUB_HOSTS.has(hostname)) {
+  if (!ALLOWED_UPDATE_DOWNLOAD_HOSTS.has(hostname)) {
     throw Object.assign(new Error(`Disallowed update download host: ${hostname}`), {
       code: 'ERR_UPDATER_INVALID_UPDATE_INFO'
     })

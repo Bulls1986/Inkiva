@@ -24,6 +24,9 @@ export type UpdateCheckSource = 'background' | 'manual'
 
 export type UpdateErrorCode =
   | 'NETWORK_ERROR'
+  | 'TIMEOUT'
+  | 'RATE_LIMITED'
+  | 'SERVER_ERROR'
   | 'DOWNLOAD_ERROR'
   | 'DOWNLOAD_CANCELLED'
   | 'VERIFICATION_ERROR'

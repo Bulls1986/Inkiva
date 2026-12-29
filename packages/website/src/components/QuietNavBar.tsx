@@ -130,7 +130,7 @@ export default function QuietNavBar({
             <GitHubIcon aria-hidden="true" />
             <span>{copy.github}</span>
           </a>
-          <a className="quiet-button quiet-button--small" href={DOWNLOAD.releases} {...EXT_LINK}>
+          <a className="quiet-button quiet-button--small" href={`${sectionBase}#download`}>
             {copy.download}
           </a>
           <button

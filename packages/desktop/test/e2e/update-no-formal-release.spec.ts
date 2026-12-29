@@ -25,7 +25,12 @@ const noReleaseScenarios = [
 ] as const
 
 const failedCheckScenarios = [
-  ['network failure', 'network-error', 'network unavailable']
+  [
+    'network failure',
+    'network-error',
+    /无法连接更新服务器|Couldn[’']t reach the update server/i,
+    'network unavailable'
+  ]
 ] as const
 
 const getUpdateStatuses = async(app: ElectronApplication) =>
@@ -76,7 +81,7 @@ for (const [label, scenario] of noReleaseScenarios) {
   })
 }
 
-for (const [label, scenario, detail] of failedCheckScenarios) {
+for (const [label, scenario, detailPattern, forbiddenRaw] of failedCheckScenarios) {
   test(`manual check surfaces ${label}`, async() => {
     const { app, page } = await launchElectron([], {
       env: { ...stableUpdateEnv, INKIVA_E2E_UPDATE_SCENARIO: scenario }
@@ -92,13 +97,19 @@ for (const [label, scenario, detail] of failedCheckScenarios) {
           (await getUpdateStatuses(app)).some(({ state }) => state === 'error-recoverable')
         )
         .toBe(true)
+      const errorCard = page.locator('.update-card.is-error')
       await expect
-        .poll(async() => (await page.locator('.update-card.is-error').allTextContents()).join('\n'))
+        .poll(async() => (await errorCard.allTextContents()).join('\n'))
         .toMatch(/无法检查更新|Unable to check for updates/i)
 
       await expect
-        .poll(async() => (await page.locator('.update-card.is-error').allTextContents()).join('\n'))
-        .toContain(detail)
+        .poll(async() => (await errorCard.allTextContents()).join('\n'))
+        .toMatch(detailPattern)
+      await expect
+        .poll(async() => (await errorCard.allTextContents()).join('\n'))
+        .not.toContain(forbiddenRaw)
+      await expect(errorCard.getByRole('button', { name: /重试|Retry/i })).toBeVisible()
+      await expect(errorCard.getByRole('button', { name: /手动下载|Manual download/i })).toBeVisible()
       await expect(page.locator('.statusbar-update-pill')).toBeVisible()
       expect(await getMessageBoxCalls(app)).toEqual([])
       expect(await getProviderState(app)).toEqual({

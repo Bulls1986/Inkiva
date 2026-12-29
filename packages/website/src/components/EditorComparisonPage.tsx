@@ -197,9 +197,9 @@ export default function EditorComparisonPage({
               <h2>{pageData.ctaTitle}</h2>
               <p>{pageData.ctaBody}</p>
             </div>
-            <a className="quiet-button quiet-button--primary" href={DOWNLOAD.releases} {...EXT_LINK}>
+            <Link className="quiet-button quiet-button--primary" href={isChinese ? '/zh-CN/#download' : '/#download'}>
               {pageData.ctaButton}
-            </a>
+            </Link>
           </div>
           <div className="quiet-footer-links cmp-footer-links">
             <div className="cmp-footer-brand">

@@ -266,9 +266,9 @@
 
       <template v-else>
         <button
-          v-if="hasReleaseUrl"
           type="button"
           class="uc-btn uc-btn-secondary"
+          data-testid="update-manual-download-btn"
           @click="updaterStore.openReleasePage()"
         >
           {{ t('update.manualDownloadLink') }}
@@ -342,8 +342,20 @@ const restrictedDescription = computed(() => {
 })
 
 const errorDescription = computed(() => {
-  const detail = updaterStore.status.errorMessage?.trim()
-  return detail || t('update.errorFallbackDesc')
+  switch (updaterStore.status.errorCode) {
+    case 'NETWORK_ERROR':
+    case 'TIMEOUT':
+      return t('update.errorCheckNetwork')
+    case 'RATE_LIMITED':
+    case 'SERVER_ERROR':
+      return t('update.errorCheckBusy')
+    case 'INVALID_RELEASE':
+      return t('update.errorCheckGeneric')
+    default:
+      return updaterStore.isCheckError
+        ? t('update.errorCheckGeneric')
+        : t('update.errorFallbackDesc')
+  }
 })
 
 const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))

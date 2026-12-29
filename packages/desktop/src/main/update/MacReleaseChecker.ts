@@ -4,13 +4,15 @@ import {
   MacInAppUpdater,
   resolveMacReleaseAssets,
   type FetchResponseLike,
-  type GitHubReleaseAssetLike,
   type ResolvedMacReleaseAssets
 } from './MacInAppUpdater'
 import {
   checkMacInAppUpdateEnvironment,
   type MacUpdateEnvironmentFsDeps
 } from './MacUpdateEnvironment'
+import { isAllowedReleaseUrl, isStableVersion } from './release'
+export { isAllowedReleaseUrl }
+import { findMacZipEntryForArch, parseUpdateMetadata } from './releaseMetadata'
 import type {
   MacUpdateRestriction,
   ReleaseCandidate,
@@ -19,31 +21,13 @@ import type {
   UpdateProvider
 } from './types'
 
-const LATEST_RELEASE_URL = 'https://api.github.com/repos/Bulls1986/Inkiva/releases/latest'
-const OFFICIAL_RELEASES_PAGE_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest'
-const ALLOWED_RELEASE_PATH_PREFIX = '/Bulls1986/Inkiva/releases/'
-
-export const isAllowedReleaseUrl = (rawUrl: unknown): rawUrl is string => {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
-  try {
-    const parsed = new URL(rawUrl)
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.toLowerCase() === 'github.com' &&
-      parsed.pathname.startsWith(ALLOWED_RELEASE_PATH_PREFIX)
-    )
-  } catch {
-    return false
-  }
-}
-
-interface GitHubReleaseResponse {
-  tag_name?: string
-  draft?: boolean
-  prerelease?: boolean
-  html_url?: string
-  assets?: GitHubReleaseAssetLike[]
-}
+export const PRIMARY_MAC_METADATA_URL = 'https://dl.inkiva.net/releases/latest/latest-mac.yml'
+export const FALLBACK_MAC_METADATA_URL =
+  'https://github.com/Bulls1986/Inkiva/releases/latest/download/latest-mac.yml'
+const PRIMARY_ASSET_BASE = 'https://dl.inkiva.net/releases'
+const FALLBACK_ASSET_BASE = 'https://github.com/Bulls1986/Inkiva/releases/download'
+export const OFFICIAL_RELEASES_PAGE_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest'
+const METADATA_FETCH_TIMEOUT_MS = 15_000
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<FetchResponseLike>
 
@@ -56,23 +40,41 @@ export interface MacReleaseCheckerOptions {
   quitApp?: () => void
 }
 
-const isGitHubReleaseResponse = (
-  value: unknown
-): value is GitHubReleaseResponse & {
-  tag_name: string
-  draft: false
-  prerelease: false
-} => {
-  if (!value || typeof value !== 'object') return false
-
-  const release = value as GitHubReleaseResponse
-  return (
-    typeof release.tag_name === 'string' &&
-    release.tag_name.trim().length > 0 &&
-    release.draft === false &&
-    release.prerelease === false
-  )
+const createHttpStatusError = (status: number, url: string): Error => {
+  const err = new Error(`Update metadata request failed with HTTP ${status} (${url})`) as Error & {
+    statusCode: number
+    code: string
+  }
+  err.statusCode = status
+  if (status === 403 || status === 429) {
+    err.code = 'RATE_LIMITED'
+  } else if (status >= 500) {
+    err.code = 'SERVER_ERROR'
+  } else {
+    err.code = 'NETWORK_ERROR'
+  }
+  return err
 }
+
+const shouldFallbackFromPrimary = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return true
+  const candidate = error as { statusCode?: unknown; code?: unknown; name?: unknown }
+  if (typeof candidate.statusCode === 'number') {
+    return candidate.statusCode >= 500 || candidate.statusCode === 429
+  }
+  if (candidate.code === 'ERR_UPDATER_INVALID_UPDATE_INFO') return false
+  return true
+}
+
+const createTimeoutSignal = (): AbortSignal | undefined => {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(METADATA_FETCH_TIMEOUT_MS)
+  }
+  return undefined
+}
+
+const buildReleaseTagUrl = (version: string): string =>
+  `https://github.com/Bulls1986/Inkiva/releases/tag/v${encodeURIComponent(version)}`
 
 export class MacReleaseChecker implements UpdateProvider {
   readonly autoDownload = false
@@ -107,50 +109,102 @@ export class MacReleaseChecker implements UpdateProvider {
     }
   }
 
-  async checkForUpdates(): Promise<UpdateCheckResult> {
-    const response = await this._fetch(LATEST_RELEASE_URL, {
+  private async _fetchMetadataFrom(
+    url: string
+  ): Promise<{ yamlText: string } | { notFound: true }> {
+    const signal = createTimeoutSignal()
+    const response = await this._fetch(url, {
       headers: {
-        Accept: 'application/vnd.github+json'
-      }
+        Accept: 'text/yaml, text/plain, */*',
+        'Cache-Control': 'no-cache'
+      },
+      ...(signal ? { signal } : {})
     })
-    // GitHub returns 404 when the repository has no published release yet.
-    // This is the normal first-release state, not an update-check failure.
-    if (response.status === 404) return { candidates: [] }
+    if (response.status === 404) return { notFound: true }
     if (!response.ok) {
-      throw new Error(`GitHub releases request failed with HTTP ${response.status}`)
+      throw createHttpStatusError(response.status, url)
+    }
+    if (typeof response.text !== 'function') {
+      throw Object.assign(new Error(`Invalid update metadata response from ${url}`), {
+        code: 'ERR_UPDATER_INVALID_UPDATE_INFO'
+      })
+    }
+    return { yamlText: await response.text() }
+  }
+
+  async checkForUpdates(): Promise<UpdateCheckResult> {
+    let sourceBase = PRIMARY_ASSET_BASE
+    let metadataResult: { yamlText: string } | { notFound: true }
+
+    try {
+      metadataResult = await this._fetchMetadataFrom(PRIMARY_MAC_METADATA_URL)
+    } catch (primaryError) {
+      if (!shouldFallbackFromPrimary(primaryError)) {
+        throw primaryError
+      }
+      log.warn(
+        `Primary macOS update metadata fetch failed; falling back to static GitHub download: ${
+          primaryError instanceof Error ? primaryError.message : String(primaryError)
+        }`
+      )
+      sourceBase = FALLBACK_ASSET_BASE
+      metadataResult = await this._fetchMetadataFrom(FALLBACK_MAC_METADATA_URL)
     }
 
-    const release = await (response as unknown as { json(): Promise<unknown> }).json()
-    // Keep the checker stable-only even if a proxy, mock, or future API shape
-    // returns a draft/prerelease or incomplete object from /releases/latest.
-    if (!isGitHubReleaseResponse(release)) return { candidates: [] }
+    if ('notFound' in metadataResult) return { candidates: [] }
 
-    const version = release.tag_name.replace(/^v/, '')
+    const metadata = parseUpdateMetadata('latest-mac.yml', metadataResult.yamlText)
+    const version = metadata.version.replace(/^v/, '')
+    if (!isStableVersion(version)) return { candidates: [] }
+
     this._latestVersion = version
     this._latestAssets = undefined
     this._assetResolutionError = undefined
-    if (Array.isArray(release.assets)) {
+
+    const zipEntry = findMacZipEntryForArch(metadata, this._arch)
+    if (!zipEntry) {
+      this._assetResolutionError = Object.assign(
+        new Error(`latest-mac.yml does not list an archive for macOS ${this._arch} (${version})`),
+        { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }
+      )
+      log.warn(
+        `macOS release metadata missing archive for ${this._arch}; keeping release available for manual download`
+      )
+    } else {
+      const normalizedArch = this._arch === 'arm64' ? 'arm64' : 'x64'
+      const base = `${sourceBase}/v${version}`
       try {
-        this._latestAssets = resolveMacReleaseAssets(release.assets, this._arch, version)
+        this._latestAssets = resolveMacReleaseAssets(
+          [
+            { name: zipEntry.url, browser_download_url: `${base}/${zipEntry.url}` },
+            { name: 'SHA256SUMS.txt', browser_download_url: `${base}/SHA256SUMS.txt` },
+            {
+              name: `inkiva-mac-${normalizedArch}-${version}-delta.json`,
+              browser_download_url: `${base}/inkiva-mac-${normalizedArch}-${version}-delta.json`
+            },
+            {
+              name: `inkiva-mac-${normalizedArch}-${version}-delta.zip`,
+              browser_download_url: `${base}/inkiva-mac-${normalizedArch}-${version}-delta.zip`
+            }
+          ],
+          normalizedArch,
+          version
+        )
       } catch (error) {
         this._assetResolutionError = error instanceof Error ? error : new Error(String(error))
         log.warn(
           `macOS release asset resolution failed; keeping release available for manual download: ${this._assetResolutionError.message}`
         )
       }
-    } else {
-      this._assetResolutionError = Object.assign(new Error('Missing macOS release assets'), {
-        code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
-      })
     }
 
+    const releaseUrl = buildReleaseTagUrl(version)
     const candidate: ReleaseCandidate = {
-      tagName: release.tag_name,
+      tagName: `v${version}`,
+      version,
       draft: false,
       prerelease: false,
-      releaseUrl: isAllowedReleaseUrl(release.html_url)
-        ? release.html_url
-        : OFFICIAL_RELEASES_PAGE_URL
+      releaseUrl: isAllowedReleaseUrl(releaseUrl) ? releaseUrl : OFFICIAL_RELEASES_PAGE_URL
     }
     return { candidates: [candidate] }
   }

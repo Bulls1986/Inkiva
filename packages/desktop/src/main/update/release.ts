@@ -177,3 +177,19 @@ export const selectNewestStableRelease = (
 }
 
 export const UPDATE_CHECK_INTERVAL = DAY_IN_MILLISECONDS
+
+const ALLOWED_RELEASE_PATH_PREFIX = '/Bulls1986/Inkiva/releases/'
+
+export const isAllowedReleaseUrl = (rawUrl: unknown): rawUrl is string => {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
+  try {
+    const parsed = new URL(rawUrl)
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'github.com' &&
+      parsed.pathname.startsWith(ALLOWED_RELEASE_PATH_PREFIX)
+    )
+  } catch {
+    return false
+  }
+}

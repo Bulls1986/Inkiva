@@ -3,9 +3,8 @@ productName: Inkiva
 copyright: 'Copyright © 2026 Bulls1986'
 compression: normal
 publish:
-  provider: github
-  owner: Bulls1986
-  repo: Inkiva
+  provider: generic
+  url: https://dl.inkiva.net/releases/latest
 directories:
   buildResources: build
   output: ../../dist

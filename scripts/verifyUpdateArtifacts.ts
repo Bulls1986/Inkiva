@@ -148,9 +148,8 @@ const builderConfig = fs.readFileSync(
   'utf8'
 )
 for (const expected of [
-  'provider: github',
-  'owner: Bulls1986',
-  'repo: Inkiva',
+  'provider: generic',
+  'url: https://dl.inkiva.net/releases/latest',
   'differentialPackage: true'
 ]) {
   if (!builderConfig.includes(expected)) fail(`electron-builder.yml is missing '${expected}'`)

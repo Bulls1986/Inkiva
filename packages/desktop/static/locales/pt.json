@@ -1738,7 +1738,10 @@
     "pillReady": "Atualização pronta",
     "pillError": "Falha na atualização · Tentar novamente",
     "pillAvailable": "v{version} disponível",
-    "closeCard": "Fechar"
+    "closeCard": "Fechar",
+    "errorCheckNetwork": "Não foi possível conectar ao servidor de atualizações. Verifique sua rede ou proxy e tente novamente, ou baixe a versão mais recente manualmente.",
+    "errorCheckBusy": "O serviço de atualizações está temporariamente ocupado. Tente novamente em instantes ou baixe a versão mais recente manualmente.",
+    "errorCheckGeneric": "Ocorreu um problema ao verificar atualizações. Tente novamente mais tarde ou baixe a versão mais recente manualmente."
   },
   "notifications": {
     "defaultMessage": "Mensagem padrão",

@@ -1,6 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { UpdateStatus } from '@shared/types/update'
+import notice from '../services/notification'
+
+export const UPDATE_CHECK_TOAST_KEY = 'update-check-status'
 
 export type UpdateCardVariant =
   | 'downloading'
@@ -107,7 +110,12 @@ export const useUpdaterStore = defineStore('updater', () => {
   })
 
   const isCheckError = computed<boolean>(
-    () => status.value.errorCode === 'NETWORK_ERROR' || status.value.errorCode === 'INVALID_RELEASE'
+    () =>
+      status.value.errorCode === 'NETWORK_ERROR' ||
+      status.value.errorCode === 'TIMEOUT' ||
+      status.value.errorCode === 'RATE_LIMITED' ||
+      status.value.errorCode === 'SERVER_ERROR' ||
+      status.value.errorCode === 'INVALID_RELEASE'
   )
 
   const isVerifying = computed<boolean>(
@@ -124,6 +132,14 @@ export const useUpdaterStore = defineStore('updater', () => {
     }
 
     const nextVariant = resolveCardVariant(nextStatus, runtimePlatform.value)
+    if (
+      nextStatus.state === 'available' ||
+      nextStatus.state === 'downloading' ||
+      nextStatus.state === 'ready' ||
+      nextStatus.state === 'error-recoverable'
+    ) {
+      notice.dismissByKey(UPDATE_CHECK_TOAST_KEY)
+    }
     if (!nextVariant) {
       isCardVisible.value = false
       return

@@ -1731,14 +1731,17 @@
     "errorTitle": "Update failed",
     "errorCheckTitle": "Unable to check for updates",
     "errorFallbackDesc": "Check your network connection or download the installer manually from the release page.",
-    "manualDownloadLink": "Download from release page",
+    "manualDownloadLink": "Manual download",
     "retryDownload": "Retry download",
     "retryCheck": "Retry",
     "pillDownloading": "Update {percent}%",
     "pillReady": "Update ready",
     "pillError": "Update failed · Retry",
     "pillAvailable": "v{version} available",
-    "closeCard": "Dismiss"
+    "closeCard": "Dismiss",
+    "errorCheckNetwork": "Couldn’t reach the update server. Check your network or proxy settings and try again, or download the latest version manually.",
+    "errorCheckBusy": "The update service is temporarily busy. Please try again in a moment, or download the latest version manually.",
+    "errorCheckGeneric": "Something went wrong while checking for updates. Please try again later, or download the latest version manually."
   },
   "notifications": {
     "defaultMessage": "Default message",

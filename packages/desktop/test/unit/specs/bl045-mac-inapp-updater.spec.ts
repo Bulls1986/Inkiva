@@ -130,25 +130,14 @@ describe('BL-045 macOS in-app updater core', () => {
     const fetchSpy = vi.fn(async() => ({
       ok: true,
       status: 200,
-      json: async() => ({
-        tag_name: 'v0.12.0',
-        draft: false,
-        prerelease: false,
-        html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0',
-        assets: [
-          {
-            name: 'inkiva-mac-arm64-0.12.0.zip',
-            browser_download_url:
-              'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/inkiva-mac-arm64-0.12.0.zip'
-          },
-          {
-            name: 'SHA256SUMS.txt',
-            browser_download_url:
-              'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/SHA256SUMS.txt'
-          }
-        ]
-      }),
-      text: async() => ''
+      text: async() => [
+        'version: 0.12.0',
+        'files:',
+        '  - url: inkiva-mac-arm64-0.12.0.zip',
+        '    sha512: abc==',
+        'path: inkiva-mac-arm64-0.12.0.zip',
+        'sha512: abc=='
+      ].join('\n')
     }))
 
     const checker = new MacReleaseChecker({
@@ -596,24 +585,14 @@ open() {
         fetchImpl: async() => ({
           ok: true,
           status: 200,
-          json: async() => ({
-            tag_name: 'v0.12.0',
-            draft: false,
-            prerelease: false,
-            html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0',
-            assets: [
-              {
-                name: 'inkiva-mac-arm64-0.12.0.zip',
-                browser_download_url:
-                  'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/inkiva-mac-arm64-0.12.0.zip'
-              },
-              {
-                name: 'SHA256SUMS.txt',
-                browser_download_url:
-                  'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/SHA256SUMS.txt'
-              }
-            ]
-          })
+          text: async() => [
+            'version: 0.12.0',
+            'files:',
+            '  - url: inkiva-mac-arm64-0.12.0.zip',
+            '    sha512: abc==',
+            'path: inkiva-mac-arm64-0.12.0.zip',
+            'sha512: abc=='
+          ].join('\n')
         })
       })
       const manager = new UpdateManager({
@@ -659,20 +638,14 @@ open() {
       fetchImpl: async() => ({
         ok: true,
         status: 200,
-        json: async() => ({
-          tag_name: 'v0.12.0',
-          draft: false,
-          prerelease: false,
-          html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0',
-          assets: [
-            {
-              name: 'inkiva-mac-arm64-0.12.0.zip',
-              browser_download_url:
-                'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/inkiva-mac-arm64-0.12.0.zip'
-            }
-            // Missing SHA256SUMS.txt
-          ]
-        })
+        text: async() => [
+          'version: 0.12.0',
+          'files:',
+          '  - url: inkiva-mac-x64-0.12.0.zip',
+          '    sha512: x64sha==',
+          'path: inkiva-mac-x64-0.12.0.zip',
+          'sha512: x64sha=='
+        ].join('\n')
       })
     })
     const manager = new UpdateManager({
@@ -689,8 +662,8 @@ open() {
 
     const downloaded = await manager.downloadUpdate()
     expect(downloaded.state).toBe(UPDATE_STATE.ERROR_RECOVERABLE)
-    expect(downloaded.errorCode).toBe('VERIFICATION_ERROR')
-    expect(downloaded.errorMessage).toContain('SHA256SUMS.txt')
+    expect(downloaded.errorCode).toBe('DOWNLOAD_ERROR')
+    expect(downloaded.errorMessage).toContain('macOS arm64 (0.12.0)')
   })
 
   it('rejects disallowed redirect response.url and cleans STAGING_DIR on detached script wait timeout', async() => {
@@ -1463,17 +1436,18 @@ open() {
         fetchImpl: async() => ({
           ok: true,
           status: 200,
-          json: async() => ({
-            tag_name: 'v0.16.0',
-            draft: false,
-            prerelease: false,
-            html_url: badUrl,
-            assets: []
-          })
+          text: async() => [
+            'version: 0.16.0',
+            'files:',
+            '  - url: inkiva-mac-arm64-0.16.0.zip',
+            '    sha512: abc==',
+            'path: inkiva-mac-arm64-0.16.0.zip',
+            'sha512: abc=='
+          ].join('\n')
         })
       })
       const checked = await checker.checkForUpdates()
-      expect(checked.candidates[0]?.releaseUrl).toBe('https://github.com/Bulls1986/Inkiva/releases/latest')
+      expect(checked.candidates[0]?.releaseUrl).toBe('https://github.com/Bulls1986/Inkiva/releases/tag/v0.16.0')
       await expect(checker.openRelease(badUrl)).rejects.toThrow(/Disallowed release URL/i)
     }
 
