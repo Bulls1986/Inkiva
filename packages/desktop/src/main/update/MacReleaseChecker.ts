@@ -10,7 +10,8 @@ import {
   checkMacInAppUpdateEnvironment,
   type MacUpdateEnvironmentFsDeps
 } from './MacUpdateEnvironment'
-import { isStableVersion } from './release'
+import { isAllowedReleaseUrl, isStableVersion } from './release'
+export { isAllowedReleaseUrl }
 import { findMacZipEntryForArch, parseUpdateMetadata } from './releaseMetadata'
 import type {
   MacUpdateRestriction,
@@ -26,22 +27,7 @@ export const FALLBACK_MAC_METADATA_URL =
 const PRIMARY_ASSET_BASE = 'https://dl.inkiva.net/releases'
 const FALLBACK_ASSET_BASE = 'https://github.com/Bulls1986/Inkiva/releases/download'
 export const OFFICIAL_RELEASES_PAGE_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest'
-const ALLOWED_RELEASE_PATH_PREFIX = '/Bulls1986/Inkiva/releases/'
 const METADATA_FETCH_TIMEOUT_MS = 15_000
-
-export const isAllowedReleaseUrl = (rawUrl: unknown): rawUrl is string => {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
-  try {
-    const parsed = new URL(rawUrl)
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.toLowerCase() === 'github.com' &&
-      parsed.pathname.startsWith(ALLOWED_RELEASE_PATH_PREFIX)
-    )
-  } catch {
-    return false
-  }
-}
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<FetchResponseLike>
 

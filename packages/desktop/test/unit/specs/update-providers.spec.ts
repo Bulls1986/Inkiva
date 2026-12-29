@@ -8,11 +8,13 @@ vi.mock('electron-updater', () => ({
   autoUpdater: {}
 }))
 
+import { shell } from 'electron'
 import {
   FALLBACK_MAC_METADATA_URL,
   MacReleaseChecker,
   PRIMARY_MAC_METADATA_URL
 } from 'main_renderer/update/MacReleaseChecker'
+import { UpdateManager } from 'main_renderer/update/UpdateManager'
 import {
   FALLBACK_WIN_FEED_URL,
   PRIMARY_WIN_FEED_URL,
@@ -180,6 +182,47 @@ describe('WindowsUpdateProvider', () => {
     await expect(provider.checkForUpdates()).rejects.toMatchObject({
       code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
     })
+  })
+
+  it('opens allowed manual download fallback URL via openRelease when check fails without releaseUrl and rejects disallowed URLs', async() => {
+    const openExternalMock = vi.mocked(shell.openExternal)
+    openExternalMock.mockClear()
+
+    const updater = {
+      autoDownload: false,
+      allowPrerelease: false,
+      allowDowngrade: false,
+      autoInstallOnAppQuit: false,
+      on: vi.fn(),
+      checkForUpdates: vi.fn(async() => {
+        throw new Error('network error')
+      }),
+      downloadUpdate: vi.fn(async() => {}),
+      quitAndInstall: vi.fn()
+    }
+
+    const provider = new WindowsUpdateProvider(updater)
+    const manager = new UpdateManager({
+      platform: 'win32',
+      currentVersion: '0.17.3',
+      provider,
+      store: { get: () => undefined, set: () => {} }
+    })
+
+    const checked = await manager.checkForUpdate('manual')
+    expect(checked.state).toBe('error-recoverable')
+    expect(checked.releaseUrl).toBeUndefined()
+
+    await expect(manager.openUpdateRelease()).resolves.toBe(true)
+    expect(openExternalMock).toHaveBeenCalledWith(
+      'https://github.com/Bulls1986/Inkiva/releases/latest'
+    )
+
+    openExternalMock.mockClear()
+    await expect(provider.openRelease('https://evil.example.com/setup.exe')).rejects.toThrow(
+      /Disallowed release URL/
+    )
+    expect(openExternalMock).not.toHaveBeenCalled()
   })
 })
 

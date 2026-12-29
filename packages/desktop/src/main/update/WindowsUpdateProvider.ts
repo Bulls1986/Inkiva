@@ -1,5 +1,10 @@
+import { shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { isNoFormalReleaseError, isMissingReleaseArtifactError } from './release'
+import {
+  isAllowedReleaseUrl,
+  isMissingReleaseArtifactError,
+  isNoFormalReleaseError
+} from './release'
 import type { UpdateCheckResult, UpdateProgressInfo, UpdateProvider } from './types'
 
 export const PRIMARY_WIN_FEED_URL = 'https://dl.inkiva.net/releases/latest'
@@ -196,5 +201,12 @@ export class WindowsUpdateProvider implements UpdateProvider {
 
   quitAndInstall(): void {
     this._updater.quitAndInstall(false, true)
+  }
+
+  openRelease(url: string): Promise<void> {
+    if (!isAllowedReleaseUrl(url)) {
+      return Promise.reject(new Error(`Disallowed release URL: ${url}`))
+    }
+    return shell.openExternal(url)
   }
 }
