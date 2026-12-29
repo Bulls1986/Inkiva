@@ -23,7 +23,7 @@ const FORWARD_RESPONSE_HEADERS = [
   'Cache-Control',
 ]
 
-function resolveUpstreamTarget(pathname) {
+function resolveUpstreamTarget (pathname) {
   if (pathname.includes('..') || ENCODED_TRAVERSAL_RE.test(pathname)) {
     return null
   }
@@ -51,13 +51,13 @@ function resolveUpstreamTarget(pathname) {
   return null
 }
 
-function isYamlFile(filename) {
+function isYamlFile (filename) {
   const lower = filename.toLowerCase()
   return lower.endsWith('.yml') || lower.endsWith('.yaml')
 }
 
 export default {
-  async fetch(request) {
+  async fetch (request) {
     const method = request.method.toUpperCase()
     if (method !== 'GET' && method !== 'HEAD') {
       return new Response('Method Not Allowed', {
