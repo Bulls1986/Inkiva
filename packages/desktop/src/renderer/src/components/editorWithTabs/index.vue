@@ -254,6 +254,10 @@
             :text-direction="props.textDirection"
           />
         </template>
+        <NavigationBackPill
+          v-if="currentFile && !isCurrentTabEncryptedLocked"
+          :has-top-banner="hasAnyTopEditorBanner"
+        />
       </div>
       <div
         v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
@@ -369,6 +373,9 @@ const LockedDocumentPlaceholder = defineAsyncComponent(
 )
 const PluginWriteCancelToast = defineAsyncComponent(
   () => import('./PluginWriteCancelToast.vue')
+)
+const NavigationBackPill = defineAsyncComponent(
+  () => import('./NavigationBackPill.vue')
 )
 
 interface PluginWriteCancelToastState {
@@ -522,6 +529,15 @@ const showBlockedRemoteImagesBanner = computed(
 
 const showAllowedRemoteImagesBanner = computed(
   () => isCurrentTabRemoteImagesAllowed.value && !isRemoteImageBannerDismissed.value
+)
+
+const hasAnyTopEditorBanner = computed(() =>
+  Boolean(
+    autosaveFailureBanner.value ||
+      showOsReadOnlyInterceptBar.value ||
+      showBlockedRemoteImagesBanner.value ||
+      showAllowedRemoteImagesBanner.value
+  )
 )
 
 const handleAllowRemoteImagesOnce = () => {
@@ -1117,6 +1133,7 @@ const activateSecondary = (): void => {
 }
 
 .primary-editor-pane {
+  position: relative;
   display: flex;
   flex: 1 1 50%;
   flex-direction: column;

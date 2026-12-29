@@ -20,6 +20,7 @@ import { useEditorStore } from './editor'
 import { useRecentDocumentsStore } from './recentDocuments'
 import { useSidebarStateStore } from './sidebarState'
 import { useLinkRefactorStore } from './linkRefactor'
+import { useNavigationHistoryStore } from './navigationHistory'
 import { useViewMorphStore } from './viewMorph'
 import { commitSessionManifest } from './bufferedState'
 import { ProjectTreeEventBatcher } from '../util/projectTreeEventBatch'
@@ -346,6 +347,8 @@ export const useProjectStore = defineStore('project', () => {
               const dest = cb.dest
 
               editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
+              useNavigationHistoryStore().handlePathRenamed({ src, dest, pathKind })
+              bus.emit('project-path-renamed', { src, dest, pathKind })
               window.electron.ipcRenderer.send('mt::window-change-file-path', { src, dest, pathKind })
               recentStore.MOVE_PATH({ src, dest, pathKind })
               useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
@@ -466,6 +469,8 @@ export const useProjectStore = defineStore('project', () => {
       options?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[1]
     ): void => {
       editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
+      useNavigationHistoryStore().handlePathRenamed({ src, dest, pathKind })
+      bus.emit('project-path-renamed', { src, dest, pathKind })
       window.electron.ipcRenderer.send('mt::window-change-file-path', { src, dest, pathKind })
       if (rewritten) {
         editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten, options)

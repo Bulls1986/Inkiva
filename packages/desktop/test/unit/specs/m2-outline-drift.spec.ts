@@ -313,7 +313,7 @@ describe('M2-Stream B: tocVirtualized.vue & toc.vue EditorHostPort wiring contra
     expect(src).toContain('EditorHostPort')
     expect(src).toContain('editorHost')
     expect(src).toContain('getTOC')
-    expect(src).toContain("emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })")
+    expect(src).toContain("emit('node-click', { slug: row.slug, blockIndex: row.blockIndex, label: row.label })")
     expect(src).not.toContain('revealBlock(')
   })
 
@@ -338,25 +338,42 @@ describe('M2-Stream B: tocVirtualized.vue & toc.vue EditorHostPort wiring contra
     const revealSpy = vi.fn()
     const updateActiveSpy = vi.fn()
     const busEmitSpy = vi.fn()
+    const recordJumpSpy = vi.fn()
     const vmState = {
-      data: { slug: 'intro', blockIndex: 4 },
+      data: { slug: 'intro', blockIndex: 4, label: 'Intro' },
       props: { editorHost: { surface: { revealBlock: revealSpy } } },
       editorStore: { UPDATE_ACTIVE_TOC: updateActiveSpy },
+      currentFile: { value: { id: 'tab-1', pathname: '/doc.md', filename: 'doc.md' } },
+      activeTocSlug: { value: 'prev' },
+      buildNavigationAnchor: () => ({
+        tabId: 'tab-1',
+        pathname: '/doc.md',
+        blockIndex: 0,
+        headingSlug: 'prev',
+        line: 1,
+        utf16Offset: 0,
+        scrollTopFallback: 0,
+        label: 'doc.md · L1'
+      }),
+      navStore: { recordJump: recordJumpSpy },
+      t: (key: string) => key,
       bus: { emit: busEmitSpy },
       suppressNextClick: true
     }
     const invokeClick = () => vm.runInNewContext(`(() => {${body}})()`, vmState)
 
-    // 1. Suppressed drag-release click -> 0 revealBlock calls
+    // 1. Suppressed drag-release click -> 0 revealBlock / recordJump calls
     invokeClick()
     expect(revealSpy).toHaveBeenCalledTimes(0)
+    expect(recordJumpSpy).toHaveBeenCalledTimes(0)
     expect(busEmitSpy).toHaveBeenCalledTimes(0)
     expect(vmState.suppressNextClick).toBe(false)
 
-    // 2. Normal click -> strictly 1 revealBlock call
+    // 2. Normal click -> strictly 1 revealBlock call and 1 recordJump call
     invokeClick()
     expect(revealSpy).toHaveBeenCalledTimes(1)
     expect(revealSpy).toHaveBeenCalledWith(4, { viewportOffset: 24 })
+    expect(recordJumpSpy).toHaveBeenCalledTimes(1)
     expect(updateActiveSpy).toHaveBeenCalledWith('intro')
     expect(busEmitSpy).toHaveBeenCalledWith('scroll-to-header', 'intro')
   })

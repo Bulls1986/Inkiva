@@ -8,9 +8,28 @@ import type { RipgrepSearchOptions as RipgrepIpcSearchOptions } from '@shared/ty
 
 export type RipgrepMode = 'text' | 'files'
 
+export interface RipgrepProgressDetail {
+  num: number
+  scannedFiles: number
+  totalFiles?: number
+  excludedCount: number
+  hasInkivaIgnore: boolean
+  truncated?: boolean
+}
+
+export interface RipgrepDoneDetail {
+  excludedCount: number
+  hasInkivaIgnore: boolean
+  truncated?: boolean
+  partial?: boolean
+}
+
 export interface RipgrepSearchOptions extends RipgrepIpcSearchOptions {
   didMatch?: (payload: unknown) => void
   didSearchPaths?: (num: unknown) => void
+  didProgressDetail?: (detail: RipgrepProgressDetail) => void
+  didDone?: (detail: RipgrepDoneDetail) => void
+  didCancelled?: (detail: RipgrepDoneDetail) => void
 }
 
 export interface CancellableSearch extends Promise<void> {
@@ -29,6 +48,12 @@ interface RipgrepPayloadEnvelope {
   batchId?: unknown
   payload?: unknown
   num?: unknown
+  scannedFiles?: unknown
+  totalFiles?: unknown
+  excludedCount?: unknown
+  hasInkivaIgnore?: unknown
+  truncated?: unknown
+  partial?: unknown
   error?: string
 }
 
@@ -42,6 +67,9 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
   const searchId = genId()
   const didMatch = options.didMatch || ((): void => {})
   const didSearchPaths = options.didSearchPaths || ((): void => {})
+  const didProgressDetail = options.didProgressDetail
+  const didDone = options.didDone
+  const didCancelled = options.didCancelled
 
   let offMatch: (() => void) | null = null
   let offProgress: (() => void) | null = null
@@ -63,6 +91,16 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
     offMatch = window.ripgrep.onMatch((payload: unknown) => {
       const env = payload as RipgrepPayloadEnvelope | null
       if (!env || env.searchId !== searchId) return
+      if (cancelled) {
+        if (isBatchId(env.batchId)) {
+          try {
+            window.ripgrep.ack(searchId, env.batchId)
+          } catch {
+            /* ignore late ack errors */
+          }
+        }
+        return
+      }
       if (!isBatchId(env.batchId)) {
         // Keep compatibility with an older main process that does not attach
         // batch IDs. Only the explicit protocol participates in ACK gating.
@@ -87,9 +125,20 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
     })
     offProgress = window.ripgrep.onProgress((payload: unknown) => {
       const env = payload as RipgrepPayloadEnvelope | null
-      if (!env || env.searchId !== searchId) return
+      if (!env || env.searchId !== searchId || cancelled) return
       try {
         didSearchPaths(env.num)
+        if (didProgressDetail) {
+          const num = typeof env.num === 'number' ? env.num : 0
+          didProgressDetail({
+            num,
+            scannedFiles: typeof env.scannedFiles === 'number' ? env.scannedFiles : num,
+            ...(typeof env.totalFiles === 'number' ? { totalFiles: env.totalFiles } : {}),
+            excludedCount: typeof env.excludedCount === 'number' ? env.excludedCount : 0,
+            hasInkivaIgnore: Boolean(env.hasInkivaIgnore),
+            ...(env.truncated ? { truncated: true } : {})
+          })
+        }
       } catch (err) {
         console.error(err)
       }
@@ -98,6 +147,17 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
       const env = payload as RipgrepPayloadEnvelope | null
       if (!env || env.searchId !== searchId) return
       cleanup()
+      if (!cancelled && didDone) {
+        try {
+          didDone({
+            excludedCount: typeof env.excludedCount === 'number' ? env.excludedCount : 0,
+            hasInkivaIgnore: Boolean(env.hasInkivaIgnore),
+            ...(env.truncated ? { truncated: true } : {})
+          })
+        } catch (err) {
+          console.error(err)
+        }
+      }
       resolve()
     })
     offError = window.ripgrep.onError((payload: unknown) => {
@@ -110,6 +170,17 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
       const env = payload as RipgrepPayloadEnvelope | null
       if (!env || env.searchId !== searchId) return
       cleanup()
+      if (didCancelled) {
+        try {
+          didCancelled({
+            excludedCount: typeof env.excludedCount === 'number' ? env.excludedCount : 0,
+            hasInkivaIgnore: Boolean(env.hasInkivaIgnore),
+            partial: true
+          })
+        } catch (err) {
+          console.error(err)
+        }
+      }
       resolve()
     })
 
@@ -117,7 +188,14 @@ const startSearch = ({ mode, directories, pattern, options }: StartArgs): Cancel
     // Pinia/Vue can hand us reactive Proxies that fail structured clone, so
     // do a JSON round-trip on the remaining options to get plain values.
 
-    const { didMatch: _a, didSearchPaths: _b, ...rest } = options
+    const {
+      didMatch: _a,
+      didSearchPaths: _b,
+      didProgressDetail: _c,
+      didDone: _d,
+      didCancelled: _e,
+      ...rest
+    } = options
     let serializable: RipgrepIpcSearchOptions
     try {
       serializable = deepClone(rest)
