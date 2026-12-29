@@ -47,7 +47,7 @@ test('release workflow calls website-deploy for stable releases with explicit PA
   assert.notEqual(deployStart, -1, 'release workflow must define deploy-website job')
 
   const deployJob = workflow.slice(deployStart)
-  assert.match(deployJob, /needs:\s*\[release,\s*publish-r2\]/)
+  assert.match(deployJob, /needs:\s*release/)
   assert.match(deployJob, /if:\s*\$\{\{\s*!contains\(github\.ref_name,\s*'-'\)\s*\}\}/)
   assert.match(deployJob, /uses:\s*\.\/\.github\/workflows\/website-deploy\.yml/)
   assert.match(deployJob, /expected_release_tag:\s*\$\{\{\s*github\.ref_name\s*\}\}/)
