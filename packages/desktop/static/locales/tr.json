@@ -1738,7 +1738,10 @@
     "pillReady": "Güncelleme hazır",
     "pillError": "Güncelleme başarısız · Yeniden dene",
     "pillAvailable": "v{version} mevcut",
-    "closeCard": "Kapat"
+    "closeCard": "Kapat",
+    "errorCheckNetwork": "Güncelleme sunucusuna ulaşılamadı. Ağ veya proxy ayarlarınızı kontrol edip tekrar deneyin ya da en son sürümü manuel olarak indirin.",
+    "errorCheckBusy": "Güncelleme hizmeti geçici olarak meşgul. Lütfen kısa bir süre sonra tekrar deneyin ya da en son sürümü manuel olarak indirin.",
+    "errorCheckGeneric": "Güncellemeler denetlenirken bir sorun oluştu. Lütfen daha sonra tekrar deneyin ya da en son sürümü manuel olarak indirin."
   },
   "notifications": {
     "defaultMessage": "Varsayılan mesaj",

@@ -1731,14 +1731,17 @@
     "errorTitle": "更新失敗",
     "errorCheckTitle": "無法檢查更新",
     "errorFallbackDesc": "請檢查網路連線，或從發行頁面手動下載安裝程式。",
-    "manualDownloadLink": "從發行頁面下載",
+    "manualDownloadLink": "手動下載",
     "retryDownload": "重試下載",
     "retryCheck": "重試",
     "pillDownloading": "更新 {percent}%",
     "pillReady": "更新已就緒",
     "pillError": "更新失敗 · 重試",
     "pillAvailable": "v{version} 可用",
-    "closeCard": "關閉"
+    "closeCard": "關閉",
+    "errorCheckNetwork": "無法連線至更新伺服器，請檢查網路或代理設定後重試，也可前往下載頁手動取得最新版本。",
+    "errorCheckBusy": "更新服務暫時繁忙，請稍後重試，或前往下載頁手動取得最新版本。",
+    "errorCheckGeneric": "檢查更新時發生問題，請稍後重試，或前往下載頁手動取得最新版本。"
   },
   "notifications": {
     "defaultMessage": "預設訊息",

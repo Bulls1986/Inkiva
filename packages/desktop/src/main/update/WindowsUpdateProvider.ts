@@ -1,6 +1,9 @@
 import { autoUpdater } from 'electron-updater'
-import { isNoFormalReleaseError } from './release'
+import { isNoFormalReleaseError, isMissingReleaseArtifactError } from './release'
 import type { UpdateCheckResult, UpdateProgressInfo, UpdateProvider } from './types'
+
+export const PRIMARY_WIN_FEED_URL = 'https://dl.inkiva.net/releases/latest'
+export const FALLBACK_WIN_FEED_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest/download'
 
 interface DownloadProgress {
   percent: number
@@ -15,6 +18,7 @@ interface ElectronAutoUpdaterLike {
   allowDowngrade: boolean
   autoInstallOnAppQuit: boolean
   disableDifferentialDownload?: boolean
+  setFeedURL?(options: { provider: 'generic'; url: string }): void
   on(event: 'download-progress', listener: (progress: DownloadProgress) => void): void
   checkForUpdates(): Promise<{
     updateInfo?: { version?: string }
@@ -113,7 +117,22 @@ export class WindowsUpdateProvider implements UpdateProvider {
       result = await this._updater.checkForUpdates()
     } catch (error) {
       if (isNoFormalReleaseError(error)) return { candidates: [] }
-      throw error
+      if (
+        isMissingReleaseArtifactError(error) ||
+        typeof this._updater.setFeedURL !== 'function'
+      ) {
+        throw error
+      }
+      // Single fallback to GitHub's static generic download feed (no REST API).
+      try {
+        this._updater.setFeedURL({ provider: 'generic', url: FALLBACK_WIN_FEED_URL })
+        result = await this._updater.checkForUpdates()
+      } catch (fallbackError) {
+        if (isNoFormalReleaseError(fallbackError)) return { candidates: [] }
+        throw fallbackError
+      } finally {
+        this._updater.setFeedURL({ provider: 'generic', url: PRIMARY_WIN_FEED_URL })
+      }
     }
 
     this._downloadPromise = result?.downloadPromise

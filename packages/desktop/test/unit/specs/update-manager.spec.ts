@@ -599,7 +599,7 @@ describe('UpdateManager', () => {
     await manager.checkForUpdate('manual')
     expect(manager.status).toMatchObject({
       state: 'error-recoverable',
-      errorCode: 'NETWORK_ERROR'
+      errorCode: 'TIMEOUT'
     })
 
     await expect(manager.retryUpdate()).resolves.toMatchObject({

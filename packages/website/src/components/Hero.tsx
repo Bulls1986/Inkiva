@@ -28,7 +28,7 @@ export default function Hero() {
           document in focus, or open a second pane when comparison helps.
         </p>
         <div className={revealClass('d3', 'hero-cta')}>
-          <a className="btn btn-primary btn-lg" href={DOWNLOAD.releases} {...EXT_LINK}>
+          <a className="btn btn-primary btn-lg" href="#download">
             <DownloadIcon />
             Download for free
           </a>

@@ -1731,14 +1731,17 @@
     "errorTitle": "更新下载未完成",
     "errorCheckTitle": "无法检查更新",
     "errorFallbackDesc": "请检查网络连接，或前往发布页手动下载安装包。",
-    "manualDownloadLink": "打开发布页手动下载",
+    "manualDownloadLink": "手动下载",
     "retryDownload": "重试下载",
     "retryCheck": "重试",
     "pillDownloading": "更新 {percent}%",
     "pillReady": "有更新待重启",
     "pillError": "更新失败 · 重试",
     "pillAvailable": "新版本 v{version}",
-    "closeCard": "关闭更新提示"
+    "closeCard": "关闭更新提示",
+    "errorCheckNetwork": "无法连接更新服务器，请检查网络或代理设置后重试，也可前往下载页手动获取最新版本。",
+    "errorCheckBusy": "更新服务暂时繁忙，请稍后重试，或前往下载页手动获取最新版本。",
+    "errorCheckGeneric": "检查更新时遇到问题，请稍后重试，或前往下载页手动获取最新版本。"
   },
   "notifications": {
     "defaultMessage": "默认消息",

@@ -117,6 +117,7 @@ interface UpdateNotificationOptions {
   title: string
   message: string
   type: UpdateNotificationType
+  dedupeKey?: string
 }
 
 const UPDATE_NOTIFICATION_TIME = {
@@ -1316,14 +1317,16 @@ class App {
         time: UPDATE_NOTIFICATION_TIME.checking,
         title: t('update.checking'),
         message: '',
-        type: 'info'
+        type: 'info',
+        dedupeKey: 'update-check-status'
       })
     } else if (status.state === 'no-update' && status.checkSource === 'manual') {
       this._sendUpdateNotification({
         time: UPDATE_NOTIFICATION_TIME.upToDate,
         title: t('update.upToDate', { version: status.currentVersion }),
         message: '',
-        type: 'info'
+        type: 'info',
+        dedupeKey: 'update-check-status'
       })
     }
   }
@@ -1353,7 +1356,8 @@ class App {
       time: UPDATE_NOTIFICATION_TIME.disabled,
       title: t('update.disabled'),
       message: '',
-      type: 'info'
+      type: 'info',
+      dedupeKey: 'update-check-status'
     })
   }
 

@@ -1738,7 +1738,10 @@
     "pillReady": "更新準備完了",
     "pillError": "更新失敗 · 再試行",
     "pillAvailable": "v{version} が利用可能",
-    "closeCard": "閉じる"
+    "closeCard": "閉じる",
+    "errorCheckNetwork": "更新サーバーに接続できませんでした。ネットワークやプロキシの設定を確認して再試行するか、最新版を手動でダウンロードしてください。",
+    "errorCheckBusy": "更新サービスが一時的に混み合っています。しばらくしてから再試行するか、最新版を手動でダウンロードしてください。",
+    "errorCheckGeneric": "更新の確認中に問題が発生しました。しばらくしてから再試行するか、最新版を手動でダウンロードしてください。"
   },
   "notifications": {
     "defaultMessage": "デフォルトメッセージ",

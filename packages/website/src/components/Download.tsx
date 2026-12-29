@@ -1,4 +1,4 @@
-import { DOWNLOAD_TARGETS } from '@/lib/downloads'
+import { DOWNLOAD, DOWNLOAD_TARGETS } from '@/lib/downloads'
 import { EXT_LINK } from '@/lib/links'
 import { SECTIONS } from '@/lib/sections'
 import { MacIcon, WindowsIcon } from './Icons'
@@ -27,6 +27,14 @@ export default function Download() {
                 </a>
               )
             })}
+          </div>
+          <div className="hero-note hero-note--cta">
+            <span>
+              Need portable builds, older versions, or an alternate download?{' '}
+              <a href={DOWNLOAD.releases} {...EXT_LINK}>
+                Visit GitHub Releases →
+              </a>
+            </span>
           </div>
           <div className="hero-note hero-note--cta">
             <span>

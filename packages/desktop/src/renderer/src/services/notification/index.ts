@@ -31,37 +31,62 @@ export interface NotifyOptions {
   message?: string
   type?: NotificationType
   showConfirm?: boolean
+  dedupeKey?: string
 }
 
 interface NoticeCacheEntry {
   remove: () => void
+  update?: (opts: { title: string; message: string; type: NotificationType; time: number }) => void
 }
 
 interface NotificationService {
   name: string
   noticeCache: Record<string, NoticeCacheEntry>
+  keyedNoticeIds: Record<string, string>
   clear(): void
+  dismissByKey(key: string): void
   notify(opts: NotifyOptions): Promise<void>
 }
 
 const notification: NotificationService = {
   name: 'notify',
   noticeCache: {} as Record<string, NoticeCacheEntry>,
+  keyedNoticeIds: {} as Record<string, string>,
   clear() {
     Object.keys(this.noticeCache).forEach((key) => {
       this.noticeCache[key].remove()
     })
+    this.keyedNoticeIds = {}
+  },
+  dismissByKey(key: string) {
+    const id = this.keyedNoticeIds[key]
+    if (!id) return
+    delete this.keyedNoticeIds[key]
+    this.noticeCache[id]?.remove()
   },
   notify({
     time = 10000,
     title = '',
     message = '',
     type = 'primary', // primary, error, warning or info
-    showConfirm = false
+    showConfirm = false,
+    dedupeKey
   }: NotifyOptions): Promise<void> {
+    if (dedupeKey) {
+      const existingId = this.keyedNoticeIds[dedupeKey]
+      const existingEntry = existingId ? this.noticeCache[existingId] : undefined
+      if (existingEntry?.update) {
+        existingEntry.update({ title, message, type, time })
+        return Promise.resolve()
+      }
+    }
+
     let rs: (() => void) | undefined
     let rj: (() => void) | undefined
     let timer: ReturnType<typeof setTimeout> | null = null
+    let currentTime = time
+    let currentType: NotificationType = type
+    let removed = false
     const id = getUniqueId()
 
     const fragment = document.createElement('div')
@@ -69,6 +94,9 @@ const notification: NotificationService = {
 
     const noticeContainer = fragment.querySelector('.mt-notification') as HTMLElement
     const contentContainer = noticeContainer.querySelector('.content') as HTMLElement
+    const titleTextEl = noticeContainer.querySelector('.title > span') as HTMLElement | null
+    const iconUseEl = noticeContainer.querySelector('.title .icon use') as SVGUseElement | null
+    const messageEl = noticeContainer.querySelector('.body .left-text') as HTMLElement | null
     const close = noticeContainer.querySelector('.close') as HTMLElement
     let target: HTMLElement = noticeContainer
 
@@ -81,10 +109,14 @@ const notification: NotificationService = {
     contentContainer.classList.add(TYPE_HASH[type])
 
     const setCloseTimer = (): void => {
-      if (typeof time === 'number' && time > 0) {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      if (typeof currentTime === 'number' && currentTime > 0) {
         timer = setTimeout(() => {
           remove()
-        }, time)
+        }, currentTime)
       }
     }
 
@@ -93,7 +125,6 @@ const notification: NotificationService = {
     }
 
     const mouseleaveHandler = (): void => {
-      if (timer) clearTimeout(timer)
       setCloseTimer()
     }
 
@@ -125,6 +156,18 @@ const notification: NotificationService = {
     }
 
     const remove = (): void => {
+      if (removed) return
+      removed = true
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      if (dedupeKey && notification.keyedNoticeIds[dedupeKey] === id) {
+        delete notification.keyedNoticeIds[dedupeKey]
+      }
+      if (notification.noticeCache[id]) {
+        delete notification.noticeCache[id]
+      }
       noticeContainer.style.opacity = '0'
       noticeContainer.style.transform = 'translateX(120%)'
 
@@ -135,13 +178,38 @@ const notification: NotificationService = {
         close.removeEventListener('click', closeHandler)
         noticeContainer.remove()
         rePositionNotices()
-        if (notification.noticeCache[id]) {
-          delete notification.noticeCache[id]
-        }
       }, 180)
     }
 
-    notification.noticeCache[id] = { remove }
+    const update = (next: {
+      title: string
+      message: string
+      type: NotificationType
+      time: number
+    }): void => {
+      if (removed) return
+      currentTime = next.time
+      if (next.type !== currentType) {
+        noticeContainer.classList.remove(TYPE_HASH[currentType])
+        contentContainer.classList.remove(TYPE_HASH[currentType])
+        currentType = next.type
+        noticeContainer.classList.add(TYPE_HASH[currentType])
+        contentContainer.classList.add(TYPE_HASH[currentType])
+        iconUseEl?.setAttribute('xlink:href', `#${INON_HASH[currentType]}`)
+      }
+      if (titleTextEl) {
+        titleTextEl.innerHTML = sanitize(next.title, EXPORT_DOMPURIFY_CONFIG)
+      }
+      if (messageEl) {
+        messageEl.innerHTML = sanitize(next.message, EXPORT_DOMPURIFY_CONFIG)
+      }
+      setCloseTimer()
+    }
+
+    notification.noticeCache[id] = { remove, update }
+    if (dedupeKey) {
+      notification.keyedNoticeIds[dedupeKey] = id
+    }
 
     noticeContainer.addEventListener('mousemove', mousemoveHandler)
     noticeContainer.addEventListener('mouseleave', mouseleaveHandler)

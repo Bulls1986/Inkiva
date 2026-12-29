@@ -29,9 +29,56 @@ const normalizeUpdatePlatform = (
   return 'linux'
 }
 
+const DEFAULT_MANUAL_DOWNLOAD_URL = 'https://github.com/Bulls1986/Inkiva/releases/latest'
+
 const isCheckRetryableError = (status: UpdateStatus): boolean =>
   status.state === UPDATE_STATE.ERROR_RECOVERABLE &&
-  (status.errorCode === 'NETWORK_ERROR' || status.errorCode === 'INVALID_RELEASE')
+  (status.errorCode === 'NETWORK_ERROR' ||
+    status.errorCode === 'TIMEOUT' ||
+    status.errorCode === 'RATE_LIMITED' ||
+    status.errorCode === 'SERVER_ERROR' ||
+    status.errorCode === 'INVALID_RELEASE')
+
+const classifyCheckErrorCode = (error: unknown): UpdateErrorCode => {
+  if (isUpdateVerificationError(error)) return 'INVALID_RELEASE'
+  if (error && typeof error === 'object') {
+    const candidate = error as {
+      code?: unknown
+      name?: unknown
+      statusCode?: unknown
+      message?: unknown
+      response?: { statusCode?: unknown; status?: unknown }
+    }
+    const status =
+      typeof candidate.statusCode === 'number'
+        ? candidate.statusCode
+        : typeof candidate.response?.statusCode === 'number'
+          ? candidate.response.statusCode
+          : typeof candidate.response?.status === 'number'
+            ? candidate.response.status
+            : undefined
+    if (candidate.code === 'RATE_LIMITED' || status === 403 || status === 429) {
+      return 'RATE_LIMITED'
+    }
+    if (candidate.code === 'SERVER_ERROR' || (typeof status === 'number' && status >= 500)) {
+      return 'SERVER_ERROR'
+    }
+    if (
+      candidate.code === 'TIMEOUT' ||
+      candidate.code === 'ETIMEDOUT' ||
+      candidate.code === 'ABORT_ERR' ||
+      candidate.name === 'TimeoutError' ||
+      candidate.name === 'AbortError'
+    ) {
+      return 'TIMEOUT'
+    }
+    const message = typeof candidate.message === 'string' ? candidate.message : ''
+    if (/\b(?:403|429)\b|rate limit/i.test(message)) return 'RATE_LIMITED'
+    if (/\b50[0-9]\b/.test(message)) return 'SERVER_ERROR'
+    if (/timed?\s*out/i.test(message)) return 'TIMEOUT'
+  }
+  return 'NETWORK_ERROR'
+}
 
 const cloneStatus = (status: UpdateStatus): UpdateStatus => ({ ...status })
 
@@ -213,8 +260,8 @@ export class UpdateManager {
   }
 
   async openUpdateRelease(): Promise<boolean> {
-    const releaseUrl = this._status.releaseUrl
-    if (!releaseUrl || !this._provider?.openRelease) return false
+    const releaseUrl = this._status.releaseUrl || DEFAULT_MANUAL_DOWNLOAD_URL
+    if (!this._provider?.openRelease) return false
 
     try {
       await this._provider.openRelease(releaseUrl)
@@ -278,9 +325,7 @@ export class UpdateManager {
         return this._setNoUpdate(source)
       }
 
-      const errorCode: UpdateErrorCode = isUpdateVerificationError(error)
-        ? 'INVALID_RELEASE'
-        : 'NETWORK_ERROR'
+      const errorCode: UpdateErrorCode = classifyCheckErrorCode(error)
       log.warn(`Update ${errorCode}: ${errorMessage}`)
       this._setStatus({
         state: UPDATE_STATE.ERROR_RECOVERABLE,

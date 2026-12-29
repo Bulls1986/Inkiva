@@ -409,9 +409,9 @@ pnpm test:e2e:gate:large`}</code>
               <h2>{copy.ctaTitle}</h2>
               <p>{copy.ctaBody}</p>
             </div>
-            <a className="quiet-button quiet-button--primary" href={DOWNLOAD.releases} {...EXT_LINK}>
+            <Link className="quiet-button quiet-button--primary" href={isChinese ? '/zh-CN/#download' : '/#download'}>
               {copy.ctaButton}
-            </a>
+            </Link>
           </div>
           <div className="quiet-footer-links cmp-footer-links">
             <div className="cmp-footer-brand">

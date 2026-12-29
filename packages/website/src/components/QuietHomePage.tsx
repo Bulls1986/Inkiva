@@ -456,7 +456,13 @@ function AppearanceVisual({ name, locale }: { name: string; locale: Locale }) {
   )
 }
 
-function DownloadCard({ target }: { target: (typeof DOWNLOAD_TARGETS)[number] }) {
+function DownloadCard({
+  target,
+  locale
+}: {
+  target: (typeof DOWNLOAD_TARGETS)[number]
+  locale: Locale
+}) {
   const Icon = target.id === 'windows-x64' ? WindowsIcon : MacIcon
   return (
     <a
@@ -469,7 +475,7 @@ function DownloadCard({ target }: { target: (typeof DOWNLOAD_TARGETS)[number] })
       <Icon aria-hidden="true" />
       <span>
         <strong>{target.label}</strong>
-        <small>{target.detail}</small>
+        <small>{locale === 'zh-CN' ? target.detailZh : target.detail}</small>
       </span>
     </a>
   )
@@ -496,10 +502,9 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             <div className="quiet-hero-actions">
               <a
                 className="quiet-button quiet-button--primary"
-                href={DOWNLOAD.releases}
+                href="#download"
                 data-umami-event="download-click"
                 data-umami-event-platform="hero-releases"
-                {...EXT_LINK}
               >
                 <DownloadIcon aria-hidden="true" />
                 {copy.heroDownload}
@@ -644,9 +649,19 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
           </div>
           <div className="quiet-platforms">
             {DOWNLOAD_TARGETS.map((target) => (
-              <DownloadCard key={target.id} target={target} />
+              <DownloadCard key={target.id} target={target} locale={locale} />
             ))}
           </div>
+          <p className="quiet-download-prompt">
+            <span>
+              {isChinese
+                ? '需要便携版、历史版本或备用下载？'
+                : 'Need portable builds, older versions, or an alternate download?'}
+            </span>{' '}
+            <a href={DOWNLOAD.releases} {...EXT_LINK}>
+              {isChinese ? '前往 GitHub Releases →' : 'Visit GitHub Releases →'}
+            </a>
+          </p>
           <p className="quiet-download-prompt">
             <span>
               {isChinese

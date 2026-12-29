@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRef } from 'react'
-import { DOWNLOAD } from '@/lib/downloads'
+import { DOWNLOAD, DOWNLOAD_TARGETS } from '@/lib/downloads'
 import { EXT_LINK } from '@/lib/links'
 import { SECTIONS, hash, revealClass } from '@/lib/sections'
 import { INKIVA_VERSION_LABEL } from '@/lib/version'
@@ -66,7 +66,7 @@ export default function ChineseHomePage() {
             编辑器。写作时文档始终就在眼前，需要比较时再打开第二个文档窗格，让意义在原处呈现。
           </p>
           <div className={revealClass('d3', 'hero-cta')}>
-            <a className="btn btn-primary btn-lg" href={DOWNLOAD.releases} {...EXT_LINK}>
+            <a className="btn btn-primary btn-lg" href="#download">
               <DownloadIcon />
               免费下载
             </a>
@@ -422,19 +422,26 @@ export default function ChineseHomePage() {
             </h2>
             <p>一次下载，无需账号，无需订阅。在每台桌面设备上自由写作。</p>
             <div className="platforms">
-              {[
-                { icon: <MacIcon />, label: 'macOS Intel', sub: '.dmg · Intel Mac' },
-                { icon: <MacIcon />, label: 'macOS Apple Silicon', sub: '.dmg · Apple silicon' },
-                { icon: <WindowsIcon />, label: 'Windows x64', sub: '.exe · x64' }
-              ].map((platform) => (
-                <a className="plat" key={platform.label} href={DOWNLOAD.releases} {...EXT_LINK}>
-                  {platform.icon}
-                  <div>
-                    <b>{platform.label}</b>
-                    <span>{platform.sub}</span>
-                  </div>
+              {DOWNLOAD_TARGETS.map((target) => {
+                const Icon = target.id === 'windows-x64' ? WindowsIcon : MacIcon
+                return (
+                  <a className="plat" key={target.id} href={target.href} {...EXT_LINK}>
+                    <Icon />
+                    <div>
+                      <b>{target.label}</b>
+                      <span>{target.detailZh}</span>
+                    </div>
+                  </a>
+                )
+              })}
+            </div>
+            <div className="hero-note hero-note--cta">
+              <span>
+                需要便携版、历史版本或备用下载？{' '}
+                <a href={DOWNLOAD.releases} {...EXT_LINK}>
+                  前往 GitHub Releases →
                 </a>
-              ))}
+              </span>
             </div>
             <div className="hero-note hero-note--cta">
               <span>

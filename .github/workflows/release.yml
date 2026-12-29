@@ -433,9 +433,48 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  publish-r2:
+    name: Publish release artifacts to Cloudflare R2
+    needs: [build, package-smoke, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4.3.1
+
+      - name: Setup pnpm + Node + dependencies
+        uses: ./.github/actions/setup
+        with:
+          node-version: '24.19.0'
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4.3.0
+        with:
+          pattern: inkiva-*
+          path: artifact-downloads
+
+      - name: Assemble release artifacts
+        run: pnpm tsx scripts/assembleReleaseArtifacts.ts artifact-downloads dist
+
+      - name: Verify stable updater artifact contract
+        run: pnpm verify-update-artifacts
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+
+      - name: Upload release artifacts to Cloudflare R2 and probe
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: pnpm tsx scripts/publishReleaseToR2.ts --tag "${GITHUB_REF_NAME}" --dist dist
+
   deploy-website:
     name: Deploy website
-    needs: release
+    needs: [release, publish-r2]
     if: ${{ !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/website-deploy.yml
     with:

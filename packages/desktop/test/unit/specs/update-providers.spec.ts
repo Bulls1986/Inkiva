@@ -1,6 +1,35 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MacReleaseChecker } from 'main_renderer/update/MacReleaseChecker'
-import { WindowsUpdateProvider } from 'main_renderer/update/WindowsUpdateProvider'
+
+vi.mock('electron', () => ({
+  app: { quit: vi.fn() },
+  shell: { openExternal: vi.fn(async() => {}) }
+}))
+vi.mock('electron-updater', () => ({
+  autoUpdater: {}
+}))
+
+import {
+  FALLBACK_MAC_METADATA_URL,
+  MacReleaseChecker,
+  PRIMARY_MAC_METADATA_URL
+} from 'main_renderer/update/MacReleaseChecker'
+import {
+  FALLBACK_WIN_FEED_URL,
+  PRIMARY_WIN_FEED_URL,
+  WindowsUpdateProvider
+} from 'main_renderer/update/WindowsUpdateProvider'
+
+const makeMacYaml = (version: string, includeArm = true, includeX64 = true): string => {
+  const lines = [`version: ${version}`, 'files:']
+  if (includeArm) {
+    lines.push(`  - url: inkiva-mac-arm64-${version}.zip`, '    sha512: armsha512==')
+  }
+  if (includeX64) {
+    lines.push(`  - url: inkiva-mac-x64-${version}.zip`, '    sha512: x64sha512==')
+  }
+  lines.push(`path: inkiva-mac-arm64-${version}.zip`, 'sha512: armsha512==')
+  return lines.join('\n')
+}
 
 describe('WindowsUpdateProvider', () => {
   it('locks electron-updater to the stable, explicit-restart policy', async() => {
@@ -41,6 +70,38 @@ describe('WindowsUpdateProvider', () => {
 
     provider.quitAndInstall()
     expect(updater.quitAndInstall).toHaveBeenCalledWith(false, true)
+  })
+
+  it('falls back once to static GitHub generic feed on primary failure and restores primary URL', async() => {
+    const setFeedURL = vi.fn()
+    const checkForUpdates = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ updateInfo: { version: '1.2.0' } })
+    const updater = {
+      autoDownload: false,
+      allowPrerelease: false,
+      allowDowngrade: false,
+      autoInstallOnAppQuit: false,
+      setFeedURL,
+      on: vi.fn(),
+      checkForUpdates,
+      downloadUpdate: vi.fn(async() => {}),
+      quitAndInstall: vi.fn()
+    }
+
+    const provider = new WindowsUpdateProvider(updater)
+    await expect(provider.checkForUpdates()).resolves.toMatchObject({
+      candidates: [
+        {
+          version: '1.2.0',
+          tagName: 'v1.2.0',
+          releaseUrl: 'https://github.com/Bulls1986/Inkiva/releases/tag/v1.2.0'
+        }
+      ]
+    })
+    expect(setFeedURL).toHaveBeenNthCalledWith(1, { provider: 'generic', url: FALLBACK_WIN_FEED_URL })
+    expect(setFeedURL).toHaveBeenNthCalledWith(2, { provider: 'generic', url: PRIMARY_WIN_FEED_URL })
   })
 
   it('deduplicates provider downloads and exposes cancellation to the updater', async() => {
@@ -123,66 +184,95 @@ describe('WindowsUpdateProvider', () => {
 })
 
 describe('MacReleaseChecker', () => {
-  it('reads only the GitHub latest-release endpoint and preserves its exact URL', async() => {
-    const fetchImpl = vi.fn(async() => ({
+  it('reads latest-mac.yml from dl.inkiva.net without touching api.github.com', async() => {
+    const fetchImpl = vi.fn(async(_url: string) => ({
       ok: true,
       status: 200,
-      json: async() => ({
-        tag_name: 'v1.1.0',
-        draft: false,
-        prerelease: false,
-        html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v1.1.0'
-      })
+      text: async() => makeMacYaml('1.1.0')
     }))
-    const provider = new MacReleaseChecker(fetchImpl)
+    const provider = new MacReleaseChecker({ fetchImpl, arch: 'arm64' })
 
     await expect(provider.checkForUpdates()).resolves.toEqual({
       candidates: [{
         tagName: 'v1.1.0',
+        version: '1.1.0',
         draft: false,
         prerelease: false,
         releaseUrl: 'https://github.com/Bulls1986/Inkiva/releases/tag/v1.1.0'
       }]
     })
-    expect(fetchImpl).toHaveBeenCalledWith(
-      'https://api.github.com/repos/Bulls1986/Inkiva/releases/latest',
-      { headers: { Accept: 'application/vnd.github+json' } }
-    )
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(PRIMARY_MAC_METADATA_URL)
+    expect(String(fetchImpl.mock.calls[0]?.[0])).not.toContain('api.github.com')
   })
 
-  it('treats GitHub 404 as no formal release', async() => {
+  it('falls back to static GitHub latest-mac.yml when primary fails with 5xx or network error', async() => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        text: async() => ''
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async() => makeMacYaml('1.2.0')
+      })
+    const provider = new MacReleaseChecker({ fetchImpl, arch: 'x64' })
+
+    await expect(provider.checkForUpdates()).resolves.toMatchObject({
+      candidates: [{ version: '1.2.0', tagName: 'v1.2.0' }]
+    })
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(PRIMARY_MAC_METADATA_URL)
+    expect(fetchImpl.mock.calls[1]?.[0]).toBe(FALLBACK_MAC_METADATA_URL)
+  })
+
+  it('treats 404 as no formal release', async() => {
     const provider = new MacReleaseChecker(vi.fn(async() => ({
       ok: false,
       status: 404,
-      json: async() => ({})
+      text: async() => ''
     })))
 
     await expect(provider.checkForUpdates()).resolves.toEqual({ candidates: [] })
   })
 
-  it('rejects other HTTP failures', async() => {
+  it('surfaces HTTP 403 as RATE_LIMITED without falling back to api.github.com', async() => {
+    const fetchImpl = vi.fn(async() => ({
+      ok: false,
+      status: 403,
+      text: async() => ''
+    }))
+    const provider = new MacReleaseChecker({ fetchImpl, arch: 'arm64' })
+
+    await expect(provider.checkForUpdates()).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      statusCode: 403
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects 503 when both primary and static fallback fail', async() => {
     const provider = new MacReleaseChecker(vi.fn(async() => ({
       ok: false,
       status: 503,
-      json: async() => ({})
+      text: async() => ''
     })))
 
-    await expect(provider.checkForUpdates()).rejects.toThrow('HTTP 503')
+    await expect(provider.checkForUpdates()).rejects.toMatchObject({
+      code: 'SERVER_ERROR',
+      statusCode: 503
+    })
   })
 
-  it('does not expose prerelease, draft, or incomplete API data as stable', async() => {
-    for (const body of [
-      { tag_name: 'v1.1.0', draft: false, prerelease: true },
-      { tag_name: 'v1.1.0', draft: true, prerelease: false },
-      { tag_name: 'v1.1.0' }
-    ]) {
-      const provider = new MacReleaseChecker(vi.fn(async() => ({
-        ok: true,
-        status: 200,
-        json: async() => body
-      })))
+  it('does not expose prerelease versions as stable', async() => {
+    const provider = new MacReleaseChecker(vi.fn(async() => ({
+      ok: true,
+      status: 200,
+      text: async() => makeMacYaml('1.1.0-beta.1')
+    })))
 
-      await expect(provider.checkForUpdates()).resolves.toEqual({ candidates: [] })
-    }
+    await expect(provider.checkForUpdates()).resolves.toEqual({ candidates: [] })
   })
 })

@@ -92,7 +92,7 @@ export default function Nav({ locale = 'en' }: Props) {
         <a className="icon-btn" href={DOWNLOAD.repo} {...EXT_LINK} aria-label="GitHub">
           <GitHubIcon />
         </a>
-        <a className="btn btn-primary" href={DOWNLOAD.releases} {...EXT_LINK}>
+        <a className="btn btn-primary" href={hash(SECTIONS.download)}>
           {labels.download}
         </a>
       </div>
