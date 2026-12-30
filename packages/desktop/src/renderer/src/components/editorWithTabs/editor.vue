@@ -7711,10 +7711,40 @@ onMounted(() => {
       getPreferRelative: () => Boolean(imagePreferRelativeDirectory.value),
       isUploaderConfigured: () => isImageUploaderConfigured(preferencesStore.$state),
       pickLocalImage: () => window.electron.commands.askForImagePath(),
-      resolvePickedImagePath: async (absPath: string) => {
-        const resolved = await imageAction(absPath, null, '')
-        return resolved || absPath
-      },
+      ...(() => {
+        let pendingToast: import('@/services/imageInsertionCoordinator').ImageUndoToastState | null = null
+        return {
+          resolvePickedImagePath: async (absPath: string) => {
+            pendingToast = null
+            const resolved = await imageAction(absPath, null, '')
+            if (resolved && imageInsertionCoordinator.state.undoToast?.visible) {
+              pendingToast = { ...imageInsertionCoordinator.state.undoToast }
+              imageInsertionCoordinator.dismissUndoToast()
+            }
+            return resolved || ''
+          },
+          onImageCommitted: (info: { src: string; committed: boolean }) => {
+            const stashed = pendingToast
+            pendingToast = null
+            if (!info.committed || !stashed) return
+            if (stashed.markdownSrc === info.src) {
+              imageInsertionCoordinator.showUndoToast(
+                {
+                  savedLabel: stashed.savedLabel,
+                  filePath: stashed.filePath,
+                  allowedRootDir: stashed.allowedRootDir,
+                  markdownSrc: stashed.markdownSrc,
+                  tabId: stashed.tabId,
+                  createdNewCopy: stashed.createdNewCopy
+                },
+                () => {
+                  bus.emit('undo', 'undo')
+                }
+              )
+            }
+          }
+        }
+      })(),
       uploadLocalImage: async (localPath: string) => {
         const url = await uploadImage(
           currentFile.value?.pathname ?? '',
@@ -7789,6 +7819,7 @@ onMounted(() => {
             .getMissingImagesForTab(tab.id)
             .filter((entry) => entry.rawSrc !== item.rawSrc)
           imageInsertionCoordinator.setMissingImagesForTab(tab.id, remaining)
+          inkivayaImageTools?.invalidateImageCache()
         }
       },
       onOpenBatchFixMissingImages: () => {
