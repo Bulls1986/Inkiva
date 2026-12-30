@@ -5832,7 +5832,12 @@ const syncInkivayaSelectionMenuState = (): boolean => {
   const next = richNext ?? buildInkivayaSelectionChange(host, container)
   if (!next) return false
   editorStore.SELECTION_CHANGE(next)
-  editorStore.SELECTION_FORMATS([])
+  const activeFormats = (host as {
+    getActiveInlineFormats?: () => readonly string[]
+  } | null)?.getActiveInlineFormats?.() ?? []
+  editorStore.SELECTION_FORMATS(
+    activeFormats.map((type) => ({ type } as SelectionFormatLike))
+  )
   return true
 }
 
@@ -5898,7 +5903,10 @@ const handleInlineFormat = (type: unknown) => {
   if (type === 'image' && !editor.value && editorHostPort.value) {
     if (inkivayaImageTools?.openImageEditTool({ isNew: true })) return
   }
-  runHostInlineFormat(editorHostPort.value, editor.value, type)
+  const handled = runHostInlineFormat(editorHostPort.value, editor.value, type)
+  if (handled && !editor.value) {
+    syncInkivayaSelectionMenuState()
+  }
 }
 
 const handleToggleSectionFold = () => {
@@ -7711,10 +7719,40 @@ onMounted(() => {
       getPreferRelative: () => Boolean(imagePreferRelativeDirectory.value),
       isUploaderConfigured: () => isImageUploaderConfigured(preferencesStore.$state),
       pickLocalImage: () => window.electron.commands.askForImagePath(),
-      resolvePickedImagePath: async (absPath: string) => {
-        const resolved = await imageAction(absPath, null, '')
-        return resolved || absPath
-      },
+      ...(() => {
+        let pendingToast: import('@/services/imageInsertionCoordinator').ImageUndoToastState | null = null
+        return {
+          resolvePickedImagePath: async (absPath: string) => {
+            pendingToast = null
+            const resolved = await imageAction(absPath, null, '')
+            if (resolved && imageInsertionCoordinator.state.undoToast?.visible) {
+              pendingToast = { ...imageInsertionCoordinator.state.undoToast }
+              imageInsertionCoordinator.dismissUndoToast()
+            }
+            return resolved || ''
+          },
+          onImageCommitted: (info: { src: string; committed: boolean }) => {
+            const stashed = pendingToast
+            pendingToast = null
+            if (!info.committed || !stashed) return
+            if (stashed.markdownSrc === info.src) {
+              imageInsertionCoordinator.showUndoToast(
+                {
+                  savedLabel: stashed.savedLabel,
+                  filePath: stashed.filePath,
+                  allowedRootDir: stashed.allowedRootDir,
+                  markdownSrc: stashed.markdownSrc,
+                  tabId: stashed.tabId,
+                  createdNewCopy: stashed.createdNewCopy
+                },
+                () => {
+                  bus.emit('undo', 'undo')
+                }
+              )
+            }
+          }
+        }
+      })(),
       uploadLocalImage: async (localPath: string) => {
         const url = await uploadImage(
           currentFile.value?.pathname ?? '',
@@ -7789,6 +7827,7 @@ onMounted(() => {
             .getMissingImagesForTab(tab.id)
             .filter((entry) => entry.rawSrc !== item.rawSrc)
           imageInsertionCoordinator.setMissingImagesForTab(tab.id, remaining)
+          inkivayaImageTools?.invalidateImageCache()
         }
       },
       onOpenBatchFixMissingImages: () => {

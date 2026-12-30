@@ -18,6 +18,7 @@ export const SENSITIVE_PATH_SEGMENTS = new Set([
 
 const windowOpenedDirs = new Map<number, Set<string>>()
 const windowCloseBound = new Set<number>()
+const userSelectedMediaFiles = new Set<string>()
 let openedFileTrackingInstalled = false
 
 export const ensureOpenedFileTracking = (): void => {
@@ -85,6 +86,36 @@ export const hasSensitiveSegment = (filePath: string): boolean => {
     if (/^\.env(\..+)?$/i.test(lower)) return true
   }
   return false
+}
+
+const normalizeSelectedMediaCandidate = (filePath: string): string | null => {
+  if (typeof filePath !== 'string' || filePath.trim().length === 0 || filePath.includes('\0')) {
+    return null
+  }
+  if (!path.isAbsolute(filePath)) return null
+  const resolved = path.resolve(filePath)
+  if (isFilesystemRootPath(filePath, resolved)) return null
+  if (hasSensitiveSegment(resolved)) return null
+  const canonical = canonicalizeForBoundary(resolved)
+  if (hasSensitiveSegment(canonical)) return null
+  return canonical
+}
+
+export const allowUserSelectedMediaFile = (filePath: string): boolean => {
+  const canonical = normalizeSelectedMediaCandidate(filePath)
+  if (!canonical) return false
+  userSelectedMediaFiles.add(canonical)
+  return true
+}
+
+export const isUserSelectedMediaFile = (filePath: string): boolean => {
+  const canonical = normalizeSelectedMediaCandidate(filePath)
+  if (!canonical) return false
+  return userSelectedMediaFiles.has(canonical)
+}
+
+export const clearUserSelectedMediaFiles = (): void => {
+  userSelectedMediaFiles.clear()
 }
 
 const pushCanonicalRoot = (roots: string[], candidate: string | null | undefined): void => {

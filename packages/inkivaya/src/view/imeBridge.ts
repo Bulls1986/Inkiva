@@ -425,12 +425,29 @@ export class ImeBridge {
     if (baseGlobalUtf16 !== undefined) {
       this._baseGlobalUtf16 = Math.max(0, baseGlobalUtf16)
     }
-    if (ec.text !== text) {
-      ec.updateText(0, ec.text.length, text)
-    }
     const clampedStart = Math.max(0, Math.min(selectionStart, text.length))
     const clampedEnd = Math.max(clampedStart, Math.min(selectionEnd, text.length))
-    if (ec.selectionStart !== clampedStart || ec.selectionEnd !== clampedEnd) {
+    const textChanged = ec.text !== text
+    if (textChanged) {
+      const prev = ec.text
+      let prefix = 0
+      const minLen = Math.min(prev.length, text.length)
+      while (prefix < minLen && prev.charCodeAt(prefix) === text.charCodeAt(prefix)) {
+        prefix++
+      }
+      let prevEnd = prev.length
+      let nextEnd = text.length
+      while (
+        prevEnd > prefix &&
+        nextEnd > prefix &&
+        prev.charCodeAt(prevEnd - 1) === text.charCodeAt(nextEnd - 1)
+      ) {
+        prevEnd--
+        nextEnd--
+      }
+      ec.updateText(prefix, prevEnd, text.slice(prefix, nextEnd))
+    }
+    if (textChanged || ec.selectionStart !== clampedStart || ec.selectionEnd !== clampedEnd) {
       ec.updateSelection(clampedStart, clampedEnd)
     }
   }

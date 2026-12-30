@@ -258,6 +258,10 @@ class App {
 
     app.on('open-file', this.openFile) // macOS only
 
+    if (isOsx && process.env.INKIVA_E2E_BACKGROUND === '1') {
+      app.dock?.hide()
+    }
+
     void app.whenReady().then(() => this.ready())
 
     app.on('window-all-closed', () => {

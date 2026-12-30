@@ -1,5 +1,6 @@
 export type PoolableBlockKind =
   | 'paragraph'
+  | 'blank'
   | 'heading'
   | 'code'
   | 'blockquote'

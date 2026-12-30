@@ -1,5 +1,9 @@
 import type { EditorHostPort } from './EditorHostPort'
-import { formatMarkdownImageDestination } from './inkivayaEditorCommands'
+import {
+  formatMarkdownImageDestination,
+  lineChToUtf16Offset,
+  replaceMarkdownRange
+} from './inkivayaEditorCommands'
 import { toLocalMediaUrl } from '@shared/media/localMediaUrl'
 import type {
   ExtractBase64ImageRequest,
@@ -78,6 +82,7 @@ export interface InkivayaImageToolsOptions {
   readonly confirmBase64Bloat?: (sizeLabel: string, estimatedLabel: string) => Promise<boolean>
   readonly onOpenImageSettings?: () => void
   readonly onNotify?: (payload: { type: 'success' | 'warning' | 'error' | 'info'; message: string }) => void
+  readonly onImageCommitted?: (payload: { src: string; alt: string; isNew: boolean; committed: boolean }) => void
   readonly onMissingImagesChange?: (items: Array<{ rawSrc: string; fileName: string; alt?: string }>) => void
   readonly onRelocateMissingImage?: (item: { rawSrc: string; fileName: string; alt?: string; rawMatch: string }) => void | Promise<void>
   readonly onOpenBatchFixMissingImages?: () => void
@@ -376,6 +381,7 @@ export function attachInkivayaImageTools(
     confirmBase64Bloat,
     onOpenImageSettings,
     onNotify,
+    onImageCommitted,
     onMissingImagesChange,
     onRelocateMissingImage,
     onOpenBatchFixMissingImages,
@@ -530,12 +536,15 @@ export function attachInkivayaImageTools(
   let toolbarDropdownOpen = false
   let toolbarOpenScrollTop = 0
   let isResizing = false
+  let resolvePickInFlight = 0
   let hoverShowTimer: ReturnType<typeof setTimeout> | null = null
   let hoverHideTimer: ReturnType<typeof setTimeout> | null = null
   let toastEl: HTMLDivElement | null = null
   let toastTimer: ReturnType<typeof setTimeout> | null = null
   let resizeHandleCtrl: ResizeHandlesHandle | null = null
   let activeEditContext: {
+    isNew: boolean
+    insertCursorOffset: number | null
     rawMatch: string | null
     blockEl: HTMLElement | null
     originalSrc: string
@@ -545,6 +554,26 @@ export function attachInkivayaImageTools(
     originalHeight?: string
     originalAlign?: ImageAlignment
   } | null = null
+
+  const EXTERNAL_IMAGE_MODAL_SELECTOR =
+    '[data-testid="image-storage-guide-modal"], .ink-modal-backdrop, .img-guide-undo-toast'
+
+  const isExternalImageModalTarget = (target: EventTarget | null): boolean => {
+    if (!target || typeof (target as HTMLElement).closest !== 'function') return false
+    return Boolean((target as HTMLElement).closest(EXTERNAL_IMAGE_MODAL_SELECTOR))
+  }
+
+  const isExternalImageModalOpen = (): boolean =>
+    Boolean(doc.querySelector?.('[data-testid="image-storage-guide-modal"], .ink-modal-backdrop'))
+
+  const getCurrentCursorUtf16Offset = (): number | null => {
+    const cursor = (host as {
+      getCursorOffset?: () => { anchor: { line: number; ch: number }; focus: { line: number; ch: number } } | null
+    }).getCursorOffset?.()
+    if (!cursor) return null
+    const markdown = readHostMarkdown(host)
+    return lineChToUtf16Offset(markdown, cursor.focus.line, cursor.focus.ch)
+  }
 
   const rawByBlock = new WeakMap<HTMLElement, string>()
   const decoratedBlocks = new Set<HTMLElement>()
@@ -647,8 +676,9 @@ export function attachInkivayaImageTools(
     }
   }
 
-  const closeImageEditTool = (restoreFocus = false): void => {
+  const closeImageEditTool = (restoreFocus = false, skipCommittedNotify = false): void => {
     const prevFocus = imageEditPreviousFocus
+    const prevCtx = activeEditContext
     imageEditPreviousFocus = null
     if (floatWrapper) {
       floatWrapper.style.opacity = '0'
@@ -656,6 +686,14 @@ export function attachInkivayaImageTools(
       floatWrapper = null
     }
     activeEditContext = null
+    if (!skipCommittedNotify && prevCtx) {
+      onImageCommitted?.({
+        src: '',
+        alt: prevCtx.originalAlt,
+        isNew: prevCtx.isNew,
+        committed: false
+      })
+    }
     if (
       restoreFocus &&
       prevFocus &&
@@ -974,8 +1012,24 @@ export function attachInkivayaImageTools(
       closeImageEditTool()
       return
     }
+    const trimmedSrc = nextSrc.trim()
+    if (ctx.isNew && !trimmedSrc) {
+      closeImageEditTool(false, true)
+      onImageCommitted?.({
+        src: '',
+        alt: nextAlt,
+        isNew: true,
+        committed: false
+      })
+      return
+    }
+    const needsHtmlMarkup =
+      Boolean(ctx.originalWidth?.trim()) ||
+      Boolean(ctx.originalHeight?.trim()) ||
+      ctx.originalAlign === 'left' ||
+      ctx.originalAlign === 'right'
     const replacement = serializeImageMarkup({
-      src: nextSrc,
+      src: needsHtmlMarkup ? trimmedSrc : formatMarkdownImageDestination(trimmedSrc),
       alt: nextAlt,
       title: nextTitle,
       width: ctx.originalWidth,
@@ -983,15 +1037,55 @@ export function attachInkivayaImageTools(
       align: ctx.originalAlign
     })
     const markdown = readHostMarkdown(host)
-    if (ctx.rawMatch && markdown.includes(ctx.rawMatch)) {
+    let didWrite = false
+    if (ctx.isNew) {
+      let nextMarkdown: string
+      if (ctx.insertCursorOffset !== null) {
+        nextMarkdown = replaceMarkdownRange(
+          markdown,
+          ctx.insertCursorOffset,
+          ctx.insertCursorOffset,
+          replacement
+        ).markdown
+      } else {
+        const trimmed = markdown.replace(/\r?\n$/, '')
+        nextMarkdown = trimmed ? `${trimmed}\n${replacement}\n` : `${replacement}\n`
+      }
+      if (nextMarkdown !== markdown) {
+        host.replaceContent(nextMarkdown)
+        didWrite = readHostMarkdown(host).includes(replacement)
+      }
+    } else if (ctx.rawMatch && markdown.includes(ctx.rawMatch)) {
       const updated = replaceRawOccurrence(markdown, ctx.rawMatch, replacement)
       if (updated !== markdown) {
         host.replaceContent(updated)
+        didWrite = readHostMarkdown(host) !== markdown
       }
     } else if (markdown.includes('![]()')) {
       host.replaceContent(markdown.replace('![]()', () => replacement))
+      didWrite = readHostMarkdown(host).includes(replacement)
     }
-    closeImageEditTool()
+    closeImageEditTool(false, true)
+    if (didWrite) {
+      if (ctx.blockEl) {
+        rawByBlock.delete(ctx.blockEl)
+        htmlRawByFigure.delete(ctx.blockEl)
+      }
+      scanAndDecorate(false)
+      onImageCommitted?.({
+        src: trimmedSrc,
+        alt: nextAlt,
+        isNew: ctx.isNew,
+        committed: true
+      })
+    } else {
+      onImageCommitted?.({
+        src: trimmedSrc,
+        alt: nextAlt,
+        isNew: ctx.isNew,
+        committed: false
+      })
+    }
   }
 
   const positionFloat = (wrapper: HTMLDivElement, anchor: HTMLElement | null): void => {
@@ -1032,16 +1126,14 @@ export function attachInkivayaImageTools(
     let initialAlt = openOpts.alt ?? ''
     let initialTitle = openOpts.title ?? ''
     let rawMatch = openOpts.rawMatch ?? null
+    const isNew = Boolean(openOpts.isNew)
+    const insertCursorOffset = isNew ? getCurrentCursorUtf16Offset() : null
 
-    if (openOpts.isNew) {
+    if (isNew) {
       initialSrc = ''
       initialAlt = ''
       initialTitle = ''
-      rawMatch = '![]()'
-      const current = readHostMarkdown(host)
-      const trimmed = current.replace(/\r?\n$/, '')
-      const next = trimmed ? `${trimmed}\n![]()\n` : '![]()\n'
-      host.replaceContent(next)
+      rawMatch = null
     }
 
     const parsedExisting = rawMatch ? parseHtmlImgTag(rawMatch) : null
@@ -1192,9 +1284,15 @@ export function attachInkivayaImageTools(
       void Promise.resolve(pickerFn())
         .then(async(picked) => {
           if (!picked || disposed || !floatWrapper) return
-          const finalPath = resolvePickedImagePath
-            ? await resolvePickedImagePath(picked)
-            : picked
+          let finalPath = picked
+          if (resolvePickedImagePath) {
+            resolvePickInFlight += 1
+            try {
+              finalPath = await resolvePickedImagePath(picked)
+            } finally {
+              resolvePickInFlight = Math.max(0, resolvePickInFlight - 1)
+            }
+          }
           if (!finalPath || disposed || !floatWrapper) return
           srcInput.value = finalPath
           refreshPreview()
@@ -1333,6 +1431,8 @@ export function attachInkivayaImageTools(
     })
 
     activeEditContext = {
+      isNew,
+      insertCursorOffset,
       rawMatch,
       blockEl: openOpts.blockEl ?? null,
       originalSrc: initialSrc,
@@ -1686,6 +1786,18 @@ export function attachInkivayaImageTools(
               event.stopPropagation()
               if (onRelocateMissingImage) {
                 void Promise.resolve(onRelocateMissingImage({ rawSrc, fileName, ...(alt ? { alt } : {}), rawMatch }))
+                  .then(() => {
+                    if (disposed) return
+                    const currentMd = readHostMarkdown(host)
+                    if (!currentMd.includes(rawMatch)) {
+                      rawByBlock.delete(blockEl)
+                      htmlRawByFigure.delete(blockEl)
+                      if (activeMissingLocalImages.delete(rawSrc)) {
+                        emitMissingImages()
+                      }
+                      scanAndDecorate(false)
+                    }
+                  })
                 return
               }
               openImageEditTool({
@@ -2215,6 +2327,9 @@ export function attachInkivayaImageTools(
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (disposed) return
+    if (resolvePickInFlight > 0 || isExternalImageModalOpen()) {
+      return
+    }
     if (event.key === 'Tab' && floatWrapper) {
       trapDialogTabKey(floatWrapper, event)
       return
@@ -2243,7 +2358,7 @@ export function attachInkivayaImageTools(
 
   const onContainerScroll = (): void => {
     if (disposed) return
-    if (floatWrapper) {
+    if (floatWrapper && resolvePickInFlight === 0 && !isExternalImageModalOpen()) {
       closeImageEditTool()
     }
     if (toolbarEl) {
@@ -2289,6 +2404,9 @@ export function attachInkivayaImageTools(
   const onDocClick = (event: MouseEvent): void => {
     if (disposed) return
     const target = event.target as HTMLElement | null
+    if (resolvePickInFlight > 0 || isExternalImageModalTarget(target)) {
+      return
+    }
     if (floatWrapper && target && !floatWrapper.contains(target)) {
       closeImageEditTool()
     }

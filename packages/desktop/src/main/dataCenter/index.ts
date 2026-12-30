@@ -12,6 +12,7 @@ import {
   getDefaultPicgoAppPath,
   getDefaultPiclistAppPath
 } from '../ipc/picgoApp'
+import { allowUserSelectedMediaFile } from '../security/localPathBoundary'
 
 const DATA_CENTER_NAME = 'dataCenter'
 
@@ -235,7 +236,11 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
         ]
       })
 
-      return filePaths?.[0] ?? ''
+      const selectedPath = filePaths?.[0] ?? ''
+      if (selectedPath) {
+        allowUserSelectedMediaFile(selectedPath)
+      }
+      return selectedPath
     })
   }
 }

@@ -10,6 +10,7 @@ import {
   type SessionCreatedAssetRegistry,
   sessionCreatedAssets as defaultCreatedAssets
 } from './sessionCreatedAssets'
+import { formatMarkdownImageDestination as formatDestForMarkdown } from '@/editor/inkivayaEditorCommands'
 
 export interface ImagePreviewInput {
   strategy: ImageStorageStrategy
@@ -181,9 +182,6 @@ const sanitizeRelDir = (rawDir?: string): string => {
     .join('/')
   return cleaned || 'assets'
 }
-
-const formatDestForMarkdown = (src: string): string =>
-  src.includes(' ') ? `<${src}>` : src
 
 export const buildImagePreview = (input: ImagePreviewInput): ImagePreviewResult => {
   const relDir = sanitizeRelDir(input.relativeDirName)

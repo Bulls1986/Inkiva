@@ -241,6 +241,7 @@ export const launchElectron = async(
   const args = [...(options.electronSwitches ?? []), projectRoot, '--user-data-dir', userDataDir].concat(userArgs)
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
+  delete env.ELECTRON_RUN_AS_NODE
   env.PERF_TESTING = 'true'
   if (options.suppressErrorDialog) env.INKIVA_ERROR_INTERACTION = '1'
   Object.assign(env, options.env)
@@ -717,7 +718,7 @@ const commitSelection = ({ collapse, useTextNodeBoundaries = false }: CommitSele
   root.focus()
   const isInkivaya = root.getAttribute('data-inkiva-kernel') === 'inkivaya'
   const spans = isInkivaya
-    ? root.querySelectorAll('[data-block-kind="paragraph"]')
+    ? root.querySelectorAll('[data-block-kind="paragraph"], [data-block-kind="blank"]')
     : root.querySelectorAll('span.mu-paragraph-content')
   let target: Element | null = null
   for (const span of spans) {
