@@ -38,7 +38,7 @@ const isExistsError = (err: unknown): boolean => {
   const record = err as { code?: unknown; message?: unknown }
   return (
     record.code === 'EEXIST' ||
-    (typeof record.message === 'string' && /\bEEXIST\b/i.test(record.message))
+    (typeof record.message === 'string' && (/\bEEXIST\b/i.test(record.message) || /already exists/i.test(record.message)))
   )
 }
 
@@ -138,7 +138,7 @@ export const copyImageUniqueToDir = async(
       attempt
     )
     try {
-      await fs.copy(srcReal, candidatePath, { overwrite: false, errorOnExist: true })
+      await fs.copyFile(srcReal, candidatePath, fs.constants.COPYFILE_EXCL)
       return { filePath: candidatePath, fileName: candidateName }
     } catch (error) {
       if (isExistsError(error)) continue

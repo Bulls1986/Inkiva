@@ -4736,10 +4736,10 @@ export const useEditorStore = defineStore('editor', {
       if (!target) return
 
       const rightTabIds = getTabIdsToCloseRight(this.tabs, target.id)
-      rightTabIds.forEach((id) => {
-        const tab = this.tabs.find((candidate) => candidate.id === id)
-        if (tab) this.CLOSE_TAB(tab)
-      })
+      const rightTabs = rightTabIds
+        .map((id) => this.tabs.find((candidate) => candidate.id === id))
+        .filter((tab): tab is IFileState => Boolean(tab))
+      this._closeTabBatch(rightTabs)
     },
 
     TOGGLE_TAB_PIN(file: IFileState | null = null): void {

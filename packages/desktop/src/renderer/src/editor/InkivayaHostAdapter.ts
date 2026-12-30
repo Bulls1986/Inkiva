@@ -2611,7 +2611,26 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const anchor = mapper.globalToDocPosition(start)
     const focus = mapper.globalToDocPosition(end)
     const isCollapsed = anchor.blockIndex === focus.blockIndex && anchor.utf16Offset === focus.utf16Offset
-    this.surface.revealBlock(anchor.blockIndex, { viewportOffset: 24 })
+    let blockFullyVisible = false
+    const rootContainer = this.container
+    if (rootContainer && typeof rootContainer.getBoundingClientRect === 'function') {
+      const targetEl = rootContainer.querySelector?.(`[data-block-index="${anchor.blockIndex}"]`) as HTMLElement | null
+      if (targetEl && typeof targetEl.getBoundingClientRect === 'function') {
+        const cRect = rootContainer.getBoundingClientRect()
+        const bRect = targetEl.getBoundingClientRect()
+        if (
+          cRect.height > 0 &&
+          bRect.height > 0 &&
+          bRect.top >= cRect.top &&
+          bRect.bottom <= cRect.bottom
+        ) {
+          blockFullyVisible = true
+        }
+      }
+    }
+    if (!blockFullyVisible) {
+      this.surface.revealBlock(anchor.blockIndex, { viewportOffset: 24 })
+    }
 
     this.syncingSelection = true
     try {

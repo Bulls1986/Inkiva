@@ -55,6 +55,7 @@ export interface InkivayaTableToolsOptions {
 
 export interface InkivayaTableToolsHandle {
   readonly setColumnAlignment: (blockIndex: number, col: number, align: TableColumnAlign) => boolean
+  readonly dismissOverlays?: () => void
   readonly dispose: () => void
 }
 
@@ -560,7 +561,7 @@ export function attachInkivayaTableTools(
     wrapper.className = 'mu-float-wrapper mu-table-bar-tools'
     markUiChrome(wrapper)
     wrapper.style.position = 'fixed'
-    wrapper.style.zIndex = '10000'
+    wrapper.style.zIndex = 'var(--z-floating, 100)'
     wrapper.style.opacity = '0'
     wrapper.style.top = OFFSCREEN_POS
     wrapper.style.left = OFFSCREEN_POS
@@ -669,8 +670,38 @@ export function attachInkivayaTableTools(
     menuItems = createdItems
   }
 
+  const hasOpenModalDialog = (): boolean => {
+    const modals = doc.querySelectorAll('.el-dialog, [aria-modal="true"]')
+    for (let i = 0; i < modals.length; i++) {
+      const el = modals[i] as HTMLElement
+      const overlay = el.closest('.el-overlay') as HTMLElement | null
+      if (overlay) {
+        const overlayStyle = doc.defaultView?.getComputedStyle?.(overlay)
+        if (overlayStyle && (overlayStyle.display === 'none' || overlayStyle.visibility === 'hidden')) {
+          continue
+        }
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) continue
+      }
+      const style = doc.defaultView?.getComputedStyle?.(el)
+      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) {
+        continue
+      }
+      return true
+    }
+    return false
+  }
+
   const openMenuAt = (ctx: TableCellContext, clientX: number, clientY: number): void => {
     if (disposed || isReadOnly()) return
+    if (hasOpenModalDialog()) {
+      hideMenu(false)
+      hidePropsToolbar()
+      hideDragBars()
+      return
+    }
     ensureMenuDom()
     if (!floatWrapper) return
     activeCtx = ctx
@@ -1083,7 +1114,7 @@ export function attachInkivayaTableTools(
     wrapper.className = 'mu-float-wrapper mu-table-column-tools-container'
     markUiChrome(wrapper)
     wrapper.style.position = 'fixed'
-    wrapper.style.zIndex = '10000'
+    wrapper.style.zIndex = 'var(--z-floating, 100)'
     wrapper.style.opacity = '0'
     wrapper.style.top = OFFSCREEN_POS
     wrapper.style.left = OFFSCREEN_POS
@@ -1229,6 +1260,11 @@ export function attachInkivayaTableTools(
 
   const openPropsToolbar = (ctx: TableCellContext, focusFirst: boolean): void => {
     if (disposed || isReadOnly()) return
+    if (hasOpenModalDialog()) {
+      hidePropsToolbar()
+      hideMenu(false)
+      return
+    }
     ensurePropsDom()
     if (!propWrapper || !propToolbarEl) return
     propCtx = ctx
@@ -1299,7 +1335,7 @@ export function attachInkivayaTableTools(
       badge.className = 'mu-table-col-resize-badge'
       markUiChrome(badge)
       badge.style.position = 'fixed'
-      badge.style.zIndex = '10001'
+      badge.style.zIndex = 'calc(var(--z-floating, 100) + 1)'
       badge.style.pointerEvents = 'none'
       badge.style.padding = '2px 6px'
       badge.style.borderRadius = 'var(--radius-sm)'
@@ -1441,7 +1477,7 @@ export function attachInkivayaTableTools(
     bar.setAttribute('data-drag', 'col-resize')
     markUiChrome(bar)
     bar.style.position = 'fixed'
-    bar.style.zIndex = '9999'
+    bar.style.zIndex = 'calc(var(--z-floating, 100) - 1)'
     bar.style.display = 'none'
     bar.style.width = '6px'
     bar.style.background = 'var(--color-accent)'
@@ -1475,7 +1511,7 @@ export function attachInkivayaTableTools(
     bar.setAttribute('data-drag', type)
     markUiChrome(bar)
     bar.style.position = 'fixed'
-    bar.style.zIndex = '9999'
+    bar.style.zIndex = 'calc(var(--z-floating, 100) - 1)'
     bar.style.display = 'none'
     bar.style.background = 'var(--color-accent)'
     bar.style.borderRadius = 'var(--radius-sm)'
@@ -1510,9 +1546,19 @@ export function attachInkivayaTableTools(
     return (allTables[ctx.tableIndex] as HTMLElement | undefined) ?? null
   }
 
+  const dismissOverlays = (): void => {
+    hidePropsToolbar()
+    hideMenu(false)
+    hideDragBars()
+  }
+
   const onTablePointerMove = (ev: MouseEvent): void => {
     if (disposed || isReadOnly()) {
       hideDragBars()
+      return
+    }
+    if (hasOpenModalDialog()) {
+      dismissOverlays()
       return
     }
     if (activeColResize) return
@@ -2097,6 +2143,7 @@ export function attachInkivayaTableTools(
       if (!engine) return false
       return engine.setTableColumnAlignment(blockIndex, col, align)
     },
+    dismissOverlays,
     dispose: () => {
       if (disposed) return
       disposed = true

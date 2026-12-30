@@ -371,6 +371,15 @@
   text-align: left;
 }
 
+/* Only give empty cells block min-height (avoiding inline-block descender
+ * height drift) and override blockSyntax.css's dormant `min-width: 10em` so
+ * non-empty cells stay inline at natural text width for hit-testing & layout. */
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-table-cell-content:empty {
+  display: block;
+  min-width: 0;
+  min-height: 1.5em;
+}
+
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-inline,
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-render,
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .katex {
