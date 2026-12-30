@@ -88,7 +88,7 @@ export const showWindowWhenRendererReady = (
 
     shown = true
     cleanup()
-    if (!win.isVisible()) win.show()
+    if (process.env.INKIVA_E2E_BACKGROUND !== '1' && !win.isVisible()) win.show()
     onShellVisible?.()
   }
 
@@ -126,6 +126,7 @@ class BaseWindow extends TypedEmitter<BaseWindowEvents> {
   bringToFront(): void {
     const { browserWindow: win } = this
     if (!win) return
+    if (process.env.INKIVA_E2E_BACKGROUND === '1') return
     if (win.isMinimized()) win.restore()
     if (!win.isVisible()) win.show()
     win.focus()

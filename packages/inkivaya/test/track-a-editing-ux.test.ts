@@ -382,4 +382,34 @@ describe('Track A: editor core editing UX (#1A, #2B, #4, #5, #6B)', () => {
       }
     })
   })
+
+  describe('#1A trailing EOF blank block visual visibility', () => {
+    it('keeps EOF trailing Blank block visible with non-zero minHeight after single Enter', () => {
+      const { editor, container } = makeEditor('a')
+      editor.setSelection({
+        anchor: { blockIndex: 0, utf16Offset: 1 },
+        focus: { blockIndex: 0, utf16Offset: 1 },
+        isCollapsed: true,
+        affinity: 'trailing'
+      })
+      const findBlock = (idx: string): (DomElementLike & { style?: { display?: string; minHeight?: string } }) | null => {
+        for (const child of container.childNodes) {
+          if (!('replaceData' in child) && child.getAttribute('data-block-index') === idx) {
+            return child as DomElementLike & { style?: { display?: string; minHeight?: string } }
+          }
+        }
+        return null
+      }
+      expect(editor.handleKeyDown({ key: 'Enter' })).toBe(true)
+      const trailingEl = findBlock('1')
+      expect(trailingEl).not.toBeNull()
+      expect(trailingEl?.style?.display).not.toBe('none')
+      expect(trailingEl?.style?.minHeight).toBe('1.6em')
+      expect(trailingEl?.getAttribute('class') ?? '').toContain('mu-active')
+      editor.insertTextAtSelection('x')
+      const filledEl = findBlock('1')
+      expect(filledEl?.style?.minHeight ?? '').toBe('')
+      expect(editor.captureSnapshot().toMarkdownString()).toBe('a\nx')
+    })
+  })
 })

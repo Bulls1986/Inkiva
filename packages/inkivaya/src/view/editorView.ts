@@ -7400,8 +7400,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private clearActiveBlockClasses(): void {
+    const tab = this._activeTab
     for (const el of this._activeBlockEls) {
       updateClassToken(el, 'mu-active', false)
+      const styled = el as DomElementLike & { style?: { display?: string; minHeight?: string } }
+      if (styled.style && tab) {
+        const rawIdx = el.getAttribute?.('data-block-index')
+        const idxNum = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : NaN
+        if (
+          Number.isInteger(idxNum) &&
+          idxNum >= 0 &&
+          idxNum < tab.scanner.index.count &&
+          tab.scanner.index.getBlockKind(idxNum) === BlockKind.Blank &&
+          !this.shouldKeepBlankBlockVisible(tab, idxNum)
+        ) {
+          styled.style.display = 'none'
+          if (styled.style.minHeight) styled.style.minHeight = ''
+        }
+      }
     }
     this._activeBlockEls.clear()
   }
@@ -7457,6 +7473,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return null
   }
 
+  private shouldKeepBlankBlockVisible(tab: InternalTabState | null, blockIndex: number): boolean {
+    if (!tab) return false
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return false
+    const blk = idx.getBlock(blockIndex)
+    if (blk.kind !== BlockKind.Blank) return false
+    if (tab.selection?.focus.blockIndex === blockIndex) return true
+    if (blockIndex === idx.count - 1 && blk.byteStart === blk.byteEnd) return true
+    return false
+  }
+
   private syncActiveBlockClasses(): void {
     const tab = this._activeTab
     const range = tab?.selection
@@ -7470,6 +7497,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this.clearActiveBlockClasses()
     if (targetEl) {
+      const styledTarget = targetEl as DomElementLike & { style?: { display?: string; minHeight?: string } }
+      if (
+        styledTarget.style &&
+        range.focus.blockIndex >= 0 &&
+        range.focus.blockIndex < tab.scanner.index.count &&
+        tab.scanner.index.getBlockKind(range.focus.blockIndex) === BlockKind.Blank
+      ) {
+        if (styledTarget.style.display === 'none') styledTarget.style.display = ''
+        styledTarget.style.minHeight = '1.6em'
+      }
       updateClassToken(targetEl, 'mu-active', true)
       this._activeBlockEls.add(targetEl)
     }
@@ -8131,6 +8168,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if ((opts.origin ?? 'user') === 'user') {
       this._lastUserInputAt = opts.timestampMs ?? Date.now()
     }
+    this.syncActiveBlockClasses()
     this.syncHighlightLayer()
     this.emitSelectionChange(tab, selectionAfter)
     if (!this._imeBridge?.isComposing) {
@@ -9028,12 +9066,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       slot.rootEl.removeAttribute('data-heading-level')
       slot.rootEl.removeAttribute('aria-level')
     }
-    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string } }
+    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string; minHeight?: string } }
     if (styledSlot.style) {
       if (kind === BlockKind.Blank) {
-        styledSlot.style.display = 'none'
-      } else if (styledSlot.style.display === 'none') {
-        styledSlot.style.display = ''
+        if (this.shouldKeepBlankBlockVisible(this._activeTab, blockIndex)) {
+          if (styledSlot.style.display === 'none') styledSlot.style.display = ''
+          styledSlot.style.minHeight = '1.6em'
+        } else {
+          styledSlot.style.display = 'none'
+          if (styledSlot.style.minHeight) styledSlot.style.minHeight = ''
+        }
+      } else {
+        if (styledSlot.style.display === 'none') {
+          styledSlot.style.display = ''
+        }
+        if (styledSlot.style.minHeight) {
+          styledSlot.style.minHeight = ''
+        }
       }
     }
     const isTaskItem = kind === BlockKind.ListItem && (flags & BlockFlag.TaskList) !== 0
@@ -9938,12 +9987,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const kind = toPoolableKind(blk.kind)
     // pool.acquire already sets data-block-id, data-block-index, and data-block-kind
     const slot = pool.acquire(kind, blk.id, blockIndex)
-    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string } }
+    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string; minHeight?: string } }
     if (styledSlot.style) {
       if (blk.kind === BlockKind.Blank) {
-        styledSlot.style.display = 'none'
-      } else if (styledSlot.style.display === 'none') {
-        styledSlot.style.display = ''
+        if (this.shouldKeepBlankBlockVisible(tab, blockIndex)) {
+          if (styledSlot.style.display === 'none') styledSlot.style.display = ''
+          styledSlot.style.minHeight = '1.6em'
+        } else {
+          styledSlot.style.display = 'none'
+          if (styledSlot.style.minHeight) styledSlot.style.minHeight = ''
+        }
+      } else {
+        if (styledSlot.style.display === 'none') {
+          styledSlot.style.display = ''
+        }
+        if (styledSlot.style.minHeight) {
+          styledSlot.style.minHeight = ''
+        }
       }
     }
     if (blk.kind === BlockKind.Heading) {
