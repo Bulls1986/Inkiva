@@ -1,3 +1,63 @@
+## [0.17.5] - 2026-12-30
+
+Reliability and editing polish release covering the `dl.inkiva.net` download and update proxy, 12 macOS WYSIWYG editing fixes with a headless Electron E2E gate, 6 live-review P1 editing and tab-close fixes, export consistency and Export Center hardening, and empty code block / Mermaid / task list / collapsible callout fixes (`PR #669`, `#670`, `#671`, `#672`, `#673`; based on `develop@22f134b5`).
+
+### English
+
+**Breaking Changes**
+
+- **None**: Existing Markdown files, `preferences.json`, and Session V2 recovery state require no manual migration.
+
+**Added & Changed**
+
+- **Download & update proxy via Cloudflare Workers (`dl.inkiva.net`) and updater feedback hardening (PR #669)**:
+  - Added the `dl.inkiva.net` Cloudflare Workers proxy for downloads and update metadata checks, removing direct GitHub API 403 rate-limit failures.
+  - Masked raw internal error details in updater notices, added allowlisted manual release fallback on Windows, and deduplicated update toasts across locales.
+
+**Fixed**
+
+- **12 macOS WYSIWYG editing UX defects and headless E2E regression gate (PR #670)**:
+  - Resolved core editing UX issues across IME/cursor handling, formatting/block carets, horizontal rules, menu sync, local image insertion and single-file media allowlisting, and kept end-of-file blank blocks visible.
+  - Added a headless Electron E2E regression suite covering all 12 editing fixes.
+- **6 live-review P1 editing and tab-close UX issues (PR #671)**:
+  - Fixed viewport blanking, collapsed empty table cells (while preserving auto-layout column widths), insert-table dialog layout and toolbar stacking order, nested list exit behavior, and tab-close confirmation edge cases.
+- **PDF/HTML/PNG export consistency and Export Center hardening (PR #672)**:
+  - Fixed paragraph boundaries immediately preceding tables and images in exported HTML/PDF/PNG output to match the editor view.
+  - Hardened Export Center HTML/PNG panes and completion/error toast feedback loops.
+- **Empty code block / Mermaid focus, task list fast-type, and collapsible callout (PR #673)**:
+  - Fixed focus misalignment in empty Mermaid blocks and height collapse in empty code blocks.
+  - Fixed `- [ ]` fast-typing task list swallowing spaces, and ensured the collapsible callout menu item outputs `> [!TIP]-`.
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更**
+
+- **无**：现有 Markdown 文件、`preferences.json` 与 Session V2 会话恢复状态均无需手工迁移。
+
+**新增与变更**
+
+- **Cloudflare Workers `dl.inkiva.net` 下载与更新代理及更新提示加固（PR #669）**：
+  - 新增 `dl.inkiva.net` Cloudflare Workers 代理用于安装包下载与更新检查，消除直接请求 GitHub API 导致的 403 限流报错。
+  - 屏蔽更新提示中的原始错误细节，补充 Windows 手动下载回退的白名单跳转，并对更新通知 Toast 去重。
+
+**修复**
+
+- **macOS 所见即所得编辑体验 12 项缺陷修复与无头 E2E 回归门禁（PR #670）**：
+  - 修复输入法与光标、格式与块级光标、分隔线与菜单同步、本地图片插入与单文件媒体白名单等 12 项核心编辑缺陷，并保持文末空块可见。
+  - 新增覆盖上述 12 项编辑修复的无头 Electron E2E 回归测试门禁。
+- **实机走查 6 项 P1 编辑与关闭标签页体验缺陷修复（PR #671）**：
+  - 修复视口白屏、空表格单元格高度塌陷（同时保持自适应列宽）、插表弹窗布局与工具栏层级、嵌套列表退出及关闭标签页确认边界问题。
+- **PDF/HTML/PNG 导出一致性与导出中心面板/提示闭环加固（PR #672）**：
+  - 修复段落紧邻表格或图片时的导出解析边界，使 PDF/HTML/PNG 输出与编辑所见保持一致。
+  - 加固导出中心 HTML/PNG 配置面板与导出结果 Toast 反馈闭环。
+- **空代码块 / Mermaid 空块焦点与高度、任务列表快打及可折叠提示块修复（PR #673）**：
+  - 修复 Mermaid 空块输入焦点错位与空代码块高度塌陷问题。
+  - 修复快打任务列表 `- [ ]` 吞空格问题，并修正菜单「可折叠提示块」输出为 `> [!TIP]-`。
+
+---
+
 ## [0.17.4] - 2026-12-29
 
 Writing trust and daily workflow release covering save status visibility and external conflict protection, explicit search scope and outline navigation, and portable image storage with missing-image repair and export feedback (`PR #665`, `#666`, `#667`; based on `develop@71b36d95`).
