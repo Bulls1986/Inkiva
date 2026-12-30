@@ -408,4 +408,89 @@ describe('B-3q: Inkivaya fenced code block DOM parity, language edit, wrap & lin
       ;(globalThis as { getSelection?: unknown }).getSelection = prevGetSelection
     }
   })
+
+  it('routes clicks on code.mu-code / pre.mu-code-block and focusCodeBlockBody on bodyless fenced blocks to body, never open fence', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const listeners = new Map<string, Array<(ev: unknown) => void>>()
+    const containerWithEvents = Object.assign(container, {
+      addEventListener(type: string, handler: (ev: unknown) => void) {
+        const list = listeners.get(type) ?? []
+        list.push(handler)
+        listeners.set(type, list)
+      },
+      removeEventListener(type: string, handler: (ev: unknown) => void) {
+        const list = listeners.get(type)
+        if (!list) return
+        const idx = list.indexOf(handler)
+        if (idx >= 0) list.splice(idx, 1)
+      }
+    })
+    const wireParents = (node: DomElementLike): void => {
+      for (const child of node.childNodes) {
+        ;(child as unknown as { parentElement: unknown }).parentElement = node
+        if (!('replaceData' in child)) {
+          wireParents(child)
+        }
+      }
+    }
+
+    const editor = new InkivayaEditor()
+    editor.mount(containerWithEvents, '```mermaid\n\n```\n', {
+      factory: dom,
+      viewportHeight: 600,
+      overscanBlocks: 2
+    })
+    wireParents(container)
+
+    const preEl = findAll(container, (el) => el.tagName === 'PRE')[0]
+    const codeEl = findAll(preEl, (el) => el.tagName === 'CODE')[0]
+    expect(preEl).toBeTruthy()
+    expect(codeEl).toBeTruthy()
+
+    // Click directly on code.mu-code (empty body area)
+    for (const h of listeners.get('click') ?? []) {
+      h({ target: codeEl })
+    }
+    expect(editor.getSelection()?.focus.blockIndex).toBe(1)
+    editor.insertTextAtSelection('flowchart LR')
+    let snap = editor.captureSnapshot()
+    try {
+      expect(snap.toMarkdownString()).toBe('```mermaid\nflowchart LR\n```\n')
+    } finally {
+      snap.release()
+    }
+
+    // Reset to empty block and click directly on pre.mu-code-block
+    editor.setContent('```mermaid\n\n```\n')
+    wireParents(container)
+    const preEl2 = findAll(container, (el) => el.tagName === 'PRE')[0]
+    for (const h of listeners.get('click') ?? []) {
+      h({ target: preEl2 })
+    }
+    expect(editor.getSelection()?.focus.blockIndex).toBe(1)
+    editor.insertTextAtSelection('A-->B')
+    snap = editor.captureSnapshot()
+    try {
+      expect(snap.toMarkdownString()).toBe('```mermaid\nA-->B\n```\n')
+    } finally {
+      snap.release()
+    }
+
+    // focusCodeBlockBody on a bodyless fenced block inserts an empty body line instead of focusing openIndex
+    editor.setContent('```mermaid\n```\n')
+    wireParents(container)
+    const focusRes = editor.focusCodeBlockBody(0)
+    expect(focusRes.focused).toBe(true)
+    expect(editor.getSelection()?.focus.blockIndex).toBe(1)
+    editor.insertTextAtSelection('graph TD')
+    snap = editor.captureSnapshot()
+    try {
+      expect(snap.toMarkdownString()).toBe('```mermaid\ngraph TD\n```\n')
+    } finally {
+      snap.release()
+    }
+
+    editor.destroy()
+  })
 })

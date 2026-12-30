@@ -511,7 +511,7 @@ export function createCodeLanguagePicker(
     if (langId) {
       recordRecentLanguage(langId)
     }
-    close(mode === 'path-b')
+    close(false)
     onSelectLanguage(block, langId, mode)
   }
 

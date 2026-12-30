@@ -305,4 +305,18 @@ describe('Track B #6A & #9–#12: authoritative inline formats, empty preset, cl
     const fmtBody = src.slice(fmtStart, fmtEnd)
     expect(fmtBody).toContain('syncInkivayaSelectionMenuState()')
   })
+
+  it('#4: callout-tip creates collapsible [!TIP]- while alert-tip creates plain [!TIP]', () => {
+    withAdapter('Helpful note', (adapter) => {
+      adapter.selectRange(0, 12)
+      expect(adapter.updateParagraph('callout-tip')).toBe(true)
+      expect(readMarkdown(adapter)).toBe('> [!TIP]-\n> Helpful note')
+    })
+
+    withAdapter('Plain tip', (adapter) => {
+      adapter.selectRange(0, 9)
+      expect(adapter.updateParagraph('alert-tip')).toBe(true)
+      expect(readMarkdown(adapter)).toBe('> [!TIP]\n> Plain tip')
+    })
+  })
 })

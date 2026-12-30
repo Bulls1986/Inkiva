@@ -134,7 +134,8 @@ function transformBlockLines(lines: readonly string[], type: string): string | n
   const alertLabel = ALERT_LABELS[type]
   if (alertLabel) {
     const body = lines.map((line) => `> ${stripBlockPrefix(line)}`).join('\n')
-    return `> [!${alertLabel}]\n${body}`
+    const foldSuffix = type === 'callout-tip' ? '-' : ''
+    return `> [!${alertLabel}]${foldSuffix}\n${body}`
   }
 
   switch (type) {
