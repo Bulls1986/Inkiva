@@ -5832,7 +5832,12 @@ const syncInkivayaSelectionMenuState = (): boolean => {
   const next = richNext ?? buildInkivayaSelectionChange(host, container)
   if (!next) return false
   editorStore.SELECTION_CHANGE(next)
-  editorStore.SELECTION_FORMATS([])
+  const activeFormats = (host as {
+    getActiveInlineFormats?: () => readonly string[]
+  } | null)?.getActiveInlineFormats?.() ?? []
+  editorStore.SELECTION_FORMATS(
+    activeFormats.map((type) => ({ type } as SelectionFormatLike))
+  )
   return true
 }
 
@@ -5898,7 +5903,10 @@ const handleInlineFormat = (type: unknown) => {
   if (type === 'image' && !editor.value && editorHostPort.value) {
     if (inkivayaImageTools?.openImageEditTool({ isNew: true })) return
   }
-  runHostInlineFormat(editorHostPort.value, editor.value, type)
+  const handled = runHostInlineFormat(editorHostPort.value, editor.value, type)
+  if (handled && !editor.value) {
+    syncInkivayaSelectionMenuState()
+  }
 }
 
 const handleToggleSectionFold = () => {

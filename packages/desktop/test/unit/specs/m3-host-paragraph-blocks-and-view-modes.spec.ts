@@ -134,11 +134,13 @@ describe('M3-Stream B-3w: host paragraph blocks & view-mode parity', () => {
       expect(adapter.createTable({ rows: 4, columns: 3 })).toBe(true)
       const md = readMarkdown(adapter)
       const lines = md.split('\n')
-      // Non-empty line: preserves 'placeholder' + blank line + 5-line table (4 rendered tr x 3 td = 12 cells) = 7 lines
-      expect(lines).toHaveLength(7)
+      // Non-empty line: preserves 'placeholder' + blank line + 5-line table + trailing blank paragraph = 9 lines
+      expect(lines).toHaveLength(9)
       expect(lines[0]).toBe('placeholder')
       expect(lines[1]).toBe('')
       expect(lines[3]).toMatch(/^\|\s*---\s*\|\s*---\s*\|\s*---\s*\|$/)
+      expect(lines[7]).toBe('')
+      expect(lines[8]).toBe('')
       adapter.undo()
       expect(readMarkdown(adapter)).toBe('placeholder')
 

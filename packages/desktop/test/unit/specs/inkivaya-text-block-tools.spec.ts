@@ -203,7 +203,7 @@ describe('Group A & Group C integrated float tools (DOM + InkivayaHostAdapter)',
 
     const bar = document.querySelector('.mu-inline-format-bar')
     expect(bar).not.toBeNull()
-    expect(bar?.querySelectorAll('button.mu-tb-btn').length).toBe(10)
+    expect(bar?.querySelectorAll('button.mu-tb-btn').length).toBe(12)
 
     // Toggle underline & undo in 1 step (and never leak duplicate toolbar DOM)
     ;(bar?.querySelector('[data-format="u"]') as HTMLButtonElement).click()

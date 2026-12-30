@@ -30,6 +30,14 @@ import {
   createBrowserDomFactory,
   createInkivayaEditorInstance
 } from './inkivayaEngineBridge'
+import {
+  INLINE_FORMAT_WRAPPERS,
+  clearInlineFormattingInRange,
+  detectActiveInlineFormats,
+  isInlineWrapperFormatType,
+  isWrappedWithPair,
+  toggleInlineFormat
+} from './inkivayaFloatToolsData'
 
 export interface InkivayaHostAdapterOptions {
   domPool?: ViewportDomPoolHook
@@ -42,13 +50,6 @@ export interface InkivayaHostAdapterOptions {
 }
 
 const DEFAULT_VIEWPORT_HEIGHT = 720
-
-const INLINE_FORMAT_MARKERS: Readonly<Record<string, string>> = {
-  strong: '**',
-  em: '*',
-  inline_code: '`',
-  del: '~~'
-}
 
 const HEADING_PREFIX_RE = /^(#{1,6})\s+/
 const TASK_PREFIX_RE = /^[-*+]\s+\[[ xX]\]\s+/
@@ -164,6 +165,18 @@ function transformBlockLines(lines: readonly string[], type: string): string | n
     default:
       return null
   }
+}
+
+function computeTransformedCaretOffset(type: string, nextText: string): number {
+  if (type === 'pre') {
+    const closingFenceLen = 4 // "\n```"
+    return nextText.length >= closingFenceLen + 4 ? nextText.length - closingFenceLen : nextText.length
+  }
+  if (type === 'mathblock') {
+    const closingMathLen = 3 // "\n$$"
+    return nextText.length >= closingMathLen + 3 ? nextText.length - closingMathLen : nextText.length
+  }
+  return nextText.length
 }
 
 const GROUP_END_ATTRIBUTES = [
@@ -357,67 +370,6 @@ function renumberNumericFootnotesInMarkdown(markdown: string): string | null {
   })
 
   return changed ? outLines.join(eol) : null
-}
-
-function hasInternalSymmetricRun(inner: string, marker: string): boolean {
-  if (marker.length === 0) return false
-  if (marker === '*') {
-    let i = 0
-    while (i < inner.length) {
-      if (inner[i] === '*') {
-        let len = 1
-        while (i + len < inner.length && inner[i + len] === '*') len += 1
-        if (len === 1) return true
-        i += len
-        continue
-      }
-      i += 1
-    }
-    return false
-  }
-  if (marker === '**') {
-    let i = 0
-    while (i < inner.length) {
-      if (inner[i] === '*') {
-        let len = 1
-        while (i + len < inner.length && inner[i + len] === '*') len += 1
-        if (len >= 2) return true
-        i += len
-        continue
-      }
-      i += 1
-    }
-    return false
-  }
-  return inner.includes(marker)
-}
-
-function isWrappedWithMarker(text: string, marker: string): boolean {
-  if (text.length < marker.length * 2) return false
-  if (!text.startsWith(marker) || !text.endsWith(marker)) return false
-  const inner = text.slice(marker.length, text.length - marker.length)
-  if (marker === '*') {
-    let lead = 0
-    while (lead < text.length && text[lead] === '*') lead += 1
-    let trail = 0
-    while (trail < text.length && text[text.length - 1 - trail] === '*') trail += 1
-    if (lead % 2 !== 1 || trail % 2 !== 1) return false
-    const core = text.slice(lead, text.length - trail)
-    return !hasInternalSymmetricRun(core, marker)
-  }
-  return !hasInternalSymmetricRun(inner, marker)
-}
-
-function hasSurroundingMarker(before: string, after: string, marker: string): boolean {
-  if (!before.endsWith(marker) || !after.startsWith(marker)) return false
-  if (marker === '*') {
-    let lead = 0
-    while (lead < before.length && before[before.length - 1 - lead] === '*') lead += 1
-    let trail = 0
-    while (trail < after.length && after[trail] === '*') trail += 1
-    return lead % 2 === 1 && trail % 2 === 1
-  }
-  return true
 }
 
 function findDomPositionInContainer(
@@ -2691,6 +2643,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
           startGlobal: start,
           endGlobal: end
         }
+      } else {
+        this.lastNonCollapsedSelection = null
       }
       this.syncFocusModeBlocks([anchor.blockIndex, focus.blockIndex], !isCollapsed)
     } finally {
@@ -2699,19 +2653,54 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return true
   }
 
-  formatInline(type: string): boolean {
-    if (this.delegated?.formatInline) return this.delegated.formatInline(type)
-    const marker = INLINE_FORMAT_MARKERS[type]
+  getActiveInlineFormats(): string[] {
     const editor = this.editor
     const mapper = editor?.getSelectionMapper()
-    if (!marker || !editor || !mapper) return false
+    if (!editor || !mapper) return []
+
+    let startGlobal: number
+    let endGlobal: number
+    const liveSel = editor.getSelection()
+    if (liveSel) {
+      const a = mapper.docPositionToGlobal(liveSel.anchor)
+      const b = mapper.docPositionToGlobal(liveSel.focus)
+      startGlobal = Math.min(a, b)
+      endGlobal = Math.max(a, b)
+    } else if (
+      this.lastNonCollapsedSelection &&
+      this.lastNonCollapsedSelection.docVersion === editor.getDocVersion() &&
+      this.lastNonCollapsedSelection.endGlobal > this.lastNonCollapsedSelection.startGlobal
+    ) {
+      startGlobal = this.lastNonCollapsedSelection.startGlobal
+      endGlobal = this.lastNonCollapsedSelection.endGlobal
+    } else {
+      startGlobal = 0
+      endGlobal = 0
+    }
+
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    return Array.from(detectActiveInlineFormats(markdown, startGlobal, endGlobal))
+  }
+
+  formatInline(type: string): boolean {
+    if (this.delegated?.formatInline) return this.delegated.formatInline(type)
+    if (type !== 'clear' && !isInlineWrapperFormatType(type)) return false
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper) return false
     if (this.options.readOnly) {
       this.emit('readonly-blocked', undefined)
       return false
     }
 
-    let startGlobal: number | null = null
-    let endGlobal: number | null = null
+    let startGlobal: number
+    let endGlobal: number
     const liveSel = editor.getSelection()
     if (liveSel && !liveSel.isCollapsed) {
       const a = mapper.docPositionToGlobal(liveSel.anchor)
@@ -2725,10 +2714,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
     ) {
       startGlobal = this.lastNonCollapsedSelection.startGlobal
       endGlobal = this.lastNonCollapsedSelection.endGlobal
-    }
-
-    if (startGlobal === null || endGlobal === null || endGlobal <= startGlobal) {
-      return false
+    } else {
+      const caretGlobal = liveSel ? mapper.docPositionToGlobal(liveSel.focus) : 0
+      startGlobal = caretGlobal
+      endGlobal = caretGlobal
     }
 
     const snap = editor.captureSnapshot()
@@ -2740,71 +2729,77 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     const clampedStart = Math.max(0, Math.min(startGlobal, markdown.length))
     const clampedEnd = Math.max(clampedStart, Math.min(endGlobal, markdown.length))
-    if (clampedEnd <= clampedStart) return false
-
-    const selected = markdown.slice(clampedStart, clampedEnd)
-    const before = markdown.slice(0, clampedStart)
-    const after = markdown.slice(clampedEnd)
 
     let editStart = clampedStart
     let editEnd = clampedEnd
-    let replacement = `${marker}${selected}${marker}`
-    let nextSelStart = clampedStart + marker.length
-    let nextSelEnd = clampedEnd + marker.length
+    let replacement: string
+    let nextSelStart: number
+    let nextSelEnd: number
 
-    if (selected.includes('\n')) {
-      const parts = selected.split(/(\r?\n)/)
-      const contentEntries: Array<{ idx: number; prefix: string; lead: string; core: string; trail: string }> = []
-      for (let i = 0; i < parts.length; i += 2) {
-        const line = parts[i]
-        if (line.trim().length === 0) continue
-        const wsMatch = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(line)
-        const lead = wsMatch?.[1] ?? ''
-        let body = wsMatch?.[2] ?? line
-        const trail = wsMatch?.[3] ?? ''
-        const prefixMatch = /^(?:#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/.exec(body)
-        const prefix = prefixMatch ? prefixMatch[0] : ''
-        if (prefix) body = body.slice(prefix.length)
-        if (body.length === 0) continue
-        contentEntries.push({ idx: i, prefix, lead, core: body, trail })
+    if (type === 'clear') {
+      const cleared = clearInlineFormattingInRange(markdown, clampedStart, clampedEnd)
+      if (cleared.markdown === markdown) return false
+      editStart = cleared.editStart
+      editEnd = cleared.editEnd
+      replacement = cleared.replacement
+      nextSelStart = cleared.selStart
+      nextSelEnd = cleared.selEnd
+    } else {
+      const [open, close] = INLINE_FORMAT_WRAPPERS[type]
+      const selected = markdown.slice(clampedStart, clampedEnd)
+      if (selected.includes('\n')) {
+        const parts = selected.split(/(\r?\n)/)
+        const contentEntries: Array<{ idx: number; prefix: string; lead: string; core: string; trail: string }> = []
+        for (let i = 0; i < parts.length; i += 2) {
+          const line = parts[i]
+          if (line.trim().length === 0) continue
+          const wsMatch = /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(line)
+          const lead = wsMatch?.[1] ?? ''
+          let body = wsMatch?.[2] ?? line
+          const trail = wsMatch?.[3] ?? ''
+          const prefixMatch = /^(?:#{1,6}\s+|>\s*|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/.exec(body)
+          const prefix = prefixMatch ? prefixMatch[0] : ''
+          if (prefix) body = body.slice(prefix.length)
+          if (body.length === 0) continue
+          contentEntries.push({ idx: i, prefix, lead, core: body, trail })
+        }
+        if (contentEntries.length === 0) return false
+        const allWrapped = contentEntries.every(
+          (entry) => isWrappedWithPair(entry.core, '', '', open, close) === 'inner'
+        )
+        for (const entry of contentEntries) {
+          const isCoreWrapped = isWrappedWithPair(entry.core, '', '', open, close) === 'inner'
+          const nextCore = allWrapped
+            ? entry.core.slice(open.length, entry.core.length - close.length)
+            : isCoreWrapped
+              ? entry.core
+              : `${open}${entry.core}${close}`
+          parts[entry.idx] = `${entry.lead}${entry.prefix}${nextCore}${entry.trail}`
+        }
+        replacement = parts.join('')
+        nextSelStart = clampedStart
+        nextSelEnd = clampedStart + replacement.length
+      } else {
+        const result = toggleInlineFormat(markdown, clampedStart, clampedEnd, type)
+        editStart = result.editStart
+        editEnd = result.editEnd
+        replacement = result.replacement
+        nextSelStart = result.selStart
+        nextSelEnd = result.selEnd
       }
-      if (contentEntries.length === 0) return false
-      const allWrapped = contentEntries.every((entry) => isWrappedWithMarker(entry.core, marker))
-      for (const entry of contentEntries) {
-        const nextCore = allWrapped
-          ? entry.core.slice(marker.length, entry.core.length - marker.length)
-          : isWrappedWithMarker(entry.core, marker)
-            ? entry.core
-            : `${marker}${entry.core}${marker}`
-        parts[entry.idx] = `${entry.lead}${entry.prefix}${nextCore}${entry.trail}`
-      }
-      replacement = parts.join('')
-      nextSelStart = clampedStart
-      nextSelEnd = clampedStart + replacement.length
-    } else if (isWrappedWithMarker(selected, marker)) {
-      replacement = selected.slice(marker.length, selected.length - marker.length)
-      nextSelStart = clampedStart
-      nextSelEnd = clampedStart + replacement.length
-    } else if (hasSurroundingMarker(before, after, marker)) {
-      editStart = clampedStart - marker.length
-      editEnd = clampedEnd + marker.length
-      replacement = selected
-      nextSelStart = editStart
-      nextSelEnd = editStart + selected.length
     }
 
     editor.setSelection({
       anchor: mapper.globalToDocPosition(editStart),
       focus: mapper.globalToDocPosition(editEnd),
-      isCollapsed: false,
+      isCollapsed: editStart === editEnd,
       affinity: 'trailing'
     })
     editor.insertTextAtSelection(replacement, { isolate: true })
-    if (nextSelEnd > nextSelStart) {
-      this.selectRange(nextSelStart, nextSelEnd)
-    } else {
+    if (nextSelEnd <= nextSelStart) {
       this.lastNonCollapsedSelection = null
     }
+    this.selectRange(nextSelStart, nextSelEnd)
     return true
   }
 
@@ -2879,12 +2874,62 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return false
     }
     const [startBlock, endBlock] = this.resolveSelectionBlockRange(editor)
-    const slice = this.getBlockLineSlice(editor, startBlock, endBlock)
-    if (!slice) return false
-    const nextText = transformBlockLines(slice.lines, type)
-    if (nextText === null) return false
-    const nextCaret = slice.editStart + nextText.length
-    return this.applyIsolatedGlobalReplacement(editor, slice.editStart, slice.editEnd, nextText, nextCaret)
+    const slice = this.getBlockLineSlice(editor, startBlock, endBlock, type === 'hr')
+    if (!slice) {
+      if (editor.getBlockCount() > 0) return false
+      const emptyNext = transformBlockLines([''], type)
+      if (emptyNext === null) return false
+      const replacement = type === 'hr' ? '---\n\n' : emptyNext
+      const nextCaret = type === 'hr' ? replacement.length : computeTransformedCaretOffset(type, replacement)
+      return this.applyIsolatedGlobalReplacement(editor, 0, 0, replacement, nextCaret)
+    }
+    const rawNextText = transformBlockLines(slice.lines, type)
+    if (rawNextText === null) return false
+    let editStart = slice.editStart
+    let editEnd = slice.editEnd
+    let nextText = rawNextText
+    let nextCaret = editStart + computeTransformedCaretOffset(type, nextText)
+    if (type === 'hr') {
+      const mapper = editor.getSelectionMapper()
+      const liveSel = editor.getSelection()
+      const liveCaret = liveSel && liveSel.isCollapsed && mapper ? mapper.docPositionToGlobal(liveSel.focus) : null
+      const md = slice.markdown
+      const hasNextBlock = endBlock + 1 < editor.getBlockCount()
+      const currentNonEmpty = slice.lines.some((line) => line.trim().length > 0)
+      if (
+        liveCaret !== null &&
+        currentNonEmpty &&
+        !hasNextBlock &&
+        liveCaret === md.length &&
+        md.endsWith('\n')
+      ) {
+        // Caret sits on the trailing blank line right after a non-empty paragraph (e.g. "Before\n|").
+        editStart = md.length
+        editEnd = md.length
+        nextText = md.endsWith('\n\n') ? '---\n\n' : '\n---\n\n'
+        nextCaret = editStart + nextText.length
+      } else {
+        const beforeSlice = md.slice(0, editStart)
+        const afterSlice = md.slice(editEnd)
+        const prevLine = startBlock > 0 ? (editor.getBlockText(startBlock - 1)?.text ?? '') : ''
+        const needsLeadingBlank =
+          (prevLine.trim().length > 0 || (beforeSlice.length > 0 && !beforeSlice.endsWith('\n\n'))) &&
+          beforeSlice.length > 0 &&
+          !beforeSlice.endsWith('\n\n')
+        if (needsLeadingBlank) {
+          nextText = beforeSlice.endsWith('\n') ? `\n${nextText}` : `\n\n${nextText}`
+        }
+        if (!hasNextBlock || !currentNonEmpty) {
+          if (afterSlice.startsWith('\n') && (!currentNonEmpty || !hasNextBlock)) {
+            // Reuse the trailing newline of the replaced line so we emit exactly "---\n\n".
+            editEnd += 1
+          }
+          nextText = `${nextText}\n\n`
+        }
+        nextCaret = editStart + nextText.length
+      }
+    }
+    return this.applyIsolatedGlobalReplacement(editor, editStart, editEnd, nextText, nextCaret)
   }
 
   createTable(spec: { rows: number; columns: number }): boolean {
@@ -2900,11 +2945,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const tableMd = buildGfmTableMarkdown(spec.rows, spec.columns)
     if (!slice) {
       if (editor.getBlockText(0)) return false
-      return this.applyIsolatedGlobalReplacement(editor, 0, 0, tableMd, 2)
+      return this.applyIsolatedGlobalReplacement(editor, 0, 0, `${tableMd}\n\n`, 2)
     }
+    const isAtEnd = startBlock >= Math.max(0, editor.getBlockCount() - 1)
+    const tableWithTrailing = isAtEnd ? `${tableMd}\n\n` : tableMd
     const currentLine = slice.lines[0] ?? ''
     if (currentLine.trim().length > 0) {
-      const insertion = `\n\n${tableMd}`
+      const insertion = `\n\n${tableWithTrailing}`
       // Place caret inside the first table cell (`| ` -> offset 2 after `\n\n`).
       const firstCellOffset = slice.editEnd + 4
       return this.applyIsolatedGlobalReplacement(
@@ -2921,7 +2968,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       editor,
       slice.editStart,
       slice.editEnd,
-      tableMd,
+      tableWithTrailing,
       firstCellOffset
     )
   }

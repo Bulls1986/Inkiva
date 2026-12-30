@@ -93,6 +93,8 @@ export type InlineFormatType =
   | 'strong'
   | 'em'
   | 'u'
+  | 'sup'
+  | 'sub'
   | 'del'
   | 'mark'
   | 'inline_code'
@@ -100,6 +102,8 @@ export type InlineFormatType =
   | 'link'
   | 'image'
   | 'clear'
+
+export type InlineWrapperFormatType = Exclude<InlineFormatType, 'link' | 'image' | 'clear'>
 
 export interface InlineFormatItem {
   readonly type: InlineFormatType
@@ -130,6 +134,20 @@ export const INLINE_FORMAT_ITEMS: readonly InlineFormatItem[] = [
     label: '下划线',
     tip: '下划线 ⌘U',
     svgPath: 'M4.5 3v4.5a3.5 3.5 0 0 0 7 0V3M3.5 13.2h9'
+  },
+  {
+    type: 'sup',
+    group: 1,
+    label: '上标',
+    tip: '上标',
+    svgPath: 'M3 12 8.2 6.5M3 6.5 8.2 12M10.4 3.8a1.4 1.4 0 0 1 2.7.5c0 .9-1.1 1.4-2.7 2.5h2.9'
+  },
+  {
+    type: 'sub',
+    group: 1,
+    label: '下标',
+    tip: '下标',
+    svgPath: 'M3 9.5 8.2 4M3 4 8.2 9.5M10.4 9.8a1.4 1.4 0 0 1 2.7.5c0 .9-1.1 1.4-2.7 2.5h2.9'
   },
   {
     type: 'del',
@@ -182,15 +200,22 @@ export const INLINE_FORMAT_ITEMS: readonly InlineFormatItem[] = [
   }
 ]
 
-const FORMAT_WRAPPERS: Readonly<Record<string, readonly [string, string]>> = {
+export const INLINE_FORMAT_WRAPPERS: Readonly<
+  Record<InlineWrapperFormatType, readonly [string, string]>
+> = {
   strong: ['**', '**'],
   em: ['*', '*'],
   u: ['<u>', '</u>'],
+  sup: ['<sup>', '</sup>'],
+  sub: ['<sub>', '</sub>'],
   del: ['~~', '~~'],
   mark: ['==', '=='],
   inline_code: ['`', '`'],
   inline_math: ['$', '$']
 }
+
+export const isInlineWrapperFormatType = (type: string): type is InlineWrapperFormatType =>
+  Object.prototype.hasOwnProperty.call(INLINE_FORMAT_WRAPPERS, type)
 
 const hasInternalSymmetricDelimiter = (inner: string, marker: string): boolean => {
   if (marker.length === 0) return false
@@ -293,7 +318,19 @@ export const isWrappedWithPair = (
     }
     return null
   }
-  if (selected.length >= open.length + close.length && selected.startsWith(open) && selected.endsWith(close)) {
+  const isAsymmetricTag = open !== close && open.startsWith('<') && close.startsWith('</')
+  const startsWithOpen = (value: string): boolean =>
+    isAsymmetricTag ? value.toLowerCase().startsWith(open.toLowerCase()) : value.startsWith(open)
+  const endsWithClose = (value: string): boolean =>
+    isAsymmetricTag ? value.toLowerCase().endsWith(close.toLowerCase()) : value.endsWith(close)
+  const endsWithOpen = (value: string): boolean =>
+    isAsymmetricTag ? value.toLowerCase().endsWith(open.toLowerCase()) : value.endsWith(open)
+
+  if (
+    selected.length >= open.length + close.length &&
+    startsWithOpen(selected) &&
+    endsWithClose(selected)
+  ) {
     const inner = selected.slice(open.length, selected.length - close.length)
     const isSingleSpan =
       open === close
@@ -303,10 +340,101 @@ export const isWrappedWithPair = (
       return 'inner'
     }
   }
-  if (before.endsWith(open) && after.startsWith(close)) {
+  if (endsWithOpen(before) && (isAsymmetricTag ? after.toLowerCase().startsWith(close.toLowerCase()) : after.startsWith(close))) {
     return 'outer'
   }
   return null
+}
+
+const isOffsetInsidePairedSpanOnLine = (
+  markdown: string,
+  offset: number,
+  open: string,
+  close: string
+): boolean => {
+  const lineStart = markdown.lastIndexOf('\n', Math.max(0, offset - 1)) + 1
+  const nextNl = markdown.indexOf('\n', offset)
+  const lineEnd = nextNl === -1 ? markdown.length : nextNl
+  const line = markdown.slice(lineStart, lineEnd)
+  const local = offset - lineStart
+  if (local <= 0 || local >= line.length) return false
+
+  if (open === close && open === '*') {
+    let i = 0
+    while (i < line.length) {
+      if (line[i] === '*') {
+        let len = 1
+        while (i + len < line.length && line[i + len] === '*') len += 1
+        if (len === 1) {
+          let closeIdx = -1
+          let j = i + 1
+          while (j < line.length) {
+            if (line[j] === '*') {
+              let rlen = 1
+              while (j + rlen < line.length && line[j + rlen] === '*') rlen += 1
+              if (rlen === 1) {
+                closeIdx = j
+                break
+              }
+              j += rlen
+              continue
+            }
+            j += 1
+          }
+          if (closeIdx !== -1) {
+            if (local > i && local <= closeIdx) return true
+            i = closeIdx + 1
+            continue
+          }
+        }
+        i += len
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+
+  if (open === close && open === '$') {
+    let i = 0
+    while (i < line.length) {
+      if (line[i] === '\\') {
+        i += 2
+        continue
+      }
+      if (line[i] === '$' && line[i + 1] !== '$') {
+        const closeIdx = line.indexOf('$', i + 1)
+        if (closeIdx === -1) break
+        const inner = line.slice(i + 1, closeIdx)
+        const nextChar = line[closeIdx + 1] ?? ''
+        const isMath =
+          inner.length > 0 &&
+          !/^\s|\s$/.test(inner) &&
+          nextChar !== '$' &&
+          !/\d/.test(nextChar)
+        if (isMath && local > i && local <= closeIdx) return true
+        i = closeIdx + 1
+        continue
+      }
+      i += 1
+    }
+    return false
+  }
+
+  const isTag = open !== close && open.startsWith('<') && close.startsWith('</')
+  const hay = isTag ? line.toLowerCase() : line
+  const o = isTag ? open.toLowerCase() : open
+  const c = isTag ? close.toLowerCase() : close
+  let i = 0
+  while (i < hay.length) {
+    const startIdx = hay.indexOf(o, i)
+    if (startIdx === -1) break
+    const closeIdx = hay.indexOf(c, startIdx + o.length)
+    if (closeIdx === -1) break
+    if (local >= startIdx + o.length && local <= closeIdx) return true
+    i = closeIdx + c.length
+  }
+  return false
 }
 
 export const detectActiveInlineFormats = (
@@ -317,16 +445,24 @@ export const detectActiveInlineFormats = (
   const active = new Set<InlineFormatType>()
   const s = Math.max(0, Math.min(startGlobal, markdown.length))
   const e = Math.max(s, Math.min(endGlobal, markdown.length))
-  if (e <= s) return active
   const selected = markdown.slice(s, e)
   const before = markdown.slice(Math.max(0, s - 12), s)
   const after = markdown.slice(e, Math.min(markdown.length, e + 12))
-  for (const [key, [open, close]] of Object.entries(FORMAT_WRAPPERS)) {
-    if (key === 'em' ? isSingleStarWrapped(selected, before, after) : isWrappedWithPair(selected, before, after, open, close) !== null) {
+  for (const [key, [open, close]] of Object.entries(INLINE_FORMAT_WRAPPERS)) {
+    const matched =
+      key === 'em'
+        ? isSingleStarWrapped(selected, before, after) ||
+          (e === s && isOffsetInsidePairedSpanOnLine(markdown, s, open, close))
+        : isWrappedWithPair(selected, before, after, open, close) !== null ||
+          (e === s && isOffsetInsidePairedSpanOnLine(markdown, s, open, close))
+    if (matched) {
       active.add(key as InlineFormatType)
     }
   }
-  if (/^\[[^\]]+\]\([^)]*\)$/.test(selected) || (before.endsWith('[') && /^\][ (]/.test(after))) {
+  if (
+    (e > s && /^\[[^\]]+\]\([^)]*\)$/.test(selected)) ||
+    (before.endsWith('[') && /^\][ (]/.test(after))
+  ) {
     active.add('link')
   }
   return active
@@ -345,9 +481,9 @@ export const toggleInlineFormat = (
   markdown: string,
   startGlobal: number,
   endGlobal: number,
-  type: Exclude<InlineFormatType, 'link' | 'image' | 'clear'>
+  type: InlineWrapperFormatType
 ): InlineFormatEditResult => {
-  const pair = FORMAT_WRAPPERS[type]
+  const pair = INLINE_FORMAT_WRAPPERS[type]
   const [open, close] = pair
   const s = Math.max(0, Math.min(startGlobal, markdown.length))
   const e = Math.max(s, Math.min(endGlobal, markdown.length))
@@ -437,6 +573,8 @@ export const clearInlineFormatting = (selectedText: string): string => {
     out = out
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/<u>([\s\S]*?)<\/u>/gi, '$1')
+      .replace(/<sup>([\s\S]*?)<\/sup>/gi, '$1')
+      .replace(/<sub>([\s\S]*?)<\/sub>/gi, '$1')
       .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
       .replace(/~~([\s\S]*?)~~/g, '$1')
       .replace(/==([\s\S]*?)==/g, '$1')
@@ -450,6 +588,86 @@ export const clearInlineFormatting = (selectedText: string): string => {
     out = out.replace(new RegExp(`${sentinelBase}(\\d+)__`, 'g'), (_m, idx) => codeSpans[Number(idx)] ?? '')
   }
   return out
+}
+
+export const clearInlineFormattingInRange = (
+  markdown: string,
+  startGlobal: number,
+  endGlobal: number
+): InlineFormatEditResult => {
+  let editStart = Math.max(0, Math.min(startGlobal, markdown.length))
+  let editEnd = Math.max(editStart, Math.min(endGlobal, markdown.length))
+
+  // Expand outward to strip wrapping markers immediately surrounding the selection.
+  for (let pass = 0; pass < 8; pass++) {
+    const before = markdown.slice(0, editStart)
+    const after = markdown.slice(editEnd)
+    const inner = markdown.slice(editStart, editEnd)
+    let expanded = false
+
+    // Markdown link [label](url)
+    if (before.endsWith('[')) {
+      const linkTail = /^\]\([^)]*\)/.exec(after)
+      if (linkTail) {
+        editStart -= 1
+        editEnd += linkTail[0].length
+        continue
+      }
+    }
+
+    for (const [key, [open, close]] of Object.entries(INLINE_FORMAT_WRAPPERS)) {
+      if (key === 'inline_math') {
+        if (
+          before.endsWith('$') &&
+          !before.endsWith('\\$') &&
+          !before.endsWith('$$') &&
+          after.startsWith('$') &&
+          !after.startsWith('$$') &&
+          (inner.length === 0 || (!/\n/.test(inner) && !/^\s|\s$/.test(inner))) &&
+          (after.length < 2 || !/\d/.test(after[1]))
+        ) {
+          editStart -= 1
+          editEnd += 1
+          expanded = true
+          break
+        }
+        continue
+      }
+      if (key === 'inline_code') {
+        if (before.endsWith('`') && after.startsWith('`')) {
+          let leadTicks = 0
+          while (leadTicks < before.length && before[before.length - 1 - leadTicks] === '`') leadTicks += 1
+          let trailTicks = 0
+          while (trailTicks < after.length && after[trailTicks] === '`') trailTicks += 1
+          if (leadTicks === trailTicks && leadTicks > 0) {
+            editStart -= leadTicks
+            editEnd += trailTicks
+            expanded = true
+            break
+          }
+        }
+        continue
+      }
+      if (isWrappedWithPair('', before, after, open, close) === 'outer') {
+        editStart -= open.length
+        editEnd += close.length
+        expanded = true
+        break
+      }
+    }
+
+    if (!expanded) break
+  }
+
+  const replacement = clearInlineFormatting(markdown.slice(editStart, editEnd))
+  return {
+    markdown: `${markdown.slice(0, editStart)}${replacement}${markdown.slice(editEnd)}`,
+    editStart,
+    editEnd,
+    replacement,
+    selStart: editStart,
+    selEnd: editStart + replacement.length
+  }
 }
 
 export const isPureImageSelection = (selectedText: string): boolean => {
@@ -611,17 +829,21 @@ export const getInlineFormatItems = (
   const isMac = /mac|darwin/i.test(plat)
   const mod = isMac ? '⌘' : 'Ctrl+'
   const shiftMod = isMac ? '⇧⌘' : 'Ctrl+Shift+'
+  const svgByType = new Map(INLINE_FORMAT_ITEMS.map((item) => [item.type, item.svgPath]))
+  const svg = (type: InlineFormatType): string => svgByType.get(type) ?? ''
   return [
-    { type: 'strong', group: 1, label: isZh ? '加粗' : 'Bold', tip: `${isZh ? '加粗' : 'Bold'} ${mod}B`, svgPath: INLINE_FORMAT_ITEMS[0].svgPath },
-    { type: 'em', group: 1, label: isZh ? '斜体' : 'Italic', tip: `${isZh ? '斜体' : 'Italic'} ${mod}I`, svgPath: INLINE_FORMAT_ITEMS[1].svgPath },
-    { type: 'u', group: 1, label: isZh ? '下划线' : 'Underline', tip: `${isZh ? '下划线' : 'Underline'} ${mod}U`, svgPath: INLINE_FORMAT_ITEMS[2].svgPath },
-    { type: 'del', group: 1, label: isZh ? '删除线' : 'Strikethrough', tip: `${isZh ? '删除线' : 'Strikethrough'} ${shiftMod}X`, svgPath: INLINE_FORMAT_ITEMS[3].svgPath },
-    { type: 'mark', group: 1, label: isZh ? '高亮' : 'Highlight', tip: `${isZh ? '高亮' : 'Highlight'} ${shiftMod}H`, svgPath: INLINE_FORMAT_ITEMS[4].svgPath },
-    { type: 'inline_code', group: 2, label: isZh ? '行内代码' : 'Inline code', tip: `${isZh ? '行内代码' : 'Inline code'} ${mod}E`, svgPath: INLINE_FORMAT_ITEMS[5].svgPath },
-    { type: 'inline_math', group: 2, label: isZh ? '行内公式' : 'Inline math', tip: `${isZh ? '行内公式' : 'Inline math'} ${shiftMod}M`, svgPath: INLINE_FORMAT_ITEMS[6].svgPath },
-    { type: 'link', group: 3, label: isZh ? '插入链接' : 'Insert link', tip: `${isZh ? '插入链接' : 'Insert link'} ${mod}K`, svgPath: INLINE_FORMAT_ITEMS[7].svgPath },
-    { type: 'image', group: 3, label: isZh ? '插入图片' : 'Insert image', tip: `${isZh ? '插入图片' : 'Insert image'} ${shiftMod}I`, svgPath: INLINE_FORMAT_ITEMS[8].svgPath },
-    { type: 'clear', group: 4, label: isZh ? '清除格式' : 'Clear formatting', tip: `${isZh ? '清除格式' : 'Clear formatting'} ${mod}\\`, svgPath: INLINE_FORMAT_ITEMS[9].svgPath }
+    { type: 'strong', group: 1, label: isZh ? '加粗' : 'Bold', tip: `${isZh ? '加粗' : 'Bold'} ${mod}B`, svgPath: svg('strong') },
+    { type: 'em', group: 1, label: isZh ? '斜体' : 'Italic', tip: `${isZh ? '斜体' : 'Italic'} ${mod}I`, svgPath: svg('em') },
+    { type: 'u', group: 1, label: isZh ? '下划线' : 'Underline', tip: `${isZh ? '下划线' : 'Underline'} ${mod}U`, svgPath: svg('u') },
+    { type: 'sup', group: 1, label: isZh ? '上标' : 'Superscript', tip: isZh ? '上标' : 'Superscript', svgPath: svg('sup') },
+    { type: 'sub', group: 1, label: isZh ? '下标' : 'Subscript', tip: isZh ? '下标' : 'Subscript', svgPath: svg('sub') },
+    { type: 'del', group: 1, label: isZh ? '删除线' : 'Strikethrough', tip: `${isZh ? '删除线' : 'Strikethrough'} ${shiftMod}X`, svgPath: svg('del') },
+    { type: 'mark', group: 1, label: isZh ? '高亮' : 'Highlight', tip: `${isZh ? '高亮' : 'Highlight'} ${shiftMod}H`, svgPath: svg('mark') },
+    { type: 'inline_code', group: 2, label: isZh ? '行内代码' : 'Inline code', tip: `${isZh ? '行内代码' : 'Inline code'} ${mod}E`, svgPath: svg('inline_code') },
+    { type: 'inline_math', group: 2, label: isZh ? '行内公式' : 'Inline math', tip: `${isZh ? '行内公式' : 'Inline math'} ${shiftMod}M`, svgPath: svg('inline_math') },
+    { type: 'link', group: 3, label: isZh ? '插入链接' : 'Insert link', tip: `${isZh ? '插入链接' : 'Insert link'} ${mod}K`, svgPath: svg('link') },
+    { type: 'image', group: 3, label: isZh ? '插入图片' : 'Insert image', tip: `${isZh ? '插入图片' : 'Insert image'} ${shiftMod}I`, svgPath: svg('image') },
+    { type: 'clear', group: 4, label: isZh ? '清除格式' : 'Clear formatting', tip: `${isZh ? '清除格式' : 'Clear formatting'} ${mod}\\`, svgPath: svg('clear') }
   ]
 }
 
@@ -775,7 +997,7 @@ export const getBuiltInQuickInsertItems = (
     { label: 'math-block', group: BASIC_GROUP, icon: '∑', title: isZh ? '块级公式' : 'Math Block', kbd: '$$', aliases: 'math latex katex formula 公式 块级公式', prefix: '$$\n\n$$', caretOffset: 3 },
     { label: 'html-block', group: BASIC_GROUP, icon: '<>', title: isZh ? 'HTML 块' : 'HTML Block', kbd: '<div>', aliases: 'html raw div 网页', prefix: '<div>\n  \n</div>', caretOffset: 8 },
     { label: 'frontmatter', group: BASIC_GROUP, icon: 'FM', title: isZh ? 'Front Matter 元数据' : 'Front Matter', kbd: '---', aliases: 'frontmatter yaml meta 元数据 属性', prefix: '---\ntitle: \ndate: \n---', insertMode: 'frontmatter-top' },
-    { label: 'hr', group: BASIC_GROUP, icon: '―', title: isZh ? '分割线' : 'Divider', kbd: '---', aliases: 'hr divider line horizontal 分割 分割线', prefix: '---', caretOffset: 3 },
+    { label: 'hr', group: BASIC_GROUP, icon: '―', title: isZh ? '分割线' : 'Divider', kbd: '---', aliases: 'hr divider line horizontal 分割 分割线', prefix: '\n---\n\n', caretOffset: 6 },
     { label: 'page-break', group: BASIC_GROUP, icon: '⤓', title: isZh ? '分页符' : 'Page Break', kbd: 'pagebreak', aliases: 'page break print 分页 分页符', prefix: '<div style="page-break-after: always;"></div>', caretOffset: 45 },
 
     // Callout / Alert (6 项)
