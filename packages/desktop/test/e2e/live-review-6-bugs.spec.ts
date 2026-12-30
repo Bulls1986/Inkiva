@@ -140,6 +140,27 @@ test.describe('Live review 6 P1 regressions', () => {
     await page.waitForTimeout(120)
     const wrappedHeights = await measureRowHeights()
     expect(wrappedHeights[2]).toBeGreaterThan(filledSingleHeight)
+
+    // Verify `display: block` on `.mu-table-cell-content` does not reactivate
+    // blockSyntax.css's dormant `min-width: 10em` and force equal-width columns.
+    await resetToMarkdown(
+      page,
+      app,
+      '| Surface | State | Token |\n| --- | --- | --- |\n| Editor | elevated | `--surface-editor` |\n| Sidebar | quiet | `--surface-sidebar` |\n'
+    )
+    const columnCheck = await page.evaluate(() => {
+      const cells = Array.from(
+        document.querySelectorAll('.editor-component table.mu-table tr:first-child td, .editor-component table.mu-table tr:first-child th')
+      ) as HTMLElement[]
+      const content = document.querySelector('.editor-component table.mu-table .mu-table-cell-content') as HTMLElement | null
+      return {
+        widths: cells.map((c) => Math.round(c.getBoundingClientRect().width)),
+        contentMinWidth: content ? getComputedStyle(content).minWidth : null
+      }
+    })
+    expect(columnCheck.contentMinWidth).toBe('0px')
+    expect(columnCheck.widths.length).toBe(3)
+    expect(columnCheck.widths[2]).toBeGreaterThan(columnCheck.widths[0] * 1.4)
     await expectNoRendererErrors(app)
   })
 

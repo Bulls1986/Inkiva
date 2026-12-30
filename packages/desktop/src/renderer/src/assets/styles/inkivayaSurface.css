@@ -371,8 +371,11 @@
   text-align: left;
 }
 
+/* Override blockSyntax.css's dormant `min-width: 10em` (inactive on inline
+ * spans) so `display: block` preserves auto-layout table column proportions. */
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-table-cell-content {
   display: block;
+  min-width: 0;
   min-height: 1.5em;
 }
 
