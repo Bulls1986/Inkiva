@@ -337,6 +337,11 @@
   overflow-x: auto;
 }
 
+.editor-component[data-inkiva-kernel='inkivaya'] pre.mu-code-block:not(.mu-diagram-preview-only) > .mu-code > .mu-codeblock-content {
+  display: block;
+  min-height: 1.55em;
+}
+
 /* [P0 #2] Full-width grid table (when fitting) & internal horizontal scroll (when ultra-wide).
  * Inkivaya renders rows directly as `tr > td` (without `thead/th`) and sets inline
  * `display:block;max-width:100%;overflow-x:auto`. Default to scrollable block layout so

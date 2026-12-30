@@ -255,7 +255,7 @@ export function attachInkivayaCodeHighlight(
   const applyLanguageSelection = (
     blockEl: HTMLElement,
     nextLang: string,
-    mode: 'path-a' | 'path-b'
+    _mode: 'path-a' | 'path-b'
   ): void => {
     if (disposed || isReadOnly()) return
     const prevLang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
@@ -293,7 +293,7 @@ export function attachInkivayaCodeHighlight(
     }
     highlightBlock(blockEl)
 
-    if (mode === 'path-a' && Number.isInteger(blockIdx) && blockIdx >= 0) {
+    if (!isReadOnly() && Number.isInteger(blockIdx) && blockIdx >= 0) {
       onFocusCodeBlockBody?.(blockIdx)
     }
   }

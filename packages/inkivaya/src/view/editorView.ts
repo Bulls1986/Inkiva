@@ -1549,6 +1549,9 @@ function resolveDomPointToDocPosition(
       | null
   }
   if (!insideContainer || !blockEl) return null
+  if (node === blockEl && blockEl.getAttribute('data-list-group-end') !== null) {
+    return null
+  }
   const idxAttr = blockEl.getAttribute('data-block-index')
   if (idxAttr === null) return null
   const blockIndex = Number.parseInt(idxAttr, 10)
@@ -1948,6 +1951,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _selectionChangeTarget: DomEventTargetLike | null = null
   private _selectionChangeHandler: ((ev: unknown) => void) | null = null
   private _syncingDomSelection = false
+  private _syncingDomSelectionEpoch = 0
+  private _pointerDownActive = false
+  private _editContextSelectionGuard = false
   private _applyingEditContextUpdate = false
   private _editContextPendingComposition = false
   private _ownedEditContext: EditContextLike | null = null
@@ -2588,6 +2594,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           const prevApplying = this._applyingEditContextUpdate
           if (isFromEditContext) {
             this._applyingEditContextUpdate = true
+            this._editContextSelectionGuard = true
           }
           try {
             if (isFromEditContext && this._editContextPendingComposition && !this._imeBridge?.isComposing) {
@@ -2682,7 +2689,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
       bindContainer('pointerdown', () => {
         this._selectionActive = true
+        this._pointerDownActive = true
+        this._editContextSelectionGuard = false
         this.clearResizeAnchorGuard()
+      }, { passive: true })
+
+      bindContainer('pointerup', () => {
+        this._pointerDownActive = false
+      }, { passive: true })
+
+      bindContainer('pointercancel', () => {
+        this._pointerDownActive = false
       }, { passive: true })
 
       bindContainer('focus', () => {
@@ -2697,6 +2714,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         const related = (raw as { relatedTarget?: unknown } | null)?.relatedTarget
         if (related && isNodeInsideContainer(container, related)) return
         this._editContextPendingComposition = false
+        this._pointerDownActive = false
         this._selectionActive = false
         this.clearActiveBlockClasses()
       })
@@ -3028,9 +3046,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!this.revealBlock(openBlockIndex, { viewportOffset: 24 })) {
       return { focused: false }
     }
-    const span = this.resolveFencedCodeSpan(tab, openBlockIndex)
+    let span = this.resolveFencedCodeSpan(tab, openBlockIndex)
     if (!span) {
       return this.focusBlock(openBlockIndex, 0)
+    }
+    if (span.bodyStart > span.bodyEnd && !this._readOnly) {
+      const openBlk = tab.scanner.index.getBlock(span.openIndex)
+      const openText = this.readBlockDisplayText(tab, openBlk.byteStart, openBlk.byteEnd)
+      const insertPos = openBlk.utf16Start + openText.length
+      this.applyGlobalTextEdit(tab, insertPos, 0, '\n', {
+        isolate: true,
+        nextCaretGlobalUtf16: insertPos + 1
+      })
+      span = this.resolveFencedCodeSpan(tab, openBlockIndex)
+      if (!span) {
+        return this.focusBlock(openBlockIndex, 0)
+      }
     }
     const targetBlockIndex =
       span.bodyStart <= span.bodyEnd ? span.bodyStart : span.openIndex
@@ -3399,6 +3430,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     const startBound = findDomBoundaryInElement(startRoot, startOffset)
     const endBound = findDomBoundaryInElement(endRoot, endOffset)
+    const syncEpoch = ++this._syncingDomSelectionEpoch
     this._syncingDomSelection = true
     try {
       const domRange = doc.createRange()
@@ -3413,7 +3445,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } catch {
       // Ignore incomplete Range/Selection implementations
     } finally {
-      this._syncingDomSelection = false
+      if (this._imeBridge?.editContext && this._editContextSelectionGuard) {
+        queueMicrotask(() => {
+          if (this._syncingDomSelectionEpoch === syncEpoch) {
+            this._syncingDomSelection = false
+          }
+        })
+      } else {
+        this._syncingDomSelection = false
+      }
     }
   }
 
@@ -3447,6 +3487,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           ? g.document.getSelection()
           : null
     if (!domSel || (domSel.rangeCount ?? 0) === 0 || !domSel.anchorNode || !domSel.focusNode) {
+      return
+    }
+    if (
+      this._imeBridge?.editContext &&
+      !this._pointerDownActive &&
+      this._editContextSelectionGuard &&
+      domSel.anchorNode === domSel.focusNode &&
+      (domSel.anchorOffset ?? 0) === (domSel.focusOffset ?? 0)
+    ) {
       return
     }
     const anchor = resolveDomPointToDocPosition(
@@ -3713,6 +3762,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       | undefined
     let isCheckboxClick = false
     let isCodeBodyClick = false
+    let isCodeSurfaceClick = false
+    let isExcludedCodeChrome = false
     let calloutToggleEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
     let footnoteBacklinkId: string | null = null
     let codeBodyEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
@@ -3757,14 +3808,29 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           footnoteBacklinkId = fnBack
         }
       }
-      if (!isCodeBodyClick && typeof target.getAttribute === 'function') {
-        const cls = target.getAttribute('class') ?? ''
+      if (typeof target.getAttribute === 'function') {
+        const clsTokens = (target.getAttribute('class') ?? '').split(/\s+/)
         if (
-          target.getAttribute('data-code-body') === 'true' ||
-          cls.split(/\s+/).includes('mu-codeblock-content')
+          clsTokens.includes('mu-code-header') ||
+          clsTokens.includes('mu-language-input') ||
+          clsTokens.includes('mu-diagram-preview') ||
+          target.getAttribute('data-inkiva-ui-chrome') === 'true'
         ) {
-          isCodeBodyClick = true
-          codeBodyEl = target
+          isExcludedCodeChrome = true
+        }
+        if (!isCodeBodyClick && !isExcludedCodeChrome) {
+          if (
+            target.getAttribute('data-code-body') === 'true' ||
+            clsTokens.includes('mu-codeblock-content')
+          ) {
+            isCodeBodyClick = true
+            codeBodyEl = target
+          } else if (
+            clsTokens.includes('mu-code') ||
+            target.getAttribute('data-fenced-end') !== null
+          ) {
+            isCodeSurfaceClick = true
+          }
         }
       }
       if (!tableCellPos && typeof target.getAttribute === 'function') {
@@ -3815,63 +3881,85 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
 
-    if (isCodeBodyClick && matchedBlockIndex !== null) {
-      const span = this.resolveFencedCodeSpan(tab, matchedBlockIndex)
-      if (span && span.bodyStart <= span.bodyEnd) {
-        let targetBlockIndex = span.bodyEnd
-        const endBlk = idx.getBlock(span.bodyEnd)
-        let targetOffset = this.readBlockDisplayText(tab, endBlk.byteStart, endBlk.byteEnd).length
-        if (
-          domSel &&
-          domSel.isCollapsed === true &&
-          typeof domSel.anchorOffset === 'number' &&
-          domSel.anchorNode &&
-          codeBodyEl &&
-          (codeBodyEl.firstChild === domSel.anchorNode || codeBodyEl === domSel.anchorNode)
-        ) {
-          let remaining = Math.max(0, domSel.anchorOffset)
-          for (let j = span.bodyStart; j <= span.bodyEnd; j++) {
-            const b = idx.getBlock(j)
-            const len = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length
-            if (remaining <= len || j === span.bodyEnd) {
-              targetBlockIndex = j
-              targetOffset = Math.min(remaining, len)
-              break
-            }
-            remaining -= len + 1
-          }
-        }
-        this.setSelection(makeCollapsedSelection({ blockIndex: targetBlockIndex, utf16Offset: targetOffset }, 'trailing'))
-        // Prevent container.focus() in EditContext mode from leaving a stale
-        // DOM selection at block 0 (<h1>) that would fire selectionchange and
-        // clobber tab.selection back to the top of the document.
-        const prevSyncing = this._syncingDomSelection
-        this._syncingDomSelection = true
-        try {
-          if (
-            codeBodyEl &&
-            typeof g.getSelection === 'function' &&
-            typeof document !== 'undefined' &&
-            typeof document.createRange === 'function'
-          ) {
-            const codeSel = g.getSelection() as (Selection | null)
-            if (codeSel) {
-              const r = document.createRange()
-              r.selectNodeContents(codeBodyEl as unknown as Node)
-              r.collapse(false)
-              codeSel.removeAllRanges()
-              codeSel.addRange(r)
-            }
-          }
-          container.focus?.()
-        } catch {
-          container.focus?.()
-        } finally {
-          queueMicrotask(() => {
-            this._syncingDomSelection = prevSyncing
+    if ((isCodeBodyClick || (isCodeSurfaceClick && !isExcludedCodeChrome)) && matchedBlockIndex !== null) {
+      let span = this.resolveFencedCodeSpan(tab, matchedBlockIndex)
+      if (span) {
+        if (span.bodyStart > span.bodyEnd && !this._readOnly) {
+          const openBlk = idx.getBlock(span.openIndex)
+          const openText = this.readBlockDisplayText(tab, openBlk.byteStart, openBlk.byteEnd)
+          const insertPos = openBlk.utf16Start + openText.length
+          this.applyGlobalTextEdit(tab, insertPos, 0, '\n', {
+            isolate: true,
+            nextCaretGlobalUtf16: insertPos + 1
           })
+          span = this.resolveFencedCodeSpan(tab, matchedBlockIndex)
         }
-        return
+        if (span && span.bodyStart <= span.bodyEnd) {
+          if (!codeBodyEl) {
+            const mountedRoot = this._mountedByIndex.get(span.openIndex)?.slot.rootEl as
+              | (DomElementLike & { querySelector?: (sel: string) => Element | null })
+              | undefined
+            if (typeof mountedRoot?.querySelector === 'function') {
+              codeBodyEl = mountedRoot.querySelector('.mu-codeblock-content') as
+                | (Partial<DomElementLike> & { firstChild?: unknown })
+                | null
+            }
+          }
+          let targetBlockIndex = span.bodyEnd
+          const endBlk = idx.getBlock(span.bodyEnd)
+          let targetOffset = this.readBlockDisplayText(tab, endBlk.byteStart, endBlk.byteEnd).length
+          if (
+            domSel &&
+            domSel.isCollapsed === true &&
+            typeof domSel.anchorOffset === 'number' &&
+            domSel.anchorNode &&
+            codeBodyEl &&
+            (codeBodyEl.firstChild === domSel.anchorNode || codeBodyEl === domSel.anchorNode)
+          ) {
+            let remaining = Math.max(0, domSel.anchorOffset)
+            for (let j = span.bodyStart; j <= span.bodyEnd; j++) {
+              const b = idx.getBlock(j)
+              const len = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length
+              if (remaining <= len || j === span.bodyEnd) {
+                targetBlockIndex = j
+                targetOffset = Math.min(remaining, len)
+                break
+              }
+              remaining -= len + 1
+            }
+          }
+          this.setSelection(makeCollapsedSelection({ blockIndex: targetBlockIndex, utf16Offset: targetOffset }, 'trailing'))
+          // Prevent container.focus() in EditContext mode from leaving a stale
+          // DOM selection at block 0 (<h1>) that would fire selectionchange and
+          // clobber tab.selection back to the top of the document.
+          const prevSyncing = this._syncingDomSelection
+          this._syncingDomSelection = true
+          try {
+            if (
+              codeBodyEl &&
+              typeof g.getSelection === 'function' &&
+              typeof document !== 'undefined' &&
+              typeof document.createRange === 'function'
+            ) {
+              const codeSel = g.getSelection() as (Selection | null)
+              if (codeSel) {
+                const r = document.createRange()
+                r.selectNodeContents(codeBodyEl as unknown as Node)
+                r.collapse(false)
+                codeSel.removeAllRanges()
+                codeSel.addRange(r)
+              }
+            }
+            container.focus?.()
+          } catch {
+            container.focus?.()
+          } finally {
+            queueMicrotask(() => {
+              this._syncingDomSelection = prevSyncing
+            })
+          }
+          return
+        }
       }
     }
 
@@ -5358,6 +5446,80 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return start < blockIndex ? start : -1
   }
 
+  private tryPatchListGroupItemInPlace(
+    entry: MountedSlotEntry,
+    span: ListGroupSpan,
+    blockIndex: number,
+    factory: DomFactoryLike
+  ): boolean {
+    const groupEl = entry.groupEl
+    if (!groupEl) return false
+    if (groupEl.getAttribute('data-list-group-end') !== String(span.endIndex)) return false
+    const rootOrdered = span.items[0].parsed.ordered
+    const expectedRootTag = rootOrdered ? 'OL' : 'UL'
+    if (groupEl.tagName.toUpperCase() !== expectedRootTag) return false
+    const rootIndentCols = span.items[0].parsed.indentCols
+    const existingRootIndent = groupEl.getAttribute('data-list-indent-cols')
+    if (rootIndentCols > 0 ? existingRootIndent !== String(rootIndentCols) : existingRootIndent !== null) {
+      return false
+    }
+
+    const liByBlockIndex = new Map<number, DomElementLike>()
+    const collectLis = (el: DomElementLike): void => {
+      const children = el.childNodes
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i]
+        if ('replaceData' in child) continue
+        if (child.tagName.toUpperCase() === 'LI') {
+          const idxAttr = child.getAttribute('data-block-index')
+          if (idxAttr !== null) {
+            const parsed = Number.parseInt(idxAttr, 10)
+            if (Number.isInteger(parsed)) {
+              liByBlockIndex.set(parsed, child)
+            }
+          }
+        }
+        collectLis(child)
+      }
+    }
+    collectLis(groupEl)
+    if (liByBlockIndex.size !== span.items.length) return false
+
+    const targetItem = span.items.find((item) => item.blockIndex === blockIndex)
+    if (!targetItem) return false
+    for (const item of span.items) {
+      const li = liByBlockIndex.get(item.blockIndex)
+      if (!li) return false
+      if (li.getAttribute('data-block-id') !== String(item.blockId)) return false
+      if (li.getAttribute('data-content-offset') !== String(item.parsed.contentStart)) return false
+    }
+
+    const targetLi = liByBlockIndex.get(blockIndex)
+    if (!targetLi) return false
+    let contentSpan: DomElementLike | null = null
+    const liChildren = targetLi.childNodes
+    for (let i = 0; i < liChildren.length; i++) {
+      const child = liChildren[i]
+      if ('replaceData' in child || child.tagName.toUpperCase() !== 'P') continue
+      const pChildren = child.childNodes
+      for (let j = 0; j < pChildren.length; j++) {
+        const pChild = pChildren[j]
+        if ('replaceData' in pChild) continue
+        if ((pChild.getAttribute('class') ?? '').split(/\s+/).includes('mu-paragraph-content')) {
+          contentSpan = pChild
+          break
+        }
+      }
+      if (contentSpan) break
+    }
+    if (!contentSpan) return false
+    while (contentSpan.firstChild) {
+      contentSpan.removeChild(contentSpan.firstChild)
+    }
+    this.appendInlineOrPlainText(contentSpan, entry.slot, targetItem.parsed.contentText, factory)
+    return true
+  }
+
   private buildListGroupElement(
     slot: DomBlockSlot,
     span: ListGroupSpan,
@@ -6606,6 +6768,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (entry.groupEl && this._container && blk.kind === BlockKind.ListItem && (blk.flags & BlockFlag.TaskList) === 0) {
       const span = this.resolveListGroupSpan(tab, blockIndex)
       if (span) {
+        if (this.tryPatchListGroupItemInPlace(entry, span, blockIndex, factory)) {
+          entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+          entry.version = tab.blockVersions.get(blk.id) ?? 0
+          entry.scanEpoch = tab.scanEpoch
+          return true
+        }
         const nextGroup = this.buildListGroupElement(entry.slot, span, factory)
         this.replaceEntryGroupDom(entry, nextGroup, this._container)
         entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
@@ -9156,6 +9324,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       updateClassToken(slot.rootEl, 'mu-task-list-item', false)
       slot.rootEl.removeAttribute('data-task-checked')
       slot.rootEl.removeAttribute('data-task-indent')
+      slot.rootEl.removeAttribute('data-content-offset')
     }
     if (slot.rootEl.getAttribute('data-fenced-end') !== null && kind !== BlockKind.Code) {
       clearFencedCodeAttributes(slot.rootEl)
@@ -10085,6 +10254,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       updateClassToken(slot.rootEl, 'mu-task-list-item', false)
       slot.rootEl.removeAttribute('data-task-checked')
       slot.rootEl.removeAttribute('data-task-indent')
+      slot.rootEl.removeAttribute('data-content-offset')
     }
     if (slot.rootEl.getAttribute('data-fenced-end') !== null && blk.kind !== BlockKind.Code) {
       clearFencedCodeAttributes(slot.rootEl)

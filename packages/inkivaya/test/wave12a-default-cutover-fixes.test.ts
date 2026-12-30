@@ -453,7 +453,8 @@ describe('Wave 12A: default-cutover kernel fixes', () => {
     expect(afterMd).toContain('<a id="sd-01"></a>\n\n```mermaid\nsequenceDiagram\n    %% VERIFIED_EDIT\n  A->>B: hi\n```')
     expect(pre?.getAttribute('class') ?? '').toContain('mu-diagram-editing')
 
-    // Empty fenced block must land at end of opening fence line (never offset 0 before ```).
+    // Empty bodyless fenced block inserts an empty body line and lands on block 1 offset 0
+    // so subsequent typing never corrupts the opening ```mermaid fence.
     const emptyContainer = createContainer()
     const emptyEditor = new InkivayaEditor()
     emptyEditor.mount(emptyContainer, '```mermaid\n```\n', { factory, imeMode: 'edit-context' })
@@ -465,8 +466,8 @@ describe('Wave 12A: default-cutover kernel fixes', () => {
       }
     ).focusCodeBlockBody(0)
     expect(emptyRes.focused).toBe(true)
-    expect(emptyEditor.getSelection()?.focus).toEqual({ blockIndex: 0, utf16Offset: '```mermaid'.length })
-    expect(emptyEc?.selectionStart).toBe('```mermaid'.length)
+    expect(emptyEditor.getSelection()?.focus).toEqual({ blockIndex: 1, utf16Offset: 0 })
+    expect(emptyEc?.selectionStart).toBe(0)
 
     emptyEditor.destroy()
     editor.destroy()
