@@ -777,10 +777,11 @@ function classifyLine(
       let p = pos + 2
       while (p < trimmedEnd && (lineBuf[p] === 0x20 || lineBuf[p] === 0x09)) p++
       if (
-        p + 2 < trimmedEnd &&
+        p + 3 < trimmedEnd &&
         lineBuf[p] === 0x5b &&
         lineBuf[p + 2] === 0x5d &&
-        (lineBuf[p + 1] === 0x20 || lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58)
+        (lineBuf[p + 1] === 0x20 || lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58) &&
+        (lineBuf[p + 3] === 0x20 || lineBuf[p + 3] === 0x09)
       ) {
         flags |= BlockFlag.TaskList
         if (lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58) {
@@ -797,10 +798,11 @@ function classifyLine(
     let flags = BlockFlag.None
     const p = pos + 2
     if (
-      p + 2 < trimmedEnd &&
+      p + 3 < trimmedEnd &&
       lineBuf[p] === 0x5b &&
       lineBuf[p + 2] === 0x5d &&
-      (lineBuf[p + 1] === 0x20 || lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58)
+      (lineBuf[p + 1] === 0x20 || lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58) &&
+      (lineBuf[p + 3] === 0x20 || lineBuf[p + 3] === 0x09)
     ) {
       flags |= BlockFlag.TaskList
       if (lineBuf[p + 1] === 0x78 || lineBuf[p + 1] === 0x58) {
@@ -1084,7 +1086,11 @@ export class LazyBlockScanner {
             lastConsumedOldEndUtf16 = this._index.getBlockUtf16End(oldIdx)
             oldIdx++
             const nextStatePacked = packState(localState)
-            if (oldIdx < oldCount && statesConverged(nextStatePacked, this._index.getEntryState(oldIdx))) {
+            if (
+              oldIdx < oldCount &&
+              this._index.getBlockByteEnd(oldIdx) > this._index.getBlockByteStart(oldIdx) &&
+              statesConverged(nextStatePacked, this._index.getEntryState(oldIdx))
+            ) {
               const nextKind = this._index.getBlockKind(oldIdx)
               const nextFlags = unpackBlockFlags(this._index.getBlockRawFlags(oldIdx))
               const nextIsSetext =
@@ -1101,15 +1107,18 @@ export class LazyBlockScanner {
       return false
     }
 
+    let lastByteWasLf = false
     tree.forEachChunk(startByte, docLen, (buf, s, e) => {
       for (let i = s; i < e; i++) {
         const b = buf[i]
         docCursor++
         if (b === 0x0a) {
+          lastByteWasLf = true
           if (commitLine(docCursor - 1, docCursor)) {
             return false
           }
         } else {
+          lastByteWasLf = false
           if (lineLen >= lineBuf.length) {
             const next = new Uint8Array(lineBuf.length * 2)
             next.set(lineBuf)
@@ -1121,7 +1130,7 @@ export class LazyBlockScanner {
       return true
     })
 
-    if (!convergedEarly && lineLen > 0) {
+    if (!convergedEarly && (lineLen > 0 || lastByteWasLf)) {
       commitLine(docCursor, docCursor)
     }
 
