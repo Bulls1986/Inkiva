@@ -1837,6 +1837,8 @@ function toPoolableKind(kind: BlockKind): PoolableBlockKind {
       return 'footnote'
     case BlockKind.Callout:
       return 'blockquote'
+    case BlockKind.Blank:
+      return 'blank'
     default:
       return 'paragraph'
   }

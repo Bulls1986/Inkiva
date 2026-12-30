@@ -55,16 +55,7 @@ const selectAllInEditor = async(page: Page, app: ElectronApplication): Promise<v
 }
 
 const clickFormatClearMenuItem = async(app: ElectronApplication): Promise<void> => {
-  await app.evaluate(({ Menu, BrowserWindow }) => {
-    const menu = Menu.getApplicationMenu()
-    if (!menu) throw new Error('Application menu is not built yet')
-    const formatMenu = menu.getMenuItemById('formatMenuItem')
-    const items = formatMenu?.submenu?.items ?? []
-    const clearItem = items[items.length - 1]
-    if (!clearItem) throw new Error('Clear format menu item not found')
-    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-    clearItem.click(undefined, win, win ? win.webContents : undefined)
-  })
+  await clickMenuById(app, 'clearFormatMenuItem')
 }
 
 const getFormatMenuChecked = async(app: ElectronApplication, id: string): Promise<boolean> =>

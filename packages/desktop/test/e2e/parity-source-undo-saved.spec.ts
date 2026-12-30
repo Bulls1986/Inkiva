@@ -355,17 +355,12 @@ test.describe('Item 256 — save -> clean -> edit -> dirty -> undo-to-saved cycl
     await expect.poll(() => isTabDirty(page)).toBe(false)
 
     // 3) A fresh edit past the saved state re-marks the tab dirty.
-    // Note: Muya places the subsequent `.editor-component` center click on a
-    // trailing paragraph after the source-mode round-trip (`\nMORE`), while
-    // Inkivaya appends inline on the same paragraph (` MORE`). Preserve the
-    // exact Muya assertion untouched.
+    // Both Muya and Inkivaya place the subsequent `.editor-component` center
+    // click on the trailing paragraph after the source-mode round-trip (`\nMORE`).
     await placeCaretInEditor(page)
     await typeIntoEditor(page, ' MORE')
     await expect.poll(() => isTabDirty(page)).toBe(true)
-    const isInkivaya = await page.evaluate(
-      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
-    )
-    const expectedAfterEdit = isInkivaya ? `${savedText} MORE` : `${savedText}\nMORE`
+    const expectedAfterEdit = `${savedText}\nMORE`
     await expect.poll(() => wysiwygText(page)).toBe(expectedAfterEdit)
     // Intentional debounce settle before undo so MORE commits as its own undo boundary.
     await page.waitForTimeout(400)

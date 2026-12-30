@@ -80,11 +80,15 @@ test.describe('ImageLightbox (Space-to-preview + Esc close)', () => {
     // unrelated to the viewer feature under test. Clicking the paragraph
     // content span gives the block a live selection so each test starts clean,
     // matching how a real user always has a caret somewhere.
-    await page
-      .locator('.editor-component .mu-paragraph-content')
-      .first()
-      .click({ position: { x: 2, y: 2 }, timeout: 5000 })
-      .catch(() => {})
+    const paragraphContent = page.locator('.editor-component .mu-paragraph-content').first()
+    if ((await paragraphContent.count()) > 0) {
+      await paragraphContent.click({ position: { x: 2, y: 2 }, timeout: 5000 }).catch(() => {})
+    } else {
+      await page.locator('.editor-component').click({ position: { x: 200, y: 10 }, timeout: 5000 })
+    }
+    await expect
+      .poll(() => page.locator('.editor-component .mu-image-selected').count(), { timeout: 2000 })
+      .toBe(0)
     await page.waitForTimeout(120)
     await clearRendererErrors(app)
   })
