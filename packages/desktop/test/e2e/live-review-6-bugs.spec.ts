@@ -141,24 +141,35 @@ test.describe('Live review 6 P1 regressions', () => {
     const wrappedHeights = await measureRowHeights()
     expect(wrappedHeights[2]).toBeGreaterThan(filledSingleHeight)
 
-    // Verify `display: block` on `.mu-table-cell-content` does not reactivate
-    // blockSyntax.css's dormant `min-width: 10em` and force equal-width columns.
+    // Verify empty cells stay block with min-height while non-empty cells stay
+    // inline at natural text width (preserving auto-layout columns and right-click center).
     await resetToMarkdown(
       page,
       app,
-      '| Surface | State | Token |\n| --- | --- | --- |\n| Editor | elevated | `--surface-editor` |\n| Sidebar | quiet | `--surface-sidebar` |\n'
+      '| Surface | State | Token |\n| --- | --- | --- |\n| Editor | elevated | `--surface-editor` |\n| Sidebar | quiet | `--surface-sidebar` |\n|  |  |  |\n'
     )
     const columnCheck = await page.evaluate(() => {
       const cells = Array.from(
         document.querySelectorAll('.editor-component table.mu-table tr:first-child td, .editor-component table.mu-table tr:first-child th')
       ) as HTMLElement[]
-      const content = document.querySelector('.editor-component table.mu-table .mu-table-cell-content') as HTMLElement | null
+      const content = cells[0]?.querySelector('.mu-table-cell-content') as HTMLElement | null
+      const emptyContent = document.querySelector('.editor-component table.mu-table tr:last-child td .mu-table-cell-content') as HTMLElement | null
+      const emptyRow = emptyContent?.closest('tr') as HTMLElement | null
       return {
         widths: cells.map((c) => Math.round(c.getBoundingClientRect().width)),
-        contentMinWidth: content ? getComputedStyle(content).minWidth : null
+        contentDisplay: content ? getComputedStyle(content).display : null,
+        contentWidth: content ? Math.round(content.getBoundingClientRect().width) : 0,
+        cellWidth: cells[0] ? Math.round(cells[0].getBoundingClientRect().width) : 0,
+        emptyDisplay: emptyContent ? getComputedStyle(emptyContent).display : null,
+        emptyMinWidth: emptyContent ? getComputedStyle(emptyContent).minWidth : null,
+        emptyRowHeight: emptyRow ? Math.round(emptyRow.getBoundingClientRect().height * 10) / 10 : 0
       }
     })
-    expect(columnCheck.contentMinWidth).toBe('0px')
+    expect(columnCheck.contentDisplay).toBe('inline')
+    expect(columnCheck.contentWidth).toBeLessThan(columnCheck.cellWidth * 0.6)
+    expect(columnCheck.emptyDisplay).toBe('block')
+    expect(columnCheck.emptyMinWidth).toBe('0px')
+    expect(columnCheck.emptyRowHeight).toBeGreaterThanOrEqual(34)
     expect(columnCheck.widths.length).toBe(3)
     expect(columnCheck.widths[2]).toBeGreaterThan(columnCheck.widths[0] * 1.4)
     await expectNoRendererErrors(app)
