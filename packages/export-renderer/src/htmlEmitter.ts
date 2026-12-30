@@ -646,6 +646,11 @@ const emitBlocks = (
         /^\$\$[ \t]*$/.test(nextTrimmed) ||
         /^#{1,6}(?:[ \t]+|$)/.test(nextTrimmed) ||
         /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(nextTrimmed) ||
+        (i + 1 < lines.length && next.includes('|') && TABLE_DELIM_RE.test(lines[i + 1].trim())) ||
+        (() => {
+          const m = RAW_STANDALONE_IMG_RE.exec(next)
+          return Boolean(m && renderSafeRawImgTag(m[1]))
+        })() ||
         nextTrimmed.startsWith('>') ||
         parseListItemLine(next) !== null
       ) {

@@ -250,7 +250,12 @@ import {
 import { loadExportSettings } from '@/components/exportSettings/persistence'
 import { activeEditorHost } from '@/editor/activeEditorHost'
 import type { ExportCenterOpenPayload } from '@/components/exportCenter/types'
-import { showExportSuccessToast, useExportBackgroundToast } from '@/components/exportCenter/useExportBackgroundToast'
+import {
+  dismissExportBackgroundToast,
+  showExportErrorToast,
+  showExportSuccessToast,
+  useExportBackgroundToast
+} from '@/components/exportCenter/useExportBackgroundToast'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
@@ -495,6 +500,8 @@ const handleOpenWorkspaceSwitcher = (): void => {
 }
 let disposeDocumentExportProgress: (() => void) | null = null
 let disposeExportSuccessListener: (() => void) | null = null
+let disposeExportCanceledListener: (() => void) | null = null
+let disposeExportFailedListener: (() => void) | null = null
 
 const handleExportSuccess = (_event: unknown, payload: unknown): void => {
   const filePath = (payload as { filePath?: string } | undefined)?.filePath
@@ -503,6 +510,22 @@ const handleExportSuccess = (_event: unknown, payload: unknown): void => {
       formatLabel: exportBgToastState.value.formatLabel,
       description: filePath,
       filePath
+    })
+  }
+}
+
+const handleExportCanceled = (): void => {
+  if (exportBgToastState.value?.kind === 'progress') {
+    dismissExportBackgroundToast()
+  }
+}
+
+const handleExportFailed = (_event: unknown, payload: unknown): void => {
+  const message = (payload as { message?: string } | undefined)?.message || ''
+  if (exportBgToastState.value?.kind === 'progress') {
+    showExportErrorToast({
+      formatLabel: exportBgToastState.value.formatLabel,
+      description: message || t('editor.export.error')
     })
   }
 }
@@ -1070,6 +1093,10 @@ onMounted(async () => {
   bus.on('export-again', handleDocumentExportAgain)
   disposeExportSuccessListener =
     window.electron?.ipcRenderer?.on('mt::export-success', handleExportSuccess) ?? null
+  disposeExportCanceledListener =
+    window.electron?.ipcRenderer?.on('mt::export-canceled', handleExportCanceled) ?? null
+  disposeExportFailedListener =
+    window.electron?.ipcRenderer?.on('mt::export-failed', handleExportFailed) ?? null
   bus.on('encryption:open-modal', openEncryptionModal)
   bus.on('encryption:lock-now', handleEncryptionLockNow)
   watch(
@@ -1329,6 +1356,10 @@ onBeforeUnmount(() => {
   disposeDocumentExportProgress = null
   disposeExportSuccessListener?.()
   disposeExportSuccessListener = null
+  disposeExportCanceledListener?.()
+  disposeExportCanceledListener = null
+  disposeExportFailedListener?.()
+  disposeExportFailedListener = null
   bus.off('importDialog', handleImportDialogVisibility)
   fileDropController.dispose()
   window.removeEventListener('resize', handleAppWindowResize, false)

@@ -58,6 +58,32 @@ describe('@inkiva/export-renderer — htmlEmitter (GFM, headings, math, diagrams
     expect(html).toContain('a | b')
   })
 
+  it('breaks paragraph before an immediately adjacent GFM table or safe standalone <img> without blank line, while escaping unsafe <img> (#1)', async() => {
+    const md = [
+      'Paragraph',
+      '| A | B |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      'Intro',
+      '<img src="a.png" width="200">',
+      '',
+      'Unsafe',
+      '<img src="a.png" onerror="alert(1)">'
+    ].join('\n')
+
+    const html = await renderMarkdownFragment(md)
+    expect(html).toContain('<p>Paragraph</p>')
+    expect(html).toContain('<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>')
+    expect(html).not.toContain('| A | B |')
+
+    expect(html).toContain('<p>Intro</p>')
+    expect(html).toContain('<p><img src="a.png" width="200" /></p>')
+
+    expect(html).not.toMatch(/<img[^>]*onerror=/i)
+    expect(html).toContain('&lt;img src=&quot;a.png&quot; onerror=&quot;alert(1)&quot;&gt;')
+  })
+
   it('renders unordered, ordered, nested, and task lists', async() => {
     const md = [
       '- [x] Done',

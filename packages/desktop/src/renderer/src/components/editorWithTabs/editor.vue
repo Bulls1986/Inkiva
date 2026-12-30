@@ -667,6 +667,10 @@ import {
 } from '@shared/imageNaming'
 import { requestImageCustomName } from '@/services/imageRenamePrompt'
 import { getDocumentExportController } from '@/services/documentExport'
+import {
+  dismissExportBackgroundToast,
+  showExportErrorToast
+} from '@/components/exportCenter/useExportBackgroundToast'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
 import { compressImageToWebp } from '@/util/imageWebpCompressor'
@@ -5464,11 +5468,16 @@ const handleExport = async (options: unknown) => {
         })
       } catch (err) {
         log.error('Failed to export document:', err)
+        const errorMessage =
+          (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+        showExportErrorToast({
+          formatLabel: t('exportCenter.formats.html.name'),
+          description: errorMessage
+        })
         notice.notify({
           title: t('editor.export.failed', { type: htmlTitle || 'html' }),
           type: 'error',
-          message:
-            (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+          message: errorMessage
         })
       }
       break
@@ -5514,20 +5523,28 @@ const handleExport = async (options: unknown) => {
           strictDoubleTildeStrikethrough: strictDoubleTildeStrikethrough.value,
           appearance: imageExportOptions.themeMode
         })
-        await window.imageExport.exportLongPng({
+        const pngResult = await window.imageExport.exportLongPng({
           html,
           baseDir: pathname ? window.path.dirname(pathname) : null,
           title: currentFile.value?.filename,
           pathname: pathname ?? undefined,
           options: imageExportOptions
         })
+        if (pngResult?.canceled) {
+          dismissExportBackgroundToast()
+        }
       } catch (err) {
         log.error('Failed to export long PNG:', err)
+        const errorMessage =
+          (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+        showExportErrorToast({
+          formatLabel: t('exportCenter.formats.png.name'),
+          description: errorMessage
+        })
         notice.notify({
           title: t('editor.export.failed', { type: 'PNG' }),
           type: 'error',
-          message:
-            (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+          message: errorMessage
         })
       }
       break

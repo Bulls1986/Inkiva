@@ -1533,6 +1533,8 @@ export interface IpcMainEventChannels {
   'mt::editor-rename-file': []
   'mt::execute-command-by-id': [commandId: string]
   'mt::export-success': [payload: { type: string; filePath: string; missingImageCount?: number }]
+  'mt::export-canceled': [payload: { type: string }]
+  'mt::export-failed': [payload: { type: string; message: string }]
   'mt::css-snippets-updated': [items: CssSnippetItem[]]
   'mt::file-saved': [tabId: string]
   'mt::force-close-tabs-by-id': [
