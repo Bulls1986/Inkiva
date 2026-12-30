@@ -243,6 +243,7 @@
         />
         <TypstExportPane
           v-if="activeFormat === 'pdf' && activeScope === 'current' && activePdfEngine === 'typst'"
+          :key="`typst-${paneRetryKeys.typst || 0}`"
           ref="typstPaneRef"
           :active="open && activeFormat === 'pdf' && activeScope === 'current' && activePdfEngine === 'typst'"
           @close-modal="closeWithoutCancel"
@@ -261,12 +262,14 @@
         />
         <BatchExportPane
           v-show="activeScope === 'batch'"
+          :key="`batch-${paneRetryKeys.batch || 0}`"
           ref="batchPaneRef"
           :active="open && activeScope === 'batch'"
           :target-format="batchTargetFormat"
         />
         <BookExportPane
           v-show="activeScope === 'book'"
+          :key="`book-${paneRetryKeys.book || 0}`"
           ref="bookPaneRef"
           :active="open && activeScope === 'book'"
           :target-format="bookTargetFormat"
@@ -275,6 +278,7 @@
         />
         <PandocExportPane
           v-if="activeFormat === 'pandoc' && activeScope === 'current'"
+          :key="`pandoc-${paneRetryKeys.pandoc || 0}`"
           ref="pandocPaneRef"
           :active="open && activeFormat === 'pandoc' && activeScope === 'current'"
           :initial-sub-format="activeSubFormat"
@@ -282,6 +286,7 @@
         />
         <ArchiveExportPane
           v-if="activeFormat === 'archive' && activeScope === 'current'"
+          :key="`archive-${paneRetryKeys.archive || 0}`"
           ref="archivePaneRef"
           :active="open && activeFormat === 'archive' && activeScope === 'current'"
           :initial-sub-format="activeSubFormat"
@@ -331,7 +336,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, nextTick, reactive, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import { useEditorStore } from '@/store/editor'
@@ -354,15 +359,89 @@ import type {
   PdfEngine
 } from './types'
 import PdfExportPane from './panes/PdfExportPane.vue'
+import HtmlExportPane from './panes/HtmlExportPane.vue'
+import LongPngExportPane from './panes/LongPngExportPane.vue'
 import './exportCenter.css'
 
-const HtmlExportPane = defineAsyncComponent(() => import('./panes/HtmlExportPane.vue'))
-const LongPngExportPane = defineAsyncComponent(() => import('./panes/LongPngExportPane.vue'))
-const BatchExportPane = defineAsyncComponent(() => import('./panes/BatchExportPane.vue'))
-const BookExportPane = defineAsyncComponent(() => import('./panes/BookExportPane.vue'))
-const PandocExportPane = defineAsyncComponent(() => import('./panes/PandocExportPane.vue'))
-const TypstExportPane = defineAsyncComponent(() => import('./panes/TypstExportPane.vue'))
-const ArchiveExportPane = defineAsyncComponent(() => import('./panes/ArchiveExportPane.vue'))
+type AsyncPaneKey = 'batch' | 'book' | 'pandoc' | 'typst' | 'archive'
+const paneRetryKeys = reactive<Record<AsyncPaneKey, number>>({
+  batch: 0,
+  book: 0,
+  pandoc: 0,
+  typst: 0,
+  archive: 0
+})
+
+const createExportPaneAsync = (key: AsyncPaneKey, loader: () => Promise<{ default: Component }>): Component => {
+  const LoadingView = defineComponent({
+    name: `ExportPaneLoading_${key}`,
+    setup () {
+      const i18n = useI18n()
+      const isZh = () => String(i18n.locale?.value || '').toLowerCase().startsWith('zh')
+      return () => h(
+        'div',
+        {
+          class: 'ec-pane-state ec-pane-state--loading',
+          role: 'status',
+          'aria-live': 'polite',
+          'data-testid': 'ec-pane-loading'
+        },
+        isZh() ? '正在加载导出选项…' : 'Loading export options…'
+      )
+    }
+  })
+
+  const ErrorView = defineComponent({
+    name: `ExportPaneError_${key}`,
+    setup () {
+      const i18n = useI18n()
+      const isZh = () => String(i18n.locale?.value || '').toLowerCase().startsWith('zh')
+      return () => h(
+        'div',
+        {
+          class: 'ec-pane-state ec-pane-state--error',
+          role: 'alert',
+          'data-testid': 'ec-pane-error'
+        },
+        [
+          h(
+            'p',
+            { class: 'ec-pane-state__title' },
+            isZh() ? '当前导出面板加载失败，请点击重试。' : 'Failed to load this export panel. Please retry.'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'ec-btn',
+              'data-testid': 'ec-pane-retry',
+              onClick: () => {
+                paneRetryKeys[key] += 1
+              }
+            },
+            isZh() ? '重试' : 'Retry'
+          )
+        ]
+      )
+    }
+  })
+
+  return defineAsyncComponent({
+    loader,
+    delay: 120,
+    loadingComponent: LoadingView,
+    errorComponent: ErrorView,
+    onError (_error, _retry, fail) {
+      fail()
+    }
+  })
+}
+
+const BatchExportPane = createExportPaneAsync('batch', () => import('./panes/BatchExportPane.vue'))
+const BookExportPane = createExportPaneAsync('book', () => import('./panes/BookExportPane.vue'))
+const PandocExportPane = createExportPaneAsync('pandoc', () => import('./panes/PandocExportPane.vue'))
+const TypstExportPane = createExportPaneAsync('typst', () => import('./panes/TypstExportPane.vue'))
+const ArchiveExportPane = createExportPaneAsync('archive', () => import('./panes/ArchiveExportPane.vue'))
 
 const props = defineProps<{
   open: boolean
@@ -476,13 +555,14 @@ const activePaneHandle = computed<PaneHandle | null>(() => {
 
 const footerContext = computed<ExportCenterFooterContext>(() => {
   const adapter = getExportFormatAdapter(activeFormat.value)
-  const paneCtx = activePaneHandle.value?.footerContext
+  const paneHandle = activePaneHandle.value
+  const paneCtx = paneHandle?.footerContext
   const base: ExportCenterFooterContext = {
     statusText: paneCtx?.statusText ?? t('exportCenter.defaultFooterHint'),
     isWarning: paneCtx?.isWarning ?? false,
     isNotice: paneCtx?.isNotice ?? false,
     primaryLabel: paneCtx?.primaryLabel ?? t(adapter.primaryActionKey),
-    primaryDisabled: paneCtx?.primaryDisabled ?? false,
+    primaryDisabled: !paneHandle || Boolean(paneCtx?.primaryDisabled),
     primaryBusy: paneCtx?.primaryBusy ?? false
   }
   if (autoNotice.value) {
@@ -806,6 +886,28 @@ const handleExecutePrimary = (): void => {
   background: var(--color-warning-soft);
   color: var(--text-primary);
   font-size: 12px;
+}
+
+.ec-pane-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ec-pane-state--error {
+  color: var(--color-danger-text);
+}
+
+.ec-pane-state__title {
+  margin: 0;
+  font-size: 13px;
 }
 
 .ec-footer-row {

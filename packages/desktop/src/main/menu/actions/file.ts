@@ -137,6 +137,7 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
   if (reuseLastPath) {
     filePath = getReusableExportPath(getWindowLastExportTarget(win), type)
     if (!filePath) {
+      win.webContents.send('mt::export-canceled', { type })
       win.webContents.send('mt::show-notification', {
         title: t('exportSettings.title'),
         type: 'warning',
@@ -179,12 +180,15 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
       log.error('Error while exporting:', err)
       const ERROR_MSG =
         (err instanceof Error && err.message) || `Error happened when export ${filePath}`
+      win.webContents.send('mt::export-failed', { type, message: ERROR_MSG })
       win.webContents.send('mt::show-notification', {
         title: 'Export failure',
         type: 'error',
         message: ERROR_MSG
       })
     }
+  } else if (canceled) {
+    win.webContents.send('mt::export-canceled', { type })
   }
 }
 
