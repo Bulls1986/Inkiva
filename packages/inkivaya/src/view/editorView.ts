@@ -3878,6 +3878,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       blockIndex = matchedBlockIndex
     } else if (tab.scanner.progress.complete) {
       blockIndex = idx.count - 1
+      const lastBlk = idx.getBlock(blockIndex)
+      if (
+        !this._readOnly &&
+        (lastBlk.kind === BlockKind.Table ||
+          lastBlk.kind === BlockKind.Code ||
+          lastBlk.kind === BlockKind.MathBlock ||
+          lastBlk.kind === BlockKind.ThematicBreak ||
+          lastBlk.kind === BlockKind.HtmlBlock)
+      ) {
+        const lastText = this.readBlockDisplayText(tab, lastBlk.byteStart, lastBlk.byteEnd)
+        const insertPos = lastBlk.utf16Start + lastText.length
+        this.applyGlobalTextEdit(tab, insertPos, 0, '\n', {
+          isolate: true,
+          nextCaretGlobalUtf16: insertPos + 1
+        })
+        container.focus?.()
+        return
+      }
     } else {
       let lastMounted = 0
       for (const mountedIdx of this._mountedByIndex.keys()) {
@@ -4036,6 +4054,52 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: text.length }, 'trailing', extend)
   }
 
+  private findClosingInlineMarkerEnd(
+    text: string,
+    offset: number,
+    blockKind: BlockKind
+  ): number | null {
+    if (
+      blockKind === BlockKind.Code ||
+      blockKind === BlockKind.HtmlBlock ||
+      offset < 0 ||
+      offset >= text.length
+    ) {
+      return null
+    }
+    const tokenBuf = createFlatTokenBuffer(Math.max(16, text.length))
+    scanInlineTokens(text, tokenBuf, this.getInlineScanOptions())
+    const data = tokenBuf.data
+    let cursor = offset
+    let advanced = false
+    let progressed = true
+    while (progressed && cursor < text.length) {
+      progressed = false
+      for (let i = 0; i < tokenBuf.count; i++) {
+        const base = i * TOKEN_STRIDE
+        const flags = unpackTokenFlags(data[base])
+        if ((flags & TokenFlag.CloseMark) === 0 || (flags & TokenFlag.HiddenSyntax) === 0) continue
+        const s = data[base + 1]
+        const e = data[base + 2]
+        if (cursor >= s && cursor < e) {
+          cursor = e
+          advanced = true
+          progressed = true
+          break
+        }
+      }
+      if (!progressed && text.charCodeAt(cursor) === 0x3c) {
+        const closeTagMatch = /^<\/(?:u|sub|sup|mark|b|i|s|em|strong|code)>/i.exec(text.slice(cursor))
+        if (closeTagMatch) {
+          cursor += closeTagMatch[0].length
+          advanced = true
+          progressed = true
+        }
+      }
+    }
+    return advanced ? cursor : null
+  }
+
   private moveCaretHorizontal(
     tab: InternalTabState,
     direction: 'left' | 'right',
@@ -4049,6 +4113,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const edge = direction === 'left'
         ? (forward ? sel.anchor : sel.focus)
         : (forward ? sel.focus : sel.anchor)
+      if (direction === 'right' && edge.blockIndex < idx.count) {
+        const edgeBlk = idx.getBlock(edge.blockIndex)
+        const edgeText = this.readBlockDisplayText(tab, edgeBlk.byteStart, edgeBlk.byteEnd)
+        const exitOffset = this.findClosingInlineMarkerEnd(edgeText, edge.utf16Offset, edgeBlk.kind)
+        if (exitOffset !== null) {
+          this.setSelection(makeCollapsedSelection({ blockIndex: edge.blockIndex, utf16Offset: exitOffset }, 'trailing'))
+          return
+        }
+      }
       this.setSelection(makeCollapsedSelection(edge, 'trailing'))
       return
     }
@@ -4096,6 +4169,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     } else {
       const startOff = jumpOutRight(off)
+      if (!extend) {
+        const closeEnd = this.findClosingInlineMarkerEnd(text, startOff, blk.kind)
+        if (closeEnd !== null) {
+          this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: closeEnd }, 'trailing', false)
+          return
+        }
+      }
       if (startOff < text.length) {
         let next = startOff + 1
         if (next < text.length && isHighSurrogate(text.charCodeAt(startOff)) && isLowSurrogate(text.charCodeAt(next))) {
@@ -4442,6 +4522,45 @@ export class InkivayaEditor implements InkivayaExtensionHost {
                 : Math.min(sel.focus.utf16Offset, targetText.length)
             this.applyCaretTarget(tab, { blockIndex: probe, utf16Offset: nextOffset }, 'trailing', Boolean(ev.shiftKey))
             return true
+          }
+        }
+        if (sel && sel.focus.blockIndex < idx.count && idx.getBlockKind(sel.focus.blockIndex) === BlockKind.Table) {
+          const span = this.resolveTableSpanContaining(tab, sel.focus.blockIndex)
+          if (span) {
+            const active = this.getActiveTableCell(tab, span)
+            if (active) {
+              if (ev.key === 'ArrowDown') {
+                if (active.row + 1 < span.rows.length) {
+                  return this.focusTableCell(span.startIndex, active.row + 1, active.col, true)
+                }
+                const nextIdx = span.endIndex + 1
+                if (nextIdx < idx.count) {
+                  this.applyCaretTarget(tab, { blockIndex: nextIdx, utf16Offset: 0 }, 'leading', Boolean(ev.shiftKey))
+                  return true
+                }
+                if (!this._readOnly) {
+                  const endBlk = idx.getBlock(span.endIndex)
+                  const endText = this.readBlockDisplayText(tab, endBlk.byteStart, endBlk.byteEnd)
+                  const insertPos = endBlk.utf16Start + endText.length
+                  this.applyGlobalTextEdit(tab, insertPos, 0, '\n', {
+                    isolate: true,
+                    nextCaretGlobalUtf16: insertPos + 1
+                  })
+                  return true
+                }
+              } else if (ev.key === 'ArrowUp') {
+                if (active.row > 0) {
+                  return this.focusTableCell(span.startIndex, active.row - 1, active.col, true)
+                }
+                if (span.startIndex > 0) {
+                  const prevIdx = span.startIndex - 1
+                  const prevBlk = idx.getBlock(prevIdx)
+                  const prevText = this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
+                  this.applyCaretTarget(tab, { blockIndex: prevIdx, utf16Offset: prevText.length }, 'trailing', Boolean(ev.shiftKey))
+                  return true
+                }
+              }
+            }
           }
         }
         if (sel && sel.focus.blockIndex < idx.count && idx.getBlockKind(sel.focus.blockIndex) === BlockKind.MathBlock) {
@@ -5459,6 +5578,28 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return this.focusTableCell(span.startIndex, active.row + 1, active.col, true)
     }
     if (this._readOnly) return false
+    const lastRow = span.rows[rowCount - 1]
+    const isLastRowEmpty = rowCount > 1 && lastRow.cells.every((cell) => cell.trim().length === 0)
+    if (isLastRowEmpty) {
+      const idx = tab.scanner.index
+      const firstBlk = idx.getBlock(span.startIndex)
+      const lastBlk = idx.getBlock(span.endIndex)
+      const lastText = this.readBlockDisplayText(tab, lastBlk.byteStart, lastBlk.byteEnd)
+      const startGlobal = firstBlk.utf16Start
+      const endGlobal = lastBlk.utf16Start + lastText.length
+      const nextRows = span.rows.slice(0, rowCount - 1).map((r) => normalizeRowCells(r.cells, colCount))
+      const tableText = formatTableLines(nextRows, span.alignments)
+      const hasNextBlock = span.endIndex + 1 < idx.count
+      const replacement = hasNextBlock ? tableText : `${tableText}\n`
+      const nextCaretGlobal = hasNextBlock
+        ? startGlobal + tableText.length + 1
+        : startGlobal + replacement.length
+      this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, replacement, {
+        isolate: true,
+        nextCaretGlobalUtf16: nextCaretGlobal
+      })
+      return true
+    }
     const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
     nextRows.push(new Array<string>(colCount).fill(''))
     return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row: rowCount, col: active.col })
@@ -6824,6 +6965,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   ): boolean {
     const targetAttr = String(blockIndex)
     const rows = tableEl.childNodes
+    if (!rows) return false
     let tr: DomElementLike | null = null
     for (let i = 0; i < rows.length; i++) {
       const node = rows[i]
@@ -6835,7 +6977,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!tr) return false
     const cells = parseTableCells(rowText)
     const tds = tr.childNodes
-    if (cells.length !== tds.length) return false
+    if (!tds || cells.length !== tds.length) return false
     for (let c = 0; c < cells.length; c++) {
       if (cells[c].includes('<br') || cells[c].includes('<BR')) return false
     }
@@ -7084,11 +7226,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
 
         // 3. Auto-pair opener with caret placed inside the pair
+        const isTaskListOpenBracket =
+          ch === '[' && /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+$/.test(blkText.slice(0, localOffset))
         if (
           deleteUtf16Length === 0 &&
           closer !== null &&
           !isEscapedAt(blkText, localOffset) &&
-          !(ch === '_' && isIntrawordUnderscoreContext(blkText, localOffset))
+          !(ch === '_' && isIntrawordUnderscoreContext(blkText, localOffset)) &&
+          !isTaskListOpenBracket
         ) {
           this.runWithEditContextWindowSync(() => {
             this.applyGlobalTextEdit(tab, anchorUtf16, 0, `${ch}${closer}`, {
@@ -9026,7 +9171,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     const first = entry.slot.rootEl.firstChild
     const prevText =
-      first && 'replaceData' in first && entry.slot.rootEl.childNodes.length === 1
+      first && 'replaceData' in first && entry.slot.rootEl.childNodes?.length === 1
         ? (first as DomTextLike).data
         : (entry.slot.rootEl.textContent ?? '')
     this.renderBlockTextContent(entry.slot, blockKind, blockFlags, prevText, text, factory)
