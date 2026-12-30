@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   attachInkivayaImageTools,
+  parseInlineImageSegments,
   type InkivayaImageToolsHandle
 } from '@/editor/inkivayaImageTools'
 import type { EditorHostPort } from '@/editor/EditorHostPort'
@@ -441,5 +442,44 @@ describe('Track C (#8): image insert UX & single-file local media whitelist', ()
       expect(updatedImg?.getAttribute('src')).toContain(encodeURIComponent('/Users/demo/Pictures/fixed.png'))
     })
     expect(missingChanges[missingChanges.length - 1]).toEqual([])
+  })
+
+  it('Path B (P2): relocateSingleImage and buildImagePreview wrap parentheses/angle-bracket paths in <...> without breaking HTML <img>', async() => {
+    const { relocateSingleImage, buildImagePreview } = await import('@/services/imageInsertionCoordinator')
+
+    const relocated = relocateSingleImage(
+      '![Broken](./missing.png)\n',
+      './missing.png',
+      '/Users/demo/Pictures/photo(1).png'
+    )
+    expect(relocated).toBe('![Broken](</Users/demo/Pictures/photo(1).png>)\n')
+    const segments = parseInlineImageSegments(relocated.trim())
+    expect(segments).toEqual([
+      expect.objectContaining({
+        kind: 'image',
+        alt: 'Broken',
+        src: '/Users/demo/Pictures/photo(1).png'
+      })
+    ])
+
+    const relocatedHtml = relocateSingleImage(
+      '<img src="./missing.png" alt="Broken">\n',
+      './missing.png',
+      '/Users/demo/Pictures/photo(1).png'
+    )
+    expect(relocatedHtml).toBe('<img src="/Users/demo/Pictures/photo(1).png" alt="Broken">\n')
+
+    const preview = buildImagePreview({
+      strategy: 'keep',
+      fileName: 'photo(1).png',
+      alt: 'photo(1)',
+      documentPath: '/Users/demo/docs/guide.md',
+      relativeDirName: 'assets',
+      globalImageDir: '/Users/demo/InkivaImages',
+      sourcePath: '/Users/demo/Pictures/photo(1).png',
+      existingFileNames: [],
+      collisionMode: 'rename'
+    })
+    expect(preview.markdownSnippet).toBe('![photo(1)](</Users/demo/Pictures/photo(1).png>)')
   })
 })
