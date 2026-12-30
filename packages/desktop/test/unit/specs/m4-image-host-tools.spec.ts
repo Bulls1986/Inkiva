@@ -224,8 +224,8 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
     expect(srcInput).not.toBeNull()
     expect(srcInput?.value).toBe('')
     expect(document.activeElement).toBe(srcInput)
-    expect(replaceContent).toHaveBeenCalledTimes(1)
-    expect(getMarkdown()).toContain('![]()')
+    expect(replaceContent).not.toHaveBeenCalled()
+    expect(getMarkdown()).not.toContain('![]()')
 
     handle.dispose()
     handle = null

@@ -8,7 +8,8 @@ import {
   ensureOpenedFileTracking,
   getAllAllowedBoundaryRoots,
   hasSensitiveSegment,
-  isFilesystemRootPath
+  isFilesystemRootPath,
+  isUserSelectedMediaFile
 } from '../security/localPathBoundary'
 
 export const MAX_LOCAL_MEDIA_BYTES = 50 * 1024 * 1024
@@ -30,6 +31,7 @@ export const LOCAL_MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.
 
 export interface LocalMediaProtocolOptions {
   getAllowedRoots?: () => string[]
+  isAllowedMediaFile?: (canonicalPath: string) => boolean
   maxFileBytes?: number
 }
 
@@ -55,6 +57,7 @@ export function createLocalMediaProtocolHandler(
   options: LocalMediaProtocolOptions = {}
 ): (request: Request) => Promise<Response> {
   const getAllowedRoots = options.getAllowedRoots ?? getAllAllowedBoundaryRoots
+  const isAllowedMediaFile = options.isAllowedMediaFile ?? isUserSelectedMediaFile
   const maxFileBytes = options.maxFileBytes ?? MAX_LOCAL_MEDIA_BYTES
 
   return async(request: Request): Promise<Response> => {
@@ -100,8 +103,12 @@ export function createLocalMediaProtocolHandler(
       .filter((r) => typeof r === 'string' && r.length > 0)
       .map((r) => canonicalizeForBoundary(r))
 
+    const isAllowedTarget = (canonicalPath: string): boolean =>
+      allowedRoots.some((root) => isWithinAllowedRoot(root, canonicalPath)) ||
+      isAllowedMediaFile(canonicalPath)
+
     const candidateCanonical = canonicalizeForBoundary(resolvedPath)
-    if (!allowedRoots.some((root) => isWithinAllowedRoot(root, candidateCanonical))) {
+    if (!isAllowedTarget(candidateCanonical)) {
       return emptyErrorResponse(403, 'Path is outside allowed boundaries')
     }
 
@@ -120,7 +127,7 @@ export function createLocalMediaProtocolHandler(
     if (hasSensitiveSegment(realPath)) {
       return emptyErrorResponse(403, 'Symlink target is sensitive')
     }
-    if (!allowedRoots.some((root) => isWithinAllowedRoot(root, normalizedReal))) {
+    if (!isAllowedTarget(normalizedReal)) {
       return emptyErrorResponse(403, 'Symlink target is outside allowed boundaries')
     }
 
