@@ -439,4 +439,19 @@ describe('editor store — unsaved close confirmation', () => {
       clearLastPersistedViewStateCache()
     }
   })
+
+  it('batches all unsaved right tabs into a single OPEN_UNSAVED_CLOSE_MODAL call in CLOSE_RIGHT_TABS', () => {
+    const editorStore = useEditorStore()
+    const left = { ...makeDirtyTab(), id: 'tab-left', filename: 'left.md', pathname: '/tmp/left.md', isSaved: true }
+    const rightUnsaved1 = { ...makeDirtyTab(), id: 'tab-r1', filename: 'r1.md', pathname: '/tmp/r1.md', isSaved: false }
+    const rightSaved = { ...makeDirtyTab(), id: 'tab-r2', filename: 'r2.md', pathname: '/tmp/r2.md', isSaved: true }
+    const rightUnsaved2 = { ...makeDirtyTab(), id: 'tab-r3', filename: 'r3.md', pathname: '', isSaved: false }
+    editorStore.tabs = [left, rightUnsaved1, rightSaved, rightUnsaved2] as typeof editorStore.tabs
+    editorStore.currentFile = left as typeof editorStore.currentFile
+
+    editorStore.CLOSE_RIGHT_TABS(left as typeof editorStore.currentFile)
+
+    expect(editorStore.tabs.map((t) => t.id)).toEqual(['tab-left', 'tab-r1', 'tab-r3'])
+    expect(editorStore.unsavedCloseModalState?.files.map((f) => f.id)).toEqual(['tab-r1', 'tab-r3'])
+  })
 })

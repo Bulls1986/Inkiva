@@ -371,6 +371,11 @@
   text-align: left;
 }
 
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-table-cell-content {
+  display: block;
+  min-height: 1.5em;
+}
+
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-inline,
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .mu-math-render,
 .editor-component[data-inkiva-kernel='inkivaya'] table.mu-table .katex {

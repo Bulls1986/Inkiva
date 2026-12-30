@@ -482,4 +482,35 @@ describe('Track C (#8): image insert UX & single-file local media whitelist', ()
     })
     expect(preview.markdownSnippet).toBe('![photo(1)](</Users/demo/Pictures/photo(1).png>)')
   })
+
+  it('copyImageUniqueToDir appends -2 and -3 on filename collision without overwriting existing file', async() => {
+    const { copyImageUniqueToDir } = await import('main_renderer/ipc/imageFileOperations')
+    const srcDir = makeTmp('inkiva-img-src-')
+    const outDir = makeTmp('inkiva-img-out-')
+    const existingBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02, 0x03, 0x04])
+    const incomingBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0a, 0x0b, 0x0c, 0x0d])
+    const srcFile = path.join(srcDir, 'photo.png')
+    const existingFile = path.join(outDir, 'photo.png')
+    fs.writeFileSync(srcFile, incomingBytes)
+    fs.writeFileSync(existingFile, existingBytes)
+
+    const second = await copyImageUniqueToDir({
+      outputDir: outDir,
+      baseName: 'photo',
+      ext: '.png',
+      srcPath: srcFile
+    })
+    const third = await copyImageUniqueToDir({
+      outputDir: outDir,
+      baseName: 'photo',
+      ext: '.png',
+      srcPath: srcFile
+    })
+
+    expect(second.fileName).toBe('photo-2.png')
+    expect(third.fileName).toBe('photo-3.png')
+    expect(fs.readFileSync(existingFile)).toEqual(existingBytes)
+    expect(fs.readFileSync(second.filePath)).toEqual(incomingBytes)
+    expect(fs.readFileSync(third.filePath)).toEqual(incomingBytes)
+  })
 })

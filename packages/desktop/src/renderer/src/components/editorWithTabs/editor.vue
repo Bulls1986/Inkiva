@@ -5865,6 +5865,7 @@ const handleEditParagraph = (type: unknown) => {
   if (type === 'table') {
     tableChecker.rows = 4
     tableChecker.columns = 3
+    inkivayaTableTools?.dismissOverlays?.()
     dialogTableVisible.value = true
     nextTick(() => {
       rowInput.value?.focus?.()
@@ -8445,11 +8446,14 @@ onBeforeUnmount(() => {
   & .el-form--inline {
     display: flex;
     flex-wrap: nowrap;
-    justify-content: space-between;
+    justify-content: center;
     align-items: center;
+    gap: 24px;
+    padding: 8px 16px;
   }
   & .el-form--inline .el-form-item {
     margin-right: 0;
+    margin-bottom: 0;
   }
   & .el-input-number {
     width: 100px;

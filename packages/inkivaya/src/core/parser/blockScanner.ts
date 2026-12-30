@@ -1130,6 +1130,13 @@ export class LazyBlockScanner {
       return true
     })
 
+    if (!convergedEarly && lineLen === 0 && !lastByteWasLf && startByte === docLen && docLen > 0) {
+      const prevByte = tree.readSlice(docLen - 1, docLen)
+      if (prevByte[0] === 0x0a) {
+        lastByteWasLf = true
+      }
+    }
+
     if (!convergedEarly && (lineLen > 0 || lastByteWasLf)) {
       commitLine(docCursor, docCursor)
     }

@@ -4311,38 +4311,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             if (parsed.indentCols === 0 || parsed.indentEnd === 0) {
               return true
             }
-            let targetIndent = 0
-            let foundListContext = !isIndentedCodeListCandidate
-            for (let j = blkIdx - 1; j >= 0; j--) {
-              const prevBlk = idx.getBlock(j)
-              if (prevBlk.kind === BlockKind.Blank) continue
-              const prevIsIndentedList =
-                prevBlk.kind === BlockKind.Code &&
-                (prevBlk.flags & BlockFlag.IndentedCode) !== 0
-              if (prevBlk.kind !== BlockKind.ListItem && !prevIsIndentedList) break
-              const prevParsed = parseListItemLine(
-                this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
-              )
-              if (!prevParsed) break
-              foundListContext = true
-              if (prevParsed.indentCols < parsed.indentCols) {
-                targetIndent = prevParsed.indentCols
-                break
-              }
-            }
-            if (!foundListContext) {
+            const removeLen = this.computeListOutdentLen(
+              tab,
+              idx,
+              blkIdx,
+              lineText,
+              parsed,
+              isIndentedCodeListCandidate
+            )
+            if (removeLen === null) {
               return false
-            }
-            const neededCols = Math.max(1, parsed.indentCols - targetIndent)
-            let removeLen = 0
-            let removedCols = 0
-            let col = 0
-            while (removeLen < parsed.indentEnd && removedCols < neededCols) {
-              const code = lineText.charCodeAt(removeLen)
-              const width = code === 0x09 ? 4 - (col % 4) : 1
-              col += width
-              removedCols += width
-              removeLen += 1
             }
             const nextCaret = Math.max(0, sel.focus.utf16Offset - removeLen)
             this.applyGlobalTextEdit(tab, blk.utf16Start, removeLen, '', {
@@ -4424,6 +4402,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
                 ? parsed.contentText.replace(/^\[[ xX]\](?:[ \t]+|$)/, '')
                 : parsed.contentText
               if (effectiveContent.trim().length === 0) {
+                if (parsed.indentCols > 0 && parsed.indentEnd > 0) {
+                  const removeLen = this.computeListOutdentLen(
+                    tab,
+                    tab.scanner.index,
+                    blkIdx,
+                    lineText,
+                    parsed,
+                    false
+                  )
+                  if (removeLen !== null && removeLen > 0) {
+                    const nextCaret = Math.max(0, sel.focus.utf16Offset - removeLen)
+                    this.applyGlobalTextEdit(tab, blk.utf16Start, removeLen, '', {
+                      isolate: true,
+                      nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+                    })
+                    return true
+                  }
+                }
                 this.applyGlobalTextEdit(tab, blk.utf16Start, lineText.length, '', {
                   isolate: true,
                   nextCaretGlobalUtf16: blk.utf16Start
@@ -9015,6 +9011,48 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return false
   }
 
+  private computeListOutdentLen(
+    tab: InternalTabState,
+    idx: BlockIndexTree,
+    blkIdx: number,
+    lineText: string,
+    parsed: ParsedListItem,
+    requireListContext: boolean
+  ): number | null {
+    let targetIndent = 0
+    let foundListContext = !requireListContext
+    for (let j = blkIdx - 1; j >= 0; j--) {
+      const prevBlk = idx.getBlock(j)
+      if (prevBlk.kind === BlockKind.Blank) continue
+      const prevIsIndentedList =
+        prevBlk.kind === BlockKind.Code &&
+        (prevBlk.flags & BlockFlag.IndentedCode) !== 0
+      if (prevBlk.kind !== BlockKind.ListItem && !prevIsIndentedList) break
+      const prevParsed = parseListItemLine(
+        this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
+      )
+      if (!prevParsed) break
+      foundListContext = true
+      if (prevParsed.indentCols < parsed.indentCols) {
+        targetIndent = prevParsed.indentCols
+        break
+      }
+    }
+    if (!foundListContext) return null
+    const neededCols = Math.max(1, parsed.indentCols - targetIndent)
+    let removeLen = 0
+    let removedCols = 0
+    let col = 0
+    while (removeLen < parsed.indentEnd && removedCols < neededCols) {
+      const code = lineText.charCodeAt(removeLen)
+      const width = code === 0x09 ? 4 - (col % 4) : 1
+      col += width
+      removedCols += width
+      removeLen += 1
+    }
+    return removeLen
+  }
+
   private revealBlock(index: number, options?: { viewportOffset?: number }): boolean {
     const tab = this._activeTab
     if (!tab) return false
@@ -9022,23 +9060,45 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (index < 0 || index >= idx.count) return false
     const offset = options?.viewportOffset ?? 0
     const padTop = this.getContainerPaddingTop()
+    const computeTargetScrollTop = (): number => {
+      const raw = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
+      if (this._container && 'clientHeight' in this._container && 'scrollHeight' in this._container) {
+        const scrollEl = this._container as DomElementLike & {
+          clientHeight?: number
+          scrollHeight?: number
+        }
+        const ch = typeof scrollEl.clientHeight === 'number' && scrollEl.clientHeight > 0 ? scrollEl.clientHeight : 0
+        if (ch > 0 && typeof scrollEl.scrollHeight === 'number' && scrollEl.scrollHeight > 0) {
+          const maxScroll = Math.max(0, scrollEl.scrollHeight - ch)
+          return Math.min(raw, maxScroll)
+        }
+      }
+      return raw
+    }
     this._isRevealingBlock = true
     try {
-      tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
+      tab.scrollTop = computeTargetScrollTop()
       this.renderViewport()
       for (let pass = 0; pass < 2; pass++) {
         if (!this.syncMountedTableHeights(tab)) break
-        tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
+        tab.scrollTop = computeTargetScrollTop()
         this.renderViewport()
+      }
+      if (this._container && 'scrollTop' in this._container) {
+        const scrollEl = this._container as DomElementLike & { scrollTop?: number }
+        if (typeof scrollEl.scrollTop === 'number') {
+          if (Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
+            scrollEl.scrollTop = tab.scrollTop
+          }
+          const actual = scrollEl.scrollTop
+          if (typeof actual === 'number' && Math.abs(actual - tab.scrollTop) > 1) {
+            tab.scrollTop = Math.max(0, actual)
+            this.renderViewport()
+          }
+        }
       }
     } finally {
       this._isRevealingBlock = false
-    }
-    if (this._container && 'scrollTop' in this._container) {
-      const scrollEl = this._container as DomElementLike & { scrollTop?: number }
-      if (typeof scrollEl.scrollTop === 'number' && Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
-        scrollEl.scrollTop = tab.scrollTop
-      }
     }
     return true
   }

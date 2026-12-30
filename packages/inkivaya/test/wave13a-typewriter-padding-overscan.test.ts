@@ -334,4 +334,49 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
 
     editor.destroy()
   })
+
+  it('clamps revealBlock scrollTop to 0 and keeps block 0 mounted on short documents', () => {
+    const { factory, createContainer } = createDomEnv()
+    const container = createContainer()
+    let realScrollTop = 0
+    Object.defineProperty(container, 'scrollTop', {
+      configurable: true,
+      get: () => realScrollTop,
+      set: (value: number) => {
+        const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+        realScrollTop = Math.max(0, Math.min(value, maxScroll))
+      }
+    })
+    container.clientHeight = 720
+    container.scrollHeight = 500
+    g.getComputedStyle = () => ({ paddingTop: '0px' })
+
+    const lines = Array.from({ length: 60 }, (_, i) => `Short paragraph ${i}`)
+    const editor = new InkivayaEditor()
+    editor.mount(container, lines.join('\n\n'), {
+      factory,
+      viewportHeight: 720,
+      overscanBlocks: 2
+    })
+
+    // In this mock, scrollEl.scrollHeight (500) < clientHeight (720) so browser clamps scrollTop to 0.
+    expect(editor.surface.getBlockOffset(40) ?? 0).toBeGreaterThan(24)
+    expect(editor.surface.revealBlock(40, { viewportOffset: 24 })).toBe(true)
+    expect(realScrollTop).toBe(0)
+    expect(editor.scrollTop).toBe(0)
+
+    const mountedIndices = container.childNodes
+      .filter((n): n is DomElementLike => !('replaceData' in n))
+      .map((n) => n.getAttribute('data-block-index'))
+      .filter((v): v is string => v !== null)
+      .map((v) => Number(v))
+    expect(mountedIndices).toContain(0)
+
+    const topSpacer = container.childNodes
+      .filter((n): n is DomElementLike => !('replaceData' in n))
+      .find((n) => n.getAttribute('data-inkiva-spacer') === 'top') as MockEl | undefined
+    expect(topSpacer?.style.height ?? '0px').toBe('0px')
+
+    editor.destroy()
+  })
 })
