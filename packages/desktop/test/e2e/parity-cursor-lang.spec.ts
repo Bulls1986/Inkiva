@@ -124,7 +124,7 @@ test.describe('Parity G8 — language switch refreshes inline hints', () => {
     const hintFor = (): Promise<string | null> =>
       page.evaluate(() => {
         const p = document.querySelector(
-          '.editor-component span.mu-paragraph-content, .editor-component[data-inkiva-kernel="inkivaya"] p.mu-paragraph, .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="paragraph"]'
+          '.editor-component span.mu-paragraph-content, .editor-component[data-inkiva-kernel="inkivaya"] p.mu-paragraph, .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="paragraph"], .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="blank"]'
         )
         return p ? p.getAttribute('empty-hint') : null
       })

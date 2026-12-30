@@ -718,7 +718,7 @@ const commitSelection = ({ collapse, useTextNodeBoundaries = false }: CommitSele
   root.focus()
   const isInkivaya = root.getAttribute('data-inkiva-kernel') === 'inkivaya'
   const spans = isInkivaya
-    ? root.querySelectorAll('[data-block-kind="paragraph"]')
+    ? root.querySelectorAll('[data-block-kind="paragraph"], [data-block-kind="blank"]')
     : root.querySelectorAll('span.mu-paragraph-content')
   let target: Element | null = null
   for (const span of spans) {

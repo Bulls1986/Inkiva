@@ -1990,7 +1990,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     ) {
       return
     }
-    const paragraphs = container.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')
+    const paragraphs = container.querySelectorAll(
+      'p.mu-paragraph, [data-block-kind="paragraph"], [data-block-kind="blank"]'
+    )
     let anyHint = false
     for (let i = 0; i < paragraphs.length; i++) {
       const p = paragraphs[i] as HTMLElement
